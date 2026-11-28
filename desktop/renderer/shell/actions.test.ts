@@ -9,6 +9,7 @@ describe('runAction', () => {
     remove: vi.fn(),
     postings: vi.fn(),
     refile: vi.fn(),
+    fixGuesses: vi.fn(),
     showLedger: vi.fn(),
     showAccounts: vi.fn(),
     showReports: vi.fn(),

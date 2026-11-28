@@ -52,6 +52,7 @@ describe('windowKeyOf', () => {
     expect(press('Delete')).toBe('remove')
     expect(press('p')).toBe('postings')
     expect(press('R')).toBe('refile')
+    expect(press('g')).toBe('fixGuesses')
   })
 
   test('with Ctrl, Cmd or Alt held, or another key, it is none', () => {

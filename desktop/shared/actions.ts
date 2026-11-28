@@ -56,6 +56,7 @@ export const ACTIONS = [
   { id: 'remove', menu: 'edit', accelerator: 'Delete', windowKey: true, grouped: 'apart' },
   { id: 'postings', menu: 'edit', accelerator: 'P', windowKey: true },
   { id: 'refile', menu: 'edit', accelerator: 'R', windowKey: true },
+  { id: 'fixGuesses', menu: 'edit', accelerator: 'G', windowKey: true },
 
   // Every action the window carries out, searched by its letters.
   { id: 'palette', menu: 'view', accelerator: 'CmdOrCtrl+K' },

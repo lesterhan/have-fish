@@ -55,12 +55,18 @@ describe('the list', () => {
     expect(Object.keys(copy.actions.labels).filter((id) => !ids.includes(id))).toEqual([])
   })
 
-  test('P and R are keys the window takes, under Edit beside Delete', () => {
+  test('P, R and G are keys the window takes, under Edit beside Delete', () => {
     const edit = ACTIONS.filter((a) => a.menu === 'edit').map((a) => a.id)
-    expect(edit.slice(edit.indexOf('remove'))).toEqual(['remove', 'postings', 'refile'])
+    expect(edit.slice(edit.indexOf('remove'))).toEqual([
+      'remove',
+      'postings',
+      'refile',
+      'fixGuesses',
+    ])
     for (const [id, key] of [
       ['postings', 'P'],
       ['refile', 'R'],
+      ['fixGuesses', 'G'],
     ] as const) {
       expect(actionFor(id)).toMatchObject({ accelerator: key, windowKey: true })
     }

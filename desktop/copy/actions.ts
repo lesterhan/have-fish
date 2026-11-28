@@ -17,6 +17,7 @@ const labels: { [A in ActionId]: string } = {
   remove: 'Remove spend',
   postings: 'Show or hide postings',
   refile: 'Refile spend',
+  fixGuesses: 'Fix guessed rates',
   palette: 'Do anything…',
   showLedger: 'Ledger',
   showAccounts: 'Accounts',
