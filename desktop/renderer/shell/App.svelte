@@ -11,8 +11,8 @@
   import Palette from './Palette.svelte'
   import { type PaletteItem, paletteItems } from './palette'
   import Sidebar from './Sidebar.svelte'
-  import { listsSpends, PLACES, showHandlers, shownBy } from './places'
-  import type { Place, PlaceView, SpendView } from './places'
+  import { PLACES, placeHandlers, showHandlers, shownBy } from './places'
+  import type { Place, PlaceView } from './places'
   import { wordsFor } from '../ledger/refusals'
   import { MAC } from '../shortcuts'
   import { spendActions } from '../ledger/spendActions'
@@ -36,11 +36,6 @@
   const fieldUndo = new FieldUndo()
   let told: Typing = { undo: false, redo: false }
 
-  /** An action on spends, which means nothing where spends aren't showing. */
-  const whereSpendsShow = (act: (p: SpendView) => unknown) => () => {
-    if (listsSpends(place)) void act(views[place])
-  }
-
   /** Every action the window carries out: the menu's, and the palette's. */
   const handlers = {
     palette: () => void togglePalette(),
@@ -48,9 +43,7 @@
     addAccount,
     undo,
     redo,
-    remove: whereSpendsShow((p) => p.remove()),
-    postings: whereSpendsShow((p) => p.postings()),
-    refile: whereSpendsShow((p) => p.refile()),
+    ...placeHandlers(() => place, views),
     ...showHandlers((p) => void go(p)),
     // Main remembers the density and the window sets it on the page; the stylesheet does the rest.
     densityCompact: () => void setDensity('compact'),

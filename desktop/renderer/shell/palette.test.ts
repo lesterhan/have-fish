@@ -15,6 +15,7 @@ describe('the palette’s actions', () => {
       'actions: Remove spend',
       'actions: Show or hide postings',
       'actions: Refile spend',
+      'actions: Fix guessed rates',
       'goTo: Ledger',
       'goTo: Accounts',
       'goTo: Reports',

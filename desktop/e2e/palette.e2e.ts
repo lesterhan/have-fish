@@ -36,6 +36,8 @@ describe('do anything from Ctrl+K', () => {
     const { page, press } = await launch(aHome())
     await writeDown(page, '4.50', 'Coffee')
     await expect.poll(() => rows(page)).toHaveLength(1)
+    // Tall enough for every action: the list draws a row only where it shows.
+    await page.setViewportSize({ width: 960, height: 1200 })
 
     await open(page, press)
 
@@ -49,6 +51,7 @@ describe('do anything from Ctrl+K', () => {
       'Actions: Remove spend Delete',
     ])
     expect(all).toContain('Go to: Reports Ctrl+3')
+    expect(all).toContain('Actions: Fix guessed rates G')
     expect(all).toContain('Go to: Settings Ctrl+,')
     expect(all).toContain('Settings: Follow the system')
     // The window behind is blurred and dimmed.

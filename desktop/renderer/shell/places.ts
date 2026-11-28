@@ -25,6 +25,12 @@ export type SpendView = PlaceView & {
   postings(): void
 }
 
+/** Reports, which opens the guessed rates behind its selected row too. */
+export type ReportsView = SpendView & {
+  /** The selected row's guessed rates, as a click on its change opens them; none if no guess. */
+  fixGuesses(): void
+}
+
 /** The action that goes to each place, so the sidebar can show its shortcut. */
 export const SHOW = {
   ledger: 'showLedger',
@@ -48,6 +54,28 @@ export function showHandlers(go: (place: Place) => void): Record<ShowAction, () 
     ShowAction,
     () => void
   >
+}
+
+/** The places whose lists the actions below reach. */
+type Listing = { ledger: SpendView; reports: ReportsView }
+
+/**
+ * A handler for each action on what a place lists, each doing nothing where it means nothing:
+ * Remove, Refile and Show postings where spends show, Fix guessed rates in Reports alone.
+ */
+export function placeHandlers(here: () => Place, views: Listing) {
+  const whereSpendsShow = (act: (p: SpendView) => unknown) => () => {
+    const place = here()
+    if (listsSpends(place)) void act(views[place])
+  }
+  return {
+    remove: whereSpendsShow((p) => p.remove()),
+    postings: whereSpendsShow((p) => p.postings()),
+    refile: whereSpendsShow((p) => p.refile()),
+    fixGuesses: () => {
+      if (here() === 'reports') views.reports.fixGuesses()
+    },
+  }
 }
 
 /**

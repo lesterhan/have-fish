@@ -18,7 +18,6 @@
     spentOf,
     sumText,
     thisWeek,
-    treeKey,
     treeRows,
     type Week,
     weekAfter,
@@ -147,6 +146,11 @@
     card?.togglePostings()
   }
 
+  /** G from the menu: the selected row's guessed rates, unless their popover is open. */
+  export function fixGuesses() {
+    if (fixing === null) tree.fixSelected()
+  }
+
   /** Coming here from another place: the tree. */
   export function focus() {
     tree.focus()
@@ -194,16 +198,6 @@
     if (row === undefined) return
     if (row.key === selectedKey && row.opens) toggle(row.category)
     else selectedKey = key
-  }
-
-  /** The tree's keys: → and ← open and close, Enter too; the rest move the selection. */
-  function onkey(event: KeyboardEvent): boolean {
-    const move = treeKey(rows, selectedKey, event.key)
-    if (move === null) return false
-    event.preventDefault()
-    if ('toggle' in move) toggle(move.toggle)
-    else selectedKey = move.active
-    return true
   }
 
   let removing = false
@@ -271,7 +265,7 @@
       {selectedKey}
       onpick={pick}
       onselect={(key) => (selectedKey = key)}
-      {onkey}
+      ontoggle={toggle}
       onguess={openGuesses}
     />
     {#if fixing !== null}

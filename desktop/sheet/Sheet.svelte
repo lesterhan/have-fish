@@ -280,7 +280,7 @@
         selectedKey="category:food"
         onpick={() => {}}
         onselect={() => {}}
-        onkey={() => false}
+        ontoggle={() => {}}
         onguess={() => {}}
       /></div>
   </section>

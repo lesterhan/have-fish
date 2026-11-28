@@ -22,6 +22,7 @@ import {
   rows,
   selectedRow,
   shownDay,
+  twoFrames,
   WRITE,
 } from './app'
 
@@ -213,9 +214,7 @@ describe('an exchange refused or taken back', () => {
 
     await page.keyboard.press('r')
     // Two frames: past the tick that would draw the picker.
-    await page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-    )
+    await twoFrames(page)
 
     expect(await page.locator(`${LEDGER} ${TO_PICKER}`).count()).toBe(0)
   })

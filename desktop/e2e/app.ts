@@ -198,6 +198,12 @@ export async function openComposer(page: Page): Promise<void> {
   )
 }
 
+/** Two animation frames: past the tick that would draw a layer. */
+export const twoFrames = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+
 // Where the cursor is. A test polls these, since it lands a flush after the key that moves it.
 
 /** The name of the control holding the cursor, else its tag: `amount`, or `OL`. */

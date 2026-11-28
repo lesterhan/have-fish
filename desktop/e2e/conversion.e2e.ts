@@ -28,12 +28,14 @@ import {
   openSelected,
   PANE,
   pickPath,
+  type Running,
   reportSums,
   reportTree,
   rows,
   shownDay,
   spendCells,
   treeRow,
+  twoFrames,
   WRITE,
 } from './app'
 
@@ -106,7 +108,8 @@ async function change(page: Page, part: string, typed: string) {
 
 /**
  * `amount` from a cash wallet kept to `currency`, no rate anywhere. `on` is its day, today when
- * left out; a second spend from the wallet passes `addWallet` false.
+ * left out; a second spend from the wallet passes `addWallet` false. `to` is its To, Unsorted
+ * when left out.
  */
 async function fromWallet(
   page: Page,
@@ -115,6 +118,7 @@ async function fromWallet(
   amount: string,
   on = '',
   addWallet = true,
+  to = '',
 ) {
   const before = (await rows(page)).length
   if (addWallet) await addAccount(page, wallet, 'cash', currency)
@@ -122,6 +126,7 @@ async function fromWallet(
   await pickPath(page, `${WRITE} input[name=from]`, wallet)
   await page.fill(AMOUNT, amount)
   if (on !== '') await page.fill(`${WRITE} input[name=date]`, on)
+  if (to !== '') await pickPath(page, `${WRITE} input[name=to]`, to)
   await page.press(AMOUNT, 'Enter')
   await page.keyboard.press('Escape')
   await expect.poll(() => rows(page)).toHaveLength(before + 1)
@@ -223,6 +228,16 @@ async function aYenWeekAndTheOneBefore(env: Record<string, string> = {}): Promis
   await page.setViewportSize({ width: 1440, height: 900 })
   await goTo(page, 'Reports')
   return page
+}
+
+/** Yen seven days back and 10 EUR from purse today, neither with a rate, in Reports at 1440. */
+async function aWeekOfTwoGuesses(): Promise<Running> {
+  const running = await launch(aHome())
+  await yenFromCash(running.page, daysAgo(7))
+  await fromWallet(running.page, 'purse', 'EUR', '10', today())
+  await running.page.setViewportSize({ width: 1440, height: 900 })
+  await goTo(running.page, 'Reports')
+  return running
 }
 
 /**
@@ -1126,6 +1141,131 @@ describe('fixing a guessed rate in Reports', () => {
     await row.locator('[data-cell=shown] [data-guessed]').click()
 
     await expect.poll(() => row.getAttribute('aria-selected')).toBe('false')
+  })
+})
+
+describe('fixing a guessed rate from the keys', () => {
+  /** Unsorted, the tree's only row, selected with ↓. */
+  async function selectUnsorted(page: Page) {
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+  }
+
+  /** Unsorted, the tree's only row, selected with ↓, then G: the popover it opens. */
+  async function gOnUnsorted(page: Page): Promise<Locator> {
+    await selectUnsorted(page)
+    await page.keyboard.press('g')
+    return guesses(page)
+  }
+
+  /** Ctrl+K, `fix`, Enter: the selected row's popover. */
+  async function fixFromPalette(page: Page, press: (keys: string) => void): Promise<Locator> {
+    press('ctrl+k')
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.palette.label} palette`)
+    await page.keyboard.type('fix')
+    await page.keyboard.press('Enter')
+    return guesses(page)
+  }
+
+  /** 12 CAD to food from a CAD wallet, beside today's yen, in Reports: food guesses nothing. */
+  async function aFoodRowBesideTheYen(): Promise<Page> {
+    const { page } = await launch(aHome())
+    await yenFromCash(page)
+    await fromWallet(page, 'wallet', 'CAD', '12', '', true, 'food')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+    return page
+  }
+
+  test('G on a row the weeks guessed lists both weeks’ guessed currencies', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+
+    const popover = await gOnUnsorted(page)
+
+    await expect
+      .poll(() => labelsOf(popover))
+      .toEqual([copy.reports.guesses.missing('JPY'), copy.reports.guesses.missing('EUR')])
+  })
+
+  test('G hangs the popover from the row’s change', async () => {
+    const page = await aYenWeek()
+
+    const popover = await gOnUnsorted(page)
+    const change = treeRow(page, 'Unsorted').locator('[data-cell=change] [data-guessed]')
+
+    await expect
+      .poll(async () => Math.round((await popover.boundingBox())?.x ?? -1))
+      .toBe(Math.round((await change.boundingBox())?.x ?? -1))
+  })
+
+  test('G puts the cursor in the popover’s first field', async () => {
+    const page = await aYenWeek()
+    await gOnUnsorted(page)
+
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} INPUT`)
+  })
+
+  test('Escape after G gives the tree the cursor back', async () => {
+    const page = await aYenWeek()
+    const popover = await gOnUnsorted(page)
+    await expect.poll(() => popover.count()).toBe(1)
+
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+  })
+
+  test('G with no row selected opens nothing, and the tree keeps the cursor', async () => {
+    const page = await aYenWeek()
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('false')
+
+    await page.keyboard.press('g')
+    await twoFrames(page)
+
+    expect(await guesses(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+  })
+
+  test('G on a row that guessed nothing opens nothing, though another row guessed', async () => {
+    const page = await aFoodRowBesideTheYen()
+    await treeRow(page, 'expenses food').click()
+    await page.getByRole('tree', { name: copy.reports.tree.label }).focus()
+    await expect
+      .poll(() => treeRow(page, 'expenses food').getAttribute('aria-selected'))
+      .toBe('true')
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=change] [data-guessed]').count())
+      .toBe(1)
+
+    await page.keyboard.press('g')
+    await twoFrames(page)
+
+    expect(await guesses(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+  })
+
+  test('Fix guessed rates from Ctrl+K opens the selected row’s popover', async () => {
+    const { page, press } = await aWeekOfTwoGuesses()
+    await selectUnsorted(page)
+
+    const popover = await fixFromPalette(page, press)
+
+    await expect.poll(() => popover.count()).toBe(1)
+  })
+
+  test('Fix guessed rates from Ctrl+K, with the cursor in the spends list, opens the selected row’s popover', async () => {
+    const { page, press } = await aWeekOfTwoGuesses()
+    await selectUnsorted(page)
+    await page
+      .locator(`ol[aria-label="${copy.reports.spends.label}"] [role=option]`)
+      .first()
+      .click()
+
+    const popover = await fixFromPalette(page, press)
+
+    await expect.poll(() => popover.count()).toBe(1)
   })
 })
 

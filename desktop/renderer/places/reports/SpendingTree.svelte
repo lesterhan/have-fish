@@ -17,6 +17,7 @@
     lookOf,
     moneyOf,
     treeColumnsOf,
+    treeKey,
     type TreeRow,
   } from './report'
   import Empty from '../../parts/Empty.svelte'
@@ -24,6 +25,7 @@
   import Listbox from '../../parts/Listbox.svelte'
   import Money from '../../parts/Money.svelte'
   import Path from '../../parts/Path.svelte'
+  import { windowKeyOf } from '../../shortcuts'
   import type { Snippet } from 'svelte'
 
   type Props = {
@@ -42,14 +44,17 @@
     onpick: (key: string) => void
     /** The keys moved the selection to another row. */
     onselect: (key: string) => void
-    onkey: (event: KeyboardEvent) => boolean
+    /** The keys opened or closed a category. */
+    ontoggle: (category: string) => void
     /** A guessed figure clicked: its element, and which row and week it sums. */
     onguess: (anchor: HTMLElement, figure: GuessedFigure) => void
   }
-  let { rows, sums, currency, thisWeek, selectedKey, onpick, onselect, onkey, onguess }: Props =
+  let { rows, sums, currency, thisWeek, selectedKey, onpick, onselect, ontoggle, onguess }: Props =
     $props()
 
   let listbox: ReturnType<typeof Listbox<TreeRow>>
+  /** The tree drawn, where G finds the selected row's change. */
+  let box: HTMLDivElement
   // The tree's width, not the window's: beside the spends it runs out first, and Last week goes
   // before a name does.
   let width = $state(0)
@@ -69,6 +74,29 @@
 
   export function focus() {
     listbox.focus()
+  }
+
+  /** The tree's keys: → and ← open and close, Enter too; G opens the row's guessed rates. */
+  function onkey(event: KeyboardEvent): boolean {
+    if (windowKeyOf(event) === 'fixGuesses') {
+      event.preventDefault()
+      fixSelected()
+      return true
+    }
+    const move = treeKey(rows, selectedKey, event.key)
+    if (move === null) return false
+    event.preventDefault()
+    if ('toggle' in move) ontoggle(move.toggle)
+    else onselect(move.active)
+    return true
+  }
+
+  /** G: a click on the selected row's change, where it is a guess; nothing anywhere else. */
+  export function fixSelected() {
+    const row = [...box.querySelectorAll<HTMLElement>('[data-id]')].find(
+      (r) => r.dataset.id === selectedKey,
+    )
+    row?.querySelector<HTMLElement>('[data-cell=change] [data-guessed]')?.click()
   }
 
   /** A guessed figure clicked: the popover opens from it, and the click goes no further. */
@@ -136,7 +164,7 @@
   {@render atFigure(at, changeMark, changeText)}
 {/snippet}
 
-<div class="tree" bind:clientWidth={width}>
+<div class="tree" bind:this={box} bind:clientWidth={width}>
   <Headings columns={shown.template} names={headings} />
   <Listbox
     bind:this={listbox}

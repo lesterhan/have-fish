@@ -62,7 +62,7 @@ describe('refiling a spend from the list', () => {
     await expect.poll(() => row(page, 'Coffee').innerText()).toContain('food:coffee')
   })
 
-  test('R and P typed in a field are letters, never Refile or Show postings', async () => {
+  test('R, P and G typed in a field are letters, never Refile, Show postings or Fix guessed rates', async () => {
     const { page, press } = await launch(aHome())
     await writeIn(page, '4', 'Coffee', 'food:coffee')
     await openComposer(page)
@@ -71,7 +71,8 @@ describe('refiling a spend from the list', () => {
     // Through xdotool, as the menu would see them.
     press('r')
     press('p')
-    await expect.poll(() => page.inputValue(`${WRITE} input[name=description]`)).toBe('rp')
+    press('g')
+    await expect.poll(() => page.inputValue(`${WRITE} input[name=description]`)).toBe('rpg')
     expect(await page.locator(REFILE).count()).toBe(0)
   })
 
