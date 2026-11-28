@@ -35,6 +35,7 @@ import {
   shownDay,
   spendCells,
   treeRow,
+  twoFrames,
   WRITE,
 } from './app'
 
@@ -1144,19 +1145,27 @@ describe('fixing a guessed rate in Reports', () => {
 })
 
 describe('fixing a guessed rate from the keys', () => {
-  /** Unsorted, the tree's only row, selected with ↓, then G: the popover it opens. */
-  async function gOnUnsorted(page: Page): Promise<Locator> {
+  /** Unsorted, the tree's only row, selected with ↓. */
+  async function selectUnsorted(page: Page) {
     await page.keyboard.press('ArrowDown')
     await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+  }
+
+  /** Unsorted, the tree's only row, selected with ↓, then G: the popover it opens. */
+  async function gOnUnsorted(page: Page): Promise<Locator> {
+    await selectUnsorted(page)
     await page.keyboard.press('g')
     return guesses(page)
   }
 
-  /** Two frames: past the tick that would draw the popover. */
-  const twoFrames = (page: Page) =>
-    page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-    )
+  /** Ctrl+K, `fix`, Enter: the selected row's popover. */
+  async function fixFromPalette(page: Page, press: (keys: string) => void): Promise<Locator> {
+    press('ctrl+k')
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.palette.label} palette`)
+    await page.keyboard.type('fix')
+    await page.keyboard.press('Enter')
+    return guesses(page)
+  }
 
   /** 12 CAD to food from a CAD wallet, beside today's yen, in Reports: food guesses nothing. */
   async function aFoodRowBesideTheYen(): Promise<Page> {
@@ -1239,32 +1248,24 @@ describe('fixing a guessed rate from the keys', () => {
 
   test('Fix guessed rates from Ctrl+K opens the selected row’s popover', async () => {
     const { page, press } = await aWeekOfTwoGuesses()
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+    await selectUnsorted(page)
 
-    press('ctrl+k')
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.palette.label} palette`)
-    await page.keyboard.type('fix')
-    await page.keyboard.press('Enter')
+    const popover = await fixFromPalette(page, press)
 
-    await expect.poll(() => guesses(page).count()).toBe(1)
+    await expect.poll(() => popover.count()).toBe(1)
   })
 
   test('Fix guessed rates from Ctrl+K, with the cursor in the spends list, opens the selected row’s popover', async () => {
     const { page, press } = await aWeekOfTwoGuesses()
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+    await selectUnsorted(page)
     await page
       .locator(`ol[aria-label="${copy.reports.spends.label}"] [role=option]`)
       .first()
       .click()
 
-    press('ctrl+k')
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.palette.label} palette`)
-    await page.keyboard.type('fix')
-    await page.keyboard.press('Enter')
+    const popover = await fixFromPalette(page, press)
 
-    await expect.poll(() => guesses(page).count()).toBe(1)
+    await expect.poll(() => popover.count()).toBe(1)
   })
 })
 

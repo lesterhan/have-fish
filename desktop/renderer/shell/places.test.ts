@@ -80,10 +80,13 @@ describe('placeHandlers', () => {
     remove: vi.fn(),
     refile: vi.fn(),
     postings: vi.fn(),
+    fixGuesses: vi.fn(),
   })
-  /** Each place App can ask, every method a spy; Reports' with Fix guessed rates too. */
-  const listing = () => ({ ledger: spending(), reports: { ...spending(), fixGuesses: vi.fn() } })
+  /** Each place App can ask, every method a spy, Fix guessed rates included on both. */
+  const listing = () => ({ ledger: spending(), reports: spending() })
   const listActions = ['remove', 'postings', 'refile'] as const
+  /** Every action placeHandlers carries out for a place's list, Fix guessed rates last. */
+  const handled = [...listActions, 'fixGuesses'] as const
   const listPlaces = ['ledger', 'reports'] as const
 
   test('Fix guessed rates in Reports asks Reports for its selected row’s', () => {
@@ -124,24 +127,28 @@ describe('placeHandlers', () => {
     },
   )
 
-  test('the place is read when the action runs, not when the handlers are made', () => {
-    let place: Place = 'ledger'
+  test.each(handled)('the place is read when %s runs, not when the handlers are made', (action) => {
+    let place: Place = 'accounts'
     const v = listing()
     const handlers = placeHandlers(() => place, v)
 
     place = 'reports'
-    handlers.fixGuesses()
+    handlers[action]()
 
-    expect(v.reports.fixGuesses).toHaveBeenCalledOnce()
+    expect(v.reports[action]).toHaveBeenCalledOnce()
+    expect(v.ledger[action]).not.toHaveBeenCalled()
   })
 
-  test('views filled in after the handlers are made are the ones they reach', () => {
-    const views = {} as Parameters<typeof placeHandlers>[1]
-    const handlers = placeHandlers(() => 'reports', views)
+  test.each(handled)(
+    'views filled in after the handlers are made are the ones %s reaches',
+    (action) => {
+      const views = {} as Parameters<typeof placeHandlers>[1]
+      const handlers = placeHandlers(() => 'reports', views)
 
-    Object.assign(views, listing())
-    handlers.fixGuesses()
+      Object.assign(views, listing())
+      handlers[action]()
 
-    expect(views.reports.fixGuesses).toHaveBeenCalledOnce()
-  })
+      expect(views.reports[action]).toHaveBeenCalledOnce()
+    },
+  )
 })
