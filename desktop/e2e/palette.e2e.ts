@@ -10,7 +10,7 @@ const PALETTE = 'role=dialog[name="Do anything"]'
 const INPUT = `${PALETTE} >> input[name=palette]`
 const LIST = `${PALETTE} >> ol[aria-label=Actions]`
 
-/** Each action listed, under its heading: `Actions: New spend Ctrl+N`. */
+/** Each action listed, under its heading: `Actions: New spend Ctrl N`. */
 const listed = (page: Page) =>
   page.locator(`${LIST} [role=option]`).evaluateAll((items) => {
     let heading = ''
@@ -43,16 +43,16 @@ describe('do anything from Ctrl+K', () => {
 
     const all = await listed(page)
     expect(all.slice(0, 5)).toEqual([
-      'Actions: New spend Ctrl+N',
-      'Actions: Add account Ctrl+Shift+N',
+      'Actions: New spend Ctrl N',
+      'Actions: Add account Ctrl Shift N',
       // Undo names its step, as the menu does.
-      'Actions: Undo write Coffee Ctrl+Z',
-      'Actions: Redo Ctrl+Shift+Z',
+      'Actions: Undo write Coffee Ctrl Z',
+      'Actions: Redo Ctrl Shift Z',
       'Actions: Remove spend Delete',
     ])
-    expect(all).toContain('Go to: Reports Ctrl+3')
+    expect(all).toContain('Go to: Reports Ctrl 3')
     expect(all).toContain('Actions: Fix guessed rates G')
-    expect(all).toContain('Go to: Settings Ctrl+,')
+    expect(all).toContain('Go to: Settings Ctrl ,')
     expect(all).toContain('Settings: Follow the system')
     // The window behind is blurred and dimmed.
     const behind = await page
@@ -68,7 +68,7 @@ describe('do anything from Ctrl+K', () => {
     await page.keyboard.type('accou')
     await expect
       .poll(() => listed(page))
-      .toEqual(['Actions: Add account Ctrl+Shift+N', 'Go to: Accounts Ctrl+2'])
+      .toEqual(['Actions: Add account Ctrl Shift N', 'Go to: Accounts Ctrl 2'])
     // The letters typed are marked.
     expect(await page.locator(`${LIST} [role=option] mark`).first().textContent()).toBe('A')
 

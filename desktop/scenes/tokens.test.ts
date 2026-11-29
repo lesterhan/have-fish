@@ -44,7 +44,7 @@ describe('tokensIn', () => {
 
   test('reads every token of tokens.css but the colours', () => {
     const tokens = tokensIn(tokensCss)
-    expect(tokens).toHaveLength(48)
+    expect(tokens).toHaveLength(49)
     expect(tokens[0]).toEqual({
       name: '--font',
       value: "'IBM Plex Sans Variable', system-ui, sans-serif",
@@ -69,6 +69,7 @@ describe('groupsOf', () => {
           '--font-serif',
           '--font-figures',
           '--font-code',
+          '--text-cap',
           '--text-key',
           '--text-small',
           '--text-quiet',
@@ -164,7 +165,7 @@ describe('styleOf', () => {
   test("sets a changed field's value and clears every other field", () => {
     const style = styleOf(fields, { '--space-2': '10px' })
     expect(Object.keys(style)).toEqual(fields.map((token) => token.name))
-    expect(Object.keys(style)).toHaveLength(21)
+    expect(Object.keys(style)).toHaveLength(22)
     expect(Object.entries(style).filter(([, value]) => value !== '')).toEqual([
       ['--space-2', '10px'],
     ])

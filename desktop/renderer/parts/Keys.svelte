@@ -1,27 +1,58 @@
 <script lang="ts">
-  // An action's shortcut as a keycap. The control it labels carries `aria-keyshortcuts`, so the
-  // cap is hidden from a screen reader, which would say it twice. It takes the ink of where it
-  // sits, which the contract checks; a fainter one would be a token (see #607).
+  // An action's shortcut as a keycap per key, no `+` between them. The control it labels carries
+  // `aria-keyshortcuts`, so the caps are hidden from a screen reader, which would say it twice.
+  // It takes the ink of where it sits, which the contract checks; a fainter one would be a token
+  // (see #607).
   import type { KeyedActionId } from '../../shared/actions'
-  import { MAC, shortcutText } from '../shortcuts'
+  import { MAC, shortcutCaps } from '../shortcuts'
 
   /** An action's shortcut; or `key`, a list's own key that no menu has, such as Enter. */
   let { action, key }: { action: KeyedActionId; key?: never } | { action?: never; key: string } =
     $props()
+
+  const caps = $derived(action ? shortcutCaps(action, MAC) : [key])
 </script>
 
-<kbd aria-hidden="true">{action ? shortcutText(action, MAC) : key}</kbd>
+<span class="keys" aria-hidden="true">
+  {#each caps as cap, i (i)}{#if i > 0}{' '}{/if}<kbd class:named={(cap ?? '').length > 1}
+      >{cap}</kbd
+    >{/each}
+</span>
 
 <style>
+  /* The caps sit in a row, a hair apart, centred on the words beside them. */
+  .keys {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
   kbd {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    block-size: 17px;
+    min-inline-size: 1.35em;
     padding: 0 var(--space-1);
-    border: var(--border-width) solid color-mix(in oklab, currentColor 35%, transparent);
+    border: var(--border-width) solid color-mix(in oklab, currentColor 28%, transparent);
+    border-block-end-width: 2px;
+    border-block-end-color: color-mix(in oklab, currentColor 45%, transparent);
     border-radius: var(--radius-chip);
     font-family: var(--font-figures);
     font-size: var(--text-key);
     font-variant-numeric: tabular-nums;
-    line-height: var(--line-height);
+    line-height: 1;
     white-space: nowrap;
+  }
+
+  /* A key spelled out — Ctrl, Shift, Enter, Esc, Tab — steps back: a smaller letter in a tighter
+     cap, so it takes less of the row than a single key that does the work. */
+  kbd.named {
+    min-inline-size: 0;
+    padding: 0 3px;
+    font-size: var(--text-cap);
   }
 </style>

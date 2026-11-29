@@ -23,11 +23,19 @@ const WINDOW_KEYS = ACTIONS.filter((a) => 'windowKey' in a)
 /** A letter in capitals, as keyboards print it; a named key as it's spelled: `Delete`. */
 const keyName = (key: string) => (key.length === 1 ? key.toUpperCase() : key)
 
-/** `Ctrl+S` on Linux and Windows, `⌘S` on macOS. */
-export function shortcutText(id: KeyedActionId, mac: boolean): string {
+/** The caps a hint shows, the modifiers first and the key last: `['Ctrl', 'S']` on Linux and
+ *  Windows, `['⌘', 'S']` on macOS. */
+export function shortcutCaps(id: KeyedActionId, mac: boolean): string[] {
   const { modifiers, key } = keysOf(id, mac)
-  if (mac) return [...modifiers.map((m) => SYMBOLS[m]), MAC_KEYS[key] ?? key].join('')
-  return [...modifiers.map((m) => copy.actions.keys[m === 'cmd' ? 'ctrl' : m]), key].join('+')
+  const held = mac
+    ? modifiers.map((m) => SYMBOLS[m])
+    : modifiers.map((m) => copy.actions.keys[m === 'cmd' ? 'ctrl' : m])
+  return [...held, mac ? (MAC_KEYS[key] ?? key) : key]
+}
+
+/** `Ctrl+S` on Linux and Windows, `⌘S` on macOS: the keys as a sentence's worth of text. */
+export function shortcutText(id: KeyedActionId, mac: boolean): string {
+  return shortcutCaps(id, mac).join(mac ? '' : '+')
 }
 
 /** `Control+S` on Linux and Windows, `Meta+S` on macOS. */

@@ -1,6 +1,20 @@
 import { describe, expect, test } from 'vitest'
 import { ACTIONS } from '../shared/actions'
-import { ariaShortcut, shortcutText, windowKeyOf } from './shortcuts'
+import { ariaShortcut, shortcutCaps, shortcutText, windowKeyOf } from './shortcuts'
+
+describe('shortcutCaps', () => {
+  test('a cap a key, with no plus between them', () => {
+    expect(shortcutCaps('newSpend', false)).toEqual(['Ctrl', 'N'])
+    expect(shortcutCaps('redo', false)).toEqual(['Ctrl', 'Shift', 'Z'])
+    expect(shortcutCaps('remove', false)).toEqual(['Delete'])
+  })
+
+  test('macOS puts each symbol in its own cap', () => {
+    expect(shortcutCaps('newSpend', true)).toEqual(['⌘', 'N'])
+    expect(shortcutCaps('redo', true)).toEqual(['⇧', '⌘', 'Z'])
+    expect(shortcutCaps('remove', true)).toEqual(['⌦'])
+  })
+})
 
 describe('shortcutText', () => {
   test('Linux and Windows spell the modifiers out', () => {
