@@ -40,12 +40,22 @@
     border: var(--border-width) solid color-mix(in oklab, currentColor 28%, transparent);
     border-block-end-width: 2px;
     border-block-end-color: color-mix(in oklab, currentColor 45%, transparent);
+    border-block-start-color: color-mix(in oklab, currentColor 22%, transparent);
     border-radius: var(--radius-chip);
     font-family: var(--font-figures);
     font-size: var(--text-key);
     font-variant-numeric: tabular-nums;
     line-height: 1;
     white-space: nowrap;
+  }
+
+  /* A key is lit from above: its top edge catches the light and its bottom lies in shadow. On a
+     dark surface that means the light edge is the top one, or a brighter bottom reads as sunk. */
+  @media (prefers-color-scheme: dark) {
+    kbd {
+      border-block-start-color: color-mix(in oklab, currentColor 55%, transparent);
+      border-block-end-color: color-mix(in oklab, currentColor 25%, transparent);
+    }
   }
 
   /* A key spelled out — Ctrl, Shift, Enter, Esc, Tab — steps back: a smaller letter in a tighter
