@@ -41,7 +41,7 @@
   {...rest}
 >
   {@render children()}
-  {#if action}<Keys {action} />{:else if key}<Keys {key} />{/if}
+  {#if action}<Keys {action} accent={variant === 'primary'} />{:else if key}<Keys {key} accent={variant === 'primary'} />{/if}
 </button>
 
 <style>

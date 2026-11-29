@@ -70,10 +70,10 @@ describe('the places', () => {
   test('The places down the left, Settings last; Ctrl+2 and Ctrl+1 go between them', async () => {
     const { page, press } = await launch(aHome())
     expect(await page.locator(`${NAV} button`).allInnerTexts()).toEqual([
-      expect.stringMatching(/^Ledger\s+Ctrl\+1$/),
-      expect.stringMatching(/^Accounts\s+Ctrl\+2$/),
-      expect.stringMatching(/^Reports\s+Ctrl\+3$/),
-      expect.stringMatching(/^Settings\s+Ctrl\+,$/),
+      expect.stringMatching(/^Ledger\s+Ctrl\s+1$/),
+      expect.stringMatching(/^Accounts\s+Ctrl\s+2$/),
+      expect.stringMatching(/^Reports\s+Ctrl\s+3$/),
+      expect.stringMatching(/^Settings\s+Ctrl\s+,$/),
     ])
     expect(await current(page)).toMatch(/^Ledger/)
 
