@@ -65,7 +65,7 @@ describe('do anything from Ctrl+K', () => {
     const { page, press } = await launch(aHome())
     await open(page, press)
 
-    await page.keyboard.type('acc')
+    await page.keyboard.type('accou')
     await expect
       .poll(() => listed(page))
       .toEqual(['Actions: Add account Ctrl+Shift+N', 'Go to: Accounts Ctrl+2'])
@@ -119,7 +119,7 @@ describe('do anything from Ctrl+K', () => {
     await open(page, press)
 
     await page.locator(`${PALETTE} >> text=${copy.palette.close}`).click()
-    await page.keyboard.type('acc')
+    await page.keyboard.type('accou')
 
     await expect.poll(() => focusedIn(page)).toBe('Do anything palette')
     await expect.poll(() => listed(page)).toHaveLength(2)
