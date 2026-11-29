@@ -354,9 +354,11 @@ The desktop app can have themes, colours to start with.
   are no public CSS variables the way Obsidian has them.
 - **Built-ins first, your own later.** The app ships a few built-in themes, each stored as those
   inputs. Making your own is a picker over the same inputs, and it comes later.
-- **The built-ins are Graphite light and Graphite dark**, and following the system picks between
-  them. Both have a warm neutral (hue 75, chroma 0.012) and a lively accent (chroma 0.17): ochre
-  (hue 90) in light, persimmon (hue 38) in dark.
+- **The built-ins are Catppuccin Latte and Catppuccin Mocha**, and following the system picks
+  between them. Each has its flavour's own neutral (Latte hue 264, chroma 0.010; Mocha hue 284,
+  chroma 0.027) and mauve for its accent (hue 297 in light, 305 in dark). Our ladder, not the
+  flavour's palette, fixes the rest: Catppuccin Latte's soft ink and vivid mauve come out darker
+  here, while Mocha is within a shade of its own.
 
 ## What the current app taught
 

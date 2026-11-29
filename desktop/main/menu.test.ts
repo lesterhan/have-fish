@@ -50,7 +50,7 @@ describe('the menu', () => {
       mac: false,
       run: () => {},
       undo: UNDO,
-      theme: 'graphite-dark',
+      theme: 'catppuccin-mocha',
       density: 'regular',
     })
     const themes = (view?.submenu as MenuItemConstructorOptions[] | undefined)?.find(
@@ -58,8 +58,8 @@ describe('the menu', () => {
     )
     const choices = (themes?.submenu ?? []) as MenuItemConstructorOptions[]
     expect(choices.map((c) => [c.label, c.type, c.checked])).toEqual([
-      ['Graphite light', 'radio', false],
-      ['Graphite dark', 'radio', true],
+      ['Catppuccin Latte', 'radio', false],
+      ['Catppuccin Mocha', 'radio', true],
       ['Follow the system', 'radio', false],
     ])
   })
@@ -100,9 +100,9 @@ describe('the menu', () => {
 
   test('choosing a theme runs its action in the window, which sets it', () => {
     const run = vi.fn()
-    const dark = itemsOf(build(true, false, run)).find((i) => i.label === 'Graphite dark')
+    const dark = itemsOf(build(true, false, run)).find((i) => i.label === 'Catppuccin Mocha')
     dark?.click?.(undefined as never, undefined, undefined as never)
-    expect(run).toHaveBeenCalledWith('themeGraphiteDark')
+    expect(run).toHaveBeenCalledWith('themeCatppuccinMocha')
   })
 
   test("choosing a window's action runs it by id", () => {

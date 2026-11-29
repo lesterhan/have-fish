@@ -79,8 +79,8 @@ export const ACTIONS = [
   { id: 'densityLarge', menu: 'view', density: 'large' },
 
   // The built-in themes, then following the system between them.
-  { id: 'themeGraphiteLight', menu: 'view', theme: 'graphite-light', grouped: 'apart' },
-  { id: 'themeGraphiteDark', menu: 'view', theme: 'graphite-dark' },
+  { id: 'themeCatppuccinLatte', menu: 'view', theme: 'catppuccin-latte', grouped: 'apart' },
+  { id: 'themeCatppuccinMocha', menu: 'view', theme: 'catppuccin-mocha' },
   { id: 'themeSystem', menu: 'view', theme: 'system' },
 ] as const satisfies readonly Action[]
 

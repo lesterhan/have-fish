@@ -162,7 +162,7 @@ describe('do anything from Ctrl+K', () => {
     const { page, press } = await launch(aHome())
     await open(page, press)
 
-    await page.keyboard.type('graphite dark')
+    await page.keyboard.type('catppuccin mocha')
     await page.keyboard.press('Enter')
 
     await page.waitForSelector(PALETTE, { state: 'detached' })

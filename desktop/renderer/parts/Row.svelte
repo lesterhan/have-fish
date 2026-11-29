@@ -122,6 +122,15 @@
     background: var(--color-selected);
   }
 
+  /* A selected row's tint washes out a path's tag, so its account cells lift onto the card. */
+  li[aria-selected='true']:not(.open) :global([data-cell='from']),
+  li[aria-selected='true']:not(.open) :global([data-cell='to']) {
+    padding-inline: var(--space-1);
+    margin-inline: calc(-1 * var(--space-1));
+    background: var(--color-card);
+    border-radius: var(--radius-control);
+  }
+
   :global(ol:focus) > li[aria-selected='true'] {
     box-shadow: inset 3px 0 0 var(--color-accent);
   }

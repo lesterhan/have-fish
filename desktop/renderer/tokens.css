@@ -120,60 +120,60 @@
 
 /* The colours, from the built-in themes: `bun run themes` writes them. Never by hand. */
 :root {
-  --color-sidebar: #e3ddd5;
-  --color-background: #fffbf7;
-  --color-band: #f3ede5;
-  --color-selected: #f3e3b7;
-  --color-rule: #e1dbd4;
-  --color-border: #847f78;
-  --color-bar: #71675a;
-  --color-muted: #605b55;
-  --color-text: #1e1a14;
-  --color-accent: #705800;
-  --color-accent-hover: #7c6100;
-  --color-on-accent: #fefbf8;
-  --color-in: #146d34;
+  --color-sidebar: #dbdee5;
+  --color-background: #fafcff;
+  --color-band: #eaeef5;
+  --color-selected: #e7deff;
+  --color-rule: #d9dce3;
+  --color-border: #7d8086;
+  --color-bar: #636975;
+  --color-muted: #595c62;
+  --color-text: #181b1f;
+  --color-accent: #673dac;
+  --color-accent-hover: #7147b8;
+  --color-on-accent: #fafcff;
+  --color-in: #256c2c;
   --color-error: #ac312c;
-  --color-assets: #006787;
-  --color-liabilities: #924500;
-  --color-expenses: #724695;
-  --color-income: #067132;
-  --color-card: #fbf3e2;
-  --color-notice: #fbede8;
-  --color-assets-tint: #dbe6ea;
-  --color-liabilities-tint: #f1e1d5;
-  --color-expenses-tint: #eae1e9;
-  --color-income-tint: #dfe7d9;
-  --color-accent-cap: #998756;
+  --color-assets: #215da5;
+  --color-liabilities: #825100;
+  --color-expenses: #913968;
+  --color-income: #207029;
+  --color-card: #f4f2ff;
+  --color-notice: #f6eef0;
+  --color-assets-tint: #dbe5f4;
+  --color-liabilities-tint: #ebe2db;
+  --color-expenses-tint: #ede0e9;
+  --color-income-tint: #dbe8e1;
+  --color-accent-cap: #8f77c8;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-sidebar: #0e0a06;
-    --color-background: #1d1913;
-    --color-band: #28241e;
-    --color-selected: #472216;
-    --color-rule: #34302a;
-    --color-border: #76716a;
-    --color-bar: #a19788;
-    --color-muted: #b2ada6;
-    --color-text: #f2ece4;
-    --color-accent: #ff8762;
-    --color-accent-hover: #ff9574;
-    --color-on-accent: #13110f;
-    --color-in: #79ca8b;
+    --color-sidebar: #0a0916;
+    --color-background: #181826;
+    --color-band: #232331;
+    --color-selected: #352546;
+    --color-rule: #2f2f3e;
+    --color-border: #6f7081;
+    --color-bar: #9494b9;
+    --color-muted: #abacbf;
+    --color-text: #eaebff;
+    --color-accent: #c691ff;
+    --color-accent-hover: #cb9dff;
+    --color-on-accent: #111114;
+    --color-in: #82c984;
     --color-error: #ff7f73;
-    --color-assets: #47c7f8;
-    --color-liabilities: #f99e65;
-    --color-expenses: #cea0f7;
-    --color-income: #76cf8a;
-    --color-card: #2b1c15;
-    --color-notice: #2a1f19;
-    --color-assets-tint: #272e2e;
-    --color-liabilities-tint: #37291e;
-    --color-expenses-tint: #322a2e;
-    --color-income-tint: #2a2e22;
-    --color-accent-cap: #9d5841;
+    --color-assets: #85baff;
+    --color-liabilities: #eca851;
+    --color-expenses: #f594c3;
+    --color-income: #80cd82;
+    --color-card: #211c30;
+    --color-notice: #261f2b;
+    --color-assets-tint: #252b41;
+    --color-liabilities-tint: #312a2f;
+    --color-expenses-tint: #322739;
+    --color-income-tint: #252e33;
+    --color-accent-cap: #7a5da0;
   }
 }
 /* End of the colours. */

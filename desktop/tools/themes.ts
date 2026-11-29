@@ -1,5 +1,5 @@
-// Writes the built-in themes' colours into `renderer/tokens.css`: Graphite light in `:root`, and
-// Graphite dark for `prefers-color-scheme: dark`, which `nativeTheme` picks between at launch.
+// Writes the built-in themes' colours into `renderer/tokens.css`: Catppuccin Latte in `:root`, and
+// Catppuccin Mocha for `prefers-color-scheme: dark`, which `nativeTheme` picks between at launch.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { deriveTokens } from '../shared/theme/derive'
