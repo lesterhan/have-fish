@@ -30,8 +30,8 @@ const labels: { [A in ActionId]: string } = {
   densityRegular: 'Regular',
   densityComfortable: 'Comfortable',
   densityLarge: 'Large',
-  themeGraphiteLight: 'Graphite light',
-  themeGraphiteDark: 'Graphite dark',
+  themeCatppuccinLatte: 'Catppuccin Latte',
+  themeCatppuccinMocha: 'Catppuccin Mocha',
   themeSystem: 'Follow the system',
 }
 

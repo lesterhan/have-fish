@@ -205,8 +205,8 @@ describe('linesOf', () => {
 describe('exportsOf', () => {
   test("names the built-ins' two files, light then dark", () => {
     expect(exportsOf(BUILT_IN_LAB).map(({ file }) => file)).toEqual([
-      'shared/theme/builtins/graphite-light.json',
-      'shared/theme/builtins/graphite-dark.json',
+      'shared/theme/builtins/catppuccin-latte.json',
+      'shared/theme/builtins/catppuccin-mocha.json',
     ])
   })
 

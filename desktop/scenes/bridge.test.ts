@@ -205,9 +205,11 @@ describe('settings and the clipboard', () => {
 
   test('theme.set answers with the theme, clipboard.copy with null', async () => {
     const bridge = replayBridge(aFixture())
-    await expect(bridge.invoke('settings.theme.set', { theme: 'graphite-dark' })).resolves.toEqual({
+    await expect(
+      bridge.invoke('settings.theme.set', { theme: 'catppuccin-mocha' }),
+    ).resolves.toEqual({
       ok: true,
-      value: { theme: 'graphite-dark' },
+      value: { theme: 'catppuccin-mocha' },
     })
     await expect(bridge.invoke('clipboard.copy', { text: 'x' })).resolves.toEqual({
       ok: true,

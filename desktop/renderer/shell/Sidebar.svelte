@@ -58,6 +58,8 @@
   button[aria-current='page'] {
     font-weight: var(--weight-label);
     background: var(--color-selected);
+    /* A hairline accent border, so the place reads against the sidebar. */
+    box-shadow: inset 0 0 0 1px var(--color-accent);
   }
 
   /* NARROW in narrow.ts: the places go across the top. */

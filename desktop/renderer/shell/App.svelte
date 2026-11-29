@@ -51,8 +51,8 @@
     densityComfortable: () => void setDensity('comfortable'),
     densityLarge: () => void setDensity('large'),
     // Main remembers it and repaints; the stylesheet already holds both schemes.
-    themeGraphiteLight: () => void setTheme('graphite-light'),
-    themeGraphiteDark: () => void setTheme('graphite-dark'),
+    themeCatppuccinLatte: () => void setTheme('catppuccin-latte'),
+    themeCatppuccinMocha: () => void setTheme('catppuccin-mocha'),
     themeSystem: () => void setTheme('system'),
   }
 

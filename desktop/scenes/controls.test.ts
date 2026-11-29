@@ -98,7 +98,7 @@ describe('framesOf frames the scene once per theme shown', () => {
     ).toEqual([
       {
         src: './?scene=ledger%2Fyear&density=compact',
-        theme: BUILTINS['graphite-dark'],
+        theme: BUILTINS['catppuccin-mocha'],
         width: 704,
       },
     ])
@@ -114,8 +114,8 @@ describe('framesOf frames the scene once per theme shown', () => {
       expect(frame.src).toBe('./?scene=ledger%2Fyear&density=regular')
       expect(frame.width).toBeNull()
     }
-    expect(frames[0]?.theme).toEqual(BUILTINS['graphite-light'])
-    expect(frames[1]?.theme).toEqual(BUILTINS['graphite-dark'])
+    expect(frames[0]?.theme).toEqual(BUILTINS['catppuccin-latte'])
+    expect(frames[1]?.theme).toEqual(BUILTINS['catppuccin-mocha'])
   })
 
   test('light at the minimum width is one light frame 360px wide', () => {
@@ -127,7 +127,7 @@ describe('framesOf frames the scene once per theme shown', () => {
     ).toEqual([
       {
         src: './?scene=accounts%2Fyear&density=large',
-        theme: BUILTINS['graphite-light'],
+        theme: BUILTINS['catppuccin-latte'],
         width: 360,
       },
     ])
@@ -198,11 +198,11 @@ describe('rootStyleOf', () => {
     expect(Object.keys(tokens.dark).length).toBeGreaterThan(20)
     expect(Object.keys(tokens.light).length).toBeGreaterThan(20)
 
-    const { 'color-scheme': dark, ...darkColours } = rootStyleOf(BUILTINS['graphite-dark'])
+    const { 'color-scheme': dark, ...darkColours } = rootStyleOf(BUILTINS['catppuccin-mocha'])
     expect(dark).toBe('dark')
     expect(darkColours).toEqual(tokens.dark)
 
-    const { 'color-scheme': light, ...lightColours } = rootStyleOf(BUILTINS['graphite-light'])
+    const { 'color-scheme': light, ...lightColours } = rootStyleOf(BUILTINS['catppuccin-latte'])
     expect(light).toBe('light')
     expect(lightColours).toEqual(tokens.light)
   })

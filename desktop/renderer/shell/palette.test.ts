@@ -24,8 +24,8 @@ describe('the palette’s actions', () => {
       'settings: Regular',
       'settings: Comfortable',
       'settings: Large',
-      'settings: Graphite light',
-      'settings: Graphite dark',
+      'settings: Catppuccin Latte',
+      'settings: Catppuccin Mocha',
       'settings: Follow the system',
     ])
   })
@@ -70,7 +70,12 @@ describe('what shows for what was typed', () => {
 
   test('the actions with those letters in order, each with them marked', () => {
     const shown = shownFor(items, 'acc')
-    expect(shown.map((s) => s.item.label)).toEqual(['Add account', 'Accounts'])
+    expect(shown.map((s) => s.item.label)).toEqual([
+      'Add account',
+      'Accounts',
+      'Catppuccin Latte',
+      'Catppuccin Mocha',
+    ])
     expect(shown[1]?.marked).toEqual([0, 1, 2])
   })
 

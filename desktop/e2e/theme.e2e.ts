@@ -42,7 +42,7 @@ const optionPaint = (page: Page, name: string) =>
   )
 
 describe('the theme', () => {
-  test('Graphite dark, chosen from the View menu, repaints the window and is kept', async () => {
+  test('Catppuccin Mocha, chosen from the View menu, repaints the window and is kept', async () => {
     const home = aHome()
     const first = await launch(home)
     expect(await dark(first.page)).toBe(false)
@@ -57,7 +57,7 @@ describe('the theme', () => {
 
     await expect.poll(() => background(first.page)).not.toBe(light)
     expect(await dark(first.page)).toBe(true)
-    expect(JSON.parse(readFileSync(settingsIn(home), 'utf8')).theme).toBe('graphite-dark')
+    expect(JSON.parse(readFileSync(settingsIn(home), 'utf8')).theme).toBe('catppuccin-mocha')
 
     await first.quit()
     const again = await launch(home)
@@ -92,14 +92,14 @@ describe("the add form's dropdowns", () => {
     }
   }
 
-  test('in Graphite dark each Kind and Currency option is painted as the page is', async () => {
-    const page = await addingIn('graphite-dark')
+  test('in Catppuccin Mocha each Kind and Currency option is painted as the page is', async () => {
+    const page = await addingIn('catppuccin-mocha')
     expect(await dark(page)).toBe(true)
     await expectOptionsPaintedAsPage(page)
   })
 
-  test('in Graphite light each Kind and Currency option is painted as the page is', async () => {
-    const page = await addingIn('graphite-light')
+  test('in Catppuccin Latte each Kind and Currency option is painted as the page is', async () => {
+    const page = await addingIn('catppuccin-latte')
     expect(await dark(page)).toBe(false)
     await expectOptionsPaintedAsPage(page)
   })

@@ -4,59 +4,59 @@ import { backgroundFor, deriveTokens, RUNGS, schemesOf } from './derive'
 import { hexToOklch, oklchToHex } from './oklch'
 import { BUILTINS, type Theme } from './theme'
 
-const LIGHT = BUILTINS['graphite-light']
-const DARK = BUILTINS['graphite-dark']
+const LIGHT = BUILTINS['catppuccin-latte']
+const DARK = BUILTINS['catppuccin-mocha']
 
-// U2's picked looks, from the prototype's own derivation: ochre in light, persimmon in dark.
-const OCHRE_LIGHT = {
-  '--color-sidebar': '#e3ddd5',
-  '--color-background': '#fffbf7',
-  '--color-band': '#f3ede5',
-  '--color-selected': '#f3e3b7',
-  '--color-rule': '#e1dbd4',
-  '--color-border': '#847f78',
-  '--color-bar': '#71675a',
-  '--color-muted': '#605b55',
-  '--color-text': '#1e1a14',
-  '--color-accent': '#705800',
-  '--color-accent-cap': '#998756',
-  '--color-on-accent': '#fefbf8',
-  '--color-in': '#146d34',
+// The built-ins' looks, pinned: Catppuccin's mauve on its cool neutral, in both flavours.
+const LATTE_LIGHT = {
+  '--color-sidebar': '#dbdee5',
+  '--color-background': '#fafcff',
+  '--color-band': '#eaeef5',
+  '--color-selected': '#e7deff',
+  '--color-rule': '#d9dce3',
+  '--color-border': '#7d8086',
+  '--color-bar': '#636975',
+  '--color-muted': '#595c62',
+  '--color-text': '#181b1f',
+  '--color-accent': '#673dac',
+  '--color-accent-cap': '#8f77c8',
+  '--color-on-accent': '#fafcff',
+  '--color-in': '#256c2c',
   '--color-error': '#ac312c',
-  '--color-assets': '#006787',
-  '--color-liabilities': '#924500',
-  '--color-expenses': '#724695',
-  '--color-income': '#067132',
+  '--color-assets': '#215da5',
+  '--color-liabilities': '#825100',
+  '--color-expenses': '#913968',
+  '--color-income': '#207029',
 }
 
-const PERSIMMON_DARK = {
-  '--color-sidebar': '#0e0a06',
-  '--color-background': '#1d1913',
-  '--color-band': '#28241e',
-  '--color-selected': '#472216',
-  '--color-rule': '#34302a',
-  '--color-border': '#76716a',
-  '--color-bar': '#a19788',
-  '--color-muted': '#b2ada6',
-  '--color-text': '#f2ece4',
-  '--color-accent': '#ff8762',
-  '--color-accent-cap': '#9d5841',
-  '--color-on-accent': '#13110f',
-  '--color-in': '#79ca8b',
+const MOCHA_DARK = {
+  '--color-sidebar': '#0a0916',
+  '--color-background': '#181826',
+  '--color-band': '#232331',
+  '--color-selected': '#352546',
+  '--color-rule': '#2f2f3e',
+  '--color-border': '#6f7081',
+  '--color-bar': '#9494b9',
+  '--color-muted': '#abacbf',
+  '--color-text': '#eaebff',
+  '--color-accent': '#c691ff',
+  '--color-accent-cap': '#7a5da0',
+  '--color-on-accent': '#111114',
+  '--color-in': '#82c984',
   '--color-error': '#ff7f73',
-  '--color-assets': '#47c7f8',
-  '--color-liabilities': '#f99e65',
-  '--color-expenses': '#cea0f7',
-  '--color-income': '#76cf8a',
+  '--color-assets': '#85baff',
+  '--color-liabilities': '#eca851',
+  '--color-expenses': '#f594c3',
+  '--color-income': '#80cd82',
 }
 
 describe('deriveTokens', () => {
-  test('Graphite light comes out as the picked look', () => {
-    expect(deriveTokens(LIGHT)).toMatchObject(OCHRE_LIGHT)
+  test('Catppuccin Latte comes out as the picked look', () => {
+    expect(deriveTokens(LIGHT)).toMatchObject(LATTE_LIGHT)
   })
 
-  test('Graphite dark comes out as the picked look', () => {
-    expect(deriveTokens(DARK)).toMatchObject(PERSIMMON_DARK)
+  test('Catppuccin Mocha comes out as the picked look', () => {
+    expect(deriveTokens(DARK)).toMatchObject(MOCHA_DARK)
   })
 
   test.each([LIGHT, DARK])('$name puts each surface and ink on its rung', (theme) => {
@@ -161,7 +161,7 @@ describe('the built-ins keep the contract', () => {
     // No inputs can do this: muted's lightness is a rung, not an input.
     const light = {
       ...deriveTokens(LIGHT),
-      '--color-muted': oklchToHex({ l: 0.6, c: 0.012, h: 75 }),
+      '--color-muted': oklchToHex({ l: 0.6, c: 0.01, h: 264 }),
     }
     const failures = inkFailures({ light, dark: deriveTokens(DARK) })
     expect(failures).toContainEqual(
@@ -175,15 +175,15 @@ test('the contract checks 58 pairs and 4 steps in each scheme', () => {
 })
 
 describe('backgroundFor', () => {
-  const background = (name: 'graphite-light' | 'graphite-dark') =>
+  const background = (name: 'catppuccin-latte' | 'catppuccin-mocha') =>
     deriveTokens(BUILTINS[name])['--color-background']
 
   test.each([
-    ['graphite-light', false, 'graphite-light'],
-    ['graphite-light', true, 'graphite-light'],
-    ['graphite-dark', false, 'graphite-dark'],
-    ['system', false, 'graphite-light'],
-    ['system', true, 'graphite-dark'],
+    ['catppuccin-latte', false, 'catppuccin-latte'],
+    ['catppuccin-latte', true, 'catppuccin-latte'],
+    ['catppuccin-mocha', false, 'catppuccin-mocha'],
+    ['system', false, 'catppuccin-latte'],
+    ['system', true, 'catppuccin-mocha'],
   ] as const)('%s, with the system dark %s, is %s', (choice, dark, shows) => {
     expect(backgroundFor(choice, dark)).toBe(background(shows))
   })

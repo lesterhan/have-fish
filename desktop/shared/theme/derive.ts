@@ -32,12 +32,12 @@ const ROOT = { chroma: 0.13, l: [0.48, 0.78] } as const
 
 /** Money and the kinds of account aren't themed. A spend has no colour, so money out has none. */
 export const FIXED = {
-  in: { hue: 150, chroma: 0.12, l: [0.47, 0.77] },
+  in: { hue: 145, chroma: 0.12, l: [0.47, 0.77] },
   error: { hue: 27, chroma: 0.16, l: [0.5, 0.74] },
-  assets: { hue: 228, ...ROOT },
-  liabilities: { hue: 52, ...ROOT },
-  expenses: { hue: 308, ...ROOT },
-  income: { hue: 150, ...ROOT },
+  assets: { hue: 255, ...ROOT },
+  liabilities: { hue: 70, ...ROOT },
+  expenses: { hue: 350, ...ROOT },
+  income: { hue: 145, ...ROOT },
 } as const satisfies Record<string, Fixed>
 
 /** The theme's tokens for its own scheme, each a `#rrggbb`. */

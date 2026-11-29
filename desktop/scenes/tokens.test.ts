@@ -219,7 +219,7 @@ describe('pasteOf', () => {
   })
 
   test("is empty for a lab moved and moved back to the built-in's value", () => {
-    const lab = moved(moved(BUILT_IN_LAB, 'light', 'accentHue', '200'), 'light', 'accentHue', '90')
+    const lab = moved(moved(BUILT_IN_LAB, 'light', 'accentHue', '200'), 'light', 'accentHue', '297')
     expect(lab).not.toBe(BUILT_IN_LAB)
     expect(pasteOf(fields, {}, lab)).toBe('')
   })

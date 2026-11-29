@@ -19,8 +19,8 @@ describe('runAction', () => {
     densityRegular: vi.fn(),
     densityComfortable: vi.fn(),
     densityLarge: vi.fn(),
-    themeGraphiteLight: vi.fn(),
-    themeGraphiteDark: vi.fn(),
+    themeCatppuccinLatte: vi.fn(),
+    themeCatppuccinMocha: vi.fn(),
     themeSystem: vi.fn(),
     palette: vi.fn(),
   })

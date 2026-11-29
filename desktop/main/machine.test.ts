@@ -63,8 +63,8 @@ describe('settingsIn', () => {
     machine.usedFrom(VISA)
 
     expect(machine.lastFrom()).toBe(VISA)
-    machine.chooseTheme('graphite-dark')
-    expect(machine.theme()).toBe('graphite-dark')
+    machine.chooseTheme('catppuccin-mocha')
+    expect(machine.theme()).toBe('catppuccin-mocha')
   })
 })
 
@@ -75,8 +75,8 @@ describe('the theme', () => {
 
   test('a chosen theme is there after the app starts again', () => {
     const dir = aDir()
-    settingsIn(dir).chooseTheme('graphite-dark')
-    expect(settingsIn(dir).theme()).toBe('graphite-dark')
+    settingsIn(dir).chooseTheme('catppuccin-mocha')
+    expect(settingsIn(dir).theme()).toBe('catppuccin-mocha')
   })
 
   test.each(['{"theme": "solarized"}', '{"theme": 7}', '{"theme": null}', 'not json'])(
@@ -103,7 +103,7 @@ describe('the theme', () => {
   test('choosing keeps the account used last', () => {
     const dir = aDir()
     settingsIn(dir).usedFrom(VISA)
-    settingsIn(dir).chooseTheme('graphite-light')
+    settingsIn(dir).chooseTheme('catppuccin-latte')
     expect(settingsIn(dir).lastFrom()).toBe(VISA)
   })
 })
@@ -135,7 +135,7 @@ describe('the density', () => {
     const file = join(dir, 'settings.json')
     writeFileSync(file, JSON.stringify({ density: 'huge' }))
 
-    settingsIn(dir).chooseTheme('graphite-dark')
+    settingsIn(dir).chooseTheme('catppuccin-mocha')
 
     expect(JSON.parse(readFileSync(file, 'utf8')).density).toBe('huge')
   })
@@ -175,19 +175,19 @@ describe('the rates', () => {
     const file = join(dir, 'settings.json')
     writeFileSync(file, JSON.stringify({ lookUpRates: 'yes' }))
 
-    settingsIn(dir).chooseTheme('graphite-dark')
+    settingsIn(dir).chooseTheme('catppuccin-mocha')
 
     expect(JSON.parse(readFileSync(file, 'utf8')).lookUpRates).toBe('yes')
   })
 
   test('looking them up keeps the theme', () => {
     const dir = aDir()
-    settingsIn(dir).chooseTheme('graphite-dark')
+    settingsIn(dir).chooseTheme('catppuccin-mocha')
 
     settingsIn(dir).chooseLookUpRates(true)
 
     expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({
-      theme: 'graphite-dark',
+      theme: 'catppuccin-mocha',
       lookUpRates: true,
     })
   })
@@ -198,8 +198,8 @@ describe('forgetful', () => {
     const machine = forgetful()
     machine.usedFrom(VISA)
     expect(machine.lastFrom()).toBe(VISA)
-    machine.chooseTheme('graphite-dark')
-    expect(machine.theme()).toBe('graphite-dark')
+    machine.chooseTheme('catppuccin-mocha')
+    expect(machine.theme()).toBe('catppuccin-mocha')
     machine.chooseDensity('large')
     expect(machine.density()).toBe('large')
   })

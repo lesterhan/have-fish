@@ -27,18 +27,18 @@ function setup() {
 describe('settings.theme.set', () => {
   test('remembers the theme on this machine and repaints the window', () => {
     const { ctx, machine, shown, log } = setup()
-    expect(runCommand(ctx, 'settings.theme.set', { theme: 'graphite-dark' }, log)).toEqual({
+    expect(runCommand(ctx, 'settings.theme.set', { theme: 'catppuccin-mocha' }, log)).toEqual({
       ok: true,
-      value: { theme: 'graphite-dark' },
+      value: { theme: 'catppuccin-mocha' },
     })
-    expect([machine.theme(), shown]).toEqual(['graphite-dark', ['graphite-dark']])
+    expect([machine.theme(), shown]).toEqual(['catppuccin-mocha', ['catppuccin-mocha']])
   })
 
   test('touches nothing in the ledger, and is not a step to undo', () => {
     const { ctx, ledger, announced, log } = setup()
     const versions = () => ledger.db.prepare('SELECT count(*) AS n FROM outbox').get()
     const before = versions()
-    runCommand(ctx, 'settings.theme.set', { theme: 'graphite-light' }, log)
+    runCommand(ctx, 'settings.theme.set', { theme: 'catppuccin-latte' }, log)
     expect([versions(), announced, ctx.history.nextUndo()]).toEqual([before, [], undefined])
   })
 
