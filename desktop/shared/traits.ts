@@ -5,7 +5,10 @@ import type { DocumentTypeName } from '@have-fish/core/documents'
 import type { CommandName } from './commands'
 
 export type Traits = {
-  /** Whether it writes documents to the ledger; settings and the clipboard aren't the ledger. */
+  /**
+   * Whether it writes documents to the ledger; the machine's settings and the clipboard aren't
+   * the ledger.
+   */
   writes: boolean
   /**
    * The types of document whose change can change its answer: never fewer than its SQL reads, or

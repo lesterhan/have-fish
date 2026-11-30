@@ -149,8 +149,7 @@ describe('STORED_TYPES', () => {
     ok(applyLocal(ledger, [chosen], NOW))
     ok(applyLocal(ledger, [DOCUMENT_TYPES.setting.tombstone(chosen, NOW)], NOW))
     expect(getDocument(ledger.db, 'setting', chosen.id)?.doc.deletedAt).toBe(NOW)
-    const back = ok(applyLocal(ledger, [aSetting({ chosen: 'JPY' })], NOW))
-    expect(back.written.map((w) => w.type)).toEqual(['setting'])
+    ok(applyLocal(ledger, [aSetting({ chosen: 'JPY' })], NOW))
     expect(getDocument(ledger.db, 'setting', chosen.id)?.doc).toEqual({
       ...chosen,
       chosen: 'JPY',

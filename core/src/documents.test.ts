@@ -631,7 +631,10 @@ describe('readDocument of a setting', () => {
     })
   })
 
-  it.each(['XYZ', ''])('refuses a chosen that is no currency: %s', (chosen) => {
+  it.each([
+    ["a code it doesn't know", 'XYZ'],
+    ['empty', ''],
+  ])('refuses a chosen that is no currency: %s', (_why, chosen) => {
     expect(readDocument({ ...SETTING, chosen })).toStrictEqual(
       failure('UNSUPPORTED_CURRENCY', { currency: chosen }),
     )
@@ -724,8 +727,7 @@ describe('DOCUMENT_TYPES', () => {
   })
 
   it("a setting's tombstone sets deletedAt, keeps its chosen, and reads", () => {
-    const setting: SettingDoc = { ...SETTING }
-    const tombstoned = DOCUMENT_TYPES.setting.tombstone(setting, 1700)
+    const tombstoned = DOCUMENT_TYPES.setting.tombstone(SETTING, 1700)
     expect(tombstoned).toStrictEqual({ ...SETTING, deletedAt: 1700 })
     expect(readDocument(tombstoned)).toStrictEqual({ ok: true, value: tombstoned })
   })
