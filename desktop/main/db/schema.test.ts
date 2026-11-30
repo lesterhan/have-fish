@@ -137,6 +137,23 @@ describe('the ledger tables', () => {
     expect(indexes('rates')).toEqual(['rates_date'])
   })
 
+  test('settings', () => {
+    expect(columns('settings')).toEqual([
+      'id TEXT not null',
+      'name TEXT not null',
+      'chosen TEXT not null',
+      'deletedAt INTEGER',
+      'version TEXT not null',
+      'originSource TEXT not null',
+      'originCreatedAt INTEGER not null',
+      'originDeviceId TEXT not null',
+      'originFile TEXT',
+      'originLine INTEGER',
+      'originText TEXT',
+    ])
+    expect(indexes('settings')).toEqual([])
+  })
+
   test('postings, keyed by transaction and position', () => {
     expect(columns('postings')).toEqual([
       'transactionId TEXT not null',
@@ -228,18 +245,21 @@ describe('the ledger tables', () => {
     expect(db.prepare('SELECT count(*) FROM accounts').pluck().get()).toBe(2)
   })
 
-  test.each(['accounts', 'transactions', 'rates'])('%s refuse a row with no origin', (table) => {
-    // Every other column is given, so only the origin's can refuse it.
-    const given = (db.pragma(`table_info(${table})`) as { name: string }[])
-      .map((c) => c.name)
-      .filter((name) => !name.startsWith('origin'))
-    const placeholders = given.map(() => '?').join(', ')
-    const insert = () =>
-      db
-        .prepare(`INSERT INTO ${table} (${given.join(', ')}) VALUES (${placeholders})`)
-        .run(given.map(() => 'x'))
-    expect(insert).toThrow(`NOT NULL constraint failed: ${table}.originSource`)
-  })
+  test.each(['accounts', 'transactions', 'rates', 'settings'])(
+    '%s refuse a row with no origin',
+    (table) => {
+      // Every other column is given, so only the origin's can refuse it.
+      const given = (db.pragma(`table_info(${table})`) as { name: string }[])
+        .map((c) => c.name)
+        .filter((name) => !name.startsWith('origin'))
+      const placeholders = given.map(() => '?').join(', ')
+      const insert = () =>
+        db
+          .prepare(`INSERT INTO ${table} (${given.join(', ')}) VALUES (${placeholders})`)
+          .run(given.map(() => 'x'))
+      expect(insert).toThrow(`NOT NULL constraint failed: ${table}.originSource`)
+    },
+  )
 })
 
 describe('0002_origin', () => {

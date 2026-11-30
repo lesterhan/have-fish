@@ -4,18 +4,20 @@ import type {
   AccountDoc,
   AccountOrigin,
   RateDoc,
+  SettingDoc,
   TransactionDoc,
   TransactionOrigin,
 } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import { formatVersion, parseVersion, type Version } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
-import type { accounts, postings, rates, transactions } from '../db/schema'
+import type { accounts, postings, rates, settings, transactions } from '../db/schema'
 
 export type AccountRow = typeof accounts.$inferSelect
 export type TransactionRow = typeof transactions.$inferSelect
 export type PostingRow = typeof postings.$inferSelect
 export type RateRow = typeof rates.$inferSelect
+export type SettingRow = typeof settings.$inferSelect
 
 /** The rows a transaction is stored as. */
 export function transactionRows(v: Versioned<TransactionDoc>): {
@@ -66,6 +68,20 @@ export function rateRows(v: Versioned<RateDoc>): { rate: RateRow } {
       toCurrency: v.doc.to,
       rate: v.doc.rate,
       published: v.doc.published,
+      deletedAt: v.doc.deletedAt,
+      version: formatVersion(v.version),
+      ...originColumns(v.doc.origin),
+    },
+  }
+}
+
+/** The row a setting is stored as. */
+export function settingRows(v: Versioned<SettingDoc>): { setting: SettingRow } {
+  return {
+    setting: {
+      id: v.doc.id,
+      name: v.doc.name,
+      chosen: v.doc.chosen,
       deletedAt: v.doc.deletedAt,
       version: formatVersion(v.version),
       ...originColumns(v.doc.origin),
@@ -137,6 +153,21 @@ export function rateOf(row: RateRow): Versioned<RateDoc> {
   }
 }
 
+/** The setting its row holds. */
+export function settingOf(row: SettingRow): Versioned<SettingDoc> {
+  return {
+    doc: {
+      type: 'setting',
+      id: row.id,
+      name: row.name,
+      chosen: row.chosen,
+      deletedAt: row.deletedAt,
+      origin: accountOriginOf(row),
+    },
+    version: versionOf(row),
+  }
+}
+
 function versionOf(row: { id: string; version: string }): Version {
   const version = parseVersion(row.version)
   if (!version.ok)
@@ -168,8 +199,8 @@ function originOf(row: TransactionRow): TransactionOrigin {
   return { source: 'import', ...made, file, line, text }
 }
 
-/** An account's or a rate's origin: nothing imports either. */
-function accountOriginOf(row: AccountRow | RateRow): AccountOrigin {
+/** An account's, a rate's or a setting's origin: nothing imports any of them. */
+function accountOriginOf(row: AccountRow | RateRow | SettingRow): AccountOrigin {
   const source = row.originSource
   if (source === 'import') throw new Error(`Could not read origin: ${row.id} is imported`)
   return { source, createdAt: row.originCreatedAt, deviceId: row.originDeviceId }

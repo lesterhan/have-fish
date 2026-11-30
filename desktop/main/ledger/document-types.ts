@@ -7,6 +7,7 @@ import type {
   DocumentTypeName,
   LedgerDocument,
   RateDoc,
+  SettingDoc,
   TransactionDoc,
 } from '@have-fish/core/documents'
 import type { Failure } from '@have-fish/core/outcome'
@@ -15,10 +16,20 @@ import type Database from 'better-sqlite3'
 import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
 import type { Moved } from '../../shared/commands'
 import { excludedRow, perConnection, placeholderRow } from '../db/prepared'
-import { accounts, postings, rates, transactions } from '../db/schema'
+import { accounts, postings, rates, settings, transactions } from '../db/schema'
 import type { Refusal } from './apply'
 import { rateId } from './rate-id'
-import { accountOf, accountRows, rateOf, rateRows, transactionOf, transactionRows } from './rows'
+import {
+  accountOf,
+  accountRows,
+  rateOf,
+  rateRows,
+  settingOf,
+  settingRows,
+  transactionOf,
+  transactionRows,
+} from './rows'
+import { settingId } from './setting-id'
 
 /** One document a local batch wrote, where it was in the batch, and what it replaced. */
 export type WrittenItem<D extends LedgerDocument> = { at: number; doc: D; previous: D | null }
@@ -59,6 +70,11 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(rates))
     .onConflictDoUpdate({ target: rates.id, set: excludedRow(rates) })
     .prepare(),
+  putSetting: orm
+    .insert(settings)
+    .values(placeholderRow(settings))
+    .onConflictDoUpdate({ target: settings.id, set: excludedRow(settings) })
+    .prepare(),
   account: orm
     .select()
     .from(accounts)
@@ -73,6 +89,11 @@ const statements = perConnection((orm) => ({
     .select()
     .from(rates)
     .where(eq(rates.id, sql.placeholder('id')))
+    .prepare(),
+  setting: orm
+    .select()
+    .from(settings)
+    .where(eq(settings.id, sql.placeholder('id')))
     .prepare(),
   postingsOf: orm
     .select()
@@ -117,6 +138,14 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     shows: null,
     table: getTableName(rates),
   },
+  setting: {
+    put: (db, v) => statements(db).putSetting.run(settingRows(v).setting),
+    get: getSetting,
+    checkEach: checkSettingId,
+    checkBatch: () => null,
+    shows: null,
+    table: getTableName(settings),
+  },
 }
 
 function getAccount(db: Database.Database, id: string): Versioned<AccountDoc> | null {
@@ -129,9 +158,21 @@ function getRate(db: Database.Database, id: string): Versioned<RateDoc> | null {
   return rate === undefined ? null : rateOf(rate)
 }
 
+function getSetting(db: Database.Database, id: string): Versioned<SettingDoc> | null {
+  const setting = statements(db).setting.get({ id })
+  return setting === undefined ? null : settingOf(setting)
+}
+
 /** A local rate's id is the one its source, day and pair derive. */
 function checkRateId(_db: Database.Database, doc: RateDoc): Failure | null {
   return doc.id === rateId(doc) ? null : { code: 'RATE_ID_MISMATCH', details: { id: doc.id } }
+}
+
+/** A local setting's id is the one its name derives. */
+function checkSettingId(_db: Database.Database, doc: SettingDoc): Failure | null {
+  return doc.id === settingId(doc.name)
+    ? null
+    : { code: 'SETTING_ID_MISMATCH', details: { id: doc.id } }
 }
 
 /** Its root row and postings, inside `putDocument`'s transaction. */

@@ -1,8 +1,16 @@
 import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, test } from 'vitest'
-import { aRate } from './fixtures'
-import { accountOf, accountRows, rateOf, rateRows, transactionOf, transactionRows } from './rows'
+import { aRate, aSetting } from './fixtures'
+import {
+  accountOf,
+  accountRows,
+  rateOf,
+  rateRows,
+  settingRows,
+  transactionOf,
+  transactionRows,
+} from './rows'
 
 const SPEND_ID = '00000000-0000-4000-8000-000000000001'
 const ACCOUNT_ID = '00000000-0000-4000-8000-000000000002'
@@ -242,6 +250,15 @@ describe('rateRows and rateOf', () => {
     expect(rateRows({ doc: aRate(), version: VERSION }).rate).toMatchObject({
       fromCurrency: 'CAD',
       toCurrency: 'JPY',
+    })
+  })
+})
+
+describe('settingRows and settingOf', () => {
+  test('a home currency is a row named for its setting, holding what was chosen', () => {
+    expect(settingRows({ doc: aSetting(), version: VERSION }).setting).toMatchObject({
+      name: 'homeCurrency',
+      chosen: 'CAD',
     })
   })
 })

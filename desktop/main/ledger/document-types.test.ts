@@ -5,7 +5,7 @@ import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
 import { describe, expect, test, vi } from 'vitest'
 import { applyLocal } from './apply'
 import { currenciesPostedTo, STORED_TYPES } from './document-types'
-import { anAccount, aRate, aSpend, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
+import { anAccount, aRate, aSetting, aSpend, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
 import { getDocument, putDocument } from './store'
 
 const VERSION = { wallMs: NOW, counter: 0, deviceId: 'a1b2c3d4e5f60718' }
@@ -19,7 +19,7 @@ describe('STORED_TYPES', () => {
     const ledger = tempLedger()
     const cash = anAccount()
     const spend = aSpend(cash.id, anAccount().id)
-    for (const doc of [cash, spend, aRate()]) {
+    for (const doc of [cash, spend, aRate(), aSetting()]) {
       const put = vi.spyOn(STORED_TYPES[doc.type], 'put')
       const get = vi.spyOn(STORED_TYPES[doc.type], 'get')
       putDocument(ledger.db, { doc, version: VERSION })
@@ -118,6 +118,43 @@ describe('STORED_TYPES', () => {
     expect(getDocument(ledger.db, 'rate', typed.id)?.doc).toEqual<RateDoc>({
       ...typed,
       rate: '111',
+    })
+  })
+
+  test("a setting's checkEach refuses one whose id isn't the one its name derives", () => {
+    const ledger = tempLedger()
+    const { checkEach } = STORED_TYPES.setting
+    const id = '00000000-0000-4000-8000-000000000001'
+    expect(checkEach(ledger.db, { ...aSetting(), id })).toEqual({
+      code: 'SETTING_ID_MISMATCH',
+      details: { id },
+    })
+    expect(checkEach(ledger.db, aSetting())).toBeNull()
+  })
+
+  test('a home currency chosen again replaces what was chosen', () => {
+    const ledger = tempLedger()
+    const chosen = aSetting()
+    const again = aSetting({ chosen: 'EUR' })
+    ok(applyLocal(ledger, [chosen], NOW))
+    ok(applyLocal(ledger, [again], NOW))
+    expect(again.id).toBe(chosen.id)
+    expect(getDocument(ledger.db, 'setting', chosen.id)?.doc).toEqual(again)
+    expect(ledger.db.prepare('SELECT count(*) FROM settings').pluck().get()).toBe(1)
+  })
+
+  test('a removed setting chosen again is live at its new value', () => {
+    const ledger = tempLedger()
+    const chosen = aSetting()
+    ok(applyLocal(ledger, [chosen], NOW))
+    ok(applyLocal(ledger, [DOCUMENT_TYPES.setting.tombstone(chosen, NOW)], NOW))
+    expect(getDocument(ledger.db, 'setting', chosen.id)?.doc.deletedAt).toBe(NOW)
+    const back = ok(applyLocal(ledger, [aSetting({ chosen: 'JPY' })], NOW))
+    expect(back.written.map((w) => w.type)).toEqual(['setting'])
+    expect(getDocument(ledger.db, 'setting', chosen.id)?.doc).toEqual({
+      ...chosen,
+      chosen: 'JPY',
+      deletedAt: null,
     })
   })
 

@@ -3,13 +3,15 @@
 
 import { ACCOUNT_KINDS, type AccountKind, rootOf } from '@have-fish/core/account-kind'
 import { CURRENCIES } from '@have-fish/core/currencies'
-import type {
-  AccountDoc,
-  AccountOrigin,
-  PostingDoc,
-  RateDoc,
-  TransactionDoc,
-  TransactionOrigin,
+import {
+  type AccountDoc,
+  type AccountOrigin,
+  type PostingDoc,
+  type RateDoc,
+  SETTING_NAMES,
+  type SettingDoc,
+  type TransactionDoc,
+  type TransactionOrigin,
 } from '@have-fish/core/documents'
 import { format } from '@have-fish/core/money'
 import { readRate } from '@have-fish/core/rates'
@@ -17,6 +19,7 @@ import { MAX_COUNTER, MAX_WALL_MS, type Version } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
 import fc from 'fast-check'
 import { rateId } from './rate-id'
+import { settingId } from './setting-id'
 
 /** Up to five of these sum to well under the largest amount a posting can carry. */
 const MAX_LEG_CENTS = 10 ** 11
@@ -170,3 +173,27 @@ const rateDoc: fc.Arbitrary<RateDoc> = fc
   })
 
 export const rate: fc.Arbitrary<Versioned<RateDoc>> = fc.record({ doc: rateDoc, version })
+
+/** A home currency, or any setting a later version adds, its id derived from its name. */
+const settingDoc: fc.Arbitrary<SettingDoc> = fc
+  .record({
+    name: fc.constantFrom(...SETTING_NAMES),
+    chosen: fc.constantFrom(...CURRENCIES),
+    deletedAt: fc.option(deletedAt, { nil: null }),
+    origin: accountOrigin,
+  })
+  .map(
+    ({ name, chosen, deletedAt, origin }): SettingDoc => ({
+      type: 'setting',
+      id: settingId(name),
+      name,
+      chosen,
+      deletedAt,
+      origin,
+    }),
+  )
+
+export const setting: fc.Arbitrary<Versioned<SettingDoc>> = fc.record({
+  doc: settingDoc,
+  version,
+})

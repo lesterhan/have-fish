@@ -64,6 +64,13 @@
       "when": 1795187502467,
       "tag": "0008_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796050661313,
+      "tag": "0009_settings",
+      "breakpoints": true
     }
   ]
 }
