@@ -631,7 +631,7 @@ describe('readDocument of a setting', () => {
     })
   })
 
-  it.each(['XYZ', ''])('refuses a chosen that is no currency', (chosen) => {
+  it.each(['XYZ', ''])('refuses a chosen that is no currency: %s', (chosen) => {
     expect(readDocument({ ...SETTING, chosen })).toStrictEqual(
       failure('UNSUPPORTED_CURRENCY', { currency: chosen }),
     )
