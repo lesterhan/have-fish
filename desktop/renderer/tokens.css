@@ -15,6 +15,7 @@
   /* Type, by job (DESIGN.md, "Type"). Each step is the base plus or minus, so density, which
      sets the base, moves them all. */
   --text-base: 14px;
+  --text-cap: calc(var(--text-base) - 5px);
   --text-key: calc(var(--text-base) - 3px);
   --text-small: calc(var(--text-base) - 2px);
   --text-quiet: calc(var(--text-base) - 1px);

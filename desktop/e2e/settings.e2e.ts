@@ -13,7 +13,7 @@ const NAV = 'nav[aria-label=Places]'
 /** The switch on this computer's settings page. */
 const theSwitch = (page: Page) => page.getByRole('switch', { name: copy.settings.rates })
 
-/** The place button showing now, by its words: `Settings Ctrl+,`. */
+/** The place button showing now, by its words: `Settings Ctrl ,`. */
 const current = (page: Page) => page.locator(`${NAV} [aria-current=page]`).innerText()
 
 /** What `settings.json` in `home` holds; nothing before anything is written. */
@@ -56,12 +56,12 @@ describe('Settings, this computer’s own', () => {
     await expect.poll(() => page.locator(`${NAV} button`).nth(3).and(named).count()).toBe(1)
   })
 
-  test('that button’s keycap reads Ctrl+,', async () => {
+  test('that button’s keycaps read Ctrl and a comma', async () => {
     const { page } = await launch(aHome())
 
     await expect
-      .poll(() => page.locator(`${NAV} button`).nth(3).locator('kbd').innerText())
-      .toBe('Ctrl+,')
+      .poll(() => page.locator(`${NAV} button`).nth(3).locator('kbd').allInnerTexts())
+      .toEqual(['Ctrl', ','])
   })
 
   test('Ctrl+comma goes to Settings from the ledger', async () => {

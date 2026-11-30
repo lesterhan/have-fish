@@ -48,6 +48,7 @@ for amounts and dates, the code mono for account paths and a bank's own text.
 
 | Step | Regular | For |
 |---|---|---|
+| `--text-cap` | 9px | A keycap's word, as Ctrl or Enter |
 | `--text-key` | 11px | Keycaps, tags, pills |
 | `--text-small` | 12px | Day bands, where a transaction came from, a refusal's reason |
 | `--text-quiet` | 13px | The From column, options in a picker, the sidebar |
@@ -179,7 +180,7 @@ screen that needs it, not copied until a third copy forces it out.
 
 | Part | States | Used by |
 |---|---|---|
-| `Keys` | A keycap, or several | Buttons, places, rows, the composer, the palette |
+| `Keys` | A cap a key, the same on every surface: a line icon in the ink around it, the face's outline with the skirt's under it; a word's letter smaller (Ctrl, Shift, Enter, Esc, Delete), a letter's the whole cap; or one key of its own | Buttons, places, rows, the composer, the palette |
 | `Button` | Rest, hover, focus, pressed, disabled; primary, plain or quiet; danger in the error's colour; with an action's keycap or a key of its own | Everywhere; one primary per place at most |
 | `Money`, `Day` | An amount with its code when it isn't the home currency, or always where a balance says it; in a column, a slot for its code and a whole currency's cents held blank; a sign that reads without colour; a short date with the year quiet | Everywhere |
 | `Path` | The root's initial in a square tinted by kind of account, standing in for its word (`l cibc:visa`), and equity's `q`, since `e` is expenses'; a screen reader hears the word; colons kept and quiet; the last part at 500. A picker's trail spells the root out | Rows, chips, pickers, the trail, Accounts, Reports |
