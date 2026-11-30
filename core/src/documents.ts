@@ -105,10 +105,29 @@ export const RateSchema = z.strictObject({
 })
 export type RateDoc = z.infer<typeof RateSchema>
 
+/** The settings a ledger holds one document each of. */
+export const SETTING_NAMES = ['homeCurrency'] as const
+
+export const SettingSchema = z.strictObject({
+  type: z.literal('setting'),
+  /** Derived from the name, so choosing the setting again is a new version of it. */
+  id: z.uuid(),
+  /** Which setting it is: one document per name. */
+  name: z.enum(SETTING_NAMES),
+  /** What was chosen: a code, for the home currency. Never null: clearing is a tombstone. */
+  chosen: z.string(),
+  /** UTC ms; set means a tombstone. */
+  deletedAt: utcMs.nullable(),
+  /** Typed here or set by the app: nothing imports or fetches a setting. */
+  origin: AccountOriginSchema,
+})
+export type SettingDoc = z.infer<typeof SettingSchema>
+
 export const DocumentSchema = z.discriminatedUnion('type', [
   TransactionSchema,
   AccountSchema,
   RateSchema,
+  SettingSchema,
 ])
 export type LedgerDocument = z.infer<typeof DocumentSchema>
 
@@ -212,6 +231,21 @@ function checkRate(doc: RateDoc): Outcome<void> {
   return { ok: true, value: undefined }
 }
 
+/*
+ * A setting must carry a value its name holds:
+ * - a home currency that is a code the app knows
+ */
+function checkSetting(doc: SettingDoc): Outcome<void> {
+  switch (doc.name) {
+    case 'homeCurrency': {
+      if (!isValidCurrency(doc.chosen)) {
+        return failure('UNSUPPORTED_CURRENCY', { currency: doc.chosen })
+      }
+      return { ok: true, value: undefined }
+    }
+  }
+}
+
 export function readDocument(input: unknown): Outcome<LedgerDocument> {
   const shape = readShape(input)
   if (!shape.ok) return shape
@@ -235,14 +269,24 @@ export type DocumentType<D extends LedgerDocument> = {
   tombstone(doc: D, now: number): D
 }
 
+/** A check that keeps the document as it was written: it has no canonical form. */
+function asWritten<D extends LedgerDocument>(check: (doc: D) => Outcome<void>) {
+  return (doc: D): Outcome<D> => {
+    const result = check(doc)
+    return result.ok ? { ok: true, value: doc } : result
+  }
+}
+
+/** A tombstone that keeps every field: nothing in it is too big to keep. */
+function markedDeleted<D extends LedgerDocument>(doc: D, now: number): D & { deletedAt: number } {
+  return { ...doc, deletedAt: now }
+}
+
 export const DOCUMENT_TYPES: { [T in DocumentTypeName]: DocumentType<DocumentOf<T>> } = {
   account: {
-    check: (doc) => {
-      const result = checkAccount(doc)
-      return result.ok ? { ok: true, value: doc } : result
-    },
+    check: asWritten(checkAccount),
     rank: 0,
-    tombstone: (doc, now) => ({ ...doc, deletedAt: now }),
+    tombstone: markedDeleted,
   },
   transaction: {
     check: (doc) => {
@@ -253,12 +297,13 @@ export const DOCUMENT_TYPES: { [T in DocumentTypeName]: DocumentType<DocumentOf<
     tombstone: (doc, now) => ({ ...doc, postings: [], deletedAt: now }),
   },
   rate: {
-    // No canonical form: a rate stays the text it came as.
-    check: (doc) => {
-      const result = checkRate(doc)
-      return result.ok ? { ok: true, value: doc } : result
-    },
+    check: asWritten(checkRate),
     rank: 2,
-    tombstone: (doc, now) => ({ ...doc, deletedAt: now }),
+    tombstone: markedDeleted,
+  },
+  setting: {
+    check: asWritten(checkSetting),
+    rank: 3,
+    tombstone: markedDeleted,
   },
 }
