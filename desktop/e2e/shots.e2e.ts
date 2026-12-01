@@ -116,8 +116,9 @@ describe('the shots, as a person runs them', () => {
       const page = readFileSync(join(DIFF, 'index.html'), 'utf8')
       const sources = sourcesOf(page)
       const changed = sources.filter((src) => src.startsWith('base/'))
-      expect(changed).toHaveLength(6)
+      // The scenes first, so a shot that didn't settle is named, not only counted.
       expect(scenesOf(changed)).toEqual(['ledger/palette'])
+      expect(changed).toHaveLength(6)
       expect(sources.filter((src) => src.startsWith('diff/'))).toHaveLength(6)
       expect(page).not.toContain('<h2>Added</h2>')
       expect(page).not.toContain('<h2>Gone</h2>')
