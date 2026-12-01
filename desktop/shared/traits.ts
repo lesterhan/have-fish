@@ -50,6 +50,10 @@ const TRAITS = {
   // It asks frankfurter.dev for the published rates, so it waits.
   'rate.fetch': { writes: true, reads: ALL_TYPES, waits: true },
 
+  // The ledger's home currency.
+  'home.get': { writes: false, reads: ['setting'] },
+  'home.choose': { writes: true, reads: ALL_TYPES },
+
   'ledger.undo': { writes: true, reads: ALL_TYPES },
   'ledger.redo': { writes: true, reads: ALL_TYPES },
   // The undo history, which any local write changes.

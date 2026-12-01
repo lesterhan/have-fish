@@ -34,4 +34,9 @@ describe('the words for a step', () => {
   test('count the rates a fetch puts back', () => {
     expect(copy.steps.said('redo', { action: 'fetchRates', count: 3 })).toBe('Redo 3 fetched rates')
   })
+
+  test('name choosing the home currency, either way', () => {
+    expect(copy.steps.undo.chooseHome({ action: 'chooseHome' })).toBe('Undo home currency')
+    expect(copy.steps.redo.chooseHome({ action: 'chooseHome' })).toBe('Redo home currency')
+  })
 })

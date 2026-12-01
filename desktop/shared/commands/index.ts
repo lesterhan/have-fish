@@ -4,6 +4,7 @@
 import type { z } from 'zod'
 import { type AccountValues, accountInputs } from './accounts'
 import { type ClipboardValues, clipboardInputs } from './clipboard'
+import { type HomeValues, homeInputs } from './home'
 import { type PathValues, pathInputs } from './paths'
 import { type RateValues, rateInputs } from './rates'
 import { type ReportValues, reportInputs } from './reports'
@@ -14,6 +15,7 @@ import type { Changed, Typing, Wire } from './wire'
 
 export * from './accounts'
 export * from './clipboard'
+export * from './home'
 export * from './paths'
 export * from './rates'
 export * from './reports'
@@ -28,6 +30,7 @@ export const inputs = {
   ...pathInputs,
   ...reportInputs,
   ...rateInputs,
+  ...homeInputs,
   ...undoInputs,
   ...settingsInputs,
   ...clipboardInputs,
@@ -39,6 +42,7 @@ export interface Values
     PathValues,
     ReportValues,
     RateValues,
+    HomeValues,
     UndoValues,
     SettingsValues,
     ClipboardValues {}

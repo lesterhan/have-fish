@@ -15,6 +15,7 @@ const undo: Words = {
   writeRate: ({ currency, date }) => `Undo ${currency} rate for ${date}`,
   writeAllRates: ({ count }) => (count === 1 ? 'Undo 1 rate' : `Undo ${count} rates`),
   fetchRates: ({ count }) => (count === 1 ? 'Undo 1 fetched rate' : `Undo ${count} fetched rates`),
+  chooseHome: () => 'Undo home currency',
 }
 
 const redo: Words = {
@@ -27,6 +28,7 @@ const redo: Words = {
   writeRate: ({ currency, date }) => `Redo ${currency} rate for ${date}`,
   writeAllRates: ({ count }) => (count === 1 ? 'Redo 1 rate' : `Redo ${count} rates`),
   fetchRates: ({ count }) => (count === 1 ? 'Redo 1 fetched rate' : `Redo ${count} fetched rates`),
+  chooseHome: () => 'Redo home currency',
 }
 
 /** What Undo or Redo says it would do with `name`: the menu's words, and the palette's. */
@@ -51,6 +53,8 @@ function said(way: 'undo' | 'redo', name: StepName): string {
       return words.writeAllRates(name)
     case 'fetchRates':
       return words.fetchRates(name)
+    case 'chooseHome':
+      return words.chooseHome(name)
   }
 }
 

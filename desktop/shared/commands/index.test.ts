@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountInputs } from './accounts'
 import { clipboardInputs } from './clipboard'
+import { homeInputs } from './home'
 import { inputs } from './index'
 import { pathInputs } from './paths'
 import { rateInputs } from './rates'
@@ -16,6 +17,7 @@ const EACH: Record<string, unknown>[] = [
   pathInputs,
   reportInputs,
   rateInputs,
+  homeInputs,
   undoInputs,
   settingsInputs,
   clipboardInputs,
