@@ -4,11 +4,12 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, focusedIn, launch, openSpend, rows, WRITE, writeDown } from './app'
+import { aHome, BEHIND, focusedIn, goTo, launch, openSpend, rows, WRITE, writeDown } from './app'
 
 const PALETTE = 'role=dialog[name="Do anything"]'
 const INPUT = `${PALETTE} >> input[name=palette]`
 const LIST = `${PALETTE} >> ol[aria-label=Actions]`
+const REPORT_CARD = `section[aria-label="${copy.reports.card.label}"]`
 
 /** Each action listed, under its heading: `Actions: New spend Ctrl N`. */
 const listed = (page: Page) =>
@@ -29,6 +30,14 @@ async function open(page: Page, press: (keys: string) => void) {
   press('ctrl+k')
   await page.waitForSelector(INPUT)
   await expect.poll(() => focusedIn(page)).toBe('Do anything palette')
+}
+
+/** Lunch written, then opened beside Reports' tree. */
+async function lunchOpenInReports(page: Page) {
+  await writeDown(page, '12', 'Lunch')
+  await expect.poll(() => rows(page)).toHaveLength(1)
+  await goTo(page, 'Reports')
+  await openSpend(page.locator(`${BEHIND} li`, { hasText: 'Lunch' }), REPORT_CARD)
 }
 
 describe('do anything from Ctrl+K', () => {
@@ -156,6 +165,28 @@ describe('do anything from Ctrl+K', () => {
     await page.keyboard.type('refile')
     await page.keyboard.press('Enter')
     await expect.poll(() => focusedIn(page)).toBe('Ledger to')
+  })
+
+  test("Show or hide postings acts on the spend open beside Reports' tree", async () => {
+    const { page, press } = await launch(aHome())
+    await lunchOpenInReports(page)
+
+    await open(page, press)
+    await page.keyboard.type('postings')
+    await page.keyboard.press('Enter')
+    await expect
+      .poll(() => page.locator(REPORT_CARD).getByLabel(copy.spends.card.postings).isVisible())
+      .toBe(true)
+  })
+
+  test("Refile spend opens the picker on the spend selected beside Reports' tree", async () => {
+    const { page, press } = await launch(aHome())
+    await lunchOpenInReports(page)
+
+    await open(page, press)
+    await page.keyboard.type('refile')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => focusedIn(page)).toBe('Its spends to')
   })
 
   test('Enter on a setting runs it: the theme changes, and the palette closes', async () => {

@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
 import electron from 'electron'
 import { chromium, type Locator, type Page } from 'playwright-core'
-import { onTestFinished } from 'vitest'
+import { expect, onTestFinished } from 'vitest'
 import { day, todayIn } from '../renderer/format'
 
 const desktop = join(import.meta.dirname, '..')
@@ -322,6 +322,19 @@ export async function writeDown(page: Page, amount: string, description: string)
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
   await page.waitForSelector(WRITE, { state: 'detached' })
+}
+
+/** Lunch, Coffee and Tea, newest first in the list. */
+export async function threeSpends(page: Page) {
+  for (const [amount, what] of [
+    ['12', 'Lunch'],
+    ['4.50', 'Coffee'],
+    ['3', 'Tea'],
+  ] as const) {
+    const before = (await rows(page)).length
+    await writeDown(page, amount, what)
+    await expect.poll(() => rows(page)).toHaveLength(before + 1)
+  }
 }
 
 /** A day as the window shows it, today being today where this machine is. */
