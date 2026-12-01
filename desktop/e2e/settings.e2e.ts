@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, focusedId, goTo, launch, ledgerDirIn, settingsDirIn } from './app'
+import { aHome, descriptionOf, focusedId, goTo, launch, ledgerDirIn, settingsDirIn } from './app'
 
 const NAV = 'nav[aria-label=Places]'
 
@@ -24,17 +24,6 @@ const keptIn = (home: string) => {
     return {}
   }
 }
-
-/** What the switch is described by, read out: the note under it. */
-const descriptionOf = (page: Page) =>
-  theSwitch(page).evaluate((switchEl) => {
-    const id = switchEl.getAttribute('aria-describedby') ?? ''
-    return id
-      .split(' ')
-      .map((one) => document.getElementById(one)?.textContent?.trim() ?? '')
-      .join(' ')
-      .trim()
-  })
 
 /** A fresh app with the switch turned on and quit, its settings.json holding it. */
 async function switchedOn(): Promise<string> {
@@ -95,7 +84,7 @@ describe('Settings, this computer’s own', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Settings')
 
-    await expect.poll(() => descriptionOf(page)).toBe(copy.reports.fetch.sends)
+    await expect.poll(() => descriptionOf(theSwitch(page))).toBe(copy.reports.fetch.sends)
   })
 
   test('the switch is on again after a restart', async () => {

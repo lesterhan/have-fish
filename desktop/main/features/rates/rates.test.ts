@@ -395,6 +395,23 @@ describe('writing several rates', () => {
     })),
   })
 
+  test('writes every rate of the batch into the home currency the ledger chose', () => {
+    const { ctx, stored } = setup()
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    const { ids } = ok(
+      writeAllRates(
+        ctx,
+        ratesOn('2026-11-05', [
+          { currency: 'GBP', rate: '1.17' },
+          { currency: 'JPY', rate: '0.0062' },
+        ]),
+      ),
+    )
+
+    expect(ids.map((id) => stored(id).to)).toEqual(['EUR', 'EUR'])
+  })
+
   test('writes every rate of the batch, each into the home currency', () => {
     const { ctx, stored } = setup()
 
@@ -676,6 +693,16 @@ describe('fetching rates', () => {
     await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] })
 
     expect(asks.map((ask) => ask.to)).toEqual(['EUR'])
+  })
+
+  test('stores the fetched rate into the home currency the ledger chose', async () => {
+    const { ctx, stored } = setup({ GBP: [{ date: '2026-11-05', rate: '1.17' }] })
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    const { ids } = ok(await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] }))
+    const doc = stored(ids[0] as string)
+
+    expect(doc.to).toBe('EUR')
   })
 
   test('asks nothing for a day in the home currency the ledger chose', async () => {
@@ -1144,6 +1171,16 @@ describe('a fetch that missed', () => {
     const { missed } = ok(await fetchRates(ctx, { days: [day('2026-11-05')] }))
 
     expect(missed).toEqual([{ date: '2026-11-05', currency: 'JPY', why: 'none', offer: null }])
+  })
+
+  test('asks the service for the last day into the home currency the ledger chose', async () => {
+    const { ctx, asks, lastDays } = setup({ GBP: [] }, { GBP: '2022-02-28' })
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] })
+
+    expect(lastDays).toEqual([{ from: 'GBP', to: 'EUR' }])
+    expect(asks.map((ask) => ask.to)).toEqual(['EUR', 'EUR'])
   })
 
   test('a refused last day misses the day with its code', async () => {

@@ -48,7 +48,7 @@
     error = null
   }
 
-  /** Chooses the home currency, then shows what main kept; a refusal says why and puts it back. */
+  /** Sends the pick; a refusal says why in the notice, and puts the select back. */
   async function choose(event: Event & { currentTarget: HTMLSelectElement }) {
     const picked = event.currentTarget.value
     const asked = await window.haveFish.invoke('home.choose', { currency: picked })

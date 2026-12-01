@@ -58,7 +58,6 @@ const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boole
     runCommand(ctx, 'account.add', { name: 'Savings', kind: 'bank', currency: null }, log).ok,
   rate: (ctx) =>
     runCommand(ctx, 'rate.write', { date: '2026-11-05', currency: 'GBP', rate: '1.72' }, log).ok,
-  // A setting written as choosing the home currency writes one.
   setting: (ctx) => runCommand(ctx, 'home.choose', { currency: 'EUR' }, log).ok,
 }
 

@@ -259,6 +259,30 @@ describe('in the home currency the ledger chose', () => {
     ])
   })
 
+  test('a spend from a wallet bought with EUR counts what it cost', () => {
+    const { account, exchange, spend, week, home } = setup()
+    home('EUR')
+    const purse = account('purse', 'cash', 'EUR')
+    const yen = account('yen', 'cash', 'JPY')
+    exchange('2026-10-26', purse, '100.00', yen, '15000.00')
+    const id = spend('1500', 'food', '2026-10-29', yen.id)
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '10.00', mark: 'cost' }])
+  })
+
+  test('a history that spent all of one purchase prices the next spend at the second', () => {
+    const { account, exchange, spend, week, home } = setup()
+    home('EUR')
+    const purse = account('purse', 'cash', 'EUR')
+    const wallet = account('wallet', 'cash', 'CAD')
+    exchange('2026-10-24', purse, '70.00', wallet, '100.00')
+    spend('100', 'food', '2026-10-25', wallet.id)
+    exchange('2026-10-26', purse, '60.00', wallet, '100.00')
+    const id = spend('10', 'food', '2026-10-29', wallet.id)
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '6.00', mark: 'cost' }])
+  })
+
   test('a week read under CAD is read again under EUR, not from the reading it kept', () => {
     const { account, spend, week, home } = setup()
     const purse = account('purse', 'cash', 'EUR')

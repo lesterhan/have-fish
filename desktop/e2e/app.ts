@@ -445,8 +445,30 @@ export async function fromWallet(
 /** `code` picked as the home currency in Settings, then back to the Ledger. */
 export async function chooseHome(page: Page, code: string): Promise<void> {
   await goTo(page, 'Settings')
-  const picker = page.getByRole('combobox', { name: copy.settings.home })
-  await picker.selectOption(code)
-  await expect.poll(() => picker.inputValue()).toBe(code)
+  await page.getByRole('combobox', { name: copy.settings.home }).selectOption(code)
+  // Main's own answer, not the select's value: selectOption sets that before it returns.
+  await expect.poll(() => keptHome(page)).toBe(code)
   await goTo(page, 'Ledger')
 }
+
+/** What main answers `home.get` now, asked through the page's bridge as the window asks it. */
+const keptHome = (page: Page) =>
+  page.evaluate(async () => {
+    type Answer = { ok: boolean; value?: { currency?: string } }
+    const { haveFish } = window as unknown as {
+      haveFish: { invoke(name: string, input: unknown): Promise<Answer> }
+    }
+    const asked = await haveFish.invoke('home.get', {})
+    return asked.ok ? (asked.value?.currency ?? '') : ''
+  })
+
+/** What `control` is described by, read out: the note under it. */
+export const descriptionOf = (control: Locator) =>
+  control.evaluate((element) => {
+    const id = element.getAttribute('aria-describedby') ?? ''
+    return id
+      .split(' ')
+      .map((one) => document.getElementById(one)?.textContent?.trim() ?? '')
+      .join(' ')
+      .trim()
+  })
