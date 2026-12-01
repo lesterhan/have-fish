@@ -107,7 +107,8 @@ taller than Compact's rows in Large.
 
 - **The sidebar** is 176px on the deepest rung and holds places only, each an icon, its word and
   its keycap. The button at its top left collapses it to the icons alone, 48px wide; it opens
-  expanded each time. Every row is 32px tall with the icon 8px in, collapsed or not, so folding
+  expanded each time. Collapsed, each icon's `Tooltip` says its place and its keys; the button,
+  with no words either way, always has one. Every row is 32px tall with the icon 8px in, collapsed or not, so folding
   moves nothing but the width. Below the narrow width the places go across the top as words.
 - **A place** is a header (its title, one quiet line, at most one primary button), or, where it
   has more than one view, its tabs: the tab says where you are, the title is heard and not shown,
@@ -200,7 +201,8 @@ screen that needs it, not copied until a third copy forces it out.
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back | Accounts |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest, hover, focus, changing (it becomes its own editor), just saved (an accent flash, a tick), locked | The card's sentence |
-| `Popover` | Opaque, fades in 4px down | Pickers, the date list, tooltips |
+| `Popover` | Opaque, fades in 4px down | Pickers, the date list |
+| `Tooltip` | A control's name, and its shortcut's caps when it has one, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label | The sidebar |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Empty` | Shows what to do rather than saying it: an example, a drop target, the composer open. Where something is still to come, the app's one line for it, `copy.app.underConstruction` | Every list, the palette, a tab still to come |
 
@@ -244,6 +246,7 @@ and nothing moves under a number you are reading. A wash changes colour, never p
 | The batch closes | Each row lit where it lands | 2.4s |
 | A chip is saved | An accent flash, then a tick | 1.4s |
 | An import row is confirmed | 40px right, faded by halfway, then folds | 500ms |
+| A tooltip shows | Fades in where it is, after the pointer rests 600ms, or at once from the keyboard or just after another | 120ms |
 | The sidebar collapses or expands | Its width slides, easing out; the words and caps fade under it | 150ms |
 
 With `prefers-reduced-motion`, nothing moves: what would have is there at once, and a wash is a

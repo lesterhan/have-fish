@@ -6,6 +6,7 @@
   import { ariaShortcut, MAC } from '../shortcuts'
   import Icon from '../parts/Icon.svelte'
   import Keys from '../parts/Keys.svelte'
+  import Tooltip from '../parts/Tooltip.svelte'
 
   type Props = {
     current: Place
@@ -22,11 +23,16 @@
     settings: 'settings',
   } as const satisfies Record<Place, string>
 
+  /** Each button, for its tooltip: folded, it says what the icon alone can't. */
+  let toggleButton = $state<HTMLButtonElement>()
+  const placeButtons = $state<Partial<Record<Place, HTMLButtonElement>>>({})
+
   const toggle = $derived(collapsed ? copy.app.places.expand : copy.app.places.collapse)
 </script>
 
 <nav aria-label={copy.app.places.label} class:collapsed>
   <button
+    bind:this={toggleButton}
     type="button"
     class="toggle"
     aria-label={toggle}
@@ -38,8 +44,11 @@
       size={16}
     />
   </button>
+  <!-- The toggle has no words either way, so its tooltip shows expanded too. -->
+  <Tooltip for={toggleButton} text={toggle} />
   {#each PLACES as p (p)}
     <button
+      bind:this={placeButtons[p]}
       type="button"
       class="place"
       aria-current={current === p ? 'page' : undefined}
@@ -50,6 +59,7 @@
       <span class="word">{copy.app.places[p]}</span>
       <span class="keys"><Keys action={SHOW[p]} /></span>
     </button>
+    <Tooltip for={placeButtons[p]} text={copy.app.places[p]} action={SHOW[p]} off={!collapsed} />
   {/each}
 </nav>
 

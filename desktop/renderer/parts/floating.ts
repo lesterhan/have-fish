@@ -9,6 +9,7 @@ import {
   computePosition,
   flip,
   offset,
+  shift,
   size,
   type VirtualElement,
 } from '@floating-ui/dom'
@@ -81,4 +82,25 @@ export function floating(node: HTMLElement, anchor: Anchor) {
     update: follow,
     destroy: () => stop(),
   }
+}
+
+/** Between the pointer and a layer that follows it: clear of the arrow, near enough to read. */
+const BESIDE = 14
+
+/**
+ * Puts a fixed layer beside a point, the pointer's or a corner of a field: to its right, flipped
+ * to its left at the window's edge, and slid up or down to stay inside it.
+ */
+export async function beside(node: HTMLElement, x: number, y: number) {
+  node.style.position = 'fixed'
+  const point = {
+    getBoundingClientRect: () => new DOMRect(x, y, 0, 0),
+  }
+  const at = await computePosition(point, node, {
+    strategy: 'fixed',
+    placement: 'right',
+    middleware: [offset(BESIDE), flip({ padding: EDGE }), shift({ padding: EDGE })],
+  })
+  node.style.insetInlineStart = `${at.x}px`
+  node.style.top = `${at.y}px`
 }
