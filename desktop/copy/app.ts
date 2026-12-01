@@ -8,6 +8,8 @@ export const app = {
     accounts: 'Accounts',
     reports: 'Reports',
     settings: 'Settings',
+    collapse: 'Collapse the sidebar',
+    expand: 'Expand the sidebar',
   },
   /** What stopped something, under a place's header or its tabs. */
   notice: { dismiss: 'Dismiss' },

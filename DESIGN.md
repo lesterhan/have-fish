@@ -105,7 +105,10 @@ taller than Compact's rows in Large.
 
 ### Layout
 
-- **The sidebar** is 176px on the deepest rung and holds places only, each with its keycap.
+- **The sidebar** is 176px on the deepest rung and holds places only, each an icon, its word and
+  its keycap. The button at its top left collapses it to the icons alone, 48px wide; it opens
+  expanded each time. Every row is 32px tall with the icon 8px in, collapsed or not, so folding
+  moves nothing but the width. Below the narrow width the places go across the top as words.
 - **A place** is a header (its title, one quiet line, at most one primary button), or, where it
   has more than one view, its tabs: the tab says where you are, the title is heard and not shown,
   and each tab's action sits quietly at the head of its list (Accounts). Then a notice when
@@ -183,7 +186,7 @@ screen that needs it, not copied until a third copy forces it out.
 | Part | States | Used by |
 |---|---|---|
 | `Keys` | A cap a key, the same on every surface: a line icon in the ink around it, the face's outline with the skirt's under it; a word's letter smaller (Ctrl, Shift, Enter, Esc, Delete), a letter's the whole cap; or one key of its own | Buttons, places, rows, the composer, the palette |
-| `Icon` | One of Tabler's outline icons (`renderer/icons/`, MIT), drawn in the ink around it; decorative, so what it sits in says what it means | Hints |
+| `Icon` | One of Tabler's outline icons (`renderer/icons/`, MIT), drawn in the ink around it; decorative, so what it sits in says what it means | Hints, the sidebar |
 | `Hint` | A key's cap, then an icon for what it does; the word kept for a screen reader. At a row's end, or smaller beside the cell it acts on (R's refile, after To's path) | Rows |
 | `Button` | Rest, hover, focus, pressed, disabled; primary, plain or quiet; danger in the error's colour; with an action's keycap or a key of its own | Everywhere; one primary per place at most |
 | `Money`, `Day` | An amount with its code when it isn't the home currency, or always where a balance says it; in a column, a slot for its code and a whole currency's cents held blank; a sign that reads without colour; a short date with the year quiet | Everywhere |
@@ -241,6 +244,7 @@ and nothing moves under a number you are reading. A wash changes colour, never p
 | The batch closes | Each row lit where it lands | 2.4s |
 | A chip is saved | An accent flash, then a tick | 1.4s |
 | An import row is confirmed | 40px right, faded by halfway, then folds | 500ms |
+| The sidebar collapses or expands | Its width slides, easing out; the words and caps fade under it | 150ms |
 
 With `prefers-reduced-motion`, nothing moves: what would have is there at once, and a wash is a
 one-second tint.

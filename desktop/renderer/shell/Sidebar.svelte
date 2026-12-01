@@ -1,46 +1,86 @@
 <script lang="ts">
-  // The places, each with its keycap: down the left, or across the top below the narrow width.
+  // The places, each with its icon and keycap: down the left, or across the top below the narrow
+  // width. Collapsed, it keeps only the icons; the narrow width always shows the words.
   import { copy } from '../../copy'
   import { PLACES, type Place, SHOW } from './places'
   import { ariaShortcut, MAC } from '../shortcuts'
+  import Icon from '../parts/Icon.svelte'
   import Keys from '../parts/Keys.svelte'
 
-  type Props = { current: Place; ongo: (place: Place) => void }
-  let { current, ongo }: Props = $props()
+  type Props = {
+    current: Place
+    ongo: (place: Place) => void
+    /** Icons only. Not saved: the app opens expanded. */
+    collapsed?: boolean
+  }
+  let { current, ongo, collapsed = $bindable(false) }: Props = $props()
+
+  const ICON = {
+    ledger: 'list-details',
+    accounts: 'building-bank',
+    reports: 'chart-pie',
+    settings: 'settings',
+  } as const satisfies Record<Place, string>
+
+  const toggle = $derived(collapsed ? copy.app.places.expand : copy.app.places.collapse)
 </script>
 
-<nav aria-label={copy.app.places.label}>
+<nav aria-label={copy.app.places.label} class:collapsed>
+  <button
+    type="button"
+    class="toggle"
+    aria-label={toggle}
+    aria-expanded={!collapsed}
+    onclick={() => (collapsed = !collapsed)}
+  >
+    <Icon
+      name={collapsed ? 'layout-sidebar-left-expand' : 'layout-sidebar-left-collapse'}
+      size={16}
+    />
+  </button>
   {#each PLACES as p (p)}
     <button
       type="button"
+      class="place"
       aria-current={current === p ? 'page' : undefined}
       aria-keyshortcuts={ariaShortcut(SHOW[p], MAC)}
       onclick={() => ongo(p)}
     >
-      {copy.app.places[p]}
-      <Keys action={SHOW[p]} />
+      <Icon name={ICON[p]} size={16} />
+      <span class="word">{copy.app.places[p]}</span>
+      <span class="keys"><Keys action={SHOW[p]} /></span>
     </button>
   {/each}
 </nav>
 
 <style>
   nav {
-    display: grid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-1);
     inline-size: 176px;
     box-sizing: border-box;
     padding: var(--space-3) var(--space-2);
     border-inline-end: var(--border-width) solid var(--color-rule);
     background: var(--color-sidebar);
+    /* Folding slides the width; the rows are clipped by it, never re-laid out. */
+    overflow: hidden;
+    transition: inline-size var(--duration-slide) var(--ease-out);
+  }
+
+  nav.collapsed {
+    /* An icon's square, and the padding either side. */
+    inline-size: calc(16px + 4 * var(--space-2));
   }
 
   button {
     display: flex;
-    justify-content: space-between;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-1) var(--space-3);
+    /* One height expanded or collapsed, so the rows don't move when it folds. */
+    block-size: var(--space-8);
+    /* The icon's own margin, the same folded or not, so it stays put. */
+    padding: 0 var(--space-2);
     border: none;
     border-radius: var(--radius-control);
     font: inherit;
@@ -48,7 +88,30 @@
     color: var(--color-text);
     background: transparent;
     text-align: start;
+    white-space: nowrap;
+    overflow: hidden;
     cursor: pointer;
+  }
+
+  .word {
+    flex: 1;
+  }
+
+  /* Folded, the words and caps fade as the width covers them; still there for a screen reader. */
+  .word,
+  .keys {
+    transition: opacity var(--duration-slide) var(--ease-out);
+  }
+
+  .collapsed .word,
+  .collapsed .keys {
+    opacity: 0;
+  }
+
+  .toggle {
+    align-self: start;
+    margin-block-end: var(--space-2);
+    color: var(--color-muted);
   }
 
   button:hover {
@@ -62,16 +125,30 @@
     box-shadow: inset 0 0 0 1px var(--color-accent);
   }
 
-  /* NARROW in narrow.ts: the places go across the top. */
+  /* NARROW in narrow.ts: the places go across the top, as words, whether collapsed or not. */
   @media (max-width: 44rem) {
-    nav {
-      grid-auto-flow: column;
-      justify-content: start;
+    nav,
+    nav.collapsed {
+      flex-direction: row;
       inline-size: auto;
       padding: var(--space-2) var(--space-3);
       border-inline-end: none;
       border-block-end: var(--border-width) solid var(--color-rule);
       overflow-x: auto;
+    }
+
+    nav :global(.icon),
+    .toggle {
+      display: none;
+    }
+
+    nav {
+      transition: none;
+    }
+
+    .collapsed .word,
+    .collapsed .keys {
+      opacity: 1;
     }
   }
 </style>
