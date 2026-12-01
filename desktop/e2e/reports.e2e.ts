@@ -12,18 +12,19 @@ import {
   openChip,
   openComposer,
   openSpend,
+  PICKED,
   pickPath,
   REPORT_TREE,
   reportSums,
   reportTree,
   rows,
   spendCells,
+  threeSpends,
   treeRow,
   WRITE,
 } from './app'
 
 const NAV = 'nav[aria-label=Places]'
-const PICKED = 'section[aria-label="The spend picked"]'
 const WEEK = '[role=group][aria-label="The week shown"]'
 const ADDING = 'section[aria-label="The account"] form[aria-label="Add an account"]'
 
@@ -83,9 +84,11 @@ const selectedName = (page: Page) =>
     return name?.textContent?.replace(/\s+/g, ' ').trim() ?? null
   }, REPORT_TREE)
 
-/** What the list beside the tree shows: the spends' descriptions. */
-const behind = (page: Page) =>
-  spendCells(page.locator(`${BEHIND} li`)).then((all) => all.map(([, description]) => description))
+/** What the list beside the tree shows: the spends' descriptions, or those `matching` finds. */
+const behind = (page: Page, matching = 'li') =>
+  spendCells(page.locator(`${BEHIND} ${matching}`)).then((all) =>
+    all.map(([, description]) => description),
+  )
 
 describe('see this week against last', () => {
   test('each category this week beside last week, and the change between them', async () => {
@@ -317,5 +320,31 @@ describe('see this week against last', () => {
     await page.click(`${WEEK} button[aria-label="The week before"]`)
     await expect.poll(() => reportTree(page)).toEqual([])
     await expect.poll(() => selectedName(page)).toBeNull()
+  })
+})
+
+/** Lunch, Coffee and Tea, then Coffee selected beside the tree and Deleted. */
+async function coffeeDeleted(page: Page, press: (keys: string) => void) {
+  await threeSpends(page)
+  await toReports(page)
+  await expect.poll(() => behind(page)).toEqual(['Tea', 'Coffee', 'Lunch'])
+  await page.locator(`${BEHIND} li`, { hasText: 'Coffee' }).click()
+  press('Delete')
+  await expect.poll(() => behind(page)).toEqual(['Tea', 'Lunch'])
+}
+
+describe('the spends beside the tree', () => {
+  test('Delete beside the tree removes the spend; the row below it is selected', async () => {
+    const { page, press } = await launch(aHome())
+    await coffeeDeleted(page, press)
+    await expect.poll(() => behind(page, 'li[aria-selected=true]')).toEqual(['Lunch'])
+  })
+
+  test('Ctrl+Z beside the tree selects the spend that came back', async () => {
+    const { page, press } = await launch(aHome())
+    await coffeeDeleted(page, press)
+    press('ctrl+z')
+    await expect.poll(() => behind(page)).toEqual(['Tea', 'Coffee', 'Lunch'])
+    await expect.poll(() => behind(page, 'li[aria-selected=true]')).toEqual(['Coffee'])
   })
 })

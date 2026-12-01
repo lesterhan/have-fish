@@ -2,12 +2,9 @@
   import { comparedAt } from '@have-fish/core/spending'
   import { tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
-  import type { ListedTransaction } from '../../../shared/commands'
   import { todayIn } from '../../format'
   import Day from '../../parts/Day.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
-
-  import { toOf } from '../../ledger/picker'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import {
@@ -23,15 +20,12 @@
     weekAfter,
     weekSpending,
   } from './report'
-  import { afterRemoving, kept } from '../../ledger/selection'
   import Button from '../../parts/Button.svelte'
-  import Empty from '../../parts/Empty.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
   import FixRates from './FixRates.svelte'
   import SpendingTree from './SpendingTree.svelte'
-  import SpendCard from '../../ledger/SpendCard.svelte'
-  import SpendList from '../../ledger/SpendList.svelte'
+  import WeekSpends from './WeekSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
 
   type Props = {
@@ -59,8 +53,6 @@
 
   /** The week's spends, and any with a draft: asked of main, never the store. */
   const transactions = $derived($spending.value?.spends ?? [])
-  // For the card: the accounts a To can name.
-  const payers = $derived($ledger.accounts)
   /** Why the lists or the report couldn't load, until they next do. */
   const unloaded = $derived.by(() => {
     const failure = $ledger.failure ?? $spending.failure
@@ -75,15 +67,11 @@
     if (error !== null) error = null
     else dismissed = unloaded
   }
-  let selectedId = $state<string | null>(null)
-  /** The spend whose details I opened; they stay open while it's the one selected. */
-  let openedId = $state<string | null>(null)
   /** A guessed figure's popover, or null; raw, so its days cross to main as plain objects. */
   let fixing = $state.raw<(Fixing & { anchor: HTMLElement }) | null>(null)
 
   let tree: SpendingTree
-  let list: SpendList
-  let card: SpendCard | undefined = $state()
+  let list: WeekSpends
 
   const spent = $derived(report === null ? [] : spentOf(report))
   const beforeSpent = $derived(earlier === null ? [] : spentOf(earlier))
@@ -92,14 +80,6 @@
   const sums = $derived(comparedAt(spent, beforeSpent, ''))
   const picked = $derived(rows.find((r) => r.key === selectedKey))
   const shown = $derived(spendsBehind(transactions, spent, picked))
-  // The spend picked while it's still behind the line; else the newest that is.
-  const current = $derived(kept(shown, selectedId))
-  const openedSpend = $derived(openedId !== null && openedId === current ? openedId : null)
-
-  // Another row selected, the details close: a click selects, and only a second one opens.
-  $effect(() => {
-    if (openedId !== null && openedId !== current) openedId = null
-  })
 
   // A row the tree no longer shows, as when the week moves: nothing is selected.
   $effect(() => {
@@ -116,24 +96,10 @@
         ),
   )
 
-  const accountOptions = $derived(
-    payers.map((a) => ({ id: a.id, name: a.name, hint: copy.accounts.kinds[a.kind] })),
-  )
-
   /** After a write: the lists, then the report, as they are now. */
   async function caughtUp() {
     await ledger.caughtUp()
     await spending.caughtUp()
-  }
-
-  /** R on the selected row: its To picked by path, saved at once; undo takes it back. */
-  async function saveRefile(t: ListedTransaction, typed: string): Promise<void> {
-    const saved = await actions.refile(t, typed, (text) => toOf(accountOptions, text))
-    if (!saved.ok) {
-      error = saved.words
-      return
-    }
-    await caughtUp()
   }
 
   /** R from the menu: the selected row's To becomes a path picker. */
@@ -143,7 +109,7 @@
 
   /** P from the menu: the open spend's postings, shown or hidden. */
   export function postings() {
-    card?.togglePostings()
+    list.postings()
   }
 
   /** G from the menu: the selected row's guessed rates, unless their popover is open. */
@@ -159,7 +125,7 @@
   /** After an undo or redo: the report as it is now, with the spend that came back selected. */
   export async function show(id: string) {
     await caughtUp()
-    if (shown.some((t) => t.id === id)) selectedId = id
+    list.select(id)
   }
 
   /** An undo or redo refused while this place is showing. */
@@ -200,37 +166,9 @@
     else selectedKey = key
   }
 
-  let removing = false
-
-  /** The selected spend, gone; selection moves to the next one behind the line. */
-  export async function remove() {
-    const id = current
-    if (id === null || removing) return
-    removing = true
-    const next = afterRemoving(shown, id)
-    const removed = await actions.remove(id)
-    removing = false
-    if (!removed.ok) {
-      error = removed.words
-      return
-    }
-    const wasOpen = openedSpend === id
-    selectedId = next
-    await caughtUp()
-    if (wasOpen) list.focus()
-  }
-
-  async function open(focus: boolean) {
-    openedId = current
-    if (!focus) return
-    await tick()
-    card?.focus()
-  }
-
-  /** Esc with no chip open: the details close, and the row stays selected. */
-  function close() {
-    openedId = null
-    list.focus()
+  /** Remove from the menu: the list's selected spend, gone. */
+  export function remove() {
+    return list.remove()
   }
 </script>
 
@@ -280,39 +218,15 @@
   </div>
 
   <div class="spends">
-    <SpendList
+    <WeekSpends
       bind:this={list}
-      label={copy.reports.spends.label}
-      idPrefix="reported"
-      transactions={shown}
-      selectedId={current}
-      onselect={(id) => (selectedId = id)}
-      opened={openedSpend}
-      onopen={open}
-      oncardkey={(event) => card?.keydown(event) ?? false}
-      onclose={close}
-      onremove={remove}
-      onrefile={saveRefile}
-      loadPaths={() => ledger.paths()}
-    >
-      {#snippet details(t: ListedTransaction)}
-        <SpendCard
-          bind:this={card}
-          {actions}
-          label={copy.reports.card.label}
-          idPrefix="report-pane"
-          transaction={t}
-          toOptions={accountOptions}
-          loadPaths={() => ledger.paths()}
-          onSaved={caughtUp}
-          onclose={close}
-          onremove={remove}
-        />
-      {/snippet}
-    </SpendList>
-    {#if picked !== undefined && shown.length === 0}
-      <Empty>{copy.reports.spends.nothing}</Empty>
-    {/if}
+      {shown}
+      rowPicked={picked !== undefined}
+      {ledger}
+      {actions}
+      onSaved={caughtUp}
+      onrefused={refused}
+    />
   </div>
 </main>
 

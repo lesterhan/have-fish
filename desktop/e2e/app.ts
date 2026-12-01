@@ -10,7 +10,8 @@ import { join, resolve } from 'node:path'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
 import electron from 'electron'
 import { chromium, type Locator, type Page } from 'playwright-core'
-import { onTestFinished } from 'vitest'
+import { expect, onTestFinished } from 'vitest'
+import { copy } from '../copy'
 import { day, todayIn } from '../renderer/format'
 
 const desktop = join(import.meta.dirname, '..')
@@ -324,6 +325,19 @@ export async function writeDown(page: Page, amount: string, description: string)
   await page.waitForSelector(WRITE, { state: 'detached' })
 }
 
+/** Lunch, Coffee and Tea, newest first in the list. */
+export async function threeSpends(page: Page) {
+  for (const [amount, what] of [
+    ['12', 'Lunch'],
+    ['4.50', 'Coffee'],
+    ['3', 'Tea'],
+  ] as const) {
+    const before = (await rows(page)).length
+    await writeDown(page, amount, what)
+    await expect.poll(() => rows(page)).toHaveLength(before + 1)
+  }
+}
+
 /** A day as the window shows it, today being today where this machine is. */
 export const shownDay = (date: string) => day(date, todayIn())
 
@@ -375,6 +389,9 @@ export const goTo = (page: Page, place: string) =>
 
 /** The list beside the tree: the spends behind the row picked. */
 export const BEHIND = 'ol[aria-label="Its spends"]'
+
+/** The spend open beside Reports' tree: its card. */
+export const PICKED = `section[aria-label="${copy.reports.card.label}"]`
 
 /** The Reports tree, its rows one per category. */
 export const REPORT_TREE = 'ol[aria-label="Spending by category"]'

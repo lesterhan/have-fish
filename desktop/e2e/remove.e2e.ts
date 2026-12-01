@@ -15,6 +15,7 @@ import {
   rows,
   shownDay,
   spendCells,
+  threeSpends,
   WRITE,
   writeDown,
 } from './app'
@@ -29,19 +30,6 @@ const REMOVE = `${PANE} >> role=button[name="Remove"s]`
 const row = (page: Page, text: string) => page.locator(`${LIST} li`, { hasText: text })
 const selected = (page: Page) =>
   spendCells(page.locator(`${LIST} li[aria-selected=true]`)).then((rows) => rows.map(([, d]) => d))
-
-/** Lunch, Coffee and Tea, newest first in the list. */
-async function threeSpends(page: Page) {
-  for (const [amount, what] of [
-    ['12', 'Lunch'],
-    ['4.50', 'Coffee'],
-    ['3', 'Tea'],
-  ] as const) {
-    const before = (await rows(page)).length
-    await writeDown(page, amount, what)
-    await expect.poll(() => rows(page)).toHaveLength(before + 1)
-  }
-}
 
 describe('removing a spend', () => {
   test('Delete on the list removes the selected spend; the next row is selected', async () => {
