@@ -12,7 +12,7 @@ if (target === null) throw new Error('index.html has no #app')
 const kept = await window.haveFish.invoke('settings.density.get', {})
 if (kept.ok) showDensity(kept.value.density)
 
-/** The ledger's home currency, asked before the first frame so no amount reads as CAD by default. */
+/** The ledger's home currency, asked before the first frame so no amount reads CAD by default. */
 async function loadHome(): Promise<void> {
   const asked = await window.haveFish.invoke('home.get', {})
   if (asked.ok) homeCurrency.code = asked.value.currency
