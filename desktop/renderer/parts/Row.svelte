@@ -5,7 +5,7 @@
   // list steps back. A row that starts a day carries the day's band above it. In a tree it is an
   // item of it, at its level and open or closed (#640).
   import type { Snippet } from 'svelte'
-  import type { TreeSpot } from './listbox'
+  import { roomForHint, type TreeSpot } from './listbox'
 
   type Props = {
     /** The element id `aria-activedescendant` names; none while it can't be chosen. */
@@ -80,7 +80,7 @@
 >
   {#if band && group !== undefined}<div class="band">{@render band(group)}</div>{/if}
   {@render children?.()}
-  {#if hint && selected}<span class="hint">{@render hint()}</span>{/if}
+  {#if hint && selected}<span class="hint" {@attach roomForHint}>{@render hint()}</span>{/if}
 </li>
 
 <style>
@@ -122,13 +122,10 @@
     background: var(--color-selected);
   }
 
-  /* A selected row's tint washes out a path's tag, so its account cells lift onto the card. */
-  li[aria-selected='true']:not(.open) :global([data-cell='from']),
-  li[aria-selected='true']:not(.open) :global([data-cell='to']) {
-    padding-inline: var(--space-1);
-    margin-inline: calc(-1 * var(--space-1));
+  /* A selected row's tint washes out a path tag's own tint, so the tag alone lifts onto the card:
+     its letter keeps its root's colour. */
+  li[aria-selected='true']:not(.open) :global(:is([data-cell='from'], [data-cell='to']) .tag) {
     background: var(--color-card);
-    border-radius: var(--radius-control);
   }
 
   :global(ol:focus) > li[aria-selected='true'] {
@@ -204,5 +201,11 @@
 
   :global(ol:focus) > li > .hint {
     display: flex;
+  }
+
+  /* While its hint shows, the last cell ends where the hint starts, so its text is cut short
+     rather than run under it. */
+  li > :global(:has(+ .hint)) {
+    padding-inline-end: var(--hint-room, 0);
   }
 </style>

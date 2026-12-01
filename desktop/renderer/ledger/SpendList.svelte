@@ -13,7 +13,7 @@
   import PathPicker from './PathPicker.svelte'
   import Band from '../parts/Band.svelte'
   import Headings from '../parts/Headings.svelte'
-  import Keys from '../parts/Keys.svelte'
+  import Hint from '../parts/Hint.svelte'
   import type { Paged } from '../parts/listbox'
   import Listbox from '../parts/Listbox.svelte'
   import Money from '../parts/Money.svelte'
@@ -235,10 +235,7 @@
       {#if day}<Band date={day.date} {today} net={nets?.get(day.date)} />{/if}
     {/snippet}
     {#snippet hint()}
-      {@const t = selected()}
-      <Keys key={copy.spends.list.enter} />{copy.spends.list.details}
-      {#if onrefile && t !== undefined && canRefile(t.shape)}<Keys action="refile" />{copy
-          .spends.list.refile}{/if}
+      <Hint key={copy.spends.list.enter} icon="chevron-down" word={copy.spends.list.details} />
     {/snippet}
     {#snippet row(t)}
       {#if !narrow}<span data-cell="from">{#if t.fromPath}<Path path={t.fromPath} />{/if}</span>{/if}
@@ -263,8 +260,17 @@
               void tick().then(() => listbox.focus())
             }}
           />
-        {:else if t.toPath}
-          <Path path={t.toPath} />
+        {:else}
+          {#if t.toPath}<Path path={t.toPath} />{/if}
+          <!-- R's hint sits by the To it moves, so the description keeps its room. -->
+          {#if t.id === selectedId && onrefile && canRefile(t.shape)}<span class="refile"
+              ><Hint
+                action="refile"
+                icon="folder-symlink"
+                word={copy.spends.list.refile}
+                small
+              /></span
+            >{/if}
         {/if}
       </span>
       <span data-cell="description">{t.description || copy.spends.noDescription}</span>
@@ -286,5 +292,26 @@
 
   [data-cell='amount'] {
     justify-self: end;
+  }
+
+  [data-cell='to'] {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  [data-cell='to'] > :global(:not(.refile)) {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Shown only while the list has focus, as the row's other hints are. */
+  .refile {
+    display: none;
+    flex: none;
+  }
+
+  :global(ol:focus > li[aria-selected='true']) .refile {
+    display: flex;
   }
 </style>

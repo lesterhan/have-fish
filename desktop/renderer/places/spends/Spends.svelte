@@ -335,13 +335,15 @@
       'top'
       'list';
     gap: var(--space-3);
-    padding: var(--space-4);
+    /* The list runs to the window's edges; only the header keeps a margin. */
+    padding-block-start: var(--space-4);
   }
 
   .top {
     grid-area: top;
     display: grid;
     gap: var(--space-3);
+    padding-inline: var(--space-4);
   }
 
   /* The line, and its batch under it. */
@@ -365,7 +367,11 @@
   /* NARROW in narrow.ts. */
   @media (max-width: 44rem) {
     main {
-      padding: var(--space-3);
+      padding-block-start: var(--space-3);
+    }
+
+    .top {
+      padding-inline: var(--space-3);
     }
   }
 </style>

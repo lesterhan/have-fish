@@ -11,6 +11,8 @@
   import Field from '../renderer/parts/Field.svelte'
   import Fold from '../renderer/parts/Fold.svelte'
   import Header from '../renderer/parts/Header.svelte'
+  import Hint from '../renderer/parts/Hint.svelte'
+  import Icon from '../renderer/parts/Icon.svelte'
   import Keys from '../renderer/parts/Keys.svelte'
   import Notice from '../renderer/parts/Notice.svelte'
   import Tabs from '../renderer/parts/Tabs.svelte'
@@ -169,6 +171,24 @@
       <Keys action="showLedger" />
       <Keys action="addAccount" />
       <Keys action="remove" />
+    </div>
+  </section>
+
+  <section aria-label="Icon">
+    <h2>Icon: each one the app draws, at 14 and 12</h2>
+    <div class="line">
+      <Icon name="chevron-down" />
+      <Icon name="folder-symlink" />
+      <Icon name="chevron-down" size={12} />
+      <Icon name="folder-symlink" size={12} />
+    </div>
+  </section>
+
+  <section aria-label="Hint">
+    <h2>Hint: a row's Enter, then R beside its cell</h2>
+    <div class="line">
+      <Hint key={copy.spends.list.enter} icon="chevron-down" word={copy.spends.list.details} />
+      <Hint action="refile" icon="folder-symlink" word={copy.spends.list.refile} small />
     </div>
   </section>
 
