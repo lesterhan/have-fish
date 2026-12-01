@@ -4,12 +4,22 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, BEHIND, focusedIn, goTo, launch, openSpend, rows, WRITE, writeDown } from './app'
+import {
+  aHome,
+  BEHIND,
+  focusedIn,
+  goTo,
+  launch,
+  openSpend,
+  PICKED,
+  rows,
+  WRITE,
+  writeDown,
+} from './app'
 
 const PALETTE = 'role=dialog[name="Do anything"]'
 const INPUT = `${PALETTE} >> input[name=palette]`
 const LIST = `${PALETTE} >> ol[aria-label=Actions]`
-const REPORT_CARD = `section[aria-label="${copy.reports.card.label}"]`
 
 /** Each action listed, under its heading: `Actions: New spend Ctrl N`. */
 const listed = (page: Page) =>
@@ -37,7 +47,7 @@ async function lunchOpenInReports(page: Page) {
   await writeDown(page, '12', 'Lunch')
   await expect.poll(() => rows(page)).toHaveLength(1)
   await goTo(page, 'Reports')
-  await openSpend(page.locator(`${BEHIND} li`, { hasText: 'Lunch' }), REPORT_CARD)
+  await openSpend(page.locator(`${BEHIND} li`, { hasText: 'Lunch' }), PICKED)
 }
 
 describe('do anything from Ctrl+K', () => {
@@ -175,7 +185,7 @@ describe('do anything from Ctrl+K', () => {
     await page.keyboard.type('postings')
     await page.keyboard.press('Enter')
     await expect
-      .poll(() => page.locator(REPORT_CARD).getByLabel(copy.spends.card.postings).isVisible())
+      .poll(() => page.locator(PICKED).getByLabel(copy.spends.card.postings).isVisible())
       .toBe(true)
   })
 
@@ -187,6 +197,16 @@ describe('do anything from Ctrl+K', () => {
     await page.keyboard.type('refile')
     await page.keyboard.press('Enter')
     await expect.poll(() => focusedIn(page)).toBe('Its spends to')
+  })
+
+  test("Remove spend removes the spend open beside Reports' tree", async () => {
+    const { page, press } = await launch(aHome())
+    await lunchOpenInReports(page)
+
+    await open(page, press)
+    await page.keyboard.type('remove')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => page.locator(`${BEHIND} li`).count()).toBe(0)
   })
 
   test('Enter on a setting runs it: the theme changes, and the palette closes', async () => {

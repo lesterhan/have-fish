@@ -12,6 +12,7 @@ import {
   openChip,
   openComposer,
   openSpend,
+  PICKED,
   pickPath,
   REPORT_TREE,
   reportSums,
@@ -24,7 +25,6 @@ import {
 } from './app'
 
 const NAV = 'nav[aria-label=Places]'
-const PICKED = 'section[aria-label="The spend picked"]'
 const WEEK = '[role=group][aria-label="The week shown"]'
 const ADDING = 'section[aria-label="The account"] form[aria-label="Add an account"]'
 
@@ -84,9 +84,9 @@ const selectedName = (page: Page) =>
     return name?.textContent?.replace(/\s+/g, ' ').trim() ?? null
   }, REPORT_TREE)
 
-/** What the list beside the tree shows: the spends' descriptions, or only those `rows` match. */
-const behind = (page: Page, rows = 'li') =>
-  spendCells(page.locator(`${BEHIND} ${rows}`)).then((all) =>
+/** What the list beside the tree shows: the spends' descriptions, or only those `matching` finds. */
+const behind = (page: Page, matching = 'li') =>
+  spendCells(page.locator(`${BEHIND} ${matching}`)).then((all) =>
     all.map(([, description]) => description),
   )
 
