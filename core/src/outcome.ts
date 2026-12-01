@@ -38,6 +38,8 @@ export interface FailureDetails {
   RATE_SAME_CURRENCY: { currency: string }
   /** A rate written here whose id isn't the one its source, day and pair derive. */
   RATE_ID_MISMATCH: { id: string }
+  /** A setting written here whose id isn't the one its name derives. */
+  SETTING_ID_MISMATCH: { id: string }
   /** A typed rate with a published day: only a fetched rate has one. */
   RATE_PUBLISHED_TYPED: { published: string }
   /** A fetched rate with no published day: every fetched rate has one. */

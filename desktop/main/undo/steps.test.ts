@@ -6,7 +6,7 @@ import { editSpend, removeSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
 import { applyReceived } from '../ledger/apply'
 import { STORED_TYPES } from '../ledger/document-types'
-import { anAccount, aRate, aSpend, ok, tempLedger } from '../ledger/fixtures'
+import { anAccount, aRate, aSetting, aSpend, ok, tempLedger } from '../ledger/fixtures'
 import { queued } from '../ledger/outbox'
 import { getDocument } from '../ledger/store'
 import { applyKeeping, nextSteps, record, redoLast, undoLast } from './steps'
@@ -64,6 +64,17 @@ describe('undo and redo', () => {
 
     expect(changes.map((c) => c.type)).toEqual(['rate'])
     expect(ok(undoLast(ctx))).toEqual({ spends: [], accounts: [] })
+  })
+
+  test('an undo step over a setting moves no list', () => {
+    const { ledger, ctx } = setup()
+    const setting = aSetting()
+    const { changes } = applyKeeping(ctx, [setting], ctx.now(), [setting])
+    record(ctx, { action: 'write', description: 'Home currency' }, changes)
+
+    expect(changes.map((c) => c.type)).toEqual(['setting'])
+    expect(ok(undoLast(ctx))).toEqual({ spends: [], accounts: [] })
+    expect(getDocument(ledger.db, 'setting', setting.id)?.doc.deletedAt).not.toBeNull()
   })
 
   test('undoing a write leaves a tombstone, and redo brings the spend back exactly', () => {

@@ -1,5 +1,5 @@
 import { ACCOUNT_KINDS } from '@have-fish/core/account-kind'
-import type { LedgerDocument, OriginSource } from '@have-fish/core/documents'
+import { type LedgerDocument, type OriginSource, SETTING_NAMES } from '@have-fish/core/documents'
 import { sql } from 'drizzle-orm'
 import {
   check,
@@ -140,6 +140,31 @@ export const rates = sqliteTable(
   },
   (t) => [index('rates_date').on(t.date)],
 )
+
+/**
+ * One row per setting document: one per name, its id derived from it. A tombstone keeps its row,
+ * as an account's does.
+ */
+export const settings = sqliteTable('settings', {
+  id: text().primaryKey(),
+  /** One of `SETTING_NAMES`, and what the id derives from. */
+  name: text({ enum: SETTING_NAMES }).notNull(),
+  /** What was chosen: a home currency's code. Never null: clearing is a tombstone. */
+  chosen: text().notNull(),
+  /** UTC ms. */
+  deletedAt: integer(),
+  /** The version's text form, which sorts in version order. */
+  version: text().notNull(),
+  /** The document's `origin`, flattened as the other tables have it. */
+  originSource: text().$type<OriginSource>().notNull(),
+  /** UTC ms. */
+  originCreatedAt: integer().notNull(),
+  originDeviceId: text().notNull(),
+  /** Always null: nothing imports a setting. */
+  originFile: text(),
+  originLine: integer(),
+  originText: text(),
+})
 
 /** A transaction's postings, kept in the document's order by `position`. */
 export const postings = sqliteTable(

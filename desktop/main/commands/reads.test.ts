@@ -5,7 +5,7 @@ import { type Changed, type CommandName, type InputOf, inputs } from '../../shar
 import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
-import { anAccount, aSpend, NOW, ok, tempLedger } from '../ledger/fixtures'
+import { anAccount, aSetting, aSpend, NOW, ok, tempLedger } from '../ledger/fixtures'
 import { type Log, runCommand } from './run'
 
 /** An input for each command whose `reads` leaves a kind out, and for no other. */
@@ -57,6 +57,12 @@ const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boole
     runCommand(ctx, 'account.add', { name: 'Savings', kind: 'bank', currency: null }, log).ok,
   rate: (ctx) =>
     runCommand(ctx, 'rate.write', { date: '2026-11-05', currency: 'GBP', rate: '1.72' }, log).ok,
+  // No command writes a setting yet, so it is applied directly and announced as a write's is.
+  setting: (ctx) => {
+    const applied = ctx.apply([aSetting()], NOW)
+    ctx.flush()
+    return applied.ok
+  },
 }
 
 describe("a command's reads", () => {

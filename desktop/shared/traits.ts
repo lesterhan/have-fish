@@ -5,7 +5,10 @@ import type { DocumentTypeName } from '@have-fish/core/documents'
 import type { CommandName } from './commands'
 
 export type Traits = {
-  /** Whether it writes documents to the ledger; settings and the clipboard aren't the ledger. */
+  /**
+   * Whether it writes documents to the ledger; the machine's settings and the clipboard aren't
+   * the ledger.
+   */
   writes: boolean
   /**
    * The types of document whose change can change its answer: never fewer than its SQL reads, or
@@ -17,7 +20,7 @@ export type Traits = {
 }
 
 /** Every type of document: core's `DOCUMENT_TYPES` is a value, so this can't import it. */
-export const ALL_TYPES: readonly DocumentTypeName[] = ['transaction', 'account', 'rate']
+export const ALL_TYPES: readonly DocumentTypeName[] = ['transaction', 'account', 'rate', 'setting']
 
 export type TraitsTable = { [N in CommandName]: Traits }
 

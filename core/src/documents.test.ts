@@ -9,6 +9,7 @@ import {
   type RateDoc,
   readDocument,
   readShape,
+  type SettingDoc,
   type TransactionDoc,
   TransactionOriginSchema,
   TransactionSchema,
@@ -63,6 +64,15 @@ const RATE: RateDoc = {
   to: 'JPY',
   rate: '110.5',
   published: null,
+  deletedAt: null,
+  origin: MANUAL,
+}
+
+const SETTING: SettingDoc = {
+  type: 'setting',
+  id: '8c9a2f1d-7b3e-5a4c-8d6f-0e1a2b3c4d5e',
+  name: 'homeCurrency',
+  chosen: 'CAD',
   deletedAt: null,
   origin: MANUAL,
 }
@@ -606,6 +616,41 @@ describe('readDocument of a rate', () => {
   })
 })
 
+describe('readDocument of a setting', () => {
+  it('reads a home currency as it came', () => {
+    expect(readDocument(SETTING)).toStrictEqual({ ok: true, value: SETTING })
+  })
+
+  it("refuses a setting name it doesn't know", () => {
+    expect(readDocument({ ...SETTING, name: 'theme' })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'name', issue: 'invalid_value' },
+      },
+    })
+  })
+
+  it.each([
+    ["a code it doesn't know", 'XYZ'],
+    ['empty', ''],
+  ])('refuses a chosen that is no currency: %s', (_why, chosen) => {
+    expect(readDocument({ ...SETTING, chosen })).toStrictEqual(
+      failure('UNSUPPORTED_CURRENCY', { currency: chosen }),
+    )
+  })
+
+  it('refuses a setting with no chosen at all', () => {
+    expect(readDocument({ ...SETTING, chosen: null })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'chosen', issue: 'invalid_type' },
+      },
+    })
+  })
+})
+
 describe('JSON round trip', () => {
   it.each([
     ['transaction doc', SPEND],
@@ -621,7 +666,12 @@ describe('JSON round trip', () => {
 describe('DOCUMENT_TYPES', () => {
   it("has an entry for each of DocumentSchema's types, and no other", () => {
     const types = DocumentSchema.options.map((o) => o.shape.type.value).sort()
-    expect(Object.keys(DOCUMENT_TYPES).sort()).toEqual(['account', 'rate', 'transaction'])
+    expect(Object.keys(DOCUMENT_TYPES).sort()).toEqual([
+      'account',
+      'rate',
+      'setting',
+      'transaction',
+    ])
     expect(Object.keys(DOCUMENT_TYPES).sort()).toEqual(types)
   })
 
@@ -631,6 +681,11 @@ describe('DOCUMENT_TYPES', () => {
   })
 
   it('ranks a rate after an account and a transaction', () => {
+    expect(DOCUMENT_TYPES.rate.rank).toBe(2)
+  })
+
+  it('ranks a setting after a rate', () => {
+    expect(DOCUMENT_TYPES.setting.rank).toBe(3)
     expect(DOCUMENT_TYPES.rate.rank).toBe(2)
   })
 
@@ -669,5 +724,11 @@ describe('DOCUMENT_TYPES', () => {
       ...fetched,
       deletedAt: 1700,
     })
+  })
+
+  it("a setting's tombstone sets deletedAt, keeps its chosen, and reads", () => {
+    const tombstoned = DOCUMENT_TYPES.setting.tombstone(SETTING, 1700)
+    expect(tombstoned).toStrictEqual({ ...SETTING, deletedAt: 1700 })
+    expect(readDocument(tombstoned)).toStrictEqual({ ok: true, value: tombstoned })
   })
 })
