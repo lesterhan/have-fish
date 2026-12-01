@@ -76,12 +76,12 @@ describe('Settings, this computer’s own', () => {
     await expect.poll(() => current(page)).toMatch(/^Settings/)
   })
 
-  test('and the cursor lands on the switch', async () => {
+  test('and the cursor lands on the home currency', async () => {
     const { page, press } = await launch(aHome())
 
     press('ctrl+comma')
 
-    await expect.poll(() => focusedId(page)).toBe('settings-rates')
+    await expect.poll(() => focusedId(page)).toBe('settings-home')
   })
 
   test('a new home opens with the switch off', async () => {

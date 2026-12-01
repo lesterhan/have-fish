@@ -200,6 +200,10 @@ describe('sumText', () => {
   test('a refund it couldn’t count reads after a minus', () => {
     expect(sumText(3620, [{ currency: 'JPY', cents: -150000 }], 'CAD')).toBe('36.20 − 1,500 JPY')
   })
+
+  test('a figure it couldn’t count says its code unless it is the report’s own', () => {
+    expect(sumText(1000, [{ currency: 'CAD', cents: 450 }], 'EUR')).toBe('10.00 + 4.50 CAD')
+  })
 })
 
 describe('lineLabel', () => {

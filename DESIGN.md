@@ -68,9 +68,10 @@ for amounts and dates, the code mono for account paths and a bank's own text.
 - **An amount** is grouped by thousands with a comma, with as many decimals as its currency has
   (`1,234.50`, `¥1,500` as `1,500`), and a true minus (−).
 - **The home currency goes unsaid where it repeats down a list** (the Ledger, a report): any other
-  says its code after the amount, small and quiet (`35.00 EUR`). **A balance says its code, home
-  included** (`1,250.00 CAD`), on Accounts' rows and their totals. A transaction's details always
-  say the code.
+  says its code after the amount, small and quiet (`35.00 EUR`). The home currency is the one the
+  ledger chose in Settings, CAD until it chooses one. **A balance says its code, home included**
+  (`1,250.00 CAD`), on Accounts' rows and their totals. A transaction's details always say the
+  code.
 - **A row's sign reads without colour**: a spend has none, money in has `+` and the money-in
   colour, a transfer has ⇄ before it.
 - **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or

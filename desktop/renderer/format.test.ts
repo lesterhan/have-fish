@@ -40,6 +40,11 @@ describe('money', () => {
   test('the largest amount a posting can carry keeps every digit', () => {
     expect(money('9999999999.99', 'CAD')).toBe('9,999,999,999.99')
   })
+
+  test('says the code of a currency the ledger did not choose as home', () => {
+    expect(money('1500', 'JPY', { home: 'JPY' })).toBe('1,500')
+    expect(money('4.50', 'CAD', { home: 'EUR' })).toBe('4.50 CAD')
+  })
 })
 
 describe('an amount to type again', () => {
@@ -200,6 +205,11 @@ describe('the parts of an amount, for Money', () => {
 
   test("a whole currency's cents from before keep their point, and need no blank", () => {
     expect(moneyParts('1500.50', 'JPY').whole).toBe(false)
+  })
+
+  test('the home it is given goes unsaid, and every other code is said', () => {
+    expect(moneyParts('4.20', 'EUR', { home: 'EUR' }).code).toBeNull()
+    expect(moneyParts('4.20', 'CAD', { home: 'EUR' }).code).toBe('CAD')
   })
 })
 

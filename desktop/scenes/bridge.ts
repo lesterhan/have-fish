@@ -29,6 +29,7 @@ const ANSWERED = [
   'account.list',
   'path.list',
   'report.spending',
+  'home.get',
   'spend.assumedFrom',
   'ledger.steps',
   'settings.density.get',
@@ -50,6 +51,7 @@ const REFUSED = [
   'rate.write',
   'rate.writeAll',
   'rate.fetch',
+  'home.choose',
   'ledger.undo',
   'ledger.redo',
   'settings.rates.set',
@@ -92,6 +94,7 @@ export function replayBridge(
       ok: true,
       value: fixture.reports[start] ?? { currency: fixture.currency, spent: [] },
     }),
+    'home.get': () => ({ ok: true, value: { currency: fixture.currency } }),
     'ledger.steps': () => ({ ok: true, value: { undo: null, redo: null } }),
     'settings.density.get': () => ({ ok: true, value: { density } }),
     'settings.density.set': ({ density: next }) => {

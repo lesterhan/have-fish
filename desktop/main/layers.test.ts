@@ -90,6 +90,7 @@ const ROOT = [
   'env.d.ts',
   'fonts.css',
   'format.ts',
+  'home.svelte.ts',
   'index.html',
   'main.ts',
   'narrow.ts',
@@ -102,8 +103,7 @@ const ROOT_STEMS = ROOT.map((name) => name.replace(/\.[^.]+$/, ''))
 
 /** Whether a name in `renderer/` is a root file, or an import of one. */
 function atRoot(name: string): boolean {
-  if (ROOT.includes(name)) return true
-  return !name.includes('.') && ROOT_STEMS.includes(name)
+  return ROOT.includes(name) || ROOT_STEMS.includes(name)
 }
 
 type Layer = { layer: 'root' | 'parts' | 'ledger' | 'shell' } | { layer: 'place'; name: string }
@@ -366,6 +366,11 @@ describe("the window's layers", () => {
       { file: 'renderer/parts/Listbox.svelte', imports: './Row.svelte' },
     ]
     expect(problemsIn(edges)).toEqual([])
+  })
+
+  it('let a part import the root’s state', () => {
+    const edge = { file: 'renderer/parts/Money.svelte', imports: '../home.svelte' }
+    expect(problemsIn([edge])).toEqual([])
   })
 
   it('refuse the ledger importing a place or the shell', () => {

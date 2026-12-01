@@ -223,6 +223,13 @@ describe('settings and the clipboard', () => {
       value: { on: false },
     })
   })
+
+  test('a scene’s home.get answers the fixture’s currency', async () => {
+    await expect(replayBridge(aFixture()).invoke('home.get', {})).resolves.toEqual({
+      ok: true,
+      value: { currency: 'CAD' },
+    })
+  })
 })
 
 describe('writes', () => {
@@ -236,6 +243,7 @@ describe('writes', () => {
     'rate.write',
     'rate.writeAll',
     'rate.fetch',
+    'home.choose',
     'ledger.undo',
     'ledger.redo',
     'settings.rates.set',

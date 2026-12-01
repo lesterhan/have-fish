@@ -9,18 +9,21 @@ import type { Locator, Page } from 'playwright-core'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { copy } from '../copy'
 import {
+  AMOUNT,
   accountLines,
   addAccount,
   aHome,
   BEHIND,
   CONVERTED,
   chip,
+  chooseHome,
   convertedLine,
   daysAgo,
   focusedId,
   focusedIn,
   focusedLabel,
   focusedName,
+  fromWallet,
   goTo,
   launch,
   openChip,
@@ -39,7 +42,6 @@ import {
   WRITE,
 } from './app'
 
-const AMOUNT = `${WRITE} input[name=amount]`
 const CHARGED = `${WRITE} input[name=charged]`
 /** The charged chip's field, open in the card. */
 const CHARGED_FIELD = `${PANE} input[name=charged]`
@@ -104,32 +106,6 @@ async function change(page: Page, part: string, typed: string) {
   await openChip(page, part)
   await page.fill(`${PANE} input[name=${part}]`, typed)
   await page.press(`${PANE} input[name=${part}]`, 'Enter')
-}
-
-/**
- * `amount` from a cash wallet kept to `currency`, no rate anywhere. `on` is its day, today when
- * left out; a second spend from the wallet passes `addWallet` false. `to` is its To, Unsorted
- * when left out.
- */
-async function fromWallet(
-  page: Page,
-  wallet: string,
-  currency: string,
-  amount: string,
-  on = '',
-  addWallet = true,
-  to = '',
-) {
-  const before = (await rows(page)).length
-  if (addWallet) await addAccount(page, wallet, 'cash', currency)
-  await openComposer(page)
-  await pickPath(page, `${WRITE} input[name=from]`, wallet)
-  await page.fill(AMOUNT, amount)
-  if (on !== '') await page.fill(`${WRITE} input[name=date]`, on)
-  if (to !== '') await pickPath(page, `${WRITE} input[name=to]`, to)
-  await page.press(AMOUNT, 'Enter')
-  await page.keyboard.press('Escape')
-  await expect.poll(() => rows(page)).toHaveLength(before + 1)
 }
 
 /**
@@ -1906,5 +1882,22 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await expect.poll(() => popover.getByText(copy.reports.fetch.sends).count()).toBe(1)
     expect(service.asked()).toBe(0)
+  })
+})
+
+describe('a rate into the home currency I chose', () => {
+  test('a yen spend with no rate counts at the rate I type for it, in EUR', async () => {
+    const { page } = await launch(aHome())
+    await chooseHome(page, 'EUR')
+    await yenFromCash(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0062', 'JPY')
+
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown]').innerText())
+      .toBe('9.30')
   })
 })

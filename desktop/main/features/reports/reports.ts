@@ -117,12 +117,7 @@ export function spendingIn(
     if (leg.currency === home) return { amount: format(leg.cents), mark: 'exact' }
     reading ??= readingIn(db, home)
     const { pools, book } = reading
-    const rate = rateFor(
-      { currency: leg.currency, date: leg.date, own: null },
-      pools,
-      book,
-      home,
-    )
+    const rate = rateFor({ currency: leg.currency, date: leg.date, own: null }, pools, book, home)
     // A spend with no rate at all adds nothing to the sums it is in.
     if (rate.mark === 'missing') {
       const guess = { date: leg.date, currency: leg.currency, from: null }
