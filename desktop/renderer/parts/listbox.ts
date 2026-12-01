@@ -208,3 +208,16 @@ export function scrolledTo(
   if (bottom > scrollTop + viewport) return Math.max(Math.min(bottom - viewport, top - covered), 0)
   return scrollTop
 }
+
+/**
+ * Keeps a row's `--hint-room` at its hint's width, so the last cell ends where the hint starts;
+ * 0 while the list is out of focus, which hides the hint.
+ */
+export function roomForHint(hint: HTMLElement): () => void {
+  const row = hint.parentElement
+  const watch = new ResizeObserver(() => {
+    row?.style.setProperty('--hint-room', `${hint.offsetWidth}px`)
+  })
+  watch.observe(hint)
+  return () => watch.disconnect()
+}

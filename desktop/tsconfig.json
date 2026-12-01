@@ -24,6 +24,7 @@
     "tools",
     "renderer/tokens.test.ts",
     "renderer/fonts.test.ts",
+    "renderer/icons/icons.test.ts",
     "sheet/sheet.test.ts",
     "renderer/parts/parts.test.ts",
     "scenes/fixture.test.ts",

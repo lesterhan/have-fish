@@ -47,9 +47,9 @@ export const NARROW_LIST = 520
 
 // From, Amount, To and Description (DESIGN.md, "Layout").
 const WIDTHS: Record<Cell, string> = {
-  from: 'min(196px,28%)',
+  from: 'clamp(120px,20%,240px)',
   amount: '134px',
-  to: 'minmax(0,1.2fr)',
+  to: 'minmax(0,1.3fr)',
   description: 'minmax(0,1fr)',
 }
 
