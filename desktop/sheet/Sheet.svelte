@@ -424,8 +424,9 @@
   {/snippet}
 
   <section aria-label="Sidebar">
-    <h2>Sidebar, a place current</h2>
+    <h2>Sidebar, a place current, then collapsed</h2>
     <div class="sidebar"><Sidebar current={place} ongo={(p) => (place = p)} /></div>
+    <div class="sidebar"><Sidebar current={place} ongo={(p) => (place = p)} collapsed /></div>
   </section>
 
   <section aria-label="Type">
@@ -547,7 +548,7 @@
 
   .sidebar {
     display: flex;
-    block-size: 9rem;
+    block-size: 14rem;
   }
 
   .row {

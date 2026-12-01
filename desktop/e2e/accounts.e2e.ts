@@ -69,7 +69,7 @@ async function chooseCurrencies(page: Page) {
 describe('the places', () => {
   test('The places down the left, Settings last; Ctrl+2 and Ctrl+1 go between them', async () => {
     const { page, press } = await launch(aHome())
-    expect(await page.locator(`${NAV} button`).allInnerTexts()).toEqual([
+    expect(await page.locator(`${NAV} button[aria-keyshortcuts]`).allInnerTexts()).toEqual([
       expect.stringMatching(/^Ledger\s+Ctrl\s+1$/),
       expect.stringMatching(/^Accounts\s+Ctrl\s+2$/),
       expect.stringMatching(/^Reports\s+Ctrl\s+3$/),
@@ -454,7 +454,7 @@ describe('adding an account', () => {
     await expect.poll(() => pane.isVisible()).toBe(false)
     expect(await accounts(page)).toEqual([])
 
-    const [spends, accountsButton] = await page.locator(`${NAV} button`).all()
+    const [spends, accountsButton] = await page.locator(`${NAV} button[aria-keyshortcuts]`).all()
     const a = await spends?.boundingBox()
     const b = await accountsButton?.boundingBox()
     expect(a?.y).toBe(b?.y)
