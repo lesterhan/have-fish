@@ -253,7 +253,7 @@ describe('how dense the ledger is', () => {
     }
   })
 
-  test('150 spends, scrolled to the end with row 135 on top, Regular then Large: row 135 is still on top', {
+  test('150 spends, scrolled to the end, Regular then Large: the row on top is still on top', {
     timeout: 30_000,
   }, async () => {
     const app = await launch(aHome())
@@ -264,13 +264,14 @@ describe('how dense the ledger is', () => {
     // height the list had, which loses the row altogether.
     await scrollToEnd(page)
     const before = await atTop(page)
-    expect(before?.posinset).toBe(135)
+    // Near the end, how near depends on how tall the list is.
+    expect(before?.posinset).toBeGreaterThan(130)
     expect(before?.pageScrolls).toBe(false)
 
     await chooseDensity(app, page, 2)
     await chooseDensity(app, page, 4)
 
-    await expect.poll(async () => (await atTop(page))?.posinset).toBe(135)
+    await expect.poll(async () => (await atTop(page))?.posinset).toBe(before?.posinset)
     const after = await atTop(page)
     expect(Math.abs(after?.top ?? 99)).toBeLessThanOrEqual(1)
     expect(after?.gaps).toEqual([0])

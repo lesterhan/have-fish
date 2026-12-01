@@ -96,7 +96,8 @@ describe("a row's columns", () => {
     expect(ledger.to?.width).toBeGreaterThanOrEqual(A_WORD)
     expect(ledger.description?.width).toBeGreaterThanOrEqual(A_WORD)
     // A path says its root's word, which the tag stands for, as a screen reader hears it.
-    const to = await page.locator(`${LEDGER} [data-cell=to]`).first().textContent()
+    // The path alone: the selected row's To holds R's hint beside it.
+    const to = await page.locator(`${LEDGER} [data-cell=to] .path`).first().textContent()
     expect(to?.replace(/\s+/g, ' ').trim()).toBe('expenses food')
 
     // Reports' spends sit in half its place, and narrow the same way.
