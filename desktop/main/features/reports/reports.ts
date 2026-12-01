@@ -13,9 +13,10 @@ import { type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import { and, between, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import type { Guess, InputOf, Values } from '../../../shared/commands'
-import { HOME_CURRENCY, type Money } from '../../../shared/currency'
+import type { Money } from '../../../shared/currency'
 import { perConnection } from '../../db/prepared'
 import { accounts, postings, rates, transactions } from '../../db/schema'
+import { homeCurrencyIn } from '../../ledger/home-currency'
 import { rateOf } from '../../ledger/rows'
 
 const statements = perConnection((orm, db) => ({
@@ -64,7 +65,7 @@ const statements = perConnection((orm, db) => ({
           orm
             .select({ id: postings.transactionId })
             .from(postings)
-            .where(ne(postings.currency, HOME_CURRENCY)),
+            .where(ne(postings.currency, sql.placeholder('home'))),
         ),
       ),
     )
@@ -107,19 +108,20 @@ export function spendingIn(
   }
   if (end < start) return failure('DATE_INVALID', { date: end })
 
+  const home = homeCurrencyIn(db)
   const spent: Values['report.spending']['spent'] = []
   /** The reading this call is using, asked for once, by the first spend in another currency. */
   let reading: Reading | null = null
   /** A leg's money in the home currency, and how good the rate it took there is. */
   const amountOf = (leg: { cents: number; currency: string; date: string }): Amount => {
-    if (leg.currency === HOME_CURRENCY) return { amount: format(leg.cents), mark: 'exact' }
-    reading ??= readingIn(db)
+    if (leg.currency === home) return { amount: format(leg.cents), mark: 'exact' }
+    reading ??= readingIn(db, home)
     const { pools, book } = reading
     const rate = rateFor(
       { currency: leg.currency, date: leg.date, own: null },
       pools,
       book,
-      HOME_CURRENCY,
+      home,
     )
     // A spend with no rate at all adds nothing to the sums it is in.
     if (rate.mark === 'missing') {
@@ -156,28 +158,28 @@ export function spendingIn(
       spent.push({ id, category, ...amountOf(leg) })
     }
   }
-  return { ok: true, value: { currency: HOME_CURRENCY, spent } }
+  return { ok: true, value: { currency: home, spent } }
 }
 
 /**
- * The pool and the book for `db`: the reading in hand while no write has moved the ledger since it
- * was made, else one read from the whole ledger, which every week then shares.
+ * The pool and the book for `db`, in `home`: the reading in hand while no write has moved the
+ * ledger since it was made, else one read from the whole ledger, which every week then shares.
  */
-function readingIn(db: Database.Database): Reading {
+function readingIn(db: Database.Database, home: string): Reading {
   const found = statements(db)
   const changes = found.changes.get()?.changes ?? 0
   const inHand = kept.get(db)
   if (inHand !== undefined && inHand.changes === changes) return inHand.reading
-  const reading = readingOf(found)
+  const reading = readingOf(found, home)
   kept.set(db, { changes, reading })
   return reading
 }
 
-/** The pool and the book of every currency, from the whole ledger. */
-function readingOf(found: ReturnType<typeof statements>): Reading {
+/** The pool and the book of every currency, from the whole ledger, in `home`. */
+function readingOf(found: ReturnType<typeof statements>, home: string): Reading {
   const kindByAccount = new Map<string, AccountKind>()
   const byTransaction = new Map<string, { date: string; legs: ShapeLeg[] }>()
-  for (const row of found.history.all()) {
+  for (const row of found.history.all({ home })) {
     kindByAccount.set(row.accountId, row.kind)
     const leg = { accountId: row.accountId, cents: row.cents, currency: row.currency }
     const group = byTransaction.get(row.id)
@@ -187,7 +189,7 @@ function readingOf(found: ReturnType<typeof statements>): Reading {
   const docs = found.rates.all().map((row) => rateOf(row).doc)
   const kindOf = (accountId: string) => kindByAccount.get(accountId)
   return {
-    pools: poolsOf([...byTransaction.values()], kindOf, HOME_CURRENCY),
-    book: rateBookOf(docs, HOME_CURRENCY),
+    pools: poolsOf([...byTransaction.values()], kindOf, home),
+    book: rateBookOf(docs, home),
   }
 }

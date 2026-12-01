@@ -12,6 +12,7 @@ import type { PublishedRate, RateAsk, RatePair, RateSource } from '../../rate-so
 import { undoItems } from '../../undo/menu'
 import { redoLast, undoLast } from '../../undo/steps'
 import { addAccount } from '../accounts/accounts'
+import { chooseHome } from '../home/home'
 import { spendingIn } from '../reports/reports'
 import { writeSpend } from '../spends/spends'
 import { fetchRates, writeAllRates, writeRate } from './rates'
@@ -116,6 +117,15 @@ describe('writing a rate', () => {
       deletedAt: null,
       origin: { source: 'manual', createdAt: NOW, deviceId: ctx.ledger.meta.deviceId },
     })
+  })
+
+  test('writes the rate into the home currency the ledger chose', () => {
+    const { ctx, stored } = setup()
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    const { id } = ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.17' }))
+
+    expect(stored(id).to).toBe('EUR')
   })
 
   test("takes the id from the rate's source, day and pair", () => {
@@ -657,6 +667,26 @@ describe('fetching rates', () => {
     const { ids } = ok(await fetchRates(ctx, { days: [day('2026-11-05')] }))
 
     expect(ids[0]).toBe(rateId({ date: '2026-11-05', from: 'JPY', to: 'CAD', origin: SYSTEM }))
+  })
+
+  test('asks the service for the home currency the ledger chose', async () => {
+    const { ctx, asks } = setup({ GBP: [] })
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] })
+
+    expect(asks.map((ask) => ask.to)).toEqual(['EUR'])
+  })
+
+  test('asks nothing for a day in the home currency the ledger chose', async () => {
+    const { ctx, asks } = setup()
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    expect(refusal(await fetchRates(ctx, { days: [day('2026-11-05', 'EUR')] }))).toEqual({
+      code: 'RATE_SAME_CURRENCY',
+      details: { currency: 'EUR' },
+    })
+    expect(asks).toEqual([])
   })
 
   test('asks one range, from a week before the earliest day to the latest', async () => {

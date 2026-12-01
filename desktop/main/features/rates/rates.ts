@@ -5,9 +5,9 @@ import { isValidCurrency } from '@have-fish/core/currencies'
 import type { RateDoc } from '@have-fish/core/documents'
 import { type FailureCode, failure, type Outcome } from '@have-fish/core/outcome'
 import type { InputOf, Missed } from '../../../shared/commands'
-import { HOME_CURRENCY } from '../../../shared/currency'
 import { idOf, outcomeOf } from '../../commands/applied'
 import type { Context } from '../../context'
+import { homeCurrencyIn } from '../../ledger/home-currency'
 import { rateId } from '../../ledger/rate-id'
 import { getDocument } from '../../ledger/store'
 import type { PublishedRate } from '../../rate-source'
@@ -18,10 +18,11 @@ function rateDocOf(
   ctx: Context,
   line: InputOf<'rate.write'>,
   now: number,
+  home: string,
   published: string | null = null,
 ): RateDoc {
   const { db } = ctx.ledger
-  const fields = { date: line.date, from: line.currency, to: HOME_CURRENCY }
+  const fields = { date: line.date, from: line.currency, to: home }
   const made = {
     source: published === null ? 'manual' : 'system',
     createdAt: now,
@@ -47,7 +48,8 @@ function rateDocOf(
  */
 export function writeRate(ctx: Context, input: InputOf<'rate.write'>): Outcome<{ id: string }> {
   const now = ctx.now()
-  const doc = rateDocOf(ctx, input, now)
+  const home = homeCurrencyIn(ctx.ledger.db)
+  const doc = rateDocOf(ctx, input, now, home)
   const { applied, changes } = applyKeeping(ctx, [doc], now, [doc])
   record(ctx, { action: 'writeRate', currency: input.currency, date: input.date }, changes)
   return idOf(applied, doc.id)
@@ -59,7 +61,8 @@ export function writeAllRates(
   input: InputOf<'rate.writeAll'>,
 ): Outcome<{ ids: string[] }> {
   const now = ctx.now()
-  const docs = input.rates.map((one) => rateDocOf(ctx, one, now))
+  const home = homeCurrencyIn(ctx.ledger.db)
+  const docs = input.rates.map((one) => rateDocOf(ctx, one, now, home))
   const { applied, changes } = applyKeeping(ctx, docs, now, docs)
   record(ctx, { action: 'writeAllRates', count: docs.length }, changes)
   return outcomeOf(applied, { ids: docs.map((doc) => doc.id) })
@@ -70,13 +73,14 @@ export async function fetchRates(
   ctx: Context,
   input: InputOf<'rate.fetch'>,
 ): Promise<Outcome<{ ids: string[]; missed: Missed[] }>> {
+  const home = homeCurrencyIn(ctx.ledger.db)
   // Checked before anything is sent: each day and code goes into the request.
   for (const day of input.days) {
     if (!isCalendarDate(day.date)) return failure('DATE_INVALID', { date: day.date })
     if (!isValidCurrency(day.currency)) {
       return failure('UNSUPPORTED_CURRENCY', { currency: day.currency })
     }
-    if (day.currency === HOME_CURRENCY) {
+    if (day.currency === home) {
       return failure('RATE_SAME_CURRENCY', { currency: day.currency })
     }
   }
@@ -96,7 +100,7 @@ export async function fetchRates(
       code,
       answer: await ctx.rateSource.rates({
         from: code,
-        to: HOME_CURRENCY,
+        to: home,
         start: addDays(span.first, -7),
         end: span.last,
       }),
@@ -125,7 +129,7 @@ export async function fetchRates(
   await Promise.all(
     asking.map(async (code) => {
       const missed = none.filter((day) => day.currency === code)
-      fallback.set(code, await fallbackOf(ctx, code, missed))
+      fallback.set(code, await fallbackOf(ctx, code, missed, home))
     }),
   )
 
@@ -137,7 +141,7 @@ export async function fetchRates(
     const rate = taken.get(`${day.date} ${day.currency}`)
     if (rate !== undefined) {
       const line = { date: day.date, currency: day.currency, rate: rate.rate }
-      docs.push(rateDocOf(ctx, line, now, rate.date))
+      docs.push(rateDocOf(ctx, line, now, home, rate.date))
       continue
     }
     const why = refused.get(day.currency)
@@ -149,7 +153,7 @@ export async function fetchRates(
     const besideEnd = back.end !== null && back.end < addDays(day.date, -7)
     if (input.last === true && besideEnd && back.offer !== null) {
       const line = { date: day.date, currency: day.currency, rate: back.offer.rate }
-      docs.push(rateDocOf(ctx, line, now, back.offer.date))
+      docs.push(rateDocOf(ctx, line, now, home, back.offer.date))
       continue
     }
     missed.push({
@@ -188,8 +192,9 @@ async function fallbackOf(
   ctx: Context,
   code: string,
   missed: readonly { date: string; currency: string }[],
+  home: string,
 ): Promise<Fallback> {
-  const last = await ctx.rateSource.lastDay({ from: code, to: HOME_CURRENCY })
+  const last = await ctx.rateSource.lastDay({ from: code, to: home })
   if (!last.ok) {
     return { end: null, why: whyOf(last.failure.code), offer: null, offerWhy: null }
   }
@@ -198,7 +203,7 @@ async function fallbackOf(
   if (!missed.some((day) => end < addDays(day.date, -7))) {
     return { end, why: 'none', offer: null, offerWhy: null }
   }
-  const answer = await ctx.rateSource.rates({ from: code, to: HOME_CURRENCY, start: end, end })
+  const answer = await ctx.rateSource.rates({ from: code, to: home, start: end, end })
   if (!answer.ok) {
     return { end, why: 'none', offer: null, offerWhy: whyOf(answer.failure.code) }
   }
