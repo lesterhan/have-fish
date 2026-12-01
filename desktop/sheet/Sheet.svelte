@@ -16,6 +16,7 @@
   import Keys from '../renderer/parts/Keys.svelte'
   import Notice from '../renderer/parts/Notice.svelte'
   import Tabs from '../renderer/parts/Tabs.svelte'
+  import Tooltip from '../renderer/parts/Tooltip.svelte'
   import Band from '../renderer/parts/Band.svelte'
   import Day from '../renderer/parts/Day.svelte'
   import Money from '../renderer/parts/Money.svelte'
@@ -36,6 +37,8 @@
   // Each part in each of its states. Hover, focus and pressed can't be drawn at rest: the capture
   // script shoots the Button section with each.
   let place = $state<Place>('ledger')
+  let tipPlace = $state<HTMLElement>()
+  let tipToggle = $state<HTMLElement>()
   const TODAY = '2026-11-05'
   // The places as tabs, so the strip needs no words of its own.
   const placeTabs = PLACES.map((id) => ({ id, label: copy.app.places[id] }))
@@ -189,6 +192,16 @@
     <div class="line">
       <Hint key={copy.spends.list.enter} icon="chevron-down" word={copy.spends.list.details} />
       <Hint action="refile" icon="folder-symlink" word={copy.spends.list.refile} small />
+    </div>
+  </section>
+
+  <section aria-label="Tooltip">
+    <h2>Tooltip: a place's name and its keys, then a button's words alone</h2>
+    <div class="tips">
+      <span bind:this={tipPlace}><Icon name="list-details" /></span>
+      <Tooltip for={tipPlace} text={copy.app.places.ledger} action="showLedger" open />
+      <span bind:this={tipToggle}><Icon name="layout-sidebar-left-expand" /></span>
+      <Tooltip for={tipToggle} text={copy.app.places.expand} open />
     </div>
   </section>
 
@@ -512,6 +525,14 @@
 
   h2.apart {
     margin-block-start: var(--space-6);
+  }
+
+  /* Each icon on its own row, the tooltip held open to its right. */
+  .tips {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding-block: var(--space-2);
   }
 
   .line {
