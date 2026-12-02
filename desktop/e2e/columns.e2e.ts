@@ -20,6 +20,7 @@ import { seed } from './month'
 
 const NAV = 'nav[aria-label=Places]'
 const LEDGER = 'ol[aria-label=Ledger]'
+const SPENDS = 'ol[aria-label="Its spends"]'
 const ACCOUNTS = 'ol[aria-label=Accounts]'
 const ADD_ACCOUNT = 'role=button[name="Add account"s]'
 const ADDING = 'section[aria-label="The account"] form[aria-label="Add an account"]'
@@ -149,6 +150,26 @@ describe("a row's columns", () => {
       expect(found, name).toBeDefined()
       expect(found?.cut, name).toBe(false)
     }
+  })
+
+  test("beside Reports' tree, the spends list is as wide as its column, whatever it holds", async () => {
+    const { page } = await launch(aHome())
+    // Near the width where the list leaves From out: its rows must not set its width there.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await spend(page, '30', 'Bus pass', 'transport')
+    await page.click(`${NAV} button:has-text("Reports")`)
+    await page.waitForSelector(`${SPENDS} [role=option]`)
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+
+    const widths = await page.locator(SPENDS).evaluate((ol) => {
+      const list = ol.closest('.list')
+      return [
+        list?.getBoundingClientRect().width,
+        list?.parentElement?.getBoundingClientRect().width,
+      ]
+    })
+    expect(widths[0]).toBeGreaterThan(0)
+    expect(widths[0]).toBe(widths[1])
   })
 
   test('a wide list leads with From, and the headings sit over their columns', {

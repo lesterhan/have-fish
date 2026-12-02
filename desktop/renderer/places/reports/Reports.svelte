@@ -267,10 +267,14 @@
     overflow-y: auto;
   }
 
+  /* The list names its area `list`, as the ledger's grid has it: named here too, or the grid adds
+     an empty column beside it and its rows decide how wide it is, and so whether From shows. */
   .spends {
     grid-area: list;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'list' '.';
     min-height: 0;
   }
 
