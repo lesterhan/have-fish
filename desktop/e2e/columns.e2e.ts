@@ -161,8 +161,10 @@ describe("a row's columns", () => {
     await page.waitForSelector(`${SPENDS} [role=option]`)
     await page.waitForFunction(() => document.getAnimations().length === 0)
 
+    // The list is the block that holds the headings over it; its parent, the column.
     const widths = await page.locator(SPENDS).evaluate((ol) => {
-      const list = ol.closest('.list')
+      let list = ol.parentElement
+      while (list && !list.querySelector(':scope > [data-headings]')) list = list.parentElement
       return [
         list?.getBoundingClientRect().width,
         list?.parentElement?.getBoundingClientRect().width,
