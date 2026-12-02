@@ -230,6 +230,15 @@ describe('settings and the clipboard', () => {
       value: { currency: 'CAD' },
     })
   })
+
+  test('a scene’s report.costs answers no costs', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('report.costs', { date: SCENE_TODAY }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { costs: [] },
+    })
+  })
 })
 
 describe('writes', () => {
