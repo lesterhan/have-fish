@@ -1,19 +1,16 @@
 import type { Mark } from '@have-fish/core/rate-for'
 import { describe, expect, test } from 'vitest'
+import { copy } from '../../copy'
 import type { ListedTransaction, Money } from '../../shared/commands'
-import { cellOf, guessed, type HomeFigure, lookOf, type Reading } from './amounts'
+import { cellOf, guessed, type HomeFigure, headingOf, lookOf, type Reading } from './amounts'
 
 /** A spend as its row holds it: what it was written in, and its amounts. */
 const spend = (
   id: string,
-  simple: Money | null,
-): Pick<ListedTransaction, 'id' | 'simple' | 'amounts'> => ({
-  id,
-  simple,
-  amounts: simple === null ? [] : [simple],
-})
+  simple: Money,
+): Pick<ListedTransaction, 'id' | 'simple' | 'amounts'> => ({ id, simple, amounts: [simple] })
 
-/** A ¥1,500 spend, and the 13.65 CAD its day's rate makes it. */
+/** A ¥1,500 spend. */
 const yen = spend('y', { amount: '1500.00', currency: 'JPY' })
 
 /** A spend's figure in the home currency. */
@@ -58,6 +55,20 @@ describe('cellOf', () => {
 
   test('flipped, a spend with no figure reads what it was paid in', () => {
     expect(cellOf(yen, reading(true))).toEqual({ of: yen.simple, mark: null })
+  })
+})
+
+describe('headingOf', () => {
+  test('a list that cannot flip keeps the plain heading', () => {
+    expect(headingOf(undefined, 'Amount')).toBe('Amount')
+  })
+
+  test('a list as paid heads its column As paid', () => {
+    expect(headingOf(reading(false), 'Amount')).toBe(copy.reports.spends.asPaid)
+  })
+
+  test('a list in the home currency heads it with its code', () => {
+    expect(headingOf(reading(true), 'Amount')).toBe(copy.reports.spends.inHome('CAD'))
   })
 })
 

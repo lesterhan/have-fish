@@ -17,7 +17,8 @@
   import type { Paged } from '../parts/listbox'
   import Listbox from '../parts/Listbox.svelte'
   import Path from '../parts/Path.svelte'
-  import { type Reading } from './amounts'
+  import { headingOf } from './amounts'
+  import type { Reading } from './amounts'
   import { canRefile, columnsOf, daysOf } from './row'
   import SpendAmount from './SpendAmount.svelte'
   import { windowKeyOf } from '../shortcuts'
@@ -118,16 +119,7 @@
   const names = copy.spends.list.columns
   const headings = $derived([
     ...(narrow ? [] : [{ name: names.from }]),
-    {
-      name:
-        reading === undefined
-          ? names.amount
-          : reading.inHome
-            ? copy.reports.spends.inHome(reading.currency)
-            : copy.reports.spends.asPaid,
-      end: true,
-      onclick: reading?.onflip,
-    },
+    { name: headingOf(reading, names.amount), end: true, onclick: reading?.onflip },
     { name: names.to },
     { name: names.description },
   ])

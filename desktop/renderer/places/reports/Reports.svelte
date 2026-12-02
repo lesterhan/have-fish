@@ -210,7 +210,7 @@
       onselect={(key) => (selectedKey = key)}
       ontoggle={toggle}
       onguess={openGuesses}
-      onflip={() => list.flipAmounts()}
+      onflip={flipAmounts}
     />
     {#if fixing !== null}
       <FixRates

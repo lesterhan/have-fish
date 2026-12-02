@@ -1,6 +1,7 @@
 // How a spend's amount reads in a list: as paid, or in the home currency, and how sure it is.
 
 import type { Mark } from '@have-fish/core/rate-for'
+import { copy } from '../../copy'
 import type { ListedTransaction, Money } from '../../shared/commands'
 
 /** Whether an amount's rate was a guess: borrowed or missing. */
@@ -25,6 +26,14 @@ export type Reading = {
   /** C, the heading or the menu: the list flips. */
   onflip: () => void
 }
+
+/** The amount column's heading: `plain` where it can't flip, else the way it reads now. */
+export const headingOf = (reading: Reading | undefined, plain: string): string =>
+  reading === undefined
+    ? plain
+    : reading.inHome
+      ? copy.reports.spends.inHome(reading.currency)
+      : copy.reports.spends.asPaid
 
 /** A row's amount: as paid, or the home's figure for it, and the mark the list draws. */
 export function cellOf(

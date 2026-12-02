@@ -88,14 +88,16 @@
     listbox.focus()
   }
 
-  /** The tree's keys: → and ← open and close, Enter too; G opens the row's guessed rates. */
+  /** The tree's keys: → and ← open and close, Enter too; G opens the row's guessed rates, and C
+   *  flips the list beside it. */
   function onkey(event: KeyboardEvent): boolean {
-    if (windowKeyOf(event) === 'fixGuesses') {
+    const key = windowKeyOf(event)
+    if (key === 'fixGuesses') {
       event.preventDefault()
       fixSelected()
       return true
     }
-    if (windowKeyOf(event) === 'flipAmounts') {
+    if (key === 'flipAmounts') {
       event.preventDefault()
       onflip()
       return true

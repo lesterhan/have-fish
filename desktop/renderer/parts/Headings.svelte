@@ -1,13 +1,18 @@
 <script lang="ts">
   // The headings over a list's columns, laid out as its rows are. Each row's cells say what they
   // are to a screen reader, so a heading is for the eye, unless it's a button: one that flips how
-  // a column reads. One over figures aligns to its end.
+  // a column reads. One over figures aligns to its end. Dimmed with their list, when it steps back.
   type Heading = { name: string; end?: boolean; onclick?: (() => void) | undefined }
   type Props = { columns: string; names: readonly Heading[]; dimmed?: boolean }
   let { columns, names, dimmed = false }: Props = $props()
 </script>
 
-<div class="headings" data-headings data-dimmed={dimmed || undefined} style:grid-template-columns={columns}>
+<div
+  class="headings"
+  data-headings
+  data-dimmed={dimmed || undefined}
+  style:grid-template-columns={columns}
+>
   {#each names as { name, end, onclick }, i (i)}
     {#if onclick === undefined}
       <span class:end aria-hidden="true">{name}</span>

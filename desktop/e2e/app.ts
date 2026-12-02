@@ -408,6 +408,7 @@ export const reportTree = (page: Page) =>
 
 /** Reports' header line: what went out against the week before. The place showing is the main. */
 export const reportSums = (page: Page) => page.getByRole('main').locator('header p').innerText()
+
 /** The tree's row whose name contains `name`, as a person reads it. */
 export const treeRow = (page: Page, name: string) =>
   page.locator(`${REPORT_TREE} li`).filter({ hasText: name }).first()

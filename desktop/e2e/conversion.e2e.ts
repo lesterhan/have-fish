@@ -200,6 +200,12 @@ const amountHeading = (page: Page) =>
 /** A click on that heading: the list reads as paid, or in the home currency. */
 const flip = (page: Page) => amountHeading(page).click()
 
+/** The headings over the list beside the tree: the block that holds the Amount button. */
+const listHeadings = (page: Page) =>
+  page
+    .locator('[data-headings]')
+    .filter({ has: page.getByRole('button', { name: copy.reports.spends.asPaid }) })
+
 /** ¥1,500 today with 0.0091 typed for its day: 13.65 CAD, a rate of mine. */
 async function aTypedWeek(home = aHome()) {
   const running = await launch(home)
@@ -904,6 +910,12 @@ describe('a spend’s line as paid or in the home currency', () => {
     await expect.poll(() => amountHeading(page).innerText()).toBe(copy.reports.spends.asPaid)
   })
 
+  test('a screen reader hears the Amount button and no other heading', async () => {
+    const { page } = await aTypedWeek()
+
+    await expect.poll(() => listHeadings(page).ariaSnapshot()).toBe('- button "As paid"')
+  })
+
   test('its line reads what it was paid in', async () => {
     const { page } = await aTypedWeek()
 
@@ -949,6 +961,7 @@ describe('a spend’s line as paid or in the home currency', () => {
     const { page } = await aTypedWeek()
     // The tree takes the cursor back once the rate is written.
     await page.keyboard.press('ArrowDown')
+    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
 
     await page.keyboard.press('c')
 
