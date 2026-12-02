@@ -48,9 +48,21 @@
     ontoggle: (category: string) => void
     /** A guessed figure clicked: its element, and which row and week it sums. */
     onguess: (anchor: HTMLElement, figure: GuessedFigure) => void
+    /** C: the list beside the tree flips how its amounts read. */
+    onflip: () => void
   }
-  let { rows, sums, currency, thisWeek, selectedKey, onpick, onselect, ontoggle, onguess }: Props =
-    $props()
+  let {
+    rows,
+    sums,
+    currency,
+    thisWeek,
+    selectedKey,
+    onpick,
+    onselect,
+    ontoggle,
+    onguess,
+    onflip,
+  }: Props = $props()
 
   let listbox: ReturnType<typeof Listbox<TreeRow>>
   /** The tree drawn, where G finds the selected row's change. */
@@ -81,6 +93,11 @@
     if (windowKeyOf(event) === 'fixGuesses') {
       event.preventDefault()
       fixSelected()
+      return true
+    }
+    if (windowKeyOf(event) === 'flipAmounts') {
+      event.preventDefault()
+      onflip()
       return true
     }
     const move = treeKey(rows, selectedKey, event.key)

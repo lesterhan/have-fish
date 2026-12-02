@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { copy } from '../../../copy'
-  import type { ListedTransaction } from '../../../shared/commands'
+  import type { ListedTransaction, Values } from '../../../shared/commands'
   import type { LedgerStore } from '../../ledger/ledger'
   import { toOf } from '../../ledger/picker'
   import { afterRemoving, kept } from '../../ledger/selection'
@@ -9,6 +9,7 @@
   import SpendCard from '../../ledger/SpendCard.svelte'
   import SpendList from '../../ledger/SpendList.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
+  import { homeFiguresOf, spentOf } from './report'
 
   type Props = {
     /** The spends behind the row picked, or the whole week's when none is. */
@@ -19,19 +20,34 @@
     ledger: LedgerStore
     /** What a spend can do, shared with the others. */
     actions: SpendActions
+    /** The week's report, for each spend's figure in the home currency. */
+    report: Values['report.spending'] | null
     /** After a write: the lists, then the report, as they are now. */
     onSaved: () => Promise<void>
     /** A write refused: its words, for the place's notice. */
     onrefused: (words: string) => void
   }
-  let { shown, rowPicked, ledger, actions, onSaved, onrefused }: Props = $props()
+  let { shown, rowPicked, ledger, actions, report, onSaved, onrefused }: Props = $props()
 
   let selectedId = $state<string | null>(null)
   /** The spend whose details I opened; they stay open while it's the one selected. */
   let openedId = $state<string | null>(null)
+  /** Whether its amounts read in the home currency; false, what each spend was paid in. */
+  let inHome = $state(false)
 
   let list: SpendList
   let card: SpendCard | undefined = $state()
+
+  const reading = $derived(
+    report === null
+      ? undefined
+      : {
+          inHome,
+          currency: report.currency,
+          figures: homeFiguresOf(spentOf(report), report.currency),
+          onflip: flipAmounts,
+        },
+  )
 
   // For the card: the accounts a To can name.
   const payers = $derived($ledger.accounts)
@@ -61,6 +77,11 @@
   /** R from the menu: the selected row's To becomes a path picker. */
   export function refile() {
     list.refile()
+  }
+
+  /** C, the heading or the menu: the list's amounts as paid, or in the home currency. */
+  export function flipAmounts() {
+    inHome = !inHome
   }
 
   /** P from the menu: the open spend's postings, shown or hidden. */
@@ -121,6 +142,7 @@
   onremove={remove}
   onrefile={saveRefile}
   loadPaths={() => ledger.paths()}
+  {reading}
 >
   {#snippet details(t: ListedTransaction)}
     <SpendCard

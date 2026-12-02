@@ -16,9 +16,10 @@
   import Hint from '../parts/Hint.svelte'
   import type { Paged } from '../parts/listbox'
   import Listbox from '../parts/Listbox.svelte'
-  import Money from '../parts/Money.svelte'
   import Path from '../parts/Path.svelte'
-  import { canRefile, columnsOf, daysOf, wayOf } from './row'
+  import { type Reading } from './amounts'
+  import { canRefile, columnsOf, daysOf } from './row'
+  import SpendAmount from './SpendAmount.svelte'
   import { windowKeyOf } from '../shortcuts'
 
   type Props = {
@@ -65,6 +66,8 @@
     label?: string
     /** Starts each row's id, unique in the window. */
     idPrefix?: string
+    /** How its amounts read, where they can flip: Reports'. None: as paid, under Amount. */
+    reading?: Reading | undefined
   }
   let {
     transactions,
@@ -90,6 +93,7 @@
     loadPaths,
     label = copy.spends.list.label,
     idPrefix = 'spend',
+    reading,
   }: Props = $props()
 
   let listbox: ReturnType<typeof Listbox<ListedTransaction>>
@@ -114,7 +118,16 @@
   const names = copy.spends.list.columns
   const headings = $derived([
     ...(narrow ? [] : [{ name: names.from }]),
-    { name: names.amount, end: true },
+    {
+      name:
+        reading === undefined
+          ? names.amount
+          : reading.inHome
+            ? copy.reports.spends.inHome(reading.currency)
+            : copy.reports.spends.asPaid,
+      end: true,
+      onclick: reading?.onflip,
+    },
     { name: names.to },
     { name: names.description },
   ])
@@ -197,6 +210,12 @@
       if (refile()) event.preventDefault()
       return true
     }
+    // C flips how the list's amounts read, where the list can.
+    if (key === 'flipAmounts' && reading !== undefined) {
+      event.preventDefault()
+      reading.onflip()
+      return true
+    }
     return false
   }
 </script>
@@ -240,7 +259,7 @@
     {#snippet row(t)}
       {#if !narrow}<span data-cell="from">{#if t.fromPath}<Path path={t.fromPath} />{/if}</span>{/if}
       <span data-cell="amount"
-        ><Money of={t.simple ?? t.amounts} way={wayOf(t.shape)} column /></span
+        ><SpendAmount {t} {reading} /></span
       >
       <span data-cell="to">
         {#if refiling === t.id}

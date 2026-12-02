@@ -117,6 +117,11 @@
     if (fixing === null) tree.fixSelected()
   }
 
+  /** C from the menu or the palette: the list's amounts flip. */
+  export function flipAmounts() {
+    list.flipAmounts()
+  }
+
   /** Coming here from another place: the tree. */
   export function focus() {
     tree.focus()
@@ -205,6 +210,7 @@
       onselect={(key) => (selectedKey = key)}
       ontoggle={toggle}
       onguess={openGuesses}
+      onflip={() => list.flipAmounts()}
     />
     {#if fixing !== null}
       <FixRates
@@ -224,6 +230,7 @@
       rowPicked={picked !== undefined}
       {ledger}
       {actions}
+      {report}
       onSaved={caughtUp}
       onrefused={refused}
     />
