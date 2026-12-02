@@ -16,6 +16,7 @@ describe('the palette’s actions', () => {
       'actions: Show or hide postings',
       'actions: Refile spend',
       'actions: Fix guessed rates',
+      'actions: Show amounts as paid or in my home currency',
       'goTo: Ledger',
       'goTo: Accounts',
       'goTo: Reports',
@@ -72,11 +73,12 @@ describe('what shows for what was typed', () => {
     const shown = shownFor(items, 'acc')
     expect(shown.map((s) => s.item.label)).toEqual([
       'Add account',
+      'Show amounts as paid or in my home currency',
       'Accounts',
       'Catppuccin Latte',
       'Catppuccin Mocha',
     ])
-    expect(shown[1]?.marked).toEqual([0, 1, 2])
+    expect(shown[2]?.marked).toEqual([0, 1, 2])
   })
 
   test('none match: none', () => {

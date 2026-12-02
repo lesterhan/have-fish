@@ -72,6 +72,14 @@ describe('the list', () => {
     }
   })
 
+  test('C is a key the window takes, under View', () => {
+    expect(actionFor('flipAmounts')).toMatchObject({
+      accelerator: 'C',
+      windowKey: true,
+      menu: 'view',
+    })
+  })
+
   test('an action is found by its id', () => {
     expect(actionFor('newSpend').accelerator).toBe('CmdOrCtrl+N')
   })

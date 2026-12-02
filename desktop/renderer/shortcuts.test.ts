@@ -67,6 +67,7 @@ describe('windowKeyOf', () => {
     expect(press('p')).toBe('postings')
     expect(press('R')).toBe('refile')
     expect(press('g')).toBe('fixGuesses')
+    expect(press('c')).toBe('flipAmounts')
   })
 
   test('with Ctrl, Cmd or Alt held, or another key, it is none', () => {

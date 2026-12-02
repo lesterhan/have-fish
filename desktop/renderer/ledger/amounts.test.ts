@@ -1,7 +1,7 @@
 import type { Mark } from '@have-fish/core/rate-for'
 import { describe, expect, test } from 'vitest'
 import type { ListedTransaction, Money } from '../../shared/commands'
-import { type HomeFigure, type Reading, cellOf, guessed, lookOf } from './amounts'
+import { cellOf, guessed, type HomeFigure, lookOf, type Reading } from './amounts'
 
 /** A spend as its row holds it: what it was written in, and its amounts. */
 const spend = (

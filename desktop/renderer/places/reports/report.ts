@@ -62,10 +62,7 @@ export const moneyOf = (cents: number, currency: string): Money => ({
 })
 
 /** Each spend's figure in the home currency: its parts summed, the weakest of their marks. */
-export function homeFiguresOf(
-  spent: readonly Spent[],
-  currency: string,
-): Map<string, HomeFigure> {
+export function homeFiguresOf(spent: readonly Spent[], currency: string): Map<string, HomeFigure> {
   const parts = new Map<string, Pick<Spent, 'cents' | 'mark'>>()
   for (const part of spent) {
     const at = parts.get(part.id)

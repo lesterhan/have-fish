@@ -81,6 +81,7 @@ describe('placeHandlers', () => {
     refile: vi.fn(),
     postings: vi.fn(),
     fixGuesses: vi.fn(),
+    flipAmounts: vi.fn(),
   })
   /** Each place App can ask, every method a spy, Fix guessed rates included on both. */
   const listing = () => ({ ledger: spending(), reports: spending() })
@@ -93,6 +94,18 @@ describe('placeHandlers', () => {
     const v = listing()
     placeHandlers(() => 'reports', v).fixGuesses()
     expect(v.reports.fixGuesses).toHaveBeenCalledOnce()
+  })
+
+  test('Show amounts as paid or in my home currency in Reports asks Reports for its list', () => {
+    const v = listing()
+    placeHandlers(() => 'reports', v).flipAmounts()
+    expect(v.reports.flipAmounts).toHaveBeenCalledOnce()
+  })
+
+  test('Show amounts as paid or in my home currency in the Ledger does nothing', () => {
+    const v = listing()
+    placeHandlers(() => 'ledger', v).flipAmounts()
+    for (const view of [v.ledger, v.reports]) expect(view.flipAmounts).not.toHaveBeenCalled()
   })
 
   test.each(['ledger', 'accounts', 'settings'] as const)(

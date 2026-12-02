@@ -70,6 +70,8 @@ export const reports = {
     label: 'Its spends',
     /** A row with nothing spent on it this week, so its spends list has nothing. */
     nothing: 'Nothing in the week shown.',
+    asPaid: 'As paid',
+    inHome: (code: string) => `In ${code}`,
   },
   card: { label: 'The spend picked' },
 }

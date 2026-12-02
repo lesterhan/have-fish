@@ -408,10 +408,21 @@ export const reportTree = (page: Page) =>
 
 /** Reports' header line: what went out against the week before. The place showing is the main. */
 export const reportSums = (page: Page) => page.getByRole('main').locator('header p').innerText()
-
 /** The tree's row whose name contains `name`, as a person reads it. */
 export const treeRow = (page: Page, name: string) =>
   page.locator(`${REPORT_TREE} li`).filter({ hasText: name }).first()
+
+/** The headings over a list, each with its name and edges: the block above the list's scroll. */
+export const headingsOver = (page: Page, list: string) =>
+  page.evaluate((selector) => {
+    // The list's own block holds maybe the composer, then the headings, then the scroller.
+    const block = document.querySelector(selector)?.parentElement?.parentElement
+    const headings = block?.querySelector(':scope > [data-headings]')
+    return [...(headings?.children ?? [])].map((element) => {
+      const { left, right } = element.getBoundingClientRect()
+      return { name: element.textContent, left, right }
+    })
+  }, list)
 
 /** The composer's amount: the field a spend is typed into. */
 export const AMOUNT = `${WRITE} input[name=amount]`

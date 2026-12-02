@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest'
 import {
   aHome,
   BEHIND,
+  headingsOver,
   launch,
   openComposer,
   pickPath,
@@ -56,18 +57,6 @@ const cellsIn = (page: Page, list: string) =>
         return [cell.dataset.cell, { left, right, width }]
       }),
     )
-  }, list)
-
-/** The headings over a list, each with its edges. */
-const headingsOver = (page: Page, list: string) =>
-  page.evaluate((list) => {
-    // The list's own block holds maybe the composer, then the headings, then the scroller.
-    const block = document.querySelector(list)?.parentElement?.parentElement
-    const headings = block?.querySelector(':scope > [aria-hidden=true]')
-    return [...(headings?.children ?? [])].map((h) => {
-      const { left, right } = h.getBoundingClientRect()
-      return { name: h.textContent, left, right }
-    })
   }, list)
 
 /** Each name cell in a tree, and whether its name is cut off with an ellipsis. */
