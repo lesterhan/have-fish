@@ -2,7 +2,8 @@
 // there. The eight to start: the ledger empty, on the starter accounts, a year in, a year in at
 // Compact, and with a spend open; Accounts a year in; Reports a year in, and with a category
 // open. Then the six design argues about: the palette, a path picker, a refused write, a chip
-// being changed, the account pane adding, and a line half written.
+// being changed, the account pane adding, and a line half written. Then the cases a fix keeps:
+// a refile in an open row.
 
 import { PLACES, type Place } from '../renderer/shell/places'
 import type { WindowActionId } from '../shared/actions'
@@ -63,6 +64,13 @@ export const SCENES: readonly Scene[] = [
     about: "A spend's details open, Enter on the first row",
     fixture: 'year',
     steps: [{ key: 'Enter' }],
+  },
+  {
+    name: 'ledger/refile-open',
+    about: "A spend open and refiled: its into chip changing",
+    fixture: 'year',
+    // The second row, a spend (the first is a refund, whose To can't move), opened, then R.
+    steps: [{ key: 'ArrowDown' }, { key: 'Enter' }, { action: 'refile' }],
   },
   {
     name: 'ledger/palette',

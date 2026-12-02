@@ -11,7 +11,7 @@ export const LIMITS: Size = { lines: 150, props: 10, states: 5 }
 export const HELD: Record<string, Size> = {
   'ledger/Composer.svelte': { lines: 292, props: 10, states: 16 },
   'ledger/PathPicker.svelte': { lines: 226, props: 16, states: 6 },
-  'ledger/SpendCard.svelte': { lines: 162, props: 9, states: 2 },
+  'ledger/SpendCard.svelte': { lines: 155, props: 9, states: 2 },
   'ledger/SpendList.svelte': { lines: 211, props: 24, states: 4 },
   'parts/Chip.svelte': { lines: 40, props: 11, states: 0 },
   'parts/Listbox.svelte': { lines: 269, props: 28, states: 5 },

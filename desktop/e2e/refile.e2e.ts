@@ -1,5 +1,6 @@
 // Refiling a spend from the list: R opens the path picker on its To, a pick saves at once, undo
-// takes it back, and the selected row shows its key. Entry-23's acceptance.
+// takes it back, and the selected row shows its key. Entry-23's acceptance. On a row whose
+// details are open, R changes the card's into chip instead, and its key shows there.
 
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
@@ -10,6 +11,8 @@ import {
   launch,
   offeredPaths,
   openComposer,
+  openSelected,
+  PANE,
   pickPath,
   rows,
   selectedRow,
@@ -19,6 +22,7 @@ import {
 const LIST = 'ol[aria-label=Ledger]'
 const OPTIONS = `${LIST} [role=listbox][aria-label="Your categories and accounts"]`
 const REFILE = `${LIST} input[name=to]`
+const INTO = `${PANE} input[name=to]`
 
 const row = (page: Page, text: string) => page.locator(`${LIST} li`, { hasText: text })
 const offered = (page: Page) => offeredPaths(page.locator(`${OPTIONS} [role=option]`))
@@ -91,5 +95,29 @@ describe('refiling a spend from the list', () => {
 
     await page.keyboard.press('ArrowDown')
     expect(await selectedRow(page).innerText()).toContain('Bus')
+  })
+
+  test("R on an open row changes its card's into chip, and the hint sits beside it", async () => {
+    const { page } = await launch(aHome())
+    await writeIn(page, '3', 'Bus', 'transport:transit')
+    await writeIn(page, '4', 'Coffee', 'food:coffee')
+    await openSelected(page)
+
+    // The key shows by the chip it changes, not on the row.
+    await expect.poll(() => page.locator(PANE).innerText()).toContain(copy.spends.list.refile)
+    expect(await selectedRow(page).innerText()).not.toContain(copy.spends.list.refile)
+
+    await page.locator(LIST).focus()
+    await page.keyboard.press('r')
+    await expect.poll(() => focusedIn(page)).toBe('The spend to')
+    expect(await page.locator(INTO).isVisible()).toBe(true)
+    expect(await page.locator(REFILE).count()).toBe(0)
+
+    await page.keyboard.type('trans')
+    await expect
+      .poll(() => offeredPaths(page.locator(`${PANE} [role=option]`)))
+      .toContain('expenses:transport:transit')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => row(page, 'Coffee').innerText()).toContain('transport:transit')
   })
 })

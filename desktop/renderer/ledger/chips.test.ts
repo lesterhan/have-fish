@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest'
 import type { ListedTransaction } from '../../shared/commands'
-import { closed, committing, flashed, opened, putBack, refused, saved, sending } from './chips'
+import {
+  canOpen,
+  cardKey,
+  closed,
+  committing,
+  flashed,
+  opened,
+  putBack,
+  refused,
+  saved,
+  sending,
+} from './chips'
 
 const spend: ListedTransaction = {
   id: 'a',
@@ -155,5 +166,50 @@ describe('a start that cost me', () => {
 
   test('a start of two postings opens its amount chip', () => {
     expect(opened(closed, START, 'amount')).toMatchObject({ part: 'amount' })
+  })
+})
+
+/** A key pressed on `on`: a chip, or a field taking what's typed. */
+const press = (key: string, on: 'chip' | 'field' = 'chip', defaultPrevented = false) => ({
+  key,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  defaultPrevented,
+  // Only `closest` is read: a field answers for itself, a chip finds no field around it.
+  target: {
+    closest: (selector: string) => (on === 'field' && selector.includes('input') ? {} : null),
+  } as unknown as EventTarget,
+})
+
+describe('cardKey', () => {
+  test('Enter saves an open chip, and is no key of the card with none open', () => {
+    expect(cardKey(opened(closed, spend, 'to'), press('Enter', 'field'))).toBe('commit')
+    expect(cardKey(closed, press('Enter'))).toBeNull()
+  })
+
+  test("Esc is the card's, a chip open or not; a key the editor took is not", () => {
+    expect(cardKey(closed, press('Escape'))).toBe('cancel')
+    expect(cardKey(opened(closed, spend, 'to'), press('Escape', 'field'))).toBe('cancel')
+    expect(cardKey(closed, press('Escape', 'chip', true))).toBeNull()
+  })
+
+  test('P and R with no chip open', () => {
+    expect(cardKey(closed, press('p'))).toBe('postings')
+    expect(cardKey(closed, press('r'))).toBe('refile')
+  })
+
+  test('P and R are letters in a field, and while a chip is changing', () => {
+    expect(cardKey(closed, press('r', 'field'))).toBeNull()
+    expect(cardKey(opened(closed, spend, 'description'), press('r'))).toBeNull()
+  })
+})
+
+describe('canOpen', () => {
+  test("a spend's into chip opens; an exchange's and a cost's are locked", () => {
+    expect(canOpen(spend, 'to')).toBe(true)
+    expect(canOpen(EXCHANGE, 'to')).toBe(false)
+    expect(canOpen({ ...spend, cost: { amount: '6.00', currency: 'CAD' } }, 'to')).toBe(false)
+    expect(canOpen(EXCHANGE, 'description')).toBe(true)
   })
 })

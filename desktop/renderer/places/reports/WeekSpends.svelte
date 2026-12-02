@@ -74,9 +74,9 @@
     await onSaved()
   }
 
-  /** R from the menu: the selected row's To becomes a path picker. */
+  /** R from the menu: an open card's into chip, else the selected row's To as a path picker. */
   export function refile() {
-    list.refile()
+    if (card?.refile() !== true) list.refile()
   }
 
   /** C, the heading or the menu: the list's amounts as paid, or in the home currency. */
