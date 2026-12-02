@@ -6,6 +6,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -28,6 +29,7 @@ const REPO = resolve(DESKTOP, '..')
 const SHOTS = join(SCENES_OUT, 'shots')
 const GALLERY = join(SCENES_OUT, 'gallery')
 const DIFF = join(SCENES_OUT, 'diff')
+const PALETTE_DIFF = join(SCENES_OUT, 'palette-diff')
 const FILES = shotsOf(SCENES.map((scene) => scene.name)).map((shot) => shot.file)
 
 /** A command as a person runs it, its output on failure; throws when it fails. */
@@ -112,6 +114,9 @@ describe('the shots, as a person runs them', () => {
       )
       const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: worktree, encoding: 'utf8' })
       run('run', 'scenes:diff', base.trim())
+      // Kept past the tests after it, which diff again: CI uploads it when this job fails.
+      rmSync(PALETTE_DIFF, { recursive: true, force: true })
+      cpSync(DIFF, PALETTE_DIFF, { recursive: true })
 
       const page = readFileSync(join(DIFF, 'index.html'), 'utf8')
       const sources = sourcesOf(page)

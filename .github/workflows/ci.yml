@@ -446,3 +446,13 @@ jobs:
         env:
           NO_SANDBOX: "1"
         run: bun tools/e2e-shards.ts --shards=1 shots
+
+      # What the palette's diff saw move, so a shot that didn't settle can be looked at.
+      - name: Keep the palette's diff
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: palette-diff
+          path: desktop/scenes-out/palette-diff
+          if-no-files-found: ignore
+          retention-days: 7
