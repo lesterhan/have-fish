@@ -1,9 +1,9 @@
 <script lang="ts">
   // The lines whose rate an amount guessed, each with a field for the rate I'd give it. Enter
-  // writes it and closes; the nearest button writes every borrowed line. With this computer
-  // looking rates up, Fetch rates ⚡ fetches every guessed day behind the amount at once; otherwise
-  // Fetch says what fetching sends, and Allow this once fetches them. A fetch that missed some
-  // keeps only those lines, each with its reason. Escape, or a click away, closes.
+  // writes it and closes; the nearest button writes every borrowed line. With this computer looking
+  // rates up, Fetch rates ⚡ fetches every guessed day behind the amount; otherwise Fetch says what
+  // fetching sends: Allow this once fetches them, Always allow turns lookup on first. A fetch that
+  // missed some keeps only those lines, each with its reason. Escape, or a click away, closes.
   import { onDestroy, onMount, tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
@@ -129,6 +129,15 @@
     await send(guessKey(first), () => window.haveFish.invoke('rate.fetch', ask), (v) => v.missed)
   }
 
+  /** Always allow: turns this computer’s lookup on, then fetches as Allow this once does. */
+  async function fetchAlways(): Promise<void> {
+    if (saving) return
+    const set = await window.haveFish.invoke('settings.rates.set', { on: true })
+    if (gone) return
+    lookUp = set.ok
+    await fetchOnce()
+  }
+
   /** Use it under a line: the last rate before its days, fetched as the service published it. */
   async function useOffer(line: Guess, missed: readonly Missed[]): Promise<void> {
     const offered = offerOf(missed)
@@ -196,6 +205,7 @@
             <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
               >{copy.reports.fetch.once}</Button
             >
+            <Button onclick={fetchAlways} disabled={saving}>{copy.reports.fetch.always}</Button>
           </Fold>
         {/if}
       </div>

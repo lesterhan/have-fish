@@ -16,6 +16,7 @@ export const reports = {
     sends:
       "Fetching sends the currencies and days these amounts need, and your IP address, to frankfurter.dev, which serves the European Central Bank's daily rates.",
     once: 'Allow this once',
+    always: 'Always allow',
     /** A day the service published nothing for, and one with no rate on or before it. */
     none: (currency: string, days: string[]) =>
       days.length === 1
