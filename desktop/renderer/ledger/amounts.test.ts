@@ -1,0 +1,86 @@
+import type { Mark } from '@have-fish/core/rate-for'
+import { describe, expect, test } from 'vitest'
+import type { ListedTransaction, Money } from '../../shared/commands'
+import { type HomeFigure, type Reading, cellOf, guessed, lookOf } from './amounts'
+
+/** A spend as its row holds it: what it was written in, and its amounts. */
+const spend = (
+  id: string,
+  simple: Money | null,
+): Pick<ListedTransaction, 'id' | 'simple' | 'amounts'> => ({
+  id,
+  simple,
+  amounts: simple === null ? [] : [simple],
+})
+
+/** A ¥1,500 spend, and the 13.65 CAD its day's rate makes it. */
+const yen = spend('y', { amount: '1500.00', currency: 'JPY' })
+
+/** A spend's figure in the home currency. */
+const figure = (amount: string, mark: Mark): HomeFigure => ({
+  money: { amount, currency: 'CAD' },
+  mark,
+})
+
+/** A list reading in CAD, flipped or not, with a figure for each spend it names. */
+const reading = (inHome: boolean, figures: [string, HomeFigure][] = []): Reading => ({
+  inHome,
+  currency: 'CAD',
+  figures: new Map(figures),
+  onflip: () => {},
+})
+
+describe('cellOf', () => {
+  test('a spend with no reading reads what it was paid in', () => {
+    expect(cellOf(yen, undefined)).toEqual({ of: yen.simple, mark: null })
+  })
+
+  test('a list in CAD that is not flipped reads what it was paid in', () => {
+    expect(cellOf(yen, reading(false, [['y', figure('13.65', 'mine')]]))).toEqual({
+      of: yen.simple,
+      mark: null,
+    })
+  })
+
+  test('flipped, a spend reads its figure in the home currency, marked how sure it is', () => {
+    expect(cellOf(yen, reading(true, [['y', figure('13.65', 'mine')]]))).toEqual({
+      of: { amount: '13.65', currency: 'CAD' },
+      mark: 'mine',
+    })
+  })
+
+  test('flipped, a spend with no rate keeps what it was paid in, marked a guess', () => {
+    expect(cellOf(yen, reading(true, [['y', figure('0.00', 'missing')]]))).toEqual({
+      of: yen.simple,
+      mark: 'missing',
+    })
+  })
+
+  test('flipped, a spend with no figure reads what it was paid in', () => {
+    expect(cellOf(yen, reading(true))).toEqual({ of: yen.simple, mark: null })
+  })
+})
+
+describe('guessed', () => {
+  test('borrowed and missing are guesses, and exact, cost, mine and estimate are not', () => {
+    expect(guessed('borrowed')).toBe(true)
+    expect(guessed('missing')).toBe(true)
+    expect(guessed('exact')).toBe(false)
+    expect(guessed('cost')).toBe(false)
+    expect(guessed('mine')).toBe(false)
+    expect(guessed('estimate')).toBe(false)
+    expect(guessed(null)).toBe(false)
+  })
+})
+
+describe('lookOf', () => {
+  test('a guess if borrowed or missing, fetched if an estimate, plain for the rest', () => {
+    expect(lookOf('exact')).toBe('plain')
+    expect(lookOf('cost')).toBe('plain')
+    expect(lookOf('mine')).toBe('plain')
+    expect(lookOf('estimate')).toBe('fetched')
+    expect(lookOf('borrowed')).toBe('guessed')
+    expect(lookOf('missing')).toBe('guessed')
+    expect(lookOf(null)).toBe('plain')
+  })
+})

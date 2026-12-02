@@ -14,12 +14,12 @@
     figureOf,
     type GuessedFigure,
     lineLabel,
-    lookOf,
     moneyOf,
     treeColumnsOf,
     treeKey,
     type TreeRow,
   } from './report'
+  import { lookOf } from '../../ledger/amounts'
   import Empty from '../../parts/Empty.svelte'
   import Headings from '../../parts/Headings.svelte'
   import Listbox from '../../parts/Listbox.svelte'
