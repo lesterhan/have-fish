@@ -1385,10 +1385,20 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
   const allowButton = (popover: Locator) =>
     popover.getByRole('button', { name: copy.reports.fetch.once })
 
+  /** Always allow. */
+  const alwaysButton = (popover: Locator) =>
+    popover.getByRole('button', { name: copy.reports.fetch.always })
+
   /** Fetch rates, then Allow this once. */
   async function allowOnce(popover: Locator) {
     await fetchSummary(popover).click()
     await allowButton(popover).click()
+  }
+
+  /** Fetch rates, then Always allow. */
+  async function allowAlways(popover: Locator) {
+    await fetchSummary(popover).click()
+    await alwaysButton(popover).click()
   }
 
   /** The Unsorted row's guessed figures in `cell`, each a button of its own. */
@@ -1399,17 +1409,19 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
   const aYenAndEuroWeek = (env: Record<string, string>) => aBorrowedWeek('0.0091', [today()], env)
 
   /**
-   * The service started with `by`, the shown figure opened and Allow clicked: the page, the popover
-   * it left for the tests to poll, and the service, so a test can read `bases` and call `answer`.
+   * The service started with `by`, the shown figure opened and Allow this once (or `allow`)
+   * clicked: the page, the popover it left for the tests to poll, and the service, so a test can
+   * read `bases` and call `answer`.
    */
   async function missedAfterAllow(
     by: Answers,
     week: (env: Record<string, string>) => Promise<Page> = aYenWeek,
+    allow: (popover: Locator) => Promise<void> = allowOnce,
   ) {
     const service = await aRateService('0.0091', 200, by)
     const page = await week(service.env)
     const popover = await openFigure(page, 'shown')
-    await allowOnce(popover)
+    await allow(popover)
     return { page, popover, service }
   }
 
@@ -1417,10 +1429,15 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
   const fetchButton = (popover: Locator) =>
     popover.getByRole('button', { name: copy.reports.fetch.open })
 
-  /** The switch set as `on` says, in Settings, then back to Reports: the one place it is set. */
-  async function switchRates(page: Page, on: boolean) {
+  /** Settings' Look up rates online switch, for a test to poll. */
+  async function ratesSwitchIn(page: Page) {
     await goTo(page, 'Settings')
-    const rates = page.getByRole('switch', { name: copy.settings.rates })
+    return page.getByRole('switch', { name: copy.settings.rates })
+  }
+
+  /** The switch set as `on` says, in Settings, then back to Reports: how a test sets it. */
+  async function switchRates(page: Page, on: boolean) {
+    const rates = await ratesSwitchIn(page)
     await rates.click()
     await expect.poll(() => rates.isChecked()).toBe(on)
     await goTo(page, 'Reports')
@@ -1471,13 +1488,15 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => popover.getByText(copy.reports.fetch.sends).count()).toBe(1)
   })
 
-  test('opened, it offers Allow this once', async () => {
+  test('opened, it offers Allow this once, then Always allow', async () => {
     const page = await aYenWeek()
 
     const popover = await openFigure(page, 'shown')
     await fetchSummary(popover).click()
 
-    await expect.poll(() => allowButton(popover).count()).toBe(1)
+    await expect
+      .poll(() => textsOf(popover.locator('details').getByRole('button')))
+      .toEqual([copy.reports.fetch.once, copy.reports.fetch.always])
   })
 
   test('nothing is sent until I allow it, and then one request is', async () => {
@@ -1882,6 +1901,73 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await expect.poll(() => popover.getByText(copy.reports.fetch.sends).count()).toBe(1)
     expect(service.asked()).toBe(0)
+  })
+
+  test('Always allow writes the rates, and the figure stops guessing', async () => {
+    const { page } = await missedAfterAllow({}, aYenWeek, allowAlways)
+
+    await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+  })
+
+  test('and asks the service once', async () => {
+    const { page, service } = await missedAfterAllow({}, aYenWeek, allowAlways)
+
+    await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+    expect(service.asked()).toBe(1)
+  })
+
+  test('and turns Look up rates online on', async () => {
+    const { page } = await missedAfterAllow({}, aYenWeek, allowAlways)
+
+    await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+    const rates = await ratesSwitchIn(page)
+
+    await expect.poll(() => rates.isChecked()).toBe(true)
+  })
+
+  test('a fetch that failed leaves Look up rates online on', async () => {
+    const { page, popover } = await missedAfterAllow(
+      { JPY: { status: 500 } },
+      aYenWeek,
+      allowAlways,
+    )
+    await expect
+      .poll(() => popover.getByRole('alert').innerText())
+      .toBe(copy.errors.codes.RATES_NOT_FETCHED)
+
+    const rates = await ratesSwitchIn(page)
+
+    await expect.poll(() => rates.isChecked()).toBe(true)
+  })
+
+  test('and the button replaces the section in that popover', async () => {
+    const { popover } = await missedAfterAllow({ JPY: { status: 500 } }, aYenWeek, allowAlways)
+    await expect
+      .poll(() => popover.getByRole('alert').innerText())
+      .toBe(copy.errors.codes.RATES_NOT_FETCHED)
+
+    await expect.poll(() => fetchButton(popover).count()).toBe(1)
+    await expect.poll(() => fetchSummary(popover).count()).toBe(0)
+  })
+
+  test('and the next figure fetches without the section', async () => {
+    const { page, popover, service } = await missedAfterAllow(
+      { JPY: { status: 500 } },
+      aYenWeek,
+      allowAlways,
+    )
+    await expect
+      .poll(() => popover.getByRole('alert').innerText())
+      .toBe(copy.errors.codes.RATES_NOT_FETCHED)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => popover.count()).toBe(0)
+
+    const again = await openFigure(page, 'shown')
+
+    await expect.poll(() => fetchButton(again).count()).toBe(1)
+    await expect.poll(() => fetchSummary(again).count()).toBe(0)
+    await fetchButton(again).click()
+    await expect.poll(() => service.asked()).toBe(2)
   })
 })
 
