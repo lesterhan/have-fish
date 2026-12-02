@@ -21,8 +21,12 @@ const AMOUNT = new Map(
  * `code` asks for it, as a transaction's details do. Formatted from the decimal string, which
  * `Intl` reads exactly, so the amount is never a float.
  */
-export function money(amount: string, currency: string, { code = false } = {}): string {
-  const parts = moneyParts(amount, currency, { code })
+export function money(
+  amount: string,
+  currency: string,
+  { code = false, home = HOME_CURRENCY } = {},
+): string {
+  const parts = moneyParts(amount, currency, { code, home })
   return parts.code === null ? parts.figure : `${parts.figure} ${parts.code}`
 }
 
@@ -39,14 +43,14 @@ const SIGN = { out: null, in: '+', between: '⇄' } as const
 export function moneyParts(
   amount: string,
   currency: string,
-  { code = false, way = 'out' as Way } = {},
+  { code = false, way = 'out' as Way, home = HOME_CURRENCY } = {},
 ): { sign: '+' | '⇄' | null; figure: string; code: string | null; whole: boolean } {
   const format = AMOUNT.get(minorUnits(currency)) as Intl.NumberFormat
   const figure = format.format(amount as Intl.StringNumericLiteral).replace('-', '−')
   return {
     sign: SIGN[way],
     figure,
-    code: code || currency !== HOME_CURRENCY ? currency : null,
+    code: code || currency !== home ? currency : null,
     whole: !figure.includes('.'),
   }
 }

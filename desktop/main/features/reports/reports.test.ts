@@ -18,6 +18,8 @@ import {
   tempLedger,
 } from '../../ledger/fixtures'
 import { addAccount } from '../accounts/accounts'
+import { chooseHome } from '../home/home'
+import { writeRate } from '../rates/rates'
 import { removeSpend, writeSpend } from '../spends/spends'
 import { spendingIn } from './reports'
 
@@ -82,7 +84,9 @@ function setup() {
   }
   /** A rate document: typed, unless it says it was fetched. */
   const rate = (fields: Partial<RateDoc>) => ok(applyLocal(ledger, [aRate(fields)], NOW))
-  return { ledger, ctx, spend, week, lines, account, exchange, rate }
+  /** The home currency the ledger reads, chosen as Settings chooses it. */
+  const home = (currency: string) => ok(chooseHome(ctx, { currency }))
+  return { ledger, ctx, spend, week, lines, account, exchange, rate, home }
 }
 
 /** A ledger with a card kept to `currency`, and ¥`amount` dinners from it, charged `charged`. */
@@ -193,6 +197,103 @@ describe('spendingIn', () => {
     expect(spendingIn(ledger.db, { start, end })).toEqual({
       ok: false,
       failure: { code: 'DATE_INVALID', details: { date } },
+    })
+  })
+})
+
+describe('in the home currency the ledger chose', () => {
+  test('a spend in the home currency counts as it is, exact', () => {
+    const { account, spend, week, home } = setup()
+    home('EUR')
+    const purse = account('purse', 'cash', 'EUR')
+    const id = spend('10', 'food', '2026-10-29', purse.id)
+
+    expect(week()).toEqual({
+      currency: 'EUR',
+      spent: [{ id, category: 'food', amount: '10.00', mark: 'exact' }],
+    })
+  })
+
+  test('a CAD spend with no rate counts nothing, into a home of EUR', () => {
+    const { account, spend, week, home } = setup()
+    home('EUR')
+    const wallet = account('wallet', 'cash', 'CAD')
+    const id = spend('4.50', 'food', '2026-10-29', wallet.id)
+
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '0.00',
+        mark: 'missing',
+        guess: { date: '2026-10-29', currency: 'CAD', from: null },
+        uncounted: { amount: '4.50', currency: 'CAD' },
+      },
+    ])
+  })
+
+  test('a rate I typed for the CAD spend counts it at that rate', () => {
+    const { account, ctx, spend, week, home } = setup()
+    home('EUR')
+    const wallet = account('wallet', 'cash', 'CAD')
+    const id = spend('4.50', 'food', '2026-10-29', wallet.id)
+    ok(writeRate(ctx, { date: '2026-10-29', currency: 'CAD', rate: '0.68' }))
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '3.06', mark: 'mine' }])
+  })
+
+  test('with CAD as the home, a EUR spend with no rate counts nothing', () => {
+    const { account, spend, week } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    const id = spend('10', 'food', '2026-10-29', purse.id)
+
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '0.00',
+        mark: 'missing',
+        guess: { date: '2026-10-29', currency: 'EUR', from: null },
+        uncounted: { amount: '10.00', currency: 'EUR' },
+      },
+    ])
+  })
+
+  test('a spend from a wallet bought with EUR counts what it cost', () => {
+    const { account, exchange, spend, week, home } = setup()
+    home('EUR')
+    const purse = account('purse', 'cash', 'EUR')
+    const yen = account('yen', 'cash', 'JPY')
+    exchange('2026-10-26', purse, '100.00', yen, '15000.00')
+    const id = spend('1500', 'food', '2026-10-29', yen.id)
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '10.00', mark: 'cost' }])
+  })
+
+  test('a history that spent all of one purchase prices the next spend at the second', () => {
+    const { account, exchange, spend, week, home } = setup()
+    home('EUR')
+    const purse = account('purse', 'cash', 'EUR')
+    const wallet = account('wallet', 'cash', 'CAD')
+    exchange('2026-10-24', purse, '70.00', wallet, '100.00')
+    spend('100', 'food', '2026-10-25', wallet.id)
+    exchange('2026-10-26', purse, '60.00', wallet, '100.00')
+    const id = spend('10', 'food', '2026-10-29', wallet.id)
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '6.00', mark: 'cost' }])
+  })
+
+  test('a week read under CAD is read again under EUR, not from the reading it kept', () => {
+    const { account, spend, week, home } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    const id = spend('10', 'food', '2026-10-29', purse.id)
+    expect(week().spent[0]?.mark).toBe('missing')
+
+    home('EUR')
+
+    expect(week()).toEqual({
+      currency: 'EUR',
+      spent: [{ id, category: 'food', amount: '10.00', mark: 'exact' }],
     })
   })
 })
@@ -383,7 +484,7 @@ describe('a spend in another currency', () => {
     expect(Object.keys(week())).toEqual(['currency', 'spent'])
   })
 
-  test('asked again with no write between: the week’s statement and the count, and no history or rates', () => {
+  test('asked again with no write between: the home, the week’s statement and the count, and no history or rates', () => {
     const { account, exchange, spend, week } = setup()
     const chequing = account('chequing', 'bank', 'CAD', '1000')
     const wallet = account('cash:eur', 'cash', 'EUR')
@@ -393,9 +494,10 @@ describe('a spend in another currency', () => {
 
     const ran = recorded(() => week())
 
-    expect(ran).toHaveLength(2)
-    expect(ran[0]?.sql).toContain('between')
-    expect(ran[1]?.sql).toContain('total_changes()')
+    expect(ran).toHaveLength(3)
+    expect(ran[0]?.sql).toContain('settings')
+    expect(ran[1]?.sql).toContain('between')
+    expect(ran[2]?.sql).toContain('total_changes()')
   })
 
   test('a write drops the reading: the same week reads missing, then the exchange’s cost', () => {
@@ -431,6 +533,16 @@ describe('the week shown and the week before, at ten years', { timeout: 120_000 
   ]
   const week = (start: string, end: string) => ok(spendingIn(ledger.db, { start, end }))
 
+  /** The home currency's one read, by its primary key, that each week's statement now follows. */
+  const HOME = ['SEARCH settings USING INDEX sqlite_autoindex_settings_1 (id=?)']
+  /** What a week's postings read, and the order it puts them in. */
+  const WEEK = [
+    'SEARCH transactions USING COVERING INDEX transactions_listed (date>? AND date<?)',
+    'SEARCH postings USING INDEX sqlite_autoindex_postings_1 (transactionId=?)',
+    'SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+    'USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY',
+  ]
+
   test('both weeks together take under 20 ms, and each reads the date index', () => {
     const ran = recorded(() => {
       for (const { start, end } of weeks) expect(week(start, end).spent.length).toBeGreaterThan(0)
@@ -445,20 +557,7 @@ describe('the week shown and the week before, at ten years', { timeout: 120_000 
         .all(...args)
         .map((row) => row.detail),
     )
-    expect(plans).toEqual([
-      [
-        'SEARCH transactions USING COVERING INDEX transactions_listed (date>? AND date<?)',
-        'SEARCH postings USING INDEX sqlite_autoindex_postings_1 (transactionId=?)',
-        'SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)',
-        'USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY',
-      ],
-      [
-        'SEARCH transactions USING COVERING INDEX transactions_listed (date>? AND date<?)',
-        'SEARCH postings USING INDEX sqlite_autoindex_postings_1 (transactionId=?)',
-        'SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)',
-        'USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY',
-      ],
-    ])
+    expect(plans).toEqual([HOME, WEEK, HOME, WEEK])
   })
 })
 

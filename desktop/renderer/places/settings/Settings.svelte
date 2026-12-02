@@ -1,6 +1,8 @@
 <script lang="ts">
-  // This computer's own settings: whether a fetch may look rates up, and nothing the ledger holds.
+  // This computer's own settings, and the ledger's home currency.
+  import { CURRENCIES } from '@have-fish/core/currencies'
   import { copy } from '../../../copy'
+  import { homeCurrency } from '../../home.svelte'
   import { wordsFor } from '../../ledger/refusals'
   import Field from '../../parts/Field.svelte'
   import Header from '../../parts/Header.svelte'
@@ -14,6 +16,7 @@
   /** Why a set was refused, until I put it away. */
   let error = $state<string | null>(null)
   let box: HTMLInputElement | undefined
+  let picker: HTMLSelectElement | undefined
 
   // Asked each time it shows, so the switch is this computer's, as main keeps it.
   $effect(() => {
@@ -45,9 +48,21 @@
     error = null
   }
 
-  /** Coming here from another place: the switch. */
+  /** Sends the pick; a refusal says why in the notice, and puts the select back. */
+  async function choose(event: Event & { currentTarget: HTMLSelectElement }) {
+    const picked = event.currentTarget.value
+    const asked = await window.haveFish.invoke('home.choose', { currency: picked })
+    if (!asked.ok) {
+      error = wordsFor(asked)
+      if (picker !== undefined) picker.value = homeCurrency.code
+      return
+    }
+    error = null
+  }
+
+  /** Coming here from another place: the home currency. */
   export function focus() {
-    box?.focus()
+    picker?.focus()
   }
 
   /** Nothing here to select: an undo never shows Settings. */
@@ -66,6 +81,23 @@
     <Header title={copy.settings.title} line={copy.settings.line} />
     {#if error}<Notice words={error} ondismiss={dismiss} />{/if}
   </div>
+  <Field id="settings-home" label={copy.settings.home}>
+    {#snippet note()}{copy.settings.homeNote}{/snippet}
+    {#snippet children(describedby)}
+      <select
+        id="settings-home"
+        name="home"
+        value={homeCurrency.code}
+        onchange={choose}
+        aria-describedby={describedby}
+        bind:this={picker}
+      >
+        {#each CURRENCIES as code (code)}
+          <option value={code}>{code}</option>
+        {/each}
+      </select>
+    {/snippet}
+  </Field>
   <Field id="settings-rates" label={copy.settings.rates}>
     {#snippet note()}{copy.reports.fetch.sends}{/snippet}
     {#snippet children(describedby)}

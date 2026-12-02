@@ -86,7 +86,7 @@ export function figureOf(cents: number, uncounted: readonly Uncounted[], currenc
 export function sumText(cents: number, uncounted: readonly Uncounted[], currency: string): string {
   const { counted, uncounted: lines } = figureOf(cents, uncounted, currency)
   const parts = lines.map(({ money: one, sign }) => {
-    const said = money(one.amount, one.currency)
+    const said = money(one.amount, one.currency, { home: currency })
     return sign === null ? said : [copy.reports.tree[sign], said].join(' ')
   })
   return [...(counted === null ? [] : [format(cents)]), ...parts].join(' ')

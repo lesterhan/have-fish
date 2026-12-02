@@ -4,6 +4,7 @@
   // alone. The rules are `moneyParts` in `format.ts`.
   import type { Money } from '../../shared/currency'
   import { moneyParts, type Way } from '../format'
+  import { homeCurrency } from '../home.svelte'
 
   type Props = {
     /** One amount, or each currency's of a transaction. */
@@ -18,7 +19,7 @@
 
   const shown = $derived(
     (Array.isArray(of) ? of : [of as Money]).map((m) =>
-      moneyParts(m.amount, m.currency, { code, way }),
+      moneyParts(m.amount, m.currency, { code, way, home: homeCurrency.code }),
     ),
   )
 </script>
