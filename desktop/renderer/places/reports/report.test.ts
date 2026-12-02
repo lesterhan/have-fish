@@ -20,15 +20,14 @@ import {
   daysToAsk,
   figureOf,
   fixingFor,
-  guessed,
   guessesBehind,
   guessKey,
   guessLabel,
+  homeFiguresOf,
   idsWanted,
   leftAfterOffer,
   lineDays,
   lineLabel,
-  lookOf,
   missedOn,
   missedWords,
   nearestOf,
@@ -175,6 +174,55 @@ describe('figureOf', () => {
   })
 })
 
+describe('homeFiguresOf', () => {
+  /** A spend's part in a category: one of the rows a report sums. */
+  const part = (id: string, category: string, cents: number, mark: Mark): Spent => ({
+    id,
+    category,
+    cents,
+    mark,
+  })
+
+  test('a spend reads its figure in the home currency, marked how sure it is', () => {
+    expect(homeFiguresOf([part('a', 'food', 1365, 'mine')], 'CAD')).toEqual(
+      new Map([['a', { money: { amount: '13.65', currency: 'CAD' }, mark: 'mine' }]]),
+    )
+  })
+
+  test('a spend split over two categories sums its parts, and takes the weaker mark', () => {
+    const figures = homeFiguresOf(
+      [part('a', 'food', 1000, 'exact'), part('a', 'transport', 365, 'borrowed')],
+      'CAD',
+    )
+    expect(figures.get('a')).toEqual({
+      money: { amount: '13.65', currency: 'CAD' },
+      mark: 'borrowed',
+    })
+  })
+
+  test('the same parts the other way round: the weaker mark is still the one it takes', () => {
+    const figures = homeFiguresOf(
+      [part('a', 'transport', 365, 'borrowed'), part('a', 'food', 1000, 'exact')],
+      'CAD',
+    )
+    expect(figures.get('a')).toEqual({
+      money: { amount: '13.65', currency: 'CAD' },
+      mark: 'borrowed',
+    })
+  })
+
+  test('two spends keep a figure each', () => {
+    expect(
+      homeFiguresOf([part('a', 'food', 450, 'cost'), part('b', '', 1500, 'mine')], 'CAD'),
+    ).toEqual(
+      new Map([
+        ['a', { money: { amount: '4.50', currency: 'CAD' }, mark: 'cost' }],
+        ['b', { money: { amount: '15.00', currency: 'CAD' }, mark: 'mine' }],
+      ]),
+    )
+  })
+})
+
 describe('sumText', () => {
   test('the header says what it counted, then what it couldn’t', () => {
     expect(sumText(3620, [{ currency: 'JPY', cents: 150000 }], 'CAD')).toBe('36.20 + 1,500 JPY')
@@ -211,30 +259,6 @@ describe('lineLabel', () => {
     expect(lineLabel({ holds: 'category', label: 'coffee' })).toBe('coffee')
     expect(lineLabel({ holds: 'unsorted', label: '' })).toBe('Unsorted')
     expect(lineLabel({ holds: 'own', label: 'food' })).toBe('Just food')
-  })
-})
-
-describe('guessed', () => {
-  test('borrowed and missing are guesses, and exact, cost, mine and estimate are not', () => {
-    expect(guessed('borrowed')).toBe(true)
-    expect(guessed('missing')).toBe(true)
-    expect(guessed('exact')).toBe(false)
-    expect(guessed('cost')).toBe(false)
-    expect(guessed('mine')).toBe(false)
-    expect(guessed('estimate')).toBe(false)
-    expect(guessed(null)).toBe(false)
-  })
-})
-
-describe('lookOf', () => {
-  test('a guess if borrowed or missing, fetched if an estimate, plain for the rest', () => {
-    expect(lookOf('exact')).toBe('plain')
-    expect(lookOf('cost')).toBe('plain')
-    expect(lookOf('mine')).toBe('plain')
-    expect(lookOf('estimate')).toBe('fetched')
-    expect(lookOf('borrowed')).toBe('guessed')
-    expect(lookOf('missing')).toBe('guessed')
-    expect(lookOf(null)).toBe('plain')
   })
 })
 

@@ -19,6 +19,7 @@ const labels: { [A in ActionId]: string } = {
   refile: 'Refile spend',
   fixGuesses: 'Fix guessed rates',
   palette: 'Do anything…',
+  flipAmounts: 'Show amounts as paid or in my home currency',
   showLedger: 'Ledger',
   showAccounts: 'Accounts',
   showReports: 'Reports',

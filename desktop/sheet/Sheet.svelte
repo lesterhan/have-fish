@@ -315,6 +315,7 @@
         onselect={() => {}}
         ontoggle={() => {}}
         onguess={() => {}}
+        onflip={() => {}}
       /></div>
   </section>
 

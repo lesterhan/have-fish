@@ -14,12 +14,12 @@
     figureOf,
     type GuessedFigure,
     lineLabel,
-    lookOf,
     moneyOf,
     treeColumnsOf,
     treeKey,
     type TreeRow,
   } from './report'
+  import { lookOf } from '../../ledger/amounts'
   import Empty from '../../parts/Empty.svelte'
   import Headings from '../../parts/Headings.svelte'
   import Listbox from '../../parts/Listbox.svelte'
@@ -48,9 +48,21 @@
     ontoggle: (category: string) => void
     /** A guessed figure clicked: its element, and which row and week it sums. */
     onguess: (anchor: HTMLElement, figure: GuessedFigure) => void
+    /** C: the list beside the tree flips how its amounts read. */
+    onflip: () => void
   }
-  let { rows, sums, currency, thisWeek, selectedKey, onpick, onselect, ontoggle, onguess }: Props =
-    $props()
+  let {
+    rows,
+    sums,
+    currency,
+    thisWeek,
+    selectedKey,
+    onpick,
+    onselect,
+    ontoggle,
+    onguess,
+    onflip,
+  }: Props = $props()
 
   let listbox: ReturnType<typeof Listbox<TreeRow>>
   /** The tree drawn, where G finds the selected row's change. */
@@ -76,11 +88,18 @@
     listbox.focus()
   }
 
-  /** The tree's keys: → and ← open and close, Enter too; G opens the row's guessed rates. */
+  /** The tree's keys: → and ← open and close, Enter too; G opens the row's guessed rates, and C
+   *  flips the list beside it. */
   function onkey(event: KeyboardEvent): boolean {
-    if (windowKeyOf(event) === 'fixGuesses') {
+    const key = windowKeyOf(event)
+    if (key === 'fixGuesses') {
       event.preventDefault()
       fixSelected()
+      return true
+    }
+    if (key === 'flipAmounts') {
+      event.preventDefault()
+      onflip()
       return true
     }
     const move = treeKey(rows, selectedKey, event.key)

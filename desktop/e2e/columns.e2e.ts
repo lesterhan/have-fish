@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest'
 import {
   aHome,
   BEHIND,
+  headingsOver,
   launch,
   openComposer,
   pickPath,
@@ -19,6 +20,7 @@ import { seed } from './month'
 
 const NAV = 'nav[aria-label=Places]'
 const LEDGER = 'ol[aria-label=Ledger]'
+const SPENDS = 'ol[aria-label="Its spends"]'
 const ACCOUNTS = 'ol[aria-label=Accounts]'
 const ADD_ACCOUNT = 'role=button[name="Add account"s]'
 const ADDING = 'section[aria-label="The account"] form[aria-label="Add an account"]'
@@ -56,18 +58,6 @@ const cellsIn = (page: Page, list: string) =>
         return [cell.dataset.cell, { left, right, width }]
       }),
     )
-  }, list)
-
-/** The headings over a list, each with its edges. */
-const headingsOver = (page: Page, list: string) =>
-  page.evaluate((list) => {
-    // The list's own block holds maybe the composer, then the headings, then the scroller.
-    const block = document.querySelector(list)?.parentElement?.parentElement
-    const headings = block?.querySelector(':scope > [aria-hidden=true]')
-    return [...(headings?.children ?? [])].map((h) => {
-      const { left, right } = h.getBoundingClientRect()
-      return { name: h.textContent, left, right }
-    })
   }, list)
 
 /** Each name cell in a tree, and whether its name is cut off with an ellipsis. */
@@ -160,6 +150,28 @@ describe("a row's columns", () => {
       expect(found, name).toBeDefined()
       expect(found?.cut, name).toBe(false)
     }
+  })
+
+  test("beside Reports' tree, the spends list is as wide as its column, whatever it holds", async () => {
+    const { page } = await launch(aHome())
+    // Near the width where the list leaves From out: its rows must not set its width there.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await spend(page, '30', 'Bus pass', 'transport')
+    await page.click(`${NAV} button:has-text("Reports")`)
+    await page.waitForSelector(`${SPENDS} [role=option]`)
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+
+    // The list is the block that holds the headings over it; its parent, the column.
+    const widths = await page.locator(SPENDS).evaluate((ol) => {
+      let list = ol.parentElement
+      while (list && !list.querySelector(':scope > [data-headings]')) list = list.parentElement
+      return [
+        list?.getBoundingClientRect().width,
+        list?.parentElement?.getBoundingClientRect().width,
+      ]
+    })
+    expect(widths[0]).toBeGreaterThan(0)
+    expect(widths[0]).toBe(widths[1])
   })
 
   test('a wide list leads with From, and the headings sit over their columns', {

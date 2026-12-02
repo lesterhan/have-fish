@@ -24,6 +24,7 @@ import type {
   Wire,
 } from '../../../shared/commands'
 import { day, money } from '../../format'
+import type { HomeFigure } from '../../ledger/amounts'
 import type { Ask } from '../../ledger/query'
 import type { TreeSpot } from '../../parts/listbox'
 
@@ -60,6 +61,21 @@ export const moneyOf = (cents: number, currency: string): Money => ({
   currency,
 })
 
+/** Each spend's figure in the home currency: its parts summed, the weakest of their marks. */
+export function homeFiguresOf(spent: readonly Spent[], currency: string): Map<string, HomeFigure> {
+  const parts = new Map<string, Pick<Spent, 'cents' | 'mark'>>()
+  for (const part of spent) {
+    const at = parts.get(part.id)
+    parts.set(part.id, {
+      cents: (at?.cents ?? 0) + part.cents,
+      mark: at === undefined ? part.mark : weaker(at.mark, part.mark),
+    })
+  }
+  return new Map(
+    [...parts].map(([id, part]) => [id, { money: moneyOf(part.cents, currency), mark: part.mark }]),
+  )
+}
+
 /** How a week's figure reads: what it counted, then each currency it couldn't, by code. */
 export type Figure = {
   counted: Money | null
@@ -91,15 +107,6 @@ export function sumText(cents: number, uncounted: readonly Uncounted[], currency
   })
   return [...(counted === null ? [] : [format(cents)]), ...parts].join(' ')
 }
-
-/** Whether an amount's rate was a guess: borrowed or missing. */
-export const guessed = (mark: Mark | null): boolean => mark === 'borrowed' || mark === 'missing'
-
-export type Look = 'guessed' | 'fetched' | 'plain'
-
-/** How sure a figure looks: a guess if borrowed or missing, fetched if an estimate, else plain. */
-export const lookOf = (mark: Mark | null): Look =>
-  guessed(mark) ? 'guessed' : mark === 'estimate' ? 'fetched' : 'plain'
 
 /** The change's mark: the weaker of its two weeks', or the one week's that has one. */
 export const changeMarkOf = (mark: Mark | null, beforeMark: Mark | null): Mark | null =>

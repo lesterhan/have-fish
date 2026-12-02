@@ -10,6 +10,7 @@ describe('runAction', () => {
     postings: vi.fn(),
     refile: vi.fn(),
     fixGuesses: vi.fn(),
+    flipAmounts: vi.fn(),
     showLedger: vi.fn(),
     showAccounts: vi.fn(),
     showReports: vi.fn(),

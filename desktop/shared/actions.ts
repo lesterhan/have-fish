@@ -61,6 +61,9 @@ export const ACTIONS = [
   // Every action the window carries out, searched by its letters.
   { id: 'palette', menu: 'view', accelerator: 'CmdOrCtrl+K' },
 
+  // Reports' spends, as paid or in the home currency.
+  { id: 'flipAmounts', menu: 'view', accelerator: 'C', windowKey: true },
+
   // The places down the left, in their order there.
   { id: 'showLedger', menu: 'view', accelerator: 'CmdOrCtrl+1', grouped: 'apart' },
   { id: 'showAccounts', menu: 'view', accelerator: 'CmdOrCtrl+2' },

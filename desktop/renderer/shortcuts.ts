@@ -17,7 +17,7 @@ const ARIA: Record<Modifier, string> = { ctrl: 'Control', alt: 'Alt', shift: 'Sh
 /** Keys macOS shows as a symbol. */
 const MAC_KEYS: Record<string, string> = { Delete: '⌦' }
 
-/** The actions whose key the window takes itself: Delete, P, R, G. */
+/** The actions whose key the window takes itself: Delete, P, R, G, C. */
 const WINDOW_KEYS = ACTIONS.filter((a) => 'windowKey' in a)
 
 /** A letter in capitals, as keyboards print it; a named key as it's spelled: `Delete`. */
@@ -59,8 +59,9 @@ function keysOf(id: KeyedActionId, mac: boolean): { modifiers: Modifier[]; key: 
 }
 
 /**
- * The action a plain key press is, where the window takes the key itself: Delete, P, R, G. None
- * with Ctrl, Cmd or Alt held. Whether it applies where the cursor is stays the caller's to say.
+ * The action a plain key press is, where the window takes the key itself: Delete, P, R, G, C.
+ * None with Ctrl, Cmd or Alt held. Whether it applies where the cursor is stays the caller's to
+ * say.
  */
 export function windowKeyOf(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>,

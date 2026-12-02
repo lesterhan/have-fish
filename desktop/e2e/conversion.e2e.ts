@@ -25,6 +25,7 @@ import {
   focusedName,
   fromWallet,
   goTo,
+  headingsOver,
   launch,
   openChip,
   openComposer,
@@ -184,6 +185,38 @@ async function expectDashed(page: Page, figure: Locator) {
   await expect
     .poll(() => underlineOf(figure))
     .toEqual({ line: 'underline', style: 'dashed', colour: muted })
+}
+
+/** The nth row's amount cell in the list beside Reports' tree. */
+const amountLine = (page: Page, n = 0) =>
+  page.locator(BEHIND).getByRole('option').nth(n).locator('[data-cell=amount]')
+
+/** The list's amount heading: the button that flips how its amounts read. */
+const amountHeading = (page: Page) =>
+  page
+    .getByRole('button', { name: copy.reports.spends.asPaid })
+    .or(page.getByRole('button', { name: copy.reports.spends.inHome('CAD') }))
+
+/** A click on that heading: the list reads as paid, or in the home currency. */
+const flip = (page: Page) => amountHeading(page).click()
+
+/** The headings over the list beside the tree: the block that holds the Amount button. */
+const listHeadings = (page: Page) =>
+  page
+    .locator('[data-headings]')
+    .filter({ has: page.getByRole('button', { name: copy.reports.spends.asPaid }) })
+
+/** ¥1,500 today with 0.0091 typed for its day: 13.65 CAD, a rate of mine. */
+async function aTypedWeek(home = aHome()) {
+  const running = await launch(home)
+  const { page } = running
+  await yenFromCash(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await goTo(page, 'Reports')
+  const popover = await openFigure(page, 'shown')
+  await writeRate(popover, '0.0091')
+  await expect.poll(() => popover.count()).toBe(0)
+  return { ...running, home }
 }
 
 /** A yen spend today, in Reports wide enough for the week before; `env` reaches the app. */
@@ -870,6 +903,191 @@ describe('a converted spend in Reports', () => {
   })
 })
 
+describe('a spend’s line as paid or in the home currency', () => {
+  test('a typed week opens with its heading reading As paid', async () => {
+    const { page } = await aTypedWeek()
+
+    await expect.poll(() => amountHeading(page).innerText()).toBe(copy.reports.spends.asPaid)
+  })
+
+  test('a screen reader hears the Amount button and no other heading', async () => {
+    const { page } = await aTypedWeek()
+
+    await expect.poll(() => listHeadings(page).ariaSnapshot()).toBe('- button "As paid"')
+  })
+
+  test('its line reads what it was paid in', async () => {
+    const { page } = await aTypedWeek()
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['1,500 JPY'])
+  })
+
+  test('a click on the heading reads the line in the home currency', async () => {
+    const { page } = await aTypedWeek()
+
+    await flip(page)
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
+  })
+
+  test('and the heading names the home currency', async () => {
+    const { page } = await aTypedWeek()
+
+    await flip(page)
+
+    await expect.poll(() => amountHeading(page).innerText()).toBe(copy.reports.spends.inHome('CAD'))
+  })
+
+  test('a second click reads it as paid again', async () => {
+    const { page } = await aTypedWeek()
+
+    await flip(page)
+    await flip(page)
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['1,500 JPY'])
+  })
+
+  test('C on the list flips it', async () => {
+    const { page } = await aTypedWeek()
+    await page.locator(BEHIND).getByRole('option').first().click()
+    await page.locator(BEHIND).focus()
+
+    await page.keyboard.press('c')
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
+  })
+
+  test('C on the tree flips the list beside it', async () => {
+    const { page } = await aTypedWeek()
+    // The tree takes the cursor back once the rate is written.
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+
+    await page.keyboard.press('c')
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
+  })
+
+  test('the palette flips it too', async () => {
+    const { page, press } = await aTypedWeek()
+    press('ctrl+k')
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.palette.label} palette`)
+    await page.keyboard.type('inmyhome')
+
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
+  })
+
+  test('a rate I typed is marked with no line', async () => {
+    const { page } = await aTypedWeek()
+
+    await flip(page)
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
+    await expectNoLine(amountLine(page).locator('[data-look]'))
+  })
+
+  test('a borrowed rate is a guess, wavy in the error’s colour', async () => {
+    const page = await aBorrowedWeek()
+
+    await flip(page)
+
+    await expectWavy(page, amountLine(page).locator('[data-look]'))
+  })
+
+  test('a spend with no rate keeps its figure', async () => {
+    const page = await aYenWeek()
+
+    await flip(page)
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['1,500 JPY'])
+  })
+
+  test('and it is a guess, wavy in the error’s colour', async () => {
+    const page = await aYenWeek()
+
+    await flip(page)
+
+    await expectWavy(page, amountLine(page).locator('[data-look]'))
+  })
+
+  test('a spend in the home currency reads the same both ways', async () => {
+    const { page } = await aTypedWeek()
+    await goTo(page, 'Ledger')
+    await fromWallet(page, 'wallet', 'CAD', '4.50')
+    await goTo(page, 'Reports')
+
+    await flip(page)
+
+    // The list is newest first: the CAD spend written after the yen is the first row.
+    await expect.poll(() => textsOf(amountLine(page, 0))).toEqual(['4.50'])
+    await expectNoLine(amountLine(page, 0).locator('[data-look]'))
+    await expect.poll(() => textsOf(amountLine(page, 1))).toEqual(['13.65'])
+  })
+
+  test('the dinner on a card reads its yen', async () => {
+    const page = await aDinner()
+    await goTo(page, 'Reports')
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['4,000 JPY'])
+  })
+
+  test('flipped, it reads the card’s charge', async () => {
+    const page = await aDinner()
+    await goTo(page, 'Reports')
+
+    await flip(page)
+
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['36.20'])
+    await expectNoLine(amountLine(page).locator('[data-look]'))
+  })
+
+  test('the week I move to reads in the home currency too, and the flip holds', async () => {
+    const page = await aYenWeekAndTheOneBefore()
+
+    await flip(page)
+    await page.getByRole('button', { name: copy.reports.week.before }).click()
+
+    await expect.poll(() => reportSums(page)).toContain('the week before')
+    await expect.poll(() => textsOf(amountLine(page))).toEqual(['1,500 JPY'])
+    await expectWavy(page, amountLine(page).locator('[data-look]'))
+
+    await page.getByRole('button', { name: copy.reports.week.after }).click()
+
+    await expect.poll(() => reportSums(page)).toContain('last week')
+    await expectWavy(page, amountLine(page).locator('[data-look]'))
+  })
+
+  test('the app opened again reads it as paid', async () => {
+    const first = await aTypedWeek()
+
+    await flip(first.page)
+    await expect.poll(() => textsOf(amountLine(first.page))).toEqual(['13.65'])
+    await first.quit()
+
+    const second = await launch(first.home)
+    await second.page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(second.page, 'Reports')
+
+    await expect.poll(() => textsOf(amountLine(second.page))).toEqual(['1,500 JPY'])
+  })
+
+  test('the Ledger’s list stays as paid, under Amount', async () => {
+    const { page } = await aTypedWeek()
+
+    await flip(page)
+    await goTo(page, 'Ledger')
+
+    await expect
+      .poll(() =>
+        headingsOver(page, 'ol[aria-label=Ledger]').then((all) => all.map((one) => one.name)),
+      )
+      .toEqual(['From', 'Amount', 'To', 'Description'])
+    await expect.poll(() => rows(page).then((all) => all.join(' '))).toContain('1,500 JPY')
+  })
+})
+
 describe('fixing a guessed rate in Reports', () => {
   /** `read`'s figure, opened once `write`'s took 0.0091 and `cleared` stopped guessing. */
   async function figureOnceWritten(
@@ -1541,6 +1759,17 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     const foot = page.locator("p:has-text('All spending')")
     await expectDashed(page, foot.locator('[data-look]').first())
+  })
+
+  test('and the list beside reads it dashed in the muted colour', async () => {
+    const service = await aRateService()
+    const page = await aYenWeek(service.env)
+
+    await allowOnce(await openFigure(page, 'shown'))
+    await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+    await flip(page)
+
+    await expectDashed(page, amountLine(page).locator('[data-look]'))
   })
 
   test('a borrowed figure is written too', async () => {
