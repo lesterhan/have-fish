@@ -67,7 +67,7 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'ledger/refile-open',
-    about: "A spend open and refiled: its into chip changing",
+    about: 'A spend open and refiled: its into chip changing',
     fixture: 'year',
     // The second row, a spend (the first is a refund, whose To can't move), opened, then R.
     steps: [{ key: 'ArrowDown' }, { key: 'Enter' }, { action: 'refile' }],
