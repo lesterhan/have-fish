@@ -407,7 +407,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       # The shots are taken in Playwright's own Chromium, the build its lockfile version pins,
-      # never the runner's Chrome: an image's Chrome update moved a shot on every run (PR 722).
+      # never the runner's Chrome, so an image's Chrome update doesn't move them.
       - name: Name Playwright's version
         id: playwright
         run: echo "version=$(./node_modules/.bin/playwright-core --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
@@ -469,6 +469,7 @@ jobs:
       - name: The shots
         env:
           NO_SANDBOX: "1"
+          KEEP_PALETTE_DIFF: ${{ runner.temp }}/palette-diff
         run: bun tools/e2e-shards.ts --shards=1 shots
 
       # What the palette's diff saw move, so a shot that didn't settle can be looked at.
@@ -477,6 +478,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: palette-diff
-          path: desktop/scenes-out/palette-diff
+          path: ${{ runner.temp }}/palette-diff
           if-no-files-found: ignore
           retention-days: 7
