@@ -406,6 +406,30 @@ jobs:
       - name: Install desktop dependencies
         run: bun install --frozen-lockfile
 
+      # The shots are taken in Playwright's own Chromium, the build its lockfile version pins,
+      # never the runner's Chrome: an image's Chrome update moved a shot on every run (PR 722).
+      - name: Name Playwright's version
+        id: playwright
+        run: echo "version=$(./node_modules/.bin/playwright-core --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's Chromium
+        id: chromium
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ steps.playwright.outputs.version }}
+
+      - name: Install Playwright's Chromium
+        if: steps.chromium.outputs.cache-hit != 'true'
+        run: ./node_modules/.bin/playwright-core install --only-shell chromium
+
+      - name: Keep Playwright's Chromium
+        if: steps.chromium.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ steps.playwright.outputs.version }}
+
       # The scenes are recorded on Electron's Node.
       - name: Download Electron
         run: ./node_modules/.bin/install-electron
