@@ -893,6 +893,35 @@ describe('where a currency’s cost comes from', () => {
     ])
   })
 
+  it('shows a carry whose known yen paid a debt as of unknown cost', () => {
+    const toYen = [
+      boughtWithCad('2026-11-01', 'w', 'EUR', 5000, 6250),
+      carriedInto('2026-11-01', 5000, 800000),
+      tx('2026-11-02', leg('v', -1800000, 'JPY'), leg('o', 1800000, 'JPY')),
+      startedAt('2026-11-03', 'w', 'EUR', 5000),
+      boughtWithCad('2026-11-03', 'w', 'EUR', 5000, 6250),
+      carriedInto('2026-11-03', 10000, 1600000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-03')).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-01',
+        got: { currency: 'JPY', cents: 800000 },
+        paid: { currency: 'EUR', cents: 5000 },
+        start: false,
+        costed: true,
+      },
+      {
+        id: 't6',
+        date: '2026-11-03',
+        got: { currency: 'JPY', cents: 1600000 },
+        paid: { currency: 'EUR', cents: 10000 },
+        start: false,
+        costed: false,
+      },
+    ])
+  })
+
   it('lists nothing for a day before the first arrival', () => {
     expect(rows([exchange], 'EUR', '2026-10-25')).toEqual([])
   })
