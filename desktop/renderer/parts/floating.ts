@@ -74,7 +74,17 @@ export function floating(node: HTMLElement, anchor: Anchor) {
       node.style.insetInlineStart = `${x}px`
       node.style.top = `${y}px`
     }
-    stop = autoUpdate(reference, node, () => void place())
+    // While an ancestor animates its translate (a card opening), it is the box a fixed layer
+    // is placed in; when the animation ends the window is again, so the layer is placed again.
+    const ended = (event: AnimationEvent) => {
+      if (event.target instanceof Node && event.target.contains(node)) void place()
+    }
+    document.addEventListener('animationend', ended, true)
+    const unwatch = autoUpdate(reference, node, () => void place())
+    stop = () => {
+      unwatch()
+      document.removeEventListener('animationend', ended, true)
+    }
   }
 
   follow(anchor)
