@@ -96,9 +96,9 @@ function openAccounts(book: Book, start: string) {
     'Starting balance',
     [
       [EUR_CASH, 13_000, 'EUR'],
-      [OPENING_PATH, -16_250, 'CAD'],
       [FX, -13_000, 'EUR'],
       [FX, 16_250, 'CAD'],
+      [OPENING_PATH, -16_250, 'CAD'],
     ],
     { shape: 'opening' },
   )

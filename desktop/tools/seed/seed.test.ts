@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -423,12 +424,17 @@ describe("a traveller's rates", () => {
     const book = build('traveller')
     const ledger = open(where, NOW)
     try {
-      write(ledger, book, '2026-11-01')
+      write(ledger, book, '2026-10-30')
       const written = ledger.db.prepare('SELECT count(*) FROM rates').pluck().get()
-      const after = book.rates.filter((r) => r.date > '2026-11-01').length
+      const onTheDay = ledger.db
+        .prepare('SELECT count(*) FROM rates WHERE date = ?')
+        .pluck()
+        .get('2026-10-30')
+      const after = book.rates.filter((r) => r.date > '2026-10-30').length
 
       expect(after).toBeGreaterThan(0)
       expect(written).toBe(after)
+      expect(onTheDay).toBe(0)
     } finally {
       ledger.close()
     }
@@ -532,15 +538,17 @@ describe('a profile that starts fresh', () => {
     expect(existsSync(ledgerPath(where))).toBe(false)
   })
 
-  test("the traveller's seed leaves no settings and no install id, and writes a ledger", () => {
+  test("the traveller's seed leaves no settings and a new install id, and writes a ledger", () => {
     const where = aSandbox('traveller')
     const settings = settingsIn(where)
-    writeFileSync(join(where.config, 'install-id'), 'an old one')
+    const installId = join(where.config, 'install-id')
+    const planted = randomUUID()
+    writeFileSync(installId, `${planted}\n`)
 
     seedInto(where, 'traveller', at)
 
     expect(existsSync(settings)).toBe(false)
-    expect(existsSync(join(where.config, 'install-id'))).toBe(false)
+    expect(readFileSync(installId, 'utf8').trim()).not.toBe(planted)
     expect(hasLedger(where)).toBe(true)
   })
 
