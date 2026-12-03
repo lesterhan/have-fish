@@ -190,7 +190,7 @@ screen that needs it, not copied until a third copy forces it out.
 |---|---|---|
 | `Keys` | A cap a key, the same on every surface: a line icon in the ink around it, the face's outline with the skirt's under it; a word's letter smaller (Ctrl, Shift, Enter, Esc, Delete), a letter's the whole cap; or one key of its own | Buttons, places, rows, the composer, the palette |
 | `Icon` | One of Tabler's outline icons (`renderer/icons/`, MIT), drawn in the ink around it; decorative, so what it sits in says what it means | Hints, the sidebar |
-| `Hint` | A key's cap, then an icon for what it does; the word kept for a screen reader. At a row's end, or smaller beside the cell it acts on (R's refile, after To's path) | Rows |
+| `Hint` | A key's cap, then an icon for what it does; the word kept for a screen reader. At a row's end, or smaller beside the cell it acts on (R's refile, after To's path; on an open row, after the card's into chip instead) | Rows, the spend card |
 | `Button` | Rest, hover, focus, pressed, disabled; primary, plain or quiet; danger in the error's colour; with an action's keycap or a key of its own | Everywhere; one primary per place at most |
 | `Money`, `Day` | An amount with its code when it isn't the home currency, or always where a balance says it; in a column, a slot for its code and a whole currency's cents held blank; a sign that reads without colour; a short date with the year quiet | Everywhere |
 | `Path` | The root's initial in a square tinted by kind of account, standing in for its word (`l cibc:visa`), and equity's `q`, since `e` is expenses'; a screen reader hears the word; colons kept and quiet; the last part at 500. A picker's trail spells the root out | Rows, chips, pickers, the trail, Accounts, Reports |
@@ -231,7 +231,8 @@ screen that needs it, not copied until a third copy forces it out.
 - **Details** open with Enter as a sentence of chips, each chip where you change that part, and
   **a change from a chip saves at once**: undo takes it back. Where it came from and the actions
   sit at the foot; P shows the postings with a balance check per currency.
-- **Refile** is R on a selected row: the path picker, for To.
+- **Refile** is R on a selected row: the path picker, for To. On an open row it opens the card's into
+  chip instead, so To is changed in one place and its list never starts inside the row.
 - **Ctrl+K** lists every action in `desktop/shared/actions.ts`, under headings, with its keys.
 
 ### Motion

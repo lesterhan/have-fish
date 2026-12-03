@@ -205,9 +205,9 @@
     await ledger.caughtUp()
   }
 
-  /** R from the menu: the selected row's To becomes a path picker. */
+  /** R from the menu: an open card's into chip, else the selected row's To as a path picker. */
   export function refile() {
-    list.refile()
+    if (card?.refile() !== true) list.refile()
   }
 
   /** P from the menu: the open spend's postings, shown or hidden. */

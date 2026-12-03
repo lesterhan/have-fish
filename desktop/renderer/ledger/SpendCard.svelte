@@ -8,6 +8,8 @@
   import { copy } from '../../copy'
   import type { ListedPath, ListedTransaction } from '../../shared/commands'
   import {
+    canOpen,
+    cardKey,
     closed,
     committing,
     flashed,
@@ -18,11 +20,11 @@
     sending,
   } from './chips'
   import { moment, rateText, understood } from '../format'
-  import { chipKey } from '../parts/chip'
   import Button from '../parts/Button.svelte'
   import Card from '../parts/Card.svelte'
   import Chip from '../parts/Chip.svelte'
   import Day from '../parts/Day.svelte'
+  import Hint from '../parts/Hint.svelte'
   import Money from '../parts/Money.svelte'
   import Path from '../parts/Path.svelte'
   import { type Option, toOf } from './picker'
@@ -30,7 +32,6 @@
   import Postings from './Postings.svelte'
   import { provenanceOf } from './postings'
   import { type Changable, destinationOf, paymentsOf, savedValues } from './sentence'
-  import { windowKeyOf } from '../shortcuts'
   import type { SpendActions } from './spendActions'
 
   type Props = {
@@ -97,6 +98,12 @@
     if (chip.part === part) void tick().then(() => document.getElementById(fieldId(part))?.focus())
   }
 
+  /** R while the details are open: the into chip, changing, rather than a field in the row. */
+  export function refile(): boolean {
+    if (chip.part === null && canOpen(transaction, 'to')) open('to')
+    return chip.part === 'to'
+  }
+
   /** Enter: saves the chip at once. A refusal keeps it open, underlined, with why. */
   async function commit() {
     const next = committing(chip, transaction, (typed) => toOf(toOptions, typed))
@@ -131,13 +138,6 @@
     postingsOpen = !postingsOpen
   }
 
-  /** P shows the postings, unless a field is taking what's typed. */
-  function postingsKey(event: KeyboardEvent): boolean {
-    if (chip.part !== null || windowKeyOf(event) !== 'postings') return false
-    const target = event.target as HTMLElement | null
-    return target?.closest('input, textarea, [contenteditable="true"]') === null
-  }
-
   /** The card's keys, for a row that has the cursor while its details are open. */
   export function keydown(event: KeyboardEvent): boolean {
     onkeydown(event)
@@ -145,21 +145,14 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    const key = chipKey(event)
-    if (key === 'commit') {
-      if (chip.part !== null) {
-        event.preventDefault()
-        void commit()
-      }
-    } else if (key === 'cancel') {
-      event.preventDefault()
-      if (chip.part !== null) putBack()
-      else if (postingsOpen) postingsOpen = false
-      else onclose()
-    } else if (postingsKey(event)) {
-      event.preventDefault()
-      togglePostings()
-    }
+    const key = cardKey(chip, event)
+    if (key === 'commit') void commit()
+    else if (key === 'cancel' && chip.part !== null) putBack()
+    else if (key === 'cancel' && postingsOpen) postingsOpen = false
+    else if (key === 'cancel') onclose()
+    else if (key === 'postings') togglePostings()
+    else if (key === 'refile') refile()
+    if (key !== null) event.preventDefault()
   }
 </script>
 
@@ -290,6 +283,13 @@
             <span>{copy.spends.write.unsorted}</span>
           {/if}
         </Chip>
+        <!-- R's hint sits by the chip it changes, as it sits by To in a closed row. -->
+        {#if chip.part === null && canOpen(transaction, 'to')}<Hint
+            action="refile"
+            icon="folder-symlink"
+            word={copy.spends.list.refile}
+            small
+          />{/if}
       {/if}
     </p>
     {#if transaction.charged && transaction.simple}
