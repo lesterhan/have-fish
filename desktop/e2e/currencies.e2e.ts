@@ -14,6 +14,7 @@ import {
   currencyTitle,
   focusedLabel,
   focusedName,
+  focusedTab,
   homeLine,
   launch,
   listedCurrencies,
@@ -265,8 +266,9 @@ describe('the Currencies tab', () => {
 
   test('Enter on a cost row shows the active one, not the first', async () => {
     const { page, press } = await twoEuroStarts()
-    const first = await rowId(page, '130.00 EUR')
-    const second = await rowId(page, '70.00 EUR')
+    // Both rows are today, so their order is the ledger's own: read them as they show.
+    const first = await currencyRows(page).nth(0).getAttribute('data-id')
+    const second = await currencyRows(page).nth(1).getAttribute('data-id')
 
     await listedCurrencies(page).first().click()
     await page.keyboard.press('Tab')
@@ -275,6 +277,8 @@ describe('the Currencies tab', () => {
     await expect.poll(() => focusedLabel(page)).toBe('Ledger')
 
     press('ctrl+2')
+    // Back from the Ledger, the tab strip takes the cursor a tick after the place shows.
+    await expect.poll(() => focusedTab(page)).toBe('Currencies')
     await listedCurrencies(page).first().click()
     await page.keyboard.press('Tab')
     await page.keyboard.press('ArrowDown')
