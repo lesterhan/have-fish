@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest'
 import type { AccountKind } from './account-kind'
 import { addDays } from './calendar-date'
 import {
+  type BorrowedWorth,
   type CostRow,
   costOn,
   costRowsOf,
   type IdentifiedTransaction,
+  NO_WORTH,
   type PoolDay,
   type Pools,
   type PoolTransaction,
   poolsOf,
+  type Worth,
+  type WorthOn,
 } from './pool'
 import { convert, type Rate, significant } from './rates'
 import type { ShapeLeg } from './shapes'
@@ -37,8 +41,31 @@ const leg = (accountId: string, cents: number, currency: string): ShapeLeg => ({
 const tx = (date: string, ...legs: ShapeLeg[]): PoolTransaction => ({ date, legs })
 
 const HOME = 'CAD'
-const pools = (transactions: readonly PoolTransaction[]): Pools =>
-  poolsOf(transactions, kindOf, HOME)
+const pools = (transactions: readonly PoolTransaction[], worthOn: WorthOn = NO_WORTH): Pools =>
+  poolsOf(transactions, kindOf, HOME, worthOn)
+
+/** The worth each `${currency} ${date}` is given, and the day it came from: the pool's book. */
+const stubWorth =
+  (named: Record<string, Worth>): WorthOn =>
+  (currency, date) =>
+    named[`${currency} ${date}`] ?? null
+
+/** 1.45 for a euro on `date`, typed for its own day: an arrival's rate of its own. */
+const typedOn = (date: string): WorthOn =>
+  stubWorth({ [`EUR ${date}`]: { rate: { num: 29n, den: 20n }, day: date } })
+
+/** A worth stub: answers any EUR arriving on 2026-11-02 with 1.50 borrowed from the day after. */
+const BORROWED_WORTH = stubWorth({
+  'EUR 2026-11-02': { rate: { num: 3n, den: 2n }, day: '2026-11-03' },
+})
+
+/** What BORROWED_WORTH makes of the income's money: its currency, its day and the rate it took. */
+const BORROWED: BorrowedWorth = {
+  currency: 'EUR',
+  arrived: '2026-11-02',
+  from: '2026-11-03',
+  rate: { num: 3n, den: 2n },
+}
 
 /** The day `costOn` answers, which a test expects to be there. */
 const day = (all: Pools, currency: string, date: string): PoolDay => {
@@ -519,6 +546,259 @@ describe('what a currency cost me', () => {
     pools(transactions)
     // Measured at about 17 ms warm; the bound is loose so a slow runner doesn't fail it.
     expect(performance.now() - began).toBeLessThan(250)
+  })
+})
+
+describe('money I didn’t buy', () => {
+  it('income is worth its day’s rate', () => {
+    const all = pools([earned('2026-11-02', 10000)], typedOn('2026-11-02'))
+
+    expect(day(all, 'EUR', '2026-11-02')).toEqual({
+      date: '2026-11-02',
+      rate: { num: 29n, den: 20n },
+      known: 10000,
+      unknown: 0,
+    })
+  })
+
+  it('a start with no cost is worth its day’s rate', () => {
+    const all = pools([startedAt('2026-11-02', 'w', 'EUR', 20000)], typedOn('2026-11-02'))
+
+    expect(day(all, 'EUR', '2026-11-02')).toEqual({
+      date: '2026-11-02',
+      rate: { num: 29n, den: 20n },
+      known: 20000,
+      unknown: 0,
+    })
+  })
+
+  it('a refund is worth its day’s rate, weighed as an arrival', () => {
+    const all = pools(
+      [
+        boughtWithCad('2026-11-02', 'w', 'EUR', 15000, 20000),
+        tx('2026-11-03', leg('w', 1000, 'EUR'), leg('f', -1000, 'EUR')),
+      ],
+      typedOn('2026-11-03'),
+    )
+
+    expect(day(all, 'EUR', '2026-11-03')).toEqual({
+      date: '2026-11-03',
+      rate: { num: 429n, den: 320n },
+      known: 16000,
+      unknown: 0,
+    })
+  })
+
+  it('each arrival weighs the average by what it holds, not by its rate', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), boughtWithCad('2026-11-03', 'w', 'EUR', 15000, 20000)],
+      typedOn('2026-11-02'),
+    )
+
+    const held = day(all, 'EUR', '2026-11-03')
+    expect(rateOf(held)).toEqual({ num: 69n, den: 50n })
+    expect(held.known).toBe(25000)
+  })
+
+  it('a start whose cost I typed keeps it', () => {
+    const all = pools([startedAt('2026-11-02', 'w', 'EUR', 20000, 30000)], typedOn('2026-11-02'))
+
+    expect(rateOf(day(all, 'EUR', '2026-11-02'))).toEqual({ num: 3n, den: 2n })
+  })
+
+  it('a refund that only pays a debt sets no rate', () => {
+    const all = pools(
+      [
+        spend('2026-11-02', 10000, 'v'),
+        tx('2026-11-03', leg('v', 4000, 'EUR'), leg('f', -4000, 'EUR')),
+      ],
+      typedOn('2026-11-03'),
+    )
+
+    expect(day(all, 'EUR', '2026-11-03')).toEqual({
+      date: '2026-11-03',
+      rate: null,
+      known: 0,
+      unknown: -6000,
+    })
+  })
+
+  it('yen bought with euros I didn’t buy carry their worth', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), carriedInto('2026-11-03', 10000, 1600000)],
+      typedOn('2026-11-02'),
+    )
+
+    const held = day(all, 'JPY', '2026-11-03')
+    expect(rateOf(held)).toEqual({ num: 29n, den: 3200n })
+    expect(held.known).toBe(1600000)
+  })
+
+  it('a day with no rate borrows the nearest, and says which', () => {
+    const all = pools([earned('2026-11-02', 10000)], BORROWED_WORTH)
+
+    expect(day(all, 'EUR', '2026-11-02')).toEqual({
+      date: '2026-11-02',
+      rate: { num: 3n, den: 2n },
+      known: 10000,
+      unknown: 0,
+      borrowed: BORROWED,
+    })
+  })
+
+  it('a bought arrival blends into a borrowed average, and it stays borrowed', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), boughtWithCad('2026-11-04', 'w', 'EUR', 15000, 20000)],
+      BORROWED_WORTH,
+    )
+
+    const held = day(all, 'EUR', '2026-11-04')
+    expect(rateOf(held)).toEqual({ num: 7n, den: 5n })
+    expect(held.borrowed).toEqual(BORROWED)
+  })
+
+  it('the spend that empties borrowed worth keeps its mark, and the next finds no rate', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), spend('2026-11-03', 10000), spend('2026-11-04', 2000)],
+      BORROWED_WORTH,
+    )
+
+    expect(day(all, 'EUR', '2026-11-03')).toEqual({
+      date: '2026-11-03',
+      rate: { num: 3n, den: 2n },
+      known: 0,
+      unknown: 0,
+      borrowed: BORROWED,
+    })
+    expect(day(all, 'EUR', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: null,
+      known: 0,
+      unknown: -2000,
+    })
+  })
+
+  it('the average starts over at a purchase, and the mark goes', () => {
+    const all = pools(
+      [
+        earned('2026-11-02', 10000),
+        spend('2026-11-03', 10000),
+        boughtWithCad('2026-11-04', 'w', 'EUR', 15000, 20000),
+      ],
+      BORROWED_WORTH,
+    )
+
+    expect(day(all, 'EUR', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: { num: 4n, den: 3n },
+      known: 15000,
+      unknown: 0,
+    })
+  })
+
+  it('the mark names the first borrowed arrival, not the latest', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), earned('2026-11-06', 5000)],
+      stubWorth({
+        'EUR 2026-11-02': { rate: { num: 3n, den: 2n }, day: '2026-11-03' },
+        'EUR 2026-11-06': { rate: { num: 8n, den: 5n }, day: '2026-11-07' },
+      }),
+    )
+
+    expect(day(all, 'EUR', '2026-11-06')).toEqual({
+      date: '2026-11-06',
+      rate: { num: 23n, den: 15n },
+      known: 15000,
+      unknown: 0,
+      borrowed: BORROWED,
+    })
+  })
+
+  it('yen bought with borrowed euros name the euros’ day and currency', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), carriedInto('2026-11-03', 10000, 1600000)],
+      BORROWED_WORTH,
+    )
+
+    const held = day(all, 'JPY', '2026-11-03')
+    expect(rateOf(held)).toEqual({ num: 3n, den: 320n })
+    expect(held.borrowed).toEqual(BORROWED)
+  })
+
+  it('money that only pays a debt marks nothing', () => {
+    const all = pools(
+      [
+        spend('2026-11-02', 10000, 'v'),
+        tx('2026-11-03', leg('v', 4000, 'EUR'), leg('f', -4000, 'EUR')),
+      ],
+      stubWorth({ 'EUR 2026-11-03': { rate: { num: 3n, den: 2n }, day: '2026-11-04' } }),
+    )
+
+    expect(day(all, 'EUR', '2026-11-03')).toEqual({
+      date: '2026-11-03',
+      rate: null,
+      known: 0,
+      unknown: -6000,
+    })
+  })
+
+  it('an average made only of worth ends once none of it is held', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), spend('2026-11-04', 10000), spend('2026-11-06', 5000, 'v')],
+      typedOn('2026-11-02'),
+    )
+
+    expect(day(all, 'EUR', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: { num: 29n, den: 20n },
+      known: 0,
+      unknown: 0,
+    })
+    expect(day(all, 'EUR', '2026-11-06')).toEqual({
+      date: '2026-11-06',
+      rate: null,
+      known: 0,
+      unknown: -5000,
+    })
+  })
+
+  it('bought money’s rate outlives it, as on main', () => {
+    const all = pools([
+      boughtWithCad('2026-11-02', 'w', 'EUR', 15000, 20000),
+      spend('2026-11-04', 15000),
+      spend('2026-11-06', 5000, 'v'),
+    ])
+
+    expect(rateOf(day(all, 'EUR', '2026-11-06'))).toEqual({ num: 4n, den: 3n })
+  })
+
+  it('an average with any bought money in it keeps its rate', () => {
+    const all = pools(
+      [
+        earned('2026-11-02', 10000),
+        boughtWithCad('2026-11-03', 'w', 'EUR', 15000, 20000),
+        spend('2026-11-04', 25000),
+        spend('2026-11-06', 5000, 'v'),
+      ],
+      typedOn('2026-11-02'),
+    )
+
+    expect(rateOf(day(all, 'EUR', '2026-11-06'))).toEqual({ num: 69n, den: 50n })
+  })
+
+  it('yen bought with worth alone end as the worth does', () => {
+    const all = pools(
+      [
+        earned('2026-11-02', 10000),
+        carriedInto('2026-11-03', 10000, 1600000),
+        tx('2026-11-04', leg('f', 1600000, 'JPY'), leg('j', -1600000, 'JPY')),
+        tx('2026-11-06', leg('f', 1000, 'JPY'), leg('j', -1000, 'JPY')),
+      ],
+      typedOn('2026-11-02'),
+    )
+
+    expect(rateOf(day(all, 'JPY', '2026-11-04'))).toEqual({ num: 29n, den: 3200n })
+    expect(day(all, 'JPY', '2026-11-06').rate).toBeNull()
   })
 })
 

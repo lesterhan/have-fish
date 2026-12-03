@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AccountKind } from './account-kind'
 import { addDays } from './calendar-date'
 import type { RateDoc } from './documents'
-import type { PoolDay, Pools } from './pool'
-import { MARKS, ownRate, rateBookOf, rateFor, weaker } from './rate-for'
+import type { BorrowedWorth, PoolDay, Pools } from './pool'
+import { MARKS, ownRate, rateBookOf, rateFor, weaker, worthFrom } from './rate-for'
 import { type Rate, ratio } from './rates'
 import { type ShapeLeg, shapeOf } from './shapes'
 
@@ -104,6 +104,27 @@ describe('the rate for one amount', () => {
     expect(rateFor(amount('EUR', '2026-05-04'), pools, book, 'CAD')).toEqual({
       mark: 'mine',
       rate: { num: 29n, den: 20n },
+    })
+  })
+
+  it('a borrowed pool day answers before the book, and names the arrival', () => {
+    const borrowed: BorrowedWorth = {
+      currency: 'EUR',
+      arrived: '2026-11-02',
+      from: '2026-11-03',
+      rate: { num: 3n, den: 2n },
+    }
+    const pools = poolOf('EUR', {
+      ...aDay('2026-11-04', { num: 7n, den: 5n }),
+      borrowed,
+    })
+    const book = rateBookOf([rateDoc('2026-11-06', 'EUR', 'CAD', '1.45', 'manual')], 'CAD')
+
+    expect(rateFor(amount('EUR', '2026-11-06'), pools, book, 'CAD')).toEqual({
+      mark: 'borrowed',
+      rate: { num: 7n, den: 5n },
+      day: '2026-11-03',
+      arrival: borrowed,
     })
   })
 
@@ -340,6 +361,45 @@ describe('the rate for one amount', () => {
     rateEvery()
     // Measured at about 22 ms warm; the bound is loose so a slow runner doesn't fail it.
     expect(performance.now() - began).toBeLessThan(250)
+  })
+})
+
+describe('what money I didn’t buy is worth', () => {
+  it('its own day’s rate, the one I typed first', () => {
+    const book = rateBookOf(
+      [
+        rateDoc('2026-11-02', 'EUR', 'CAD', '1.45', 'manual'),
+        rateDoc('2026-11-02', 'EUR', 'CAD', '1.40', 'system'),
+      ],
+      'CAD',
+    )
+
+    expect(worthFrom(book)('EUR', '2026-11-02')).toEqual({
+      rate: { num: 29n, den: 20n },
+      day: '2026-11-02',
+    })
+  })
+
+  it('a fetched rate of its own day, where none is typed', () => {
+    const book = rateBookOf([rateDoc('2026-11-02', 'EUR', 'CAD', '1.40', 'system')], 'CAD')
+
+    expect(worthFrom(book)('EUR', '2026-11-02')).toEqual({
+      rate: { num: 7n, den: 5n },
+      day: '2026-11-02',
+    })
+  })
+
+  it('the nearest day’s rate where its own has none, and that day’s name', () => {
+    const book = rateBookOf([rateDoc('2026-11-03', 'EUR', 'CAD', '1.5', 'manual')], 'CAD')
+
+    expect(worthFrom(book)('EUR', '2026-11-02')).toEqual({
+      rate: { num: 3n, den: 2n },
+      day: '2026-11-03',
+    })
+  })
+
+  it('nothing where no day has a rate', () => {
+    expect(worthFrom(rateBookOf([], 'CAD'))('EUR', '2026-11-02')).toBeNull()
   })
 })
 

@@ -359,6 +359,24 @@ describe("a traveller's placed spends", () => {
     expect(spendsAt(TODAY).get('Museum')?.guess?.from?.date).toBe('2026-10-30')
   })
 
+  test.each([
+    ['a Sunday', '2026-11-08'],
+    ['a Monday', '2026-11-09'],
+  ])('a trip’s spends read no borrowed mark with today %s', (_, today) => {
+    const seeded = seededTraveller(today)
+    const trips = ['Lunch in Lisbon', 'Noodles in Chengdu', 'Lunch in London']
+    const lines = seeded.book.entries
+      .filter((entry) => trips.includes(entry.final.description))
+      .map((entry) => ({
+        description: entry.final.description,
+        mark: spentIn(seeded.where, weekOf(entry.final.date)).find((s) => s.id === entry.final.id)
+          ?.mark,
+      }))
+
+    expect(lines.length).toBeGreaterThan(0)
+    for (const { description, mark } of lines) expect(mark, description).not.toBe('borrowed')
+  })
+
   test('the hotel counts 2,400.00 MXN at the typed 0.0742', () => {
     expect(spendsAt(TODAY).get('Hotel in Roma Norte')?.amount).toBe('178.08')
   })

@@ -15,7 +15,7 @@ import {
   type Pools,
   poolsOf,
 } from '@have-fish/core/pool'
-import { type Mark, type RateBook, rateBookOf, rateFor } from '@have-fish/core/rate-for'
+import { type Mark, type RateBook, rateBookOf, rateFor, worthFrom } from '@have-fish/core/rate-for'
 import { convert, invert, readRate, significant } from '@have-fish/core/rates'
 import { type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
@@ -79,7 +79,7 @@ const statements = perConnection((orm, db) => ({
     )
     .orderBy(transactions.date, transactions.id, postings.position)
     .prepare(),
-  // Every rate the ledger holds: the one I typed or fetched, by day, for a spend with no cost.
+  // Every rate the ledger holds, by day: for a spend with no cost, and money I didn't buy.
   rates: orm.select().from(rates).where(isNull(rates.deletedAt)).prepare(),
   // How many rows this connection has changed: any write moves it, so a reading can't outlive one.
   changes: db.prepare<[], { changes: number }>('SELECT total_changes() AS changes'),
@@ -146,8 +146,11 @@ export function spendingIn(
     }
     const amount = format(convert(leg.cents, rate.rate))
     if (rate.mark === 'borrowed') {
-      const from = { date: rate.day, rate: significant(rate.rate, 4) }
-      return { amount, mark: rate.mark, guess: { date: leg.date, currency: leg.currency, from } }
+      // Money that came at another day's rate is fixed on the day it came, in its currency.
+      const wanted = rate.arrival ?? { currency: leg.currency, arrived: leg.date, rate: rate.rate }
+      const from = { date: rate.day, rate: significant(wanted.rate, 4) }
+      const guess = { date: wanted.arrived, currency: wanted.currency, from }
+      return { amount, mark: rate.mark, guess }
     }
     return { amount, mark: rate.mark }
   }
@@ -266,11 +269,13 @@ function readingOf(found: ReturnType<typeof statements>, home: string): Reading 
   const docs = found.rates.all().map((row) => rateOf(row).doc)
   const kindOf = (accountId: string) => kindByAccount.get(accountId)
   const transactions: IdentifiedTransaction[] = [...byTransaction.values()]
+  const book = rateBookOf(docs, home)
   return {
     transactions,
     kindOf,
-    pools: poolsOf(transactions, kindOf, home),
-    book: rateBookOf(docs, home),
+    // Money I didn't buy is worth its day's rate, so the pool reads the book.
+    pools: poolsOf(transactions, kindOf, home, worthFrom(book)),
+    book,
     rates: docs,
   }
 }
