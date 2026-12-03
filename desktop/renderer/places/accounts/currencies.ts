@@ -59,7 +59,24 @@ export function lineWords(line: CurrencyLine, home: string): string {
   return `${held} · ${rate}`
 }
 
+/** A line as its pane's title: `EUR · 1 CAD = 0.7619 EUR`, or `EUR · cost unknown`. */
+export function titleWords(line: CurrencyLine, home: string): string {
+  const rate =
+    line.rate === null
+      ? copy.accounts.currencies.unknown
+      : rateWords(home, line.rate, line.currency)
+  return copy.accounts.currencies.title(line.currency, rate)
+}
+
 /** What Currencies.svelte's query loads: what each currency cost me on `date`. */
 export function loadCosts(ask: Ask<'report.costs'>, date: string) {
   return ask('report.costs', { date })
+}
+
+/** What CurrencyPane's query loads: the arrivals the picked currency's cost comes from. */
+export function loadCostRows(
+  ask: Ask<'report.costRows'>,
+  input: { currency: string; date: string },
+) {
+  return ask('report.costRows', input)
 }
