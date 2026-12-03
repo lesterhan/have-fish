@@ -17,7 +17,7 @@ const EUR_CASH = cash('EUR')
 const JPY_CASH = cash('JPY')
 const GBP_CASH = cash('GBP')
 const GBP_CARD = 'liabilities:card:gbp'
-const MXN_CASH = cash('MXN')
+const MXN_CARD = 'liabilities:card:mxn'
 const HRK_CASH = cash('HRK')
 const NTD_CASH = cash('NTD')
 
@@ -32,7 +32,8 @@ const ACCOUNTS: [path: string, kind: AccountKind, currency: string, start: numbe
   [JPY_CASH, 'cash', 'JPY', 5_000_000],
   [GBP_CASH, 'cash', 'GBP', null],
   [GBP_CARD, 'card', 'GBP', null],
-  [MXN_CASH, 'cash', 'MXN', null],
+  // MXN is spent on a card and never held, so the pool has no rate for it: Reports reads the book.
+  [MXN_CARD, 'card', 'MXN', null],
   [HRK_CASH, 'cash', 'HRK', 20_000],
   [NTD_CASH, 'cash', 'NTD', 200_000],
 ]
@@ -180,7 +181,8 @@ function onTrip(book: Book, trip: Trip, date: string, n: number) {
   // The yen trip draws on the yen it started with, so yen never has a known cost.
   if (currency !== 'JPY' && n === 0)
     exchange(book, date, [CHEQUING, 40_000, 'CAD'], [wallet, currency])
-  if (currency !== 'JPY' && n === 1)
+  // The euro trip changes CAD alone: US pay that came on a weekend borrows a day's rate.
+  if (currency !== 'JPY' && currency !== 'EUR' && n === 1)
     exchange(book, date, [USD_BANK, 20_000, 'USD'], [wallet, currency])
   const onCard = currency === 'GBP' && n % 2 === 1
   const from = onCard ? GBP_CARD : wallet
@@ -288,7 +290,6 @@ function placeWeekBefore(book: Book, before: string) {
 function placeLastWeek(book: Book, lastWeek: string) {
   const week = 'Last week'
   const day = (n: number) => addDays(lastWeek, n)
-  exchange(book, lastWeek, [USD_BANK, 30_000, 'USD'], [MXN_CASH, 'MXN'])
   placeSpend(
     book,
     {
@@ -323,10 +324,11 @@ function placeLastWeek(book: Book, lastWeek: string) {
     {
       date: day(2),
       description: 'Market in Coyoacán',
-      from: MXN_CASH,
+      from: MXN_CARD,
       category: 'expenses:groceries',
       cents: 38_000,
       currency: 'MXN',
+      shape: 'spend',
     },
     { week, state: 'estimate: the rate fetched that day', look: 'A dashed line, muted' },
   )
@@ -336,10 +338,11 @@ function placeLastWeek(book: Book, lastWeek: string) {
     {
       date: day(3),
       description: 'Hotel in Roma Norte',
-      from: MXN_CASH,
+      from: MXN_CARD,
       category: 'expenses:lodging',
       cents: 240_000,
       currency: 'MXN',
+      shape: 'spend',
     },
     { week, state: 'mine: 0.0742, typed for that day', look: '178.08, with no line under it' },
   )
@@ -360,10 +363,11 @@ function placeLastWeek(book: Book, lastWeek: string) {
     {
       date: day(5),
       description: 'Museum',
-      from: MXN_CASH,
+      from: MXN_CARD,
       category: 'expenses:fun',
       cents: 12_000,
       currency: 'MXN',
+      shape: 'spend',
     },
     {
       week,

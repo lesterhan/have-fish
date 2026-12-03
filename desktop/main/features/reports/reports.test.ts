@@ -19,7 +19,7 @@ import {
 } from '../../ledger/fixtures'
 import { addAccount } from '../accounts/accounts'
 import { chooseHome } from '../home/home'
-import { writeRate } from '../rates/rates'
+import { writeAllRates, writeRate } from '../rates/rates'
 import { removeSpend, writeSpend } from '../spends/spends'
 import { dayRatesIn, heldCostRowsIn, heldCostsIn, spendingIn } from './reports'
 
@@ -93,6 +93,17 @@ function setup() {
   const rate = (fields: Partial<RateDoc>) => ok(applyLocal(ledger, [aRate(fields)], NOW))
   /** The home currency the ledger reads, chosen as Settings chooses it. */
   const home = (currency: string) => ok(chooseHome(ctx, { currency }))
+  /** Income of `amount` into `to` on `date`: money I didn't buy. */
+  const earn = (amount: string, to: { id: string }, date: string) =>
+    ok(
+      writeSpend(ctx, {
+        amount,
+        description: '',
+        from: { income: 'gifts' },
+        to: { account: to.id },
+        date,
+      }),
+    ).id
   /** What each currency cost me on `date`. */
   const costs = (date: string) => ok(heldCostsIn(ledger.db, { date }))
   /** The arrivals `currency`'s cost on `date` comes from. */
@@ -110,6 +121,7 @@ function setup() {
     exchange,
     rate,
     home,
+    earn,
     costs,
     costRows,
     dayRates,
@@ -225,6 +237,177 @@ describe('spendingIn', () => {
     expect(spendingIn(ledger.db, { start, end })).toEqual({
       ok: false,
       failure: { code: 'DATE_INVALID', details: { date } },
+    })
+  })
+})
+
+describe("money I didn't buy", () => {
+  /** The spend `id` among the week's from Monday 2 November, as Reports lists it. */
+  const spentById = (made: ReturnType<typeof setup>, id: string) =>
+    made.week('2026-11-02', '2026-11-08').spent.find((s) => s.id === id)
+
+  test('an income is worth its day’s rate on the spend it paid for', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+    made.rate({ date: '2026-11-06', from: 'EUR', to: 'CAD', rate: '1.50' })
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost' })
+  })
+
+  test('a fetched rate on the arrival’s day is its worth, unmarked', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({
+      date: '2026-11-02',
+      from: 'EUR',
+      to: 'CAD',
+      rate: '1.40',
+      origin: SYSTEM,
+      published: '2026-11-02',
+    })
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '70.00', mark: 'cost' })
+  })
+
+  test('a typed rate beats the fetched one on the arrival’s day', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({
+      date: '2026-11-02',
+      from: 'EUR',
+      to: 'CAD',
+      rate: '1.40',
+      origin: SYSTEM,
+      published: '2026-11-02',
+    })
+    made.rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost' })
+  })
+
+  test('a purchase weighs the average beside income, by what each holds', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    const chequing = made.account('chequing', 'bank', 'CAD', '1000')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+    made.exchange('2026-11-03', chequing, '200.00', purse, '150.00')
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '69.00', mark: 'cost' })
+  })
+
+  test('an arrival with no rate borrows the nearest, and the spend names its day', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '75.00',
+      mark: 'borrowed',
+      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+    })
+  })
+
+  test('using the nearest writes the arrival’s day, and the mark goes', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+    ok(
+      writeAllRates(made.ctx, {
+        rates: [{ date: '2026-11-02', currency: 'EUR', rate: '1.5' }],
+      }),
+    )
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '75.00', mark: 'cost' })
+  })
+
+  test('a bought arrival blends in, and the average stays borrowed', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    const chequing = made.account('chequing', 'bank', 'CAD', '1000')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+    made.exchange('2026-11-04', chequing, '200.00', purse, '150.00')
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '70.00',
+      mark: 'borrowed',
+      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+    })
+  })
+
+  test('a purchase starts the average over, and the spend is unmarked', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    const chequing = made.account('chequing', 'bank', 'CAD', '1000')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+    made.spend('100', 'food', '2026-11-03', purse.id)
+    made.exchange('2026-11-04', chequing, '200.00', purse, '150.00')
+    const id = made.spend('15', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '20.00', mark: 'cost' })
+  })
+
+  test('with no rate on any day the spend is missing, as before', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '0.00',
+      mark: 'missing',
+      guess: { date: '2026-11-06', currency: 'EUR', from: null },
+      uncounted: { amount: '50.00', currency: 'EUR' },
+    })
+  })
+
+  test('changing the arrival’s day rate moves the spend’s figure', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '1.45' }))
+    made.earn('100', purse, '2026-11-02')
+    const id = made.spend('50', 'food', '2026-11-06', purse.id)
+    ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '0.8', fromHome: true }))
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '62.50', mark: 'cost' })
+  })
+
+  test('yen bought with borrowed euros name the euros’ day in the guess', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    const yen = made.account('yen', 'cash', 'JPY')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+    made.exchange('2026-11-03', purse, '100.00', yen, '16000')
+    const id = made.spend('1600', 'food', '2026-11-06', yen.id)
+
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '15.00',
+      mark: 'borrowed',
+      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
     })
   })
 })
