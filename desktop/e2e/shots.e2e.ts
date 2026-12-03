@@ -18,9 +18,10 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { SCENES } from '../scenes/scenes'
-import { launch, pixelsDifferent, serve } from '../tools/scenes-cli'
+import { launch, pixelsDifferent, serve, settled } from '../tools/scenes-cli'
 import { sceneOf, shotsOf } from '../tools/shots'
 import { SCENES_OUT } from '../vite.scenes.config'
 
@@ -65,6 +66,14 @@ const leftovers = () =>
   readdirSync(tmpdir()).filter(
     (name) => name.startsWith('have-fish-diff-') || name.startsWith('have-fish-shots-'),
   )
+
+/** `scene` drawn in `page` and settled as the shots settle, then shot to `path`. */
+async function snap(page: Page, url: string, scene: string, path: string): Promise<void> {
+  await page.goto(`${url}/?scene=${encodeURIComponent(scene)}`)
+  await page.waitForSelector('body[data-scene=ready]')
+  await settled(page)
+  await page.screenshot({ path, animations: 'disabled' })
+}
 
 describe('the shots, as a person runs them', () => {
   test('scenes:shots writes ninety shots, each named by fileOf', { timeout: 600_000 }, () => {
@@ -166,9 +175,7 @@ describe('the shots, as a person runs them', () => {
       await page.setViewportSize({ width: 1280, height: 800 })
       await page.emulateMedia({ colorScheme: 'light' })
       const shot = async (file: string) => {
-        await page.goto(`${server.url}/?scene=ledger/year`)
-        await page.waitForSelector('body[data-scene=ready]')
-        await page.screenshot({ path: join(parent, file), animations: 'disabled' })
+        await snap(page, server.url, 'ledger/year', join(parent, file))
       }
       await shot('first.png')
       await shot('second.png')
@@ -176,6 +183,41 @@ describe('the shots, as a person runs them', () => {
         pixelsDifferent(
           join(parent, 'first.png'),
           join(parent, 'second.png'),
+          join(parent, 'difference.png'),
+        ),
+      ).toBe(0)
+    } finally {
+      await browser.close()
+      await server.close()
+      rmSync(parent, { recursive: true, force: true })
+    }
+  })
+
+  test('ledger/refile-open with its animations slowed tenfold differs in no pixel', {
+    timeout: 120_000,
+  }, async () => {
+    const browser = await launch()
+    if (browser === null) throw new Error('no browser to shoot with')
+    const server = await serve(SCENES_OUT)
+    const parent = mkdtempSync(join(tmpdir(), 'have-fish-slowed-'))
+    try {
+      const shot = async (rate: number, file: string) => {
+        const page = await browser.newPage()
+        await page.setViewportSize({ width: 640, height: 800 })
+        await page.emulateMedia({ colorScheme: 'light' })
+        // Slowed, the card is still opening when its list is placed.
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('Animation.enable')
+        await cdp.send('Animation.setPlaybackRate', { playbackRate: rate })
+        await snap(page, server.url, 'ledger/refile-open', join(parent, file))
+        await page.close()
+      }
+      await shot(1, 'full.png')
+      await shot(0.1, 'slowed.png')
+      expect(
+        pixelsDifferent(
+          join(parent, 'full.png'),
+          join(parent, 'slowed.png'),
           join(parent, 'difference.png'),
         ),
       ).toBe(0)
