@@ -25,8 +25,13 @@ import { heldCostsIn, spendingIn } from './reports'
 
 function setup() {
   const ledger = tempLedger()
-  const clock: Time = { now: () => NOW, timeZone: () => 'UTC' }
+  let now = NOW
+  const clock: Time = { now: () => now, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: () => {}, time: clock })
+  /** The clock stands at `date` for what the app writes next. */
+  const on = (date: string) => {
+    now = Date.parse(`${date}T12:00:00Z`)
+  }
   /** A spend from `from` (the wallet when left out) to a category, or to an account of mine. */
   const spend = (
     amount: string,
@@ -89,7 +94,7 @@ function setup() {
   const home = (currency: string) => ok(chooseHome(ctx, { currency }))
   /** What each currency cost me on `date`. */
   const costs = (date: string) => ok(heldCostsIn(ledger.db, { date }))
-  return { ledger, ctx, spend, week, lines, account, exchange, rate, home, costs }
+  return { ledger, ctx, spend, week, lines, account, exchange, rate, home, costs, on }
 }
 
 /** A ledger with a card kept to `currency`, and ¥`amount` dinners from it, charged `charged`. */
@@ -559,11 +564,13 @@ describe('what each currency cost me', () => {
   })
 
   test('by code: GBP first, then JPY, which is 110.5', () => {
-    const { account, costs } = setup()
+    const { account, costs, on } = setup()
+    on('2026-10-30')
     account('cash:jpy', 'cash', 'JPY', '11050', '100')
+    on('2026-10-31')
     account('cash:gbp', 'cash', 'GBP', '55', '100')
 
-    const { costs: found } = costs('2026-10-29')
+    const { costs: found } = costs('2026-11-01')
     expect(found.map((cost) => cost.currency)).toEqual(['GBP', 'JPY'])
     expect(found[1]?.rate).toBe('110.5')
   })
