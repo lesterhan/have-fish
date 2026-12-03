@@ -12,10 +12,17 @@ import {
   chooseCurrencies,
   currencyRows,
   currencyTitle,
+  focusedLabel,
+  focusedName,
+  focusedTab,
   homeLine,
   launch,
   listedCurrencies,
+  PANE,
+  type Running,
+  selectedRow,
   shownDay,
+  WRITE,
 } from './app'
 
 /** Whether the pane `label` is what shows at the first line's middle: it is drawn over the list. */
@@ -27,6 +34,29 @@ const overTheList = (page: Page, label: string) =>
       const on = document.elementFromPoint(x + width / 2, y + height / 2)
       return on?.closest('section')?.getAttribute('aria-label') === name
     }, label)
+
+/** A fresh app on the Currencies tab, with two euro starts: 130 EUR for 162.50 CAD, then 70. */
+async function twoEuroStarts(): Promise<Running> {
+  const running = await launch(aHome())
+  const { page, press } = running
+  // The first run's line opens by itself, and would take the cursor across places.
+  await page.waitForSelector(WRITE)
+  await expect.poll(() => focusedName(page)).toBe('from')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector(WRITE, { state: 'detached' })
+
+  press('ctrl+2')
+  await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
+  press('ctrl+shift+n')
+  await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '70', '100.00')
+  await chooseCurrencies(page)
+  return running
+}
+
+/** The transaction behind the cost row that reads `text`. */
+async function rowId(page: Page, text: string): Promise<string | null> {
+  return currencyRows(page).filter({ hasText: text }).getAttribute('data-id')
+}
 
 describe('the Currencies tab', () => {
   test('a fresh ledger: the panel’s first line is the home currency', async () => {
@@ -97,13 +127,7 @@ describe('the Currencies tab', () => {
   })
 
   test('two euro starts: the first line is picked, and its pane is titled with the rate', async () => {
-    const { page, press } = await launch(aHome())
-
-    press('ctrl+2')
-    await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
-    press('ctrl+shift+n')
-    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '70', '100.00')
-    await chooseCurrencies(page)
+    const { page } = await twoEuroStarts()
 
     await expect
       .poll(() => listedCurrencies(page).first().getAttribute('aria-selected'))
@@ -112,13 +136,7 @@ describe('the Currencies tab', () => {
   })
 
   test('two euro starts: the pane lists each arrival as a row, oldest first', async () => {
-    const { page, press } = await launch(aHome())
-
-    press('ctrl+2')
-    await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
-    press('ctrl+shift+n')
-    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '70', '100.00')
-    await chooseCurrencies(page)
+    const { page } = await twoEuroStarts()
 
     // Both starts are today, and rows of one day keep the ledger's own order: compare them sorted.
     const today = shownDay(todayIn())
@@ -184,5 +202,87 @@ describe('the Currencies tab', () => {
 
     await expect.poll(() => pane.isVisible()).toBe(false)
     await expect.poll(() => listedCurrencies(page).first().isVisible()).toBe(true)
+  })
+
+  test('a click on a cost row shows that transaction in the Ledger', async () => {
+    const { page, press } = await twoEuroStarts()
+    const first = await rowId(page, '130.00 EUR')
+    const second = await rowId(page, '70.00 EUR')
+
+    await currencyRows(page).filter({ hasText: '130.00 EUR' }).click()
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(first)
+
+    press('ctrl+2')
+    await currencyRows(page).filter({ hasText: '70.00 EUR' }).click()
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(second)
+  })
+
+  test('a click on a cost row puts the cursor in the Ledger', async () => {
+    const { page } = await twoEuroStarts()
+
+    await currencyRows(page).filter({ hasText: '70.00 EUR' }).click()
+
+    await expect.poll(() => focusedLabel(page)).toBe('Ledger')
+  })
+
+  test('Enter in the Ledger after a cost row is clicked opens the spend', async () => {
+    const { page } = await twoEuroStarts()
+
+    await currencyRows(page).filter({ hasText: '70.00 EUR' }).click()
+    await expect.poll(() => focusedLabel(page)).toBe('Ledger')
+    await page.keyboard.press('Enter')
+
+    await page.waitForSelector(PANE)
+  })
+
+  test('Tab from the currency list puts the cursor on the cost rows', async () => {
+    const { page } = await twoEuroStarts()
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+
+    await expect.poll(() => focusedLabel(page)).toBe('Where its cost comes from')
+  })
+
+  test('the cost rows start with the first one active', async () => {
+    const { page } = await twoEuroStarts()
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+
+    await expect.poll(() => currencyRows(page).first().getAttribute('aria-selected')).toBe('true')
+    await expect.poll(() => currencyRows(page).nth(1).getAttribute('aria-selected')).toBe('false')
+  })
+
+  test('ArrowDown moves the active cost row', async () => {
+    const { page } = await twoEuroStarts()
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('ArrowDown')
+
+    await expect.poll(() => currencyRows(page).nth(1).getAttribute('aria-selected')).toBe('true')
+  })
+
+  test('Enter on a cost row shows the active one, not the first', async () => {
+    const { page, press } = await twoEuroStarts()
+    // Both rows are today, so their order is the ledger's own: read them as they show.
+    const first = await currencyRows(page).nth(0).getAttribute('data-id')
+    const second = await currencyRows(page).nth(1).getAttribute('data-id')
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(first)
+    await expect.poll(() => focusedLabel(page)).toBe('Ledger')
+
+    press('ctrl+2')
+    // Back from the Ledger, the tab strip takes the cursor a tick after the place shows.
+    await expect.poll(() => focusedTab(page)).toBe('Currencies')
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(second)
   })
 })

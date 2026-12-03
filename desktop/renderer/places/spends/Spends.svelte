@@ -136,11 +136,11 @@
     void move('cameHere')
   }
 
-  /** After an undo or redo: the list as it is now, with the spend that came back selected. */
-  export async function show(id: string) {
+  /** The list as it is, `id` selected: after an undo or redo (`stepped`), or from elsewhere. */
+  export async function show(id: string, stepped: boolean) {
     await ledger.caughtUp()
     // With the line open, an undo or redo moves its newest line, out of the batch or back in.
-    if (composing) batch = movedBy(batch, id)
+    if (composing && stepped) batch = movedBy(batch, id)
     if ((await ledger.locate(id)) !== null) selectedId = id
   }
 

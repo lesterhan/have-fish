@@ -15,8 +15,10 @@
     ledger: LedgerStore
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
+    /** Shows a transaction in the Ledger, selected, with the cursor there. */
+    showInLedger: (id: string) => void
   }
-  let { hidden, ledger, forgetTyping }: Props = $props()
+  let { hidden, ledger, forgetTyping, showInLedger }: Props = $props()
 
   /** The place's views: its accounts, and what each currency cost me. */
   const TAB_LIST = [
@@ -91,7 +93,7 @@
     tabindex="0"
     hidden={chosen !== 'currencies'}
   >
-    <Currencies shown={!hidden && chosen === 'currencies'} {ledger} />
+    <Currencies shown={!hidden && chosen === 'currencies'} {ledger} {showInLedger} />
   </div>
 </main>
 

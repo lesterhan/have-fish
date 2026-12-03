@@ -1,12 +1,15 @@
 <script lang="ts">
   // The arrivals the picked currency's cost comes from, beside the list: each with its day, what
-  // arrived and what it cost, and marked where that cost is a guess.
+  // arrived and what it cost, and marked where that cost is a guess. A click or Enter on one shows
+  // its transaction in the Ledger.
   import { copy } from '../../../copy'
   import { todayIn } from '../../format'
   import { homeCurrency } from '../../home.svelte'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
+  import { kept } from '../../ledger/selection'
   import Day from '../../parts/Day.svelte'
+  import Listbox from '../../parts/Listbox.svelte'
   import Money from '../../parts/Money.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Pane from '../../parts/Pane.svelte'
@@ -20,8 +23,10 @@
     /** In a narrow window, whether the pane is over the list. */
     open: boolean
     onback: () => void
+    /** Shows a transaction in the Ledger, selected, with the cursor there. */
+    showInLedger: (id: string) => void
   }
-  let { line, shown, open, onback }: Props = $props()
+  let { line, shown, open, onback, showInLedger }: Props = $props()
 
   const words = copy.accounts.currencies.pane
   const rows = query(window.haveFish, ['report.costRows'], loadCostRows)
@@ -41,38 +46,53 @@
   function dismiss() {
     dismissed = unloaded
   }
+
+  /** The row the keys are on, by its transaction's id: the first, until they move it. */
+  let chosen = $state<string | null>(null)
+  const active = $derived(kept(answered, chosen))
+
+  /** Enter: the active row's transaction, shown in the Ledger as a click on it shows it. */
+  function onkey(event: KeyboardEvent): boolean {
+    if (event.key !== 'Enter' || active === null) return false
+    event.preventDefault()
+    showInLedger(active)
+    return true
+  }
 </script>
 
-<Pane label={words.label} {open} back={words.back} {onback}>
+<Pane label={words.label} {open} back={words.back} {onback} fill>
   {#snippet title()}{titleWords(line, homeCurrency.code)}{/snippet}
 
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
-  <ol aria-label={words.rows}>
-    {#each answered as row (row.id)}
-      <li>
-        <span
-          ><Day date={row.date} />{' · '}{#if row.start}{words.start}{' · '}{/if}<Money
-            of={row.got}
-            code
-          />{#if row.paid !== null}{' '}{words.for}{' '}<Money of={row.paid} code />{/if}{#if !row.costed}{' · '}<span
-              class="guessed"
-              data-look="guessed">{copy.accounts.currencies.unknown}</span
-            >{/if}</span
-        >
-      </li>
-    {/each}
-  </ol>
+  <Listbox
+    items={answered}
+    idOf={(row) => row.id}
+    {active}
+    label={words.rows}
+    idPrefix="cost"
+    columns="minmax(0, 1fr)"
+    {onkey}
+    onactive={(id) => (chosen = id)}
+    onpick={(id) => {
+      chosen = id
+      showInLedger(id)
+    }}
+  >
+    {#snippet row(cost)}
+      <span
+        ><Day date={cost.date} />{' · '}{#if cost.start}{words.start}{' · '}{/if}<Money
+          of={cost.got}
+          code
+        />{#if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<span
+            class="guessed"
+            data-look="guessed">{copy.accounts.currencies.unknown}</span
+          >{/if}</span
+      >
+    {/snippet}
+  </Listbox>
 </Pane>
 
 <style>
-  ol {
-    display: grid;
-    align-content: start;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
-  }
-
   .guessed {
     text-decoration: underline wavy var(--color-error);
   }

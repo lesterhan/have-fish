@@ -123,8 +123,10 @@ taller than Compact's rows in Large.
 - **Details open in place**, under their row: a click selects a row, and a second click or Enter
   opens it. Esc puts back what was typed and closes them; reaching for another row closes them
   and keeps what was typed. They stay open however far the list scrolls, and taller than the
-  list, their row stays in view and they run on below it. Pickers open under their field, and
-  the palette opens near the top
+  list, their row stays in view and they run on below it. A row that stands for a transaction the
+  Ledger lists, as a cost's on the Currencies tab, opens nothing in place: a click or Enter shows
+  it in the Ledger, selected as after an undo, with the cursor there. Pickers open under their
+  field, and the palette opens near the top
   of the window over a scrim.
 - **The ledger's columns** read left to right as what happened: From (a fifth of the list,
   120px to 240px, since an account's name is short), Amount (134px), To, then Description, To
@@ -202,7 +204,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Card` | Attached to its row and lifted with it: the list's full width, a space below the row above, radius 9px, the accent ring; a foot band for where it came from and the actions | The ledger, Reports' spends |
 | `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off | The card, Accounts' pane, Settings |
 | `Fold` | A question folded away, its summary asking it; opened, what answers it (a field, or words and a button); closed again, it wasn't asked | Accounts' pane, the guessed rates' popover |
-| `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back | Accounts |
+| `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part a list that takes the height under the heading and scrolls itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest, hover, focus, changing (it becomes its own editor), just saved (an accent flash, a tick), locked | The card's sentence |
 | `Popover` | Opaque, fades in 4px down | Pickers, the date list |
