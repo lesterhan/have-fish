@@ -733,7 +733,12 @@ describe('money I didn’t buy', () => {
       rate: { num: 3n, den: 2n },
       known: 0,
       unknown: -6000,
-      borrowed: { currency: 'EUR', arrived: '2026-11-03', from: '2026-11-04', rate: { num: 3n, den: 2n } },
+      borrowed: {
+        currency: 'EUR',
+        arrived: '2026-11-03',
+        from: '2026-11-04',
+        rate: { num: 3n, den: 2n },
+      },
     })
   })
 })
