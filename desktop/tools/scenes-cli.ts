@@ -147,7 +147,7 @@ async function probed(browser: Browser, url: string): Promise<boolean> {
  * its fields a hair different, and its layer settles a frame after the animation ends; so does a
  * theme switch.
  */
-async function settled(page: Page): Promise<void> {
+export async function settled(page: Page): Promise<void> {
   await page.waitForFunction(() => document.getAnimations().length === 0)
   await page.evaluate(
     () =>
