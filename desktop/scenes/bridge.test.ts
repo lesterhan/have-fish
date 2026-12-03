@@ -239,6 +239,18 @@ describe('settings and the clipboard', () => {
       value: { costs: [] },
     })
   })
+
+  test('a scene’s report.costRows answers no rows', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('report.costRows', {
+        currency: 'EUR',
+        date: SCENE_TODAY,
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { rows: [] },
+    })
+  })
 })
 
 describe('writes', () => {

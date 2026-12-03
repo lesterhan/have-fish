@@ -3,10 +3,17 @@
 import type { AccountKind } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
 import { isCalendarDate } from '@have-fish/core/calendar-date'
+import { isValidCurrency } from '@have-fish/core/currencies'
 import { format } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { UNSORTED } from '@have-fish/core/own-accounts'
-import { costOn, type Pools, poolsOf } from '@have-fish/core/pool'
+import {
+  costOn,
+  costRowsOf,
+  type IdentifiedTransaction,
+  type Pools,
+  poolsOf,
+} from '@have-fish/core/pool'
 import { type Mark, type RateBook, rateBookOf, rateFor } from '@have-fish/core/rate-for'
 import { convert, invert, significant } from '@have-fish/core/rates'
 import { type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
@@ -78,7 +85,13 @@ const statements = perConnection((orm, db) => ({
 }))
 
 /** What a currency I hold cost me, and the rates beside it: how a spend converts. */
-type Reading = { pools: Pools; book: RateBook }
+type Reading = {
+  pools: Pools
+  book: RateBook
+  /** Every transaction with a posting in another currency, as a row reads it. */
+  transactions: IdentifiedTransaction[]
+  kindOf: (accountId: string) => AccountKind | undefined
+}
 
 /** One spend's money in the home currency, and how good the rate it took is. */
 type Amount = {
@@ -177,6 +190,27 @@ export function heldCostsIn(
   return { ok: true, value: { costs } }
 }
 
+/** The arrivals `currency`'s cost on `date` comes from, oldest first. */
+export function heldCostRowsIn(
+  db: Database.Database,
+  { currency, date }: InputOf<'report.costRows'>,
+): Outcome<Values['report.costRows']> {
+  if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
+  if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
+  const home = homeCurrencyIn(db)
+  const { transactions, kindOf } = readingIn(db, home)
+  const rows = costRowsOf(transactions, kindOf, home, currency, date).map((row) => ({
+    id: row.id,
+    date: row.date,
+    got: { amount: format(row.got.cents), currency: row.got.currency },
+    paid:
+      row.paid === null ? null : { amount: format(row.paid.cents), currency: row.paid.currency },
+    start: row.start,
+    costed: row.costed,
+  }))
+  return { ok: true, value: { rows } }
+}
+
 /**
  * The pool and the book for `db`, in `home`: the reading in hand while no write has moved the
  * ledger since it was made, else one read from the whole ledger, which every week then shares.
@@ -194,18 +228,21 @@ function readingIn(db: Database.Database, home: string): Reading {
 /** The pool and the book of every currency, from the whole ledger, in `home`. */
 function readingOf(found: ReturnType<typeof statements>, home: string): Reading {
   const kindByAccount = new Map<string, AccountKind>()
-  const byTransaction = new Map<string, { date: string; legs: ShapeLeg[] }>()
+  const byTransaction = new Map<string, { id: string; date: string; legs: ShapeLeg[] }>()
   for (const row of found.history.all({ home })) {
     kindByAccount.set(row.accountId, row.kind)
     const leg = { accountId: row.accountId, cents: row.cents, currency: row.currency }
     const group = byTransaction.get(row.id)
-    if (group === undefined) byTransaction.set(row.id, { date: row.date, legs: [leg] })
+    if (group === undefined) byTransaction.set(row.id, { id: row.id, date: row.date, legs: [leg] })
     else group.legs.push(leg)
   }
   const docs = found.rates.all().map((row) => rateOf(row).doc)
   const kindOf = (accountId: string) => kindByAccount.get(accountId)
+  const transactions: IdentifiedTransaction[] = [...byTransaction.values()]
   return {
-    pools: poolsOf([...byTransaction.values()], kindOf, home),
+    transactions,
+    kindOf,
+    pools: poolsOf(transactions, kindOf, home),
     book: rateBookOf(docs, home),
   }
 }

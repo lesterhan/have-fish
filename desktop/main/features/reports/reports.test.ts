@@ -21,7 +21,7 @@ import { addAccount } from '../accounts/accounts'
 import { chooseHome } from '../home/home'
 import { writeRate } from '../rates/rates'
 import { removeSpend, writeSpend } from '../spends/spends'
-import { heldCostsIn, spendingIn } from './reports'
+import { heldCostRowsIn, heldCostsIn, spendingIn } from './reports'
 
 function setup() {
   const ledger = tempLedger()
@@ -87,6 +87,7 @@ function setup() {
       origin: MANUAL,
     }
     ok(applyLocal(ledger, [doc], NOW))
+    return doc.id
   }
   /** A rate document: typed, unless it says it was fetched. */
   const rate = (fields: Partial<RateDoc>) => ok(applyLocal(ledger, [aRate(fields)], NOW))
@@ -94,7 +95,23 @@ function setup() {
   const home = (currency: string) => ok(chooseHome(ctx, { currency }))
   /** What each currency cost me on `date`. */
   const costs = (date: string) => ok(heldCostsIn(ledger.db, { date }))
-  return { ledger, ctx, spend, week, lines, account, exchange, rate, home, costs, on }
+  /** The arrivals `currency`'s cost on `date` comes from. */
+  const costRows = (currency: string, date: string) =>
+    ok(heldCostRowsIn(ledger.db, { currency, date }))
+  return {
+    ledger,
+    ctx,
+    spend,
+    week,
+    lines,
+    account,
+    exchange,
+    rate,
+    home,
+    costs,
+    costRows,
+    on,
+  }
 }
 
 /** A ledger with a card kept to `currency`, and ¥`amount` dinners from it, charged `charged`. */
@@ -609,6 +626,57 @@ describe('what each currency cost me', () => {
     costs('2026-10-29')
 
     const ran = recorded(() => costs('2026-10-29'))
+    expect(ran).toHaveLength(2)
+    expect(ran[0]?.sql).toContain('settings')
+    expect(ran[1]?.sql).toContain('total_changes()')
+  })
+})
+
+describe('where a currency’s cost comes from', () => {
+  test('the exchange that bought the euros is the row, at what it cost', () => {
+    const { account, exchange, costRows } = setup()
+    const chequing = account('chequing', 'bank', 'CAD', '1000')
+    const euros = account('cash:eur', 'cash', 'EUR')
+    const id = exchange('2026-10-26', chequing, '200.00', euros, '150.00')
+
+    expect(costRows('EUR', '2026-10-27')).toEqual({
+      rows: [
+        {
+          id,
+          date: '2026-10-26',
+          got: { amount: '150.00', currency: 'EUR' },
+          paid: { amount: '200.00', currency: 'CAD' },
+          start: false,
+          costed: true,
+        },
+      ],
+    })
+  })
+
+  test('a date that is no day is refused', () => {
+    const { ledger } = setup()
+
+    expect(heldCostRowsIn(ledger.db, { currency: 'EUR', date: '2026-13-01' })).toEqual({
+      ok: false,
+      failure: { code: 'DATE_INVALID', details: { date: '2026-13-01' } },
+    })
+  })
+
+  test('a code that is no currency is refused', () => {
+    const { ledger } = setup()
+
+    expect(heldCostRowsIn(ledger.db, { currency: 'EURO', date: '2026-10-29' })).toEqual({
+      ok: false,
+      failure: { code: 'UNSUPPORTED_CURRENCY', details: { currency: 'EURO' } },
+    })
+  })
+
+  test('asked after the costs with no write between, it reads no history or rates', () => {
+    const { account, costs, costRows } = setup()
+    account('cash:eur', 'cash', 'EUR', '130', '162.50')
+    costs('2026-10-29')
+
+    const ran = recorded(() => costRows('EUR', '2026-10-29'))
     expect(ran).toHaveLength(2)
     expect(ran[0]?.sql).toContain('settings')
     expect(ran[1]?.sql).toContain('total_changes()')
