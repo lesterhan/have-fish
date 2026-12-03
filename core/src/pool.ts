@@ -537,7 +537,7 @@ function arriveAtCost(
   return left
 }
 
-/** An average made only of money I didn't buy ends once none of it is held: its rate and mark go. */
+/** An average made only of money I didn't buy ends once none is held: its rate and mark go. */
 function endWorth(figures: Running): void {
   if (figures.known === 0 && !figures.bought) {
     figures.rate = null
