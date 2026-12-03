@@ -16,6 +16,15 @@ export const accounts = {
       `${code} · ${figure} owed across ${count} ${count === 1 ? 'account' : 'accounts'}`,
     unknown: 'cost unknown',
     none: 'You hold no other currency.',
+    /** A currency's pane: its rate as the title, and the rows its cost comes from. */
+    title: (code: string, rest: string) => `${code} · ${rest}`,
+    pane: {
+      label: 'The currency',
+      back: 'Back to the currencies',
+      rows: 'Where its cost comes from',
+      start: 'Start',
+      for: 'for',
+    },
   },
   list: {
     label: 'Accounts',

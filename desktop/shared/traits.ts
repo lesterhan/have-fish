@@ -46,6 +46,8 @@ const TRAITS = {
   'report.spending': { writes: false, reads: ALL_TYPES },
   // What each currency cost me reads every kind, as the week does.
   'report.costs': { writes: false, reads: ALL_TYPES },
+  // The arrivals a currency's cost comes from read every kind too.
+  'report.costRows': { writes: false, reads: ALL_TYPES },
 
   'rate.write': { writes: true, reads: ALL_TYPES },
   'rate.writeAll': { writes: true, reads: ALL_TYPES },

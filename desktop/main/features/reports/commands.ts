@@ -2,9 +2,10 @@
 
 import type { reportInputs } from '../../../shared/commands'
 import type { HandlersFor } from '../../commands/handlers'
-import { heldCostsIn, spendingIn } from './reports'
+import { heldCostRowsIn, heldCostsIn, spendingIn } from './reports'
 
 export const handlers: HandlersFor<keyof typeof reportInputs> = {
   'report.spending': (ctx, input) => spendingIn(ctx.ledger.db, input),
   'report.costs': (ctx, input) => heldCostsIn(ctx.ledger.db, input),
+  'report.costRows': (ctx, input) => heldCostRowsIn(ctx.ledger.db, input),
 }

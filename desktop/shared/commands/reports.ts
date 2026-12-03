@@ -10,6 +10,8 @@ export const reportInputs = {
   'report.spending': z.strictObject({ start: date, end: date }),
   /** What each currency I hold cost me on `date`, as how much of it one of home bought. */
   'report.costs': z.strictObject({ date }),
+  /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
+  'report.costRows': z.strictObject({ currency: z.string(), date }),
 }
 
 /** Why a spend's rate is a guess: its day and currency, and the day it borrowed from. */
@@ -35,6 +37,21 @@ export type ReportedSpend = {
   uncounted?: Money
 }
 
+/** One arrival the pane lists: what came, what it cost as written, and whether it weighs. */
+export type CostRowWire = {
+  /** The transaction it arrived in. */
+  id: string
+  date: string
+  /** What arrived of the currency asked. */
+  got: Money
+  /** What it cost, as the transaction wrote it; null for an arrival of unknown cost. */
+  paid: Money | null
+  /** A starting balance's. */
+  start: boolean
+  /** Whether it arrived at a known cost, so it weighs the rate. */
+  costed: boolean
+}
+
 export interface ReportValues {
   /**
    * In the home currency, `currency`, oldest day first: each spend in another currency at the best
@@ -44,4 +61,6 @@ export interface ReportValues {
   'report.spending': { currency: string; spent: ReportedSpend[] }
   /** What each currency I hold cost me on `date`, as how much of it one of home bought. */
   'report.costs': { costs: { currency: string; rate: string | null }[] }
+  /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
+  'report.costRows': { rows: CostRowWire[] }
 }

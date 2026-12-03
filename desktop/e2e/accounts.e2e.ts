@@ -11,8 +11,8 @@ import {
   chooseCurrencies,
   focusedIn,
   focusedTab,
+  homeLine,
   launch,
-  listedCurrencies,
   openChip,
   openSelected,
   PANE,
@@ -159,9 +159,7 @@ describe('the tabs', () => {
     await page.keyboard.press('ArrowRight')
 
     await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
-    await expect
-      .poll(() => listedCurrencies(page).first().innerText())
-      .toBe('CAD is your home currency')
+    await expect.poll(() => homeLine(page).innerText()).toBe('CAD is your home currency')
     await expect.poll(() => page.isVisible(LIST)).toBe(false)
   })
 
