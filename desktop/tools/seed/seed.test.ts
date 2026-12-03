@@ -369,9 +369,8 @@ describe("a traveller's placed spends", () => {
       .filter((entry) => trips.includes(entry.final.description))
       .map((entry) => ({
         description: entry.final.description,
-        mark: spentIn(seeded.where, weekOf(entry.final.date)).find(
-          (s) => s.id === entry.final.id,
-        )?.mark,
+        mark: spentIn(seeded.where, weekOf(entry.final.date)).find((s) => s.id === entry.final.id)
+          ?.mark,
       }))
 
     expect(lines.length).toBeGreaterThan(0)

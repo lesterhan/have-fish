@@ -410,7 +410,14 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       let held: number
       if (move.paid !== null) {
         const paid = move.paid
-        held = arriveAtCost(running, move.currency, move.cents, BigInt(paid.cents) * SCALE, null, true)
+        held = arriveAtCost(
+          running,
+          move.currency,
+          move.cents,
+          BigInt(paid.cents) * SCALE,
+          null,
+          true,
+        )
       } else if (move.worth !== null) {
         const { rate, borrowed } = move.worth
         const cost = half(BigInt(move.cents) * SCALE * rate.num, rate.den)

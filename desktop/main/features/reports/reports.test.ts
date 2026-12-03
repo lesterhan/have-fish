@@ -428,7 +428,12 @@ describe("money I didn't buy", () => {
       amount: '145.00',
       mark: 'cost',
     })
-    expect(spentById(made, later)).toEqual({ id: later, category: 'food', amount: '75.00', mark: 'mine' })
+    expect(spentById(made, later)).toEqual({
+      id: later,
+      category: 'food',
+      amount: '75.00',
+      mark: 'mine',
+    })
   })
 
   test('a refund that only paid a card’s debt doesn’t price a later spend', () => {

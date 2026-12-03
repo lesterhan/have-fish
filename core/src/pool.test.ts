@@ -744,11 +744,7 @@ describe('money I didn’t buy', () => {
 
   it('an average made only of worth ends once none of it is held', () => {
     const all = pools(
-      [
-        earned('2026-11-02', 10000),
-        spend('2026-11-04', 10000),
-        spend('2026-11-06', 5000, 'v'),
-      ],
+      [earned('2026-11-02', 10000), spend('2026-11-04', 10000), spend('2026-11-06', 5000, 'v')],
       typedOn('2026-11-02'),
     )
 
