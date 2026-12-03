@@ -813,6 +813,86 @@ describe('where a currency’s cost comes from', () => {
     ])
   })
 
+  it('shows an arrival that paid a debt and set the rate', () => {
+    const first = [
+      startedAt('2026-11-01', 'v', 'EUR', -9000),
+      boughtWithCad('2026-11-02', 'v', 'EUR', 4000, 5000),
+    ]
+    expect(rows(first, 'EUR', '2026-11-02')).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-02',
+        got: { currency: 'EUR', cents: 4000 },
+        paid: { currency: 'CAD', cents: 5000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('keeps the euro rows when its euros are carried into yen', () => {
+    const toYen = [
+      boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000),
+      carriedInto('2026-11-02', 10000, 1600000),
+    ]
+    expect(rows(toYen, 'EUR', '2026-11-02')).toEqual([
+      {
+        id: 't1',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('keeps both yen rows when a second carry lands on known yen', () => {
+    const toYen = [
+      boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000),
+      carriedInto('2026-11-01', 5000, 800000),
+      carriedInto('2026-11-02', 5000, 750000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-02')).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-01',
+        got: { currency: 'JPY', cents: 800000 },
+        paid: { currency: 'EUR', cents: 5000 },
+        start: false,
+        costed: true,
+      },
+      {
+        id: 't3',
+        date: '2026-11-02',
+        got: { currency: 'JPY', cents: 750000 },
+        paid: { currency: 'EUR', cents: 5000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows no carry whose yen only paid off what is owed', () => {
+    const toYen = [
+      boughtWithCad('2026-11-01', 'w', 'EUR', 5000, 6250),
+      carriedInto('2026-11-01', 5000, 800000),
+      tx('2026-11-02', leg('v', -2000000, 'JPY'), leg('o', 2000000, 'JPY')),
+      startedAt('2026-11-03', 'w', 'EUR', 5000),
+      carriedInto('2026-11-03', 5000, 800000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-03')).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-01',
+        got: { currency: 'JPY', cents: 800000 },
+        paid: { currency: 'EUR', cents: 5000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
   it('lists nothing for a day before the first arrival', () => {
     expect(rows([exchange], 'EUR', '2026-10-25')).toEqual([])
   })

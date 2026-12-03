@@ -75,11 +75,13 @@ type Move =
 
 /** What a move left behind that a row reads. */
 type Landed = {
-  /** Cents of the arrival still held above what is owed, of the currency it arrived in. */
+  /** The currency it describes: the one that arrived in, or the one that left. */
+  readonly currency: string
+  /** Cents of the arrival still held above what is owed, of that currency. */
   readonly held: number
   /** Whether it came at a known cost, so it weighs the rate. */
   readonly costed: boolean
-  /** Whether the currency's average started over at it, so the rows it came from start too. */
+  /** Whether that currency's rate started over at it, so the rows it came from start too. */
   readonly restart: boolean
 }
 
@@ -121,7 +123,6 @@ export function costRowsOf(
   currency: string,
   date: string,
 ): CostRow[] {
-  // Each pot empties when what it holds runs out, and takes its rows with it.
   const known: { row: CostRow; at: number }[] = []
   const unknown: { row: CostRow; at: number }[] = []
   let at = 0
@@ -134,8 +135,8 @@ export function costRowsOf(
         if (!touches(move, currency)) return
         const figures = running.get(currency)
         if (figures === undefined) return
-        // The known rows last while the rate they explain does: until an average starts over.
-        if (landed.restart) known.length = 0
+        // The known rows last until the average they explain starts over.
+        if (landed.restart && landed.currency === currency) known.length = 0
         if (figures.unknown <= 0) unknown.length = 0
         const row = rowOf(day, transaction.id, move, landed, currency)
         if (row === null) return
@@ -222,7 +223,7 @@ function rowOf(
       costed: true,
     }
   }
-  if (landed.held <= 0) return null
+  if (landed.held <= 0 && !landed.restart) return null
   if (move.kind === 'arrive' && move.currency === currency) {
     return {
       id,
@@ -347,15 +348,23 @@ function apply(move: Move, running: Map<string, Running>): Landed {
         figures.unknown += move.cents
         // Only what it holds above what is owed: a refund that settles a debt holds nothing.
         return {
+          currency: move.currency,
           held: Math.max(0, Math.min(move.cents, figures.unknown)),
           costed: false,
           restart: false,
         }
       }
-      const restart = figures.known === 0
+      const open = figures.rate === null
+      const empty = figures.known === 0
       const paid = move.paid
       const held = arriveAtCost(running, move.currency, move.cents, BigInt(paid.cents) * SCALE)
-      return { held, costed: true, restart: held > 0 && restart }
+      return {
+        currency: move.currency,
+        held,
+        costed: true,
+        // It sets the rate over none, or sets the average over what it holds alone.
+        restart: open || (empty && held > 0),
+      }
     }
     case 'carry': {
       // The two currencies move in one step: the share of what arrived bought with known-cost
@@ -367,31 +376,34 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       const bought = Number(half(BigInt(move.into) * BigInt(taken), BigInt(move.out)))
       const rate = from.rate
       const to = runningOf(running, move.to)
-      const restart = to.known === 0
+      const open = to.rate === null
+      const empty = to.known === 0
       const kept =
         bought > 0 && rate !== null
           ? arriveAtCost(running, move.to, bought, half(BigInt(taken) * SCALE * rate.num, rate.den))
           : 0
       const share = move.into - bought
       to.unknown += share
+      const weighs = bought > 0 && rate !== null && (kept > 0 || open)
       return {
+        currency: move.to,
         held: kept + Math.max(0, Math.min(share, to.unknown)),
-        costed: kept > 0,
-        restart: kept > 0 && restart,
+        costed: weighs,
+        restart: weighs && (open || empty),
       }
     }
     case 'depart': {
       depart(running, move.currency, move.cents)
-      return { held: 0, costed: false, restart: false }
+      return { currency: move.currency, held: 0, costed: false, restart: false }
     }
     case 'debt': {
       // A start I owe lowers what is held like a spend, and sets the rate only where the
       // currency has none: a debt never weighs the next conversion's average.
       const figures = runningOf(running, move.currency)
-      const restart = figures.rate === null
+      const open = figures.rate === null
       depart(running, move.currency, move.cents)
       if (figures.rate === null) figures.rate = move.rate
-      return { held: 0, costed: false, restart }
+      return { currency: move.currency, held: 0, costed: false, restart: open }
     }
   }
 }
