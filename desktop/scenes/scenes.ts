@@ -7,6 +7,7 @@
 
 import { PLACES, type Place } from '../renderer/shell/places'
 import type { WindowActionId } from '../shared/actions'
+import type { Missed } from '../shared/commands/rates'
 import type { Density } from '../shared/density'
 
 /**
@@ -20,6 +21,19 @@ export type Step =
   | { click: string }
   | { fill: string; text: string }
 
+/**
+ * What the stand-in says of rates: whether this computer looks them up (off unless set), and
+ * what a fetch answers. `waits` never answers; `refused` is the service unreachable; a `why`
+ * misses every day asked for that reason; `offer` misses each with the service's last rate a
+ * week before. With no fetch named, a fetch is refused as a write is. `typed: 'invalid'` refuses
+ * a typed rate as main refuses one that isn't a number.
+ */
+export type Rates = {
+  on?: boolean
+  fetch?: 'waits' | 'refused' | Missed['why'] | 'offer'
+  typed?: 'invalid'
+}
+
 export type Scene = {
   /** `<place>/<state>`. */
   name: string
@@ -27,11 +41,26 @@ export type Scene = {
   about: string
   fixture: 'empty' | 'starter' | 'year'
   density?: Density
+  rates?: Rates
   steps: readonly Step[]
 }
 
 /** The line that writes a spend, as a step's selector finds it. */
 export const COMPOSER = 'form[aria-label="Write down a spend"]'
+
+/** The rates popover, as a step's selector finds it. */
+const LAYER = '[role=dialog][aria-label="The rates this amount guessed"]'
+
+/** Fetch rates with lookup on: the foot's one button, since the fixture borrows no rates. */
+const FETCH = `${LAYER} .foot button`
+
+/** Reports two weeks back, the fixture's last week with guessed rates, its first guess opened. */
+const POPOVER: readonly Step[] = [
+  { action: 'showReports' },
+  { click: 'button[aria-label="The week before"]' },
+  { click: 'button[aria-label="The week before"]' },
+  { click: '[data-guessed]' },
+]
 
 export const SCENES: readonly Scene[] = [
   {
@@ -145,6 +174,74 @@ export const SCENES: readonly Scene[] = [
       { click: '[role=treeitem][aria-expanded]' },
       { click: '[role=treeitem][aria-expanded]' },
     ],
+  },
+  {
+    name: 'reports/rates-popover',
+    about: "A guessed figure's rates popover, lookup off",
+    fixture: 'year',
+    steps: POPOVER,
+  },
+  {
+    name: 'reports/rates-asking',
+    about: 'Fetch opened with lookup off: what fetching sends, and the two allows',
+    fixture: 'year',
+    steps: [...POPOVER, { click: `${LAYER} summary` }],
+  },
+  {
+    name: 'reports/rates-on',
+    about: 'The popover with lookup on: Fetch rates fetches at once',
+    fixture: 'year',
+    rates: { on: true },
+    steps: POPOVER,
+  },
+  {
+    name: 'reports/rates-waiting',
+    about: 'A fetch asked for, waiting on the network',
+    fixture: 'year',
+    rates: { on: true, fetch: 'waits' },
+    steps: [...POPOVER, { click: FETCH }],
+  },
+  {
+    name: 'reports/rates-refused',
+    about: "A fetch refused: the service couldn't be reached",
+    fixture: 'year',
+    rates: { on: true, fetch: 'refused' },
+    steps: [...POPOVER, { click: FETCH }],
+  },
+  {
+    name: 'reports/rates-not-fetched',
+    about: 'A fetch that missed every day: not fetched',
+    fixture: 'year',
+    rates: { on: true, fetch: 'RATES_NOT_FETCHED' },
+    steps: [...POPOVER, { click: FETCH }],
+  },
+  {
+    name: 'reports/rates-unreadable',
+    about: "A fetch that missed every day: the answer couldn't be read",
+    fixture: 'year',
+    rates: { on: true, fetch: 'RATES_UNREADABLE' },
+    steps: [...POPOVER, { click: FETCH }],
+  },
+  {
+    name: 'reports/rates-none',
+    about: 'A fetch that missed every day: none published, and none before',
+    fixture: 'year',
+    rates: { on: true, fetch: 'none' },
+    steps: [...POPOVER, { click: FETCH }],
+  },
+  {
+    name: 'reports/rates-offer',
+    about: "A fetch that missed every day, each line offering the service's last rate",
+    fixture: 'year',
+    rates: { on: true, fetch: 'offer' },
+    steps: [...POPOVER, { click: FETCH }],
+  },
+  {
+    name: 'reports/rates-typed-refused',
+    about: "A typed rate refused: it isn't a number",
+    fixture: 'year',
+    rates: { typed: 'invalid' },
+    steps: [...POPOVER, { fill: `${LAYER} input`, text: 'abc' }, { key: 'Enter' }],
   },
 ]
 

@@ -2,6 +2,7 @@
 // answered from a recorded fixture, and anything else is refused as a command the bridge
 // doesn't know, which the window already has words for. Nothing here writes.
 
+import { addDays } from '@have-fish/core/calendar-date'
 import type {
   Bridge,
   CommandName,
@@ -14,6 +15,7 @@ import type {
 } from '../shared/commands'
 import type { Density } from '../shared/density'
 import type { Fixture } from './fixture'
+import type { Rates } from './scenes'
 
 /** The bridge, plus what only a scene needs: `act` sends an action as the menu would. */
 export type Replay = Bridge & { act(id: string): void }
@@ -69,8 +71,9 @@ export const handled: Record<Exclude<CommandName, Answered | Refused>, never> = 
 /** The bridge over `fixture`: the window can't tell it from main. */
 export function replayBridge(
   fixture: Fixture,
-  options?: { density?: Density | undefined },
+  options?: { density?: Density | undefined; rates?: Rates | undefined },
 ): Replay {
+  const rates = options?.rates ?? {}
   let density: Density = options?.density ?? 'regular'
   const actionListeners = new Set<(id: string) => void>()
 
@@ -109,13 +112,23 @@ export function replayBridge(
       return { ok: true, value: { density: next } }
     },
     'settings.theme.set': ({ theme }) => ({ ok: true, value: { theme } }),
-    'settings.rates.get': () => ({ ok: true, value: { on: false } }),
+    'settings.rates.get': () => ({ ok: true, value: { on: rates.on ?? false } }),
     'clipboard.copy': () => ({ ok: true, value: null }),
   }
 
   return {
     invoke(name, input) {
       // tsc can't tie `input` to `name`'s own reply; the two lists above did.
+      if (name === 'rate.fetch' && rates.fetch !== undefined) {
+        const fetched = fetchAs(rates.fetch, input as InputOf<'rate.fetch'>)
+        // A fetch that waits leaves the popover busy, as a slow network would. tsc can't tie
+        // `name` to the fetch's reply; the check above did.
+        return (fetched === null ? new Promise(() => {}) : Promise.resolve(fetched)) as never
+      }
+      if (name === 'rate.write' && rates.typed === 'invalid') {
+        const { rate } = input as InputOf<'rate.write'>
+        return Promise.resolve({ ok: false, error: 'RATE_INVALID', detail: { rate } } as never)
+      }
       const reply = (answers as Partial<{ [N in CommandName]: Reply<N> }>)[name]
       return Promise.resolve(reply === undefined ? unknown(name) : reply(input))
     },
@@ -129,6 +142,22 @@ export function replayBridge(
       for (const listener of actionListeners) listener(id)
     },
   }
+}
+
+/** What a scene's fetch answers for `input`; null for one that never does. */
+function fetchAs(
+  fetch: NonNullable<Rates['fetch']>,
+  input: InputOf<'rate.fetch'>,
+): Wire<Values['rate.fetch']> | null {
+  if (fetch === 'waits') return null
+  if (fetch === 'refused') return { ok: false, error: 'RATES_NOT_FETCHED', detail: undefined }
+  const missed = input.days.map(({ date, currency }) => ({
+    date,
+    currency,
+    why: fetch === 'offer' ? ('none' as const) : fetch,
+    offer: fetch === 'offer' ? { date: addDays(date, -7), rate: '0.0432' } : null,
+  }))
+  return { ok: true, value: { ids: [], missed } }
 }
 
 /** The nets of the days these rows fall on, in the fixture's order; no other day's. */

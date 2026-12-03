@@ -31,7 +31,7 @@ async function show(scene: Scene, density: string | null) {
   // The window reads the time only through Date.now, via todayIn: it is always noon of the
   // fixture's last day, so a shot doesn't move with the calendar.
   Date.now = () => noonOf(fixture.today)
-  const bridge = replayBridge(fixture, { density: densityFor(scene, density) })
+  const bridge = replayBridge(fixture, { density: densityFor(scene, density), rates: scene.rates })
   window.haveFish = bridge
   await import('../renderer/main')
   // A shot waits for the mark play sets, never for a timer.
