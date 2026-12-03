@@ -529,6 +529,8 @@ describe('where a currency’s cost comes from', () => {
   const costedStart = startedAt('2026-11-03', 'w', 'EUR', 5000, 6250)
   /** 30.00 EUR started with on 2026-11-06, of no known cost. */
   const unknownStart = startedAt('2026-11-06', 'w', 'EUR', 3000)
+  /** A card started owing 90.00 EUR, which cost 120.00 CAD, on 2026-11-01. */
+  const owing = owedAt('2026-11-01', 'v', 'EUR', 9000, 12000)
 
   it('shows the exchange that bought the euros, what came and what it cost', () => {
     expect(rows([exchange], 'EUR', '2026-10-27')).toEqual([
@@ -725,6 +727,92 @@ describe('where a currency’s cost comes from', () => {
     ])
   })
 
+  it('keeps a debt’s row after a spend on the card', () => {
+    const spent = [owing, spend('2026-11-02', 1000, 'v')]
+    expect(rows(spent, 'EUR', '2026-11-02')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-01',
+        got: { currency: 'EUR', cents: 9000 },
+        paid: { currency: 'CAD', cents: 12000 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
+  it('keeps the rows while no arrival has started the average over', () => {
+    const spent = [
+      boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000),
+      earned('2026-10-27', 2000),
+      spend('2026-10-28', 15000),
+    ]
+    expect(rows(spent, 'EUR', '2026-10-28')).toEqual([
+      {
+        id: 't1',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+      {
+        id: 't2',
+        date: '2026-10-27',
+        got: { currency: 'EUR', cents: 2000 },
+        paid: null,
+        start: false,
+        costed: false,
+      },
+    ])
+  })
+
+  it('drops an unknown arrival when its money ran out below zero', () => {
+    const spent = [
+      startedAt('2026-11-01', 'w', 'EUR', 3000),
+      spend('2026-11-02', 4000),
+      earned('2026-11-03', 2000),
+    ]
+    expect(rows(spent, 'EUR', '2026-11-03')).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-03',
+        got: { currency: 'EUR', cents: 2000 },
+        paid: null,
+        start: false,
+        costed: false,
+      },
+    ])
+  })
+
+  it('shows no refund that only paid off what I owe', () => {
+    const refunded = [owing, tx('2026-11-02', leg('v', 4000, 'EUR'), leg('f', -4000, 'EUR'))]
+    expect(rows(refunded, 'EUR', '2026-11-02')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-01',
+        got: { currency: 'EUR', cents: 9000 },
+        paid: { currency: 'CAD', cents: 12000 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows no purchase that only paid off what I owe', () => {
+    const bought = [owing, boughtWithCad('2026-11-02', 'v', 'EUR', 4000, 5000)]
+    expect(rows(bought, 'EUR', '2026-11-02')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-01',
+        got: { currency: 'EUR', cents: 9000 },
+        paid: { currency: 'CAD', cents: 12000 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
   it('lists nothing for a day before the first arrival', () => {
     expect(rows([exchange], 'EUR', '2026-10-25')).toEqual([])
   })
@@ -749,7 +837,7 @@ describe('where a currency’s cost comes from', () => {
   })
 
   it('shows a card started owing as the row its rate comes from', () => {
-    expect(rows([owedAt('2026-11-01', 'v', 'EUR', 9000, 12000)], 'EUR', '2026-11-01')).toEqual([
+    expect(rows([owing], 'EUR', '2026-11-01')).toEqual([
       {
         id: 't1',
         date: '2026-11-01',
