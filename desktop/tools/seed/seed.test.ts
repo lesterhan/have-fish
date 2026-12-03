@@ -9,17 +9,32 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { addDays, weekOf } from '@have-fish/core/calendar-date'
 import { minorUnits } from '@have-fish/core/currencies'
 import { cents } from '@have-fish/core/money'
+import { shapeOf } from '@have-fish/core/shapes'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { balancesQuery } from '../../main/features/accounts/accounts'
+import { spendingIn } from '../../main/features/reports/reports'
+import { rateId } from '../../main/ledger/rate-id'
 import type { Shape } from './book'
 import { asksHelp, profileNamed, seedInto, seedsFirst, topUp } from './commands'
 import { money, SHAPES } from './guide'
-import { CASH, WISE_HOLDS, wise } from './moves'
+import { checkSandbox } from './journal'
+import { CASH, FX, WISE_HOLDS, wise } from './moves'
 import { PROFILES } from './profiles'
-import { ledgerPath, open, realFolders, restore, sandbox, snap, type Where } from './sandbox'
+import {
+  hasLedger,
+  ledgerPath,
+  open,
+  realFolders,
+  restore,
+  sandbox,
+  snap,
+  type Where,
+  write,
+} from './sandbox'
 
 const TODAY = '2026-11-08'
 const NOW = Date.UTC(2026, 10, 9, 3)
@@ -252,6 +267,236 @@ describe('the other profiles', () => {
   })
 })
 
+/** A traveller seeded at `today`, and the book it was built from. */
+function seededTraveller(today = TODAY) {
+  const where = aSandbox('traveller')
+  seedInto(where, 'traveller', { ...at, today })
+  return { where, book: build('traveller', { ...at, today }) }
+}
+
+/** The spends Reports counts from `start` to `end`, in the ledger `where` holds. */
+function spentIn(where: Where, { start, end }: { start: string; end: string }) {
+  const ledger = open(where, NOW)
+  try {
+    const report = spendingIn(ledger.db, { start, end })
+    if (!report.ok) throw new Error(`no report: ${JSON.stringify(report.failure)}`)
+    return report.value.spent
+  } finally {
+    ledger.close()
+  }
+}
+
+/** Each placed spend's line in its week's report, by description, with today `today`. */
+function spendsAt(today: string) {
+  const { where, book } = seededTraveller(today)
+  const lines = new Map<string, ReturnType<typeof spentIn>[number] | undefined>()
+  for (const { entry } of book.placed) {
+    if (entry === null) continue
+    const spent = spentIn(where, weekOf(entry.final.date))
+    lines.set(
+      entry.final.description,
+      spent.find((s) => s.id === entry.final.id),
+    )
+  }
+  return lines
+}
+
+const MARKS = {
+  'Airport express': 'exact',
+  'Dinner in Roma Norte': 'exact',
+  'Market in Coyoacán': 'estimate',
+  'Hotel in Roma Norte': 'mine',
+  'Souvenir paid in euros': 'cost',
+  Museum: 'borrowed',
+  'Manga paid in leftover yen': 'missing',
+  'Ferry paid in kuna': 'missing',
+  'Bakery paid in kuna': 'missing',
+  'Ramen paid in yen': 'missing',
+  'Market paid in kuna': 'missing',
+  'Bubble tea paid in NTD': 'missing',
+}
+
+describe('a seeded traveller', () => {
+  test('the same seed and today give the same entries and rates, and another seed other entries', () => {
+    const entries = (seed: string) =>
+      JSON.stringify(build('traveller', { ...at, seed }).entries.map((e) => [e.doc, e.final]))
+    const rates = (seed: string) => JSON.stringify(build('traveller', { ...at, seed }).rates)
+
+    expect(entries('1')).toBe(entries('1'))
+    expect(rates('1')).toBe(rates('1'))
+    expect(entries('2')).not.toBe(entries('1'))
+  })
+
+  test('is written whole, and the ledger check finds it sound', () => {
+    const where = aSandbox('traveller')
+    seedInto(where, 'traveller', at)
+
+    expect(checkSandbox(where)).toEqual({ faults: [], pending: 0 })
+  })
+
+  test('its guide states every balance the ledger holds', () => {
+    const where = aSandbox('traveller')
+    seedInto(where, 'traveller', at)
+
+    expect(guideBalances(where)).toEqual(ledgerBalances(where))
+  })
+})
+
+describe("a traveller's placed spends", () => {
+  test.each([
+    ['a Sunday', '2026-11-08'],
+    ['a Monday', '2026-11-09'],
+  ])('each reads its mark with today %s', (_, today) => {
+    const marks = Object.fromEntries([...spendsAt(today)].map(([name, line]) => [name, line?.mark]))
+    expect(marks).toEqual(MARKS)
+  })
+
+  test('the Museum borrows the Friday before it, not the Monday after', () => {
+    expect(spendsAt(TODAY).get('Museum')?.guess?.from?.date).toBe('2026-10-30')
+  })
+
+  test('the hotel counts 2,400.00 MXN at the typed 0.0742', () => {
+    expect(spendsAt(TODAY).get('Hotel in Roma Norte')?.amount).toBe('178.08')
+  })
+
+  test('the dinner counts what the CAD card was charged', () => {
+    expect(spendsAt(TODAY).get('Dinner in Roma Norte')?.amount).toBe('63.40')
+  })
+
+  test('the last three weeks hold only the placed spends', () => {
+    const { where, book } = seededTraveller()
+    const placed = book.placed.flatMap(({ entry }) => (entry === null ? [] : [entry.final.id]))
+    const found = spentIn(where, { start: '2026-10-19', end: TODAY }).map((s) => s.id)
+
+    expect(placed).toHaveLength(12)
+    expect(found.sort()).toEqual(placed.sort())
+  })
+})
+
+describe("a traveller's rates", () => {
+  test('come only from the codes the service quotes: no JPY, HRK or NTD', () => {
+    const codes = [...new Set(build('traveller').rates.map((r) => r.from))].sort()
+    expect(codes).toEqual(['CNY', 'EUR', 'GBP', 'MXN', 'USD'])
+  })
+
+  test('are fetched every weekday of the year for each code, published that day', () => {
+    const weekdays: string[] = []
+    for (let date = '2025-11-09'; date <= TODAY; date = addDays(date, 1)) {
+      if (date < addDays(weekOf(date).start, 5)) weekdays.push(date)
+    }
+    const fetched = build('traveller').rates.filter((r) => r.origin.source === 'system')
+
+    for (const code of ['USD', 'EUR', 'CNY', 'GBP', 'MXN']) {
+      const ofCode = fetched.filter((r) => r.from === code)
+      expect(
+        ofCode.map((r) => r.date),
+        code,
+      ).toEqual(weekdays)
+      expect(
+        ofCode.filter((r) => r.published !== r.date),
+        code,
+      ).toEqual([])
+    }
+  })
+
+  test("one is typed: MXN on the hotel's day", () => {
+    const typed = build('traveller').rates.filter((r) => r.origin.source === 'manual')
+    expect(
+      typed.map(({ from, date, rate, published }) => ({ from, date, rate, published })),
+    ).toEqual([{ from: 'MXN', date: '2026-10-29', rate: '0.0742', published: null }])
+  })
+
+  test('each goes into CAD', () => {
+    const rates = build('traveller').rates
+    expect(rates.length).toBeGreaterThan(0)
+    expect(rates.filter((r) => r.to !== 'CAD')).toEqual([])
+  })
+
+  test('each has the id the app would give it', () => {
+    const rates = build('traveller').rates
+    expect(rates.length).toBeGreaterThan(0)
+    expect(rates.filter((r) => r.id !== rateId(r))).toEqual([])
+  })
+
+  test('a write after a day leaves out the rates on or before it', () => {
+    const where = aSandbox('traveller')
+    const book = build('traveller')
+    const ledger = open(where, NOW)
+    try {
+      write(ledger, book, '2026-11-01')
+      const written = ledger.db.prepare('SELECT count(*) FROM rates').pluck().get()
+      const after = book.rates.filter((r) => r.date > '2026-11-01').length
+
+      expect(after).toBeGreaterThan(0)
+      expect(written).toBe(after)
+    } finally {
+      ledger.close()
+    }
+  })
+})
+
+describe("a traveller's accounts", () => {
+  test('take no wallet below zero', () => {
+    const balances = build('traveller').finalBalances()
+    const wallets = [...balances].filter(([path]) => path.startsWith('assets:cash:'))
+
+    expect(wallets.length).toBeGreaterThan(0)
+    for (const [path, held] of wallets) {
+      for (const [cur, c] of held) expect(c, `${path} ${cur}`).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  test('hold pounds as cash and owe them on the card at once', () => {
+    const balances = build('traveller').finalBalances()
+
+    expect(balances.get('assets:cash:gbp')?.get('GBP')).toBeGreaterThan(0)
+    expect(balances.get('liabilities:card:gbp')?.get('GBP')).toBeLessThan(0)
+  })
+
+  test('start the euros at a known cost, through the conversion account', () => {
+    const book = build('traveller')
+    const kinds = new Map([...book.accounts.values()].map((a) => [a.id, a.kind]))
+    const euros = book.accounts.get('assets:cash:eur')?.id
+    const first = book.entries.find((e) => e.final.postings.some((p) => p.accountId === euros))
+    const legs = (first?.final.postings ?? []).map((p) => ({
+      accountId: p.accountId,
+      cents: cents(p.amount),
+      currency: p.currency,
+    }))
+
+    expect(shapeOf(legs, (id) => kinds.get(id))).toMatchObject({
+      shape: 'start',
+      via: book.accounts.get(FX)?.id,
+      opening: { cents: -16_250, currency: 'CAD' },
+    })
+  })
+})
+
+describe("a traveller's guide", () => {
+  test('has a Rates row for each placed state', () => {
+    const { where, book } = seededTraveller()
+    const lines = readFileSync(join(where.root, 'GUIDE.md'), 'utf8').split('\n')
+    const starts = book.placed.map((p) => {
+      const { start, end } = weekOf(p.day)
+      const week = p.entry === null ? 'Accounts' : `${p.week}, ${start} to ${end}`
+      return `| ${week} | ${p.day} | ${p.row} |`
+    })
+
+    expect(starts).toHaveLength(15)
+    expect(starts.filter((s) => !lines.some((l) => l.startsWith(s)))).toEqual([])
+  })
+
+  test('a year has no rate and no Rates section', () => {
+    const book = build('year')
+    const where = aSandbox()
+    seedInto(where, 'year', at)
+
+    expect(book.rates).toEqual([])
+    expect(book.placed).toEqual([])
+    expect(readFileSync(join(where.root, 'GUIDE.md'), 'utf8')).not.toContain('## Rates')
+  })
+})
+
 /** A settings file in `where`'s app folder, as the app leaves one. */
 function settingsIn(where: Where): string {
   mkdirSync(where.config, { recursive: true })
@@ -261,9 +506,9 @@ function settingsIn(where: Where): string {
 }
 
 describe('a profile that starts fresh', () => {
-  test('empty does, and no other', () => {
+  test('traveller and empty do, and no other', () => {
     const fresh = Object.entries(PROFILES).filter(([, p]) => p.fresh)
-    expect(fresh.map(([name]) => name)).toEqual(['empty'])
+    expect(fresh.map(([name]) => name)).toEqual(['traveller', 'empty'])
   })
 
   test('its seed leaves no settings and no install id', () => {
@@ -285,6 +530,25 @@ describe('a profile that starts fresh', () => {
     seedInto(where, 'empty', at)
 
     expect(existsSync(ledgerPath(where))).toBe(false)
+  })
+
+  test("the traveller's seed leaves no settings and no install id, and writes a ledger", () => {
+    const where = aSandbox('traveller')
+    const settings = settingsIn(where)
+    writeFileSync(join(where.config, 'install-id'), 'an old one')
+
+    seedInto(where, 'traveller', at)
+
+    expect(existsSync(settings)).toBe(false)
+    expect(existsSync(join(where.config, 'install-id'))).toBe(false)
+    expect(hasLedger(where)).toBe(true)
+  })
+
+  test('a top-up refuses the traveller', () => {
+    const where = aSandbox('traveller')
+    seedInto(where, 'traveller', at)
+
+    expect(() => topUp(where, { today: TODAY, nowMs: NOW })).toThrow(/traveller has no days to add/)
   })
 
   test('another profile keeps its settings', () => {
@@ -315,6 +579,7 @@ describe('a profile that starts fresh', () => {
 describe('when try seeds first', () => {
   test.each([
     ['a fresh profile, seeded before', 'empty', false, true, true],
+    ['a fresh profile with a ledger, seeded before', 'traveller', false, true, true],
     ['another, seeded before', 'year', false, true, false],
     ['another, seeded before, with --fresh', 'year', true, true, true],
     ['another, never seeded', 'year', false, false, true],
