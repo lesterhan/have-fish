@@ -2,7 +2,7 @@
 
 import { firstAfter } from './calendar-date'
 import type { RateDoc } from './documents'
-import { costOn, type Pools } from './pool'
+import { type BorrowedWorth, costOn, type Pools, type WorthOn } from './pool'
 import { invert, type Rate, ratio, readRate } from './rates'
 import type { Shape } from './shapes'
 
@@ -17,7 +17,13 @@ export const weaker = (a: Mark, b: Mark): Mark => (MARKS.indexOf(a) >= MARKS.ind
 /** A rate and how good it is; a borrowed one says its day, and a missing one has none. */
 export type MarkedRate =
   | { readonly mark: 'exact' | 'cost' | 'mine' | 'estimate'; readonly rate: Rate }
-  | { readonly mark: 'borrowed'; readonly rate: Rate; readonly day: string }
+  | {
+      readonly mark: 'borrowed'
+      readonly rate: Rate
+      readonly day: string
+      /** The pool's: money in its average worth that day's rate, fixed on the day it came. */
+      readonly arrival?: BorrowedWorth
+    }
   | { readonly mark: 'missing' }
 
 /** One day of a currency's rate documents into `into`: the one I typed, the one fetched. */
@@ -69,22 +75,40 @@ export function rateFor(
   if (amount.own !== null) return { mark: 'exact', rate: amount.own }
 
   const found = costOn(pools, amount.currency, amount.date)
-  if (found !== null && found.rate !== null) return { mark: 'cost', rate: found.rate }
+  if (found !== null && found.rate !== null) {
+    if (found.borrowed === undefined) return { mark: 'cost', rate: found.rate }
+    const { borrowed } = found
+    return { mark: 'borrowed', rate: found.rate, day: borrowed.from, arrival: borrowed }
+  }
 
-  const days = book.get(amount.currency) ?? []
-  const next = firstAfter(days, amount.date)
+  return fromBook(book, amount.currency, amount.date)
+}
+
+/** The book's rate for `currency` on `date`: mine, fetched, the nearest day's, or missing. */
+function fromBook(book: RateBook, currency: string, date: string): MarkedRate {
+  const days = book.get(currency) ?? []
+  const next = firstAfter(days, date)
   const onOrBefore = days[next - 1]
-  if (onOrBefore !== undefined && onOrBefore.date === amount.date) {
+  if (onOrBefore !== undefined && onOrBefore.date === date) {
     if (onOrBefore.mine !== null) return { mark: 'mine', rate: onOrBefore.mine }
     if (onOrBefore.fetched !== null) return { mark: 'estimate', rate: onOrBefore.fetched }
   }
 
-  const near = nearest(onOrBefore, days[next], amount.date)
+  const near = nearest(onOrBefore, days[next], date)
   if (near !== null) {
     const rate = near.mine ?? near.fetched
     if (rate !== null) return { mark: 'borrowed', rate, day: near.date }
   }
   return { mark: 'missing' }
+}
+
+/** What money I didn't buy is worth on `date`: the book's rate for it, as `rateFor` reads it. */
+export function worthFrom(book: RateBook): WorthOn {
+  return (currency, date) => {
+    const found = fromBook(book, currency, date)
+    if (found.mark === 'missing') return null
+    return { rate: found.rate, day: found.mark === 'borrowed' ? found.day : date }
+  }
 }
 
 /** A converted spend's own rate, when it paid in `into`; null for anything else. */
