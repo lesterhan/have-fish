@@ -137,16 +137,20 @@ export function open(where: Where, now = Date.now()): Ledger {
 const BATCH = 5_000
 
 /**
- * Writes `book` through `applyLocal`, as the app writes: accounts and every transaction's first
- * version, then the fixes and deletions as second versions. `after` leaves out transactions dated
- * on or before it, and accounts already there, for a top-up.
+ * Writes `book` through `applyLocal`, as the app writes: accounts, rates and every transaction's
+ * first version, then the fixes and deletions as second versions. `after` leaves out transactions
+ * and rates dated on or before it, and accounts already there, for a top-up.
  */
 export function write(ledger: Ledger, book: Book, after = '', progress?: (done: number) => void) {
   const accounts = [...book.accounts.values()].filter(
     (a) => getDocument(ledger.db, 'account', a.id) === null,
   )
   const entries = book.entries.filter((e) => e.doc.date > after)
-  const first = [...accounts, ...entries.map((e) => e.doc)]
+  const first = [
+    ...accounts,
+    ...book.rates.filter((r) => r.date > after),
+    ...entries.map((e) => e.doc),
+  ]
   const second = entries.filter((e) => e.change !== null).map((e) => e.final)
   let done = 0
   for (const docs of [...chunks(first), ...chunks(second)]) {

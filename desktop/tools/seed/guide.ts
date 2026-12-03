@@ -1,6 +1,7 @@
 // GUIDE.md beside each ledger: what to look for, where, and every balance the app should show.
 // tags.json keeps the tags and recurring series by transaction id, for the features to come.
 
+import { weekOf } from '@have-fish/core/calendar-date'
 import { minorUnits } from '@have-fish/core/currencies'
 import { cents } from '@have-fish/core/money'
 import type { Book, Entry, Shape } from './book'
@@ -113,6 +114,23 @@ export function renderGuide(book: Book, info: GuideInfo): string {
     `- \`bun run seed snap ${info.profile} <name>\` keeps this state; \`restore\` brings it back.`,
     '',
   )
+
+  if (book.placed.length > 0) {
+    out(
+      '## Rates',
+      '',
+      'Each rate state, placed on purpose: its week and day, the Reports row that shows it, and what the app should show.',
+      `A rate you type, fetch or use changes what the others read: \`bun run try ${info.profile}\` again before the next.`,
+      '',
+    )
+    out('| Week | Day | Row | State | What the app shows |', '|---|---|---|---|---|')
+    for (const p of book.placed) {
+      const { start, end } = weekOf(p.day)
+      const week = p.entry === null ? p.week : `${p.week}, ${start} to ${end}`
+      out(`| ${week} | ${p.day} | ${p.row} | ${p.state} | ${p.look} |`)
+    }
+    out('')
+  }
 
   out(
     '## Every balance',
