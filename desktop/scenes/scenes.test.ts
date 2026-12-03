@@ -35,7 +35,7 @@ describe('SCENES', () => {
         .map((scene) => scene.name)
         .sort(),
     ).toEqual(six)
-    expect(SCENES).toHaveLength(14)
+    expect(SCENES).toHaveLength(15)
   })
 
   test("every scene's name starts with a place, then a slash", () => {
@@ -116,6 +116,14 @@ describe('the six new scenes', () => {
     expect(scene('ledger/chip-changing').steps).toEqual([
       { key: 'Enter' },
       { click: 'button[aria-label=Amount]' },
+    ])
+  })
+
+  test('ledger/refile-open refiles a row that is open', () => {
+    expect(scene('ledger/refile-open').steps).toEqual([
+      { key: 'ArrowDown' },
+      { key: 'Enter' },
+      { action: 'refile' },
     ])
   })
 

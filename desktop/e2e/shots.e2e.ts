@@ -67,7 +67,7 @@ const leftovers = () =>
   )
 
 describe('the shots, as a person runs them', () => {
-  test('scenes:shots writes eighty-four shots, each named by fileOf', { timeout: 600_000 }, () => {
+  test('scenes:shots writes ninety shots, each named by fileOf', { timeout: 600_000 }, () => {
     run('run', 'scenes:shots')
     expect(readdirSync(SHOTS).sort()).toEqual([...FILES].sort())
   })

@@ -144,10 +144,10 @@
     return undefined
   }
 
-  /** R: the selected row's To becomes a path picker, where its shape lets To move (`canRefile`). */
+  /** R: the selected row's To as a path picker, where it can move; an open row's card takes R. */
   export function refile(): boolean {
     const t = selected()
-    if (t === undefined || !canRefile(t.shape) || onrefile === undefined) {
+    if (t === undefined || t.id === opened || !canRefile(t.shape) || onrefile === undefined) {
       return false
     }
     refiling = t.id
@@ -274,7 +274,7 @@
         {:else}
           {#if t.toPath}<Path path={t.toPath} />{/if}
           <!-- R's hint sits by the To it moves, so the description keeps its room. -->
-          {#if t.id === selectedId && onrefile && canRefile(t.shape)}<span class="refile"
+          {#if t.id === selectedId && t.id !== opened && onrefile && canRefile(t.shape)}<span class="refile"
               ><Hint
                 action="refile"
                 icon="folder-symlink"
