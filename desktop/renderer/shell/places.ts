@@ -10,8 +10,8 @@ export type Place = (typeof PLACES)[number]
 export type PlaceView = {
   /** Puts the cursor in it. */
   focus(): void
-  /** Selects the item with this id. */
-  show(id: string): Promise<void>
+  /** Selects the item with this id: `stepped` when an undo or redo moved it there. */
+  show(id: string, stepped: boolean): Promise<void>
   /** Says why an undo or redo changed nothing. */
   refused(words: string): void
 }

@@ -19,8 +19,10 @@
   type Props = {
     shown: boolean
     ledger: LedgerStore
+    /** Shows a transaction in the Ledger, selected, with the cursor there. */
+    showInLedger: (id: string) => void
   }
-  let { shown, ledger }: Props = $props()
+  let { shown, ledger, showInLedger }: Props = $props()
 
   const costs = query(window.haveFish, ['report.costs'], loadCosts)
   costs.set(todayIn())
@@ -112,7 +114,7 @@
     <div class="pane">
       {#if line}
         {#key picked}
-          <CurrencyPane {line} {shown} {open} onback={closePane} />
+          <CurrencyPane {line} {shown} {open} onback={closePane} {showInLedger} />
         {/key}
       {/if}
     </div>

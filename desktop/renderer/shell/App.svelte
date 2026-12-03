@@ -190,10 +190,7 @@
     else void ledger(way)
   }
 
-  /**
-   * The ledger's undo or redo; then the list selects what came back. Focus stays put, unless
-   * the change is in another place: that place shows, so you see what moved.
-   */
+  /** The ledger's undo or redo; then what came back, selected where it is. */
   async function ledger(way: Way) {
     const moved = await (way === 'undo'
       ? window.haveFish.invoke('ledger.undo', {})
@@ -203,15 +200,16 @@
       return
     }
     const shown = shownBy(moved.value, place)
-    if (shown === null) return
-    const elsewhere = shown.place !== place
-    place = shown.place
-    await view(shown.place).show(shown.id)
-    if (elsewhere) {
-      await tick()
-      view(shown.place).focus()
-    }
-    tell()
+    if (shown !== null) await reveal(shown.place, shown.id, true)
+  }
+
+  /** `id` selected in `to`; another place shows too, with the cursor, so you see what moved. */
+  async function reveal(to: Place, id: string, stepped: boolean) {
+    const elsewhere = to !== place
+    place = to
+    await view(to).show(id, stepped)
+    if (elsewhere) await go(to)
+    else tell()
   }
 </script>
 
@@ -229,6 +227,7 @@
       ledger={lists}
       actions={spendsDo}
       {forgetTyping}
+      showInLedger={(id) => void reveal('ledger', id, false)}
     />
   {/each}
 </div>

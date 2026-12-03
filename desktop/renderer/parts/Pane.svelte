@@ -11,12 +11,14 @@
     back: string
     onback: () => void
     title?: Snippet | undefined
+    /** Its last part, a list, takes the height under the heading and scrolls itself. */
+    fill?: boolean
     children: Snippet
   }
-  let { label, open, back, onback, title, children }: Props = $props()
+  let { label, open, back, onback, title, fill = false, children }: Props = $props()
 </script>
 
-<section class="pane" class:open aria-label={label}>
+<section class="pane" class:open class:fill aria-label={label}>
   <span class="back"><Button variant="quiet" onclick={onback}>{back}</Button></span>
   {#if title}<h2>{@render title()}</h2>{/if}
   {@render children()}
@@ -41,6 +43,16 @@
 
   .back {
     display: none;
+  }
+
+  /* A list last: it takes what the heading leaves, and scrolls itself. */
+  .pane.fill {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pane.fill > :global(:last-child) {
+    flex: 1 1 0;
   }
 
   /* NARROW in narrow.ts: below it, the pane slides over the list. */

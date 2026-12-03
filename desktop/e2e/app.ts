@@ -171,8 +171,9 @@ export async function chooseCurrencies(page: Page): Promise<void> {
   await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
 }
 
-/** Each currency I hold, as the list's options: the lines only, not the home line above them. */
-export const listedCurrencies = (page: Page) => page.locator(`${CURRENCIES_PANEL} >> role=option`)
+/** Each currency I hold, as the list's options: not the home line above, nor the pane's rows. */
+export const listedCurrencies = (page: Page) =>
+  page.locator(`${CURRENCIES_PANEL} >> role=listbox[name="Currencies"s] >> role=option`)
 
 /** The home currency's line, above the list. */
 export const homeLine = (page: Page) =>
@@ -186,7 +187,7 @@ export const currencyTitle = (page: Page) => page.locator(`${CURRENCY_PANE} >> r
 
 /** The pane's rows: each arrival the picked currency's cost comes from. */
 export const currencyRows = (page: Page) =>
-  page.locator('role=list[name="Where its cost comes from"s] >> role=listitem')
+  page.locator('role=listbox[name="Where its cost comes from"s] >> role=option')
 
 /** Adds an account on the Accounts place, kept to `currency` if given, then back to the ledger. */
 export async function addAccount(page: Page, name: string, kind: string, currency?: string) {

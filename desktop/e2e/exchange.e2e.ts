@@ -10,8 +10,12 @@ import {
   accountLines,
   addAccount,
   aHome,
+  BATCH,
   chip,
+  chooseCurrencies,
   convertedLine,
+  currencyRows,
+  focusedIn,
   focusedName,
   goTo,
   launch,
@@ -235,5 +239,16 @@ describe('an exchange refused or taken back', () => {
     await goTo(page, 'Reports')
 
     await expect.poll(() => reportTree(page)).toEqual([])
+  })
+
+  test('showing the exchange from its cost row keeps it in Just written', async () => {
+    const page = await anExchange()
+
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await currencyRows(page).first().click()
+
+    await expect.poll(() => focusedIn(page)).toMatch(/^Write down a spend/)
+    await expect.poll(() => page.locator(`${BATCH} li`).count()).toBe(1)
   })
 })
