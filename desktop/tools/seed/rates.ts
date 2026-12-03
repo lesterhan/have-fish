@@ -8,7 +8,7 @@ export const CURRENCIES = ['CAD', 'USD', 'EUR', 'CZK', 'CNY', 'JPY', 'NTD'] as c
 export type Cur = (typeof CURRENCIES)[number]
 
 /** CAD for one unit, around which each rate drifts. */
-const BASE: Record<Cur, number> = {
+const BASE: Record<Cur | 'GBP' | 'MXN', number> = {
   CAD: 1,
   USD: 1.39,
   EUR: 1.52,
@@ -16,12 +16,17 @@ const BASE: Record<Cur, number> = {
   CNY: 0.192,
   JPY: 0.0091,
   NTD: 0.0428,
+  GBP: 1.86,
+  MXN: 0.075,
 }
+
+/** A code with a made-up rate: the seed's own, and the traveller's GBP and MXN. */
+export type Rated = keyof typeof BASE
 
 const DAY_MS = 86_400_000
 
 /** CAD for one unit of `cur` on `date`: ±3% over a year, plus a little daily noise. */
-export function rateOn(cur: Cur, date: string): number {
+export function rateOn(cur: Rated, date: string): number {
   if (cur === 'CAD') return 1
   const day = Date.parse(`${date}T00:00:00Z`) / DAY_MS
   const phase = (hash32(cur) % 365) / 365
@@ -36,6 +41,6 @@ export function roundFor(cur: string, cents: number): number {
 }
 
 /** What `cents` of `from` is worth in `to` on `date`, at the market rate, rounded for `to`. */
-export function convert(from: Cur, to: Cur, cents: number, date: string): number {
+export function convert(from: Rated, to: Rated, cents: number, date: string): number {
   return roundFor(to, (cents * rateOn(from, date)) / rateOn(to, date))
 }

@@ -5,6 +5,7 @@ import { Book, type BookOptions } from './book'
 import { edges } from './edge'
 import { finish } from './finish'
 import { live, openAccounts } from './life'
+import { travel } from './traveller'
 
 export type Built = { book: Book; start: string } | null
 
@@ -44,6 +45,16 @@ export const PROFILES: Record<string, Profile> = {
     ledger: true,
     fresh: false,
     build: lifeOf(10, 6.8),
+  },
+  traveller: {
+    about: 'A year of travel, each rate state placed on purpose: GUIDE.md, Rates.',
+    grows: false,
+    ledger: true,
+    fresh: true,
+    build(options) {
+      const book = new Book(options)
+      return { book, start: travel(book, options.today) }
+    },
   },
   edge: {
     about: 'Only the odd cases, about 70, each named for what it tests.',

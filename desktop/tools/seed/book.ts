@@ -2,9 +2,16 @@
 // the guide says about it, and running balances for the generator to spend against.
 
 import type { AccountKind } from '@have-fish/core/account-kind'
-import type { AccountDoc, TransactionDoc, TransactionOrigin } from '@have-fish/core/documents'
+import type {
+  AccountDoc,
+  RateDoc,
+  TransactionDoc,
+  TransactionOrigin,
+} from '@have-fish/core/documents'
 import { cents as centsOf, format } from '@have-fish/core/money'
 import { CONVERSION, OPENING } from '@have-fish/core/own-accounts'
+import { rateId } from '../../main/ledger/rate-id'
+import { HOME_CURRENCY } from '../../shared/currency'
 import { type Rng, rngFrom, uuidFrom } from './random'
 
 /** What a transaction is there to show. `guide.ts` says what each one looks like in the app. */
@@ -59,6 +66,22 @@ export type Entry = {
   note: string | null
 }
 
+/** A rate state placed on purpose: one row of the guide's Rates section. */
+export type Placed = {
+  /** `This week`, `Last week`, `The week before last` or `Accounts`. */
+  week: string
+  /** The spend's day, or the day the accounts started. */
+  day: string
+  /** The Reports row that shows it, or the accounts that hold it. */
+  row: string
+  /** Its mark or kind, then what makes it: `estimate: the rate fetched that day`. */
+  state: string
+  /** What the app should show for it. */
+  look: string
+  /** The spend that shows it; null for the accounts. */
+  entry: Entry | null
+}
+
 export type BookOptions = {
   seed: string
   /** The device the documents say made them. */
@@ -71,6 +94,8 @@ export type BookOptions = {
 
 const HOUR_MS = 3_600_000
 
+export const DAY_MS = 86_400_000
+
 export const dayMs = (date: string) => Date.parse(`${date}T00:00:00Z`)
 
 /** Accounts kept to their own money: the generator throws rather than take one below zero. */
@@ -79,6 +104,10 @@ const NEVER_OVERDRAWN = /^assets:(wise:|cash$)/
 export class Book {
   readonly accounts = new Map<string, AccountDoc>()
   readonly entries: Entry[] = []
+  /** Rate documents into the home currency, fetched or typed, in the order made. */
+  readonly rates: RateDoc[] = []
+  /** The rate states placed on purpose, in the order the guide lists them. */
+  readonly placed: Placed[] = []
   private readonly running = new Map<string, Map<string, number>>()
   private readonly perDay = new Map<string, number>()
 
@@ -158,6 +187,28 @@ export class Book {
     }
     this.entries.push(entry)
     return entry
+  }
+
+  /** A rate from `from` into the home currency on `date`: fetched that day, or typed. */
+  addRate(date: string, from: string, text: string, source: RateDoc['origin']['source']): RateDoc {
+    if (date > this.options.today) throw new Error(`${from} rate is dated after today: ${date}`)
+    const fields = {
+      type: 'rate',
+      date,
+      from,
+      to: HOME_CURRENCY,
+      rate: text,
+      published: source === 'system' ? date : null,
+      deletedAt: null,
+      origin: {
+        source,
+        createdAt: Math.min(dayMs(date) + 17 * HOUR_MS, this.options.nowMs),
+        deviceId: this.options.deviceId,
+      },
+    } as const
+    const doc: RateDoc = { ...fields, id: rateId(fields) }
+    this.rates.push(doc)
+    return doc
   }
 
   /**

@@ -42,9 +42,9 @@ Options:
   --no-sandbox         with try: pass Chromium's --no-sandbox, if it won't start without it
   --real               with seed: write the packaged app's own folder, if no ledger is there yet
 
-Profiles (* starts fresh on every try: no ledger, no settings, as a first start):
+Profiles (* is made afresh on every try, with no settings, as on a first start):
 ${Object.entries(PROFILES)
-  .map(([name, p]) => `${p.fresh ? '* ' : '  '}${name.padEnd(9)}${p.about}`)
+  .map(([name, p]) => `${p.fresh ? '* ' : '  '}${name.padEnd(10)}${p.about}`)
   .join('\n')}`
 
 type Args = { words: string[]; flags: Map<string, string | true> }
@@ -115,9 +115,9 @@ function list() {
       : 'not seeded'
     const snaps = snapshots(at)
     console.log(
-      `${name.padEnd(9)}${state}${snaps.length ? `; snapshots: ${snaps.join(', ')}` : ''}`,
+      `${name.padEnd(10)}${state}${snaps.length ? `; snapshots: ${snaps.join(', ')}` : ''}`,
     )
-    console.log(`         ${p.about}`)
+    console.log(`          ${p.about}`)
   }
 }
 
