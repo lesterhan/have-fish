@@ -5,18 +5,21 @@
 import type { AccountKind } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
 import { addDays, weekOf } from '@have-fish/core/calendar-date'
-import { type Book, dayMs, type Entry, type Shape } from './book'
-import { CHEQUING, FX, OPENING_PATH, VISA } from './moves'
+import { type Book, DAY_MS, dayMs, type Entry, type Leg, type Shape } from './book'
+import { CHEQUING, FX, OPENING_PATH, spend, VISA } from './moves'
 import { convert, type Rated, rateOn } from './rates'
 
+/** The wallet that holds `currency`. */
+const cash = (currency: string) => `assets:cash:${currency.toLowerCase()}`
+
 const USD_BANK = 'assets:bank:usd'
-const EUR_CASH = 'assets:cash:eur'
-const JPY_CASH = 'assets:cash:jpy'
-const GBP_CASH = 'assets:cash:gbp'
+const EUR_CASH = cash('EUR')
+const JPY_CASH = cash('JPY')
+const GBP_CASH = cash('GBP')
 const GBP_CARD = 'liabilities:card:gbp'
-const MXN_CASH = 'assets:cash:mxn'
-const HRK_CASH = 'assets:cash:hrk'
-const NTD_CASH = 'assets:cash:ntd'
+const MXN_CASH = cash('MXN')
+const HRK_CASH = cash('HRK')
+const NTD_CASH = cash('NTD')
 
 /** Each account, its kind and currency, and what it started with: null for nothing. */
 const ACCOUNTS: [path: string, kind: AccountKind, currency: string, start: number | null][] = [
@@ -25,7 +28,7 @@ const ACCOUNTS: [path: string, kind: AccountKind, currency: string, start: numbe
   [USD_BANK, 'bank', 'USD', 100_000],
   // Started at a cost, below.
   [EUR_CASH, 'cash', 'EUR', null],
-  ['assets:cash:cny', 'cash', 'CNY', null],
+  [cash('CNY'), 'cash', 'CNY', null],
   [JPY_CASH, 'cash', 'JPY', 5_000_000],
   [GBP_CASH, 'cash', 'GBP', null],
   [GBP_CARD, 'card', 'GBP', null],
@@ -57,8 +60,6 @@ const EVERYDAY = [
   ['expenses:food', 'Lunch'],
   ['expenses:transit', 'Transit'],
 ] as const
-
-const DAY_MS = 86_400_000
 
 /** A year of travel ending `today`, each rate state placed on purpose. Answers its first day. */
 export function travel(book: Book, today: string): string {
@@ -169,17 +170,13 @@ function liveUntil(book: Book, start: string, before: string) {
 function everyday(book: Book, date: string) {
   const r = book.rng(date, 'traveller')
   const [category, description] = r.pick(EVERYDAY)
-  const cents = r.cents(4, 60)
-  book.add(date, description, [
-    [category, cents, 'CAD'],
-    [VISA, -cents, 'CAD'],
-  ])
+  spend(book, date, VISA, category, r.cents(4, 60), description)
 }
 
 /** A trip's day `n`: money changed on its first two days, then lunch, from wallet or card. */
 function onTrip(book: Book, trip: Trip, date: string, n: number) {
   const { currency } = trip
-  const wallet = `assets:cash:${currency.toLowerCase()}`
+  const wallet = cash(currency)
   // The yen trip draws on the yen it started with, so yen never has a known cost.
   if (currency !== 'JPY' && n === 0)
     exchange(book, date, [CHEQUING, 40_000, 'CAD'], [wallet, currency])
@@ -187,15 +184,8 @@ function onTrip(book: Book, trip: Trip, date: string, n: number) {
     exchange(book, date, [USD_BANK, 20_000, 'USD'], [wallet, currency])
   const onCard = currency === 'GBP' && n % 2 === 1
   const from = onCard ? GBP_CARD : wallet
-  book.add(
-    date,
-    trip.description,
-    [
-      ['expenses:travel', trip.cents, currency],
-      [from, -trip.cents, currency],
-    ],
-    { shape: onCard ? 'spend' : 'cash-foreign' },
-  )
+  const legs = spendLegs(from, 'expenses:travel', trip.cents, currency)
+  book.add(date, trip.description, legs, { shape: onCard ? 'spend' : 'cash-foreign' })
 }
 
 /** Money changed between two of my accounts, through the conversion account. */
@@ -235,7 +225,7 @@ function place(book: Book, entry: Entry, category: string, { week, state, look }
   book.placed.push({ week, day: entry.final.date, row: nameOf(category), state, look, entry })
 }
 
-/** A spend of one currency, from a wallet unless it says otherwise. */
+/** A spend of one currency, shaped as a wallet's spend unless it says otherwise. */
 type Spend = {
   date: string
   description: string
@@ -249,11 +239,16 @@ type Spend = {
 /** Adds `spend` and places it as `said`. */
 function placeSpend(book: Book, spend: Spend, said: Said) {
   const { date, description, from, category, cents, currency, shape = 'cash-foreign' } = spend
-  const legs: [string, number, string][] = [
+  const legs = spendLegs(from, category, cents, currency)
+  place(book, book.add(date, description, legs, { shape }), category, said)
+}
+
+/** A spend's two legs: into the category, out of what paid it. */
+function spendLegs(from: string, category: string, cents: number, currency: string): Leg[] {
+  return [
     [category, cents, currency],
     [from, -cents, currency],
   ]
-  place(book, book.add(date, description, legs, { shape }), category, said)
 }
 
 function placeWeekBefore(book: Book, before: string) {

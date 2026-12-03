@@ -20,7 +20,7 @@ import { balancesQuery } from '../../main/features/accounts/accounts'
 import { spendingIn } from '../../main/features/reports/reports'
 import { rateId } from '../../main/ledger/rate-id'
 import { sumText } from '../../renderer/places/reports/report'
-import { dayMs, type Shape } from './book'
+import { DAY_MS, dayMs, type Shape } from './book'
 import { asksHelp, profileNamed, seedInto, seedsFirst, topUp } from './commands'
 import { money, SHAPES } from './guide'
 import { checkSandbox } from './journal'
@@ -375,6 +375,7 @@ describe("a traveller's placed spends", () => {
     expect(placed).toHaveLength(12)
     expect(found.sort()).toEqual(placed.sort())
   })
+
   test('gives each placed spend a row of its own in its week, but the HRK pair one on two days', () => {
     const seeded = seededTraveller()
     const spent = placedLines(seeded)
@@ -516,7 +517,7 @@ describe("a traveller's guide", () => {
     const spent = placedLines(seeded)
     const WEEKS = ['This week', 'Last week', 'The week before last']
     const weeksBack = (date: string) =>
-      (dayMs(weekOf(TODAY).start) - dayMs(weekOf(date).start)) / (7 * 86_400_000)
+      (dayMs(weekOf(TODAY).start) - dayMs(weekOf(date).start)) / (7 * DAY_MS)
     const spends = seeded.book.placed.flatMap(({ entry, state, look }) => {
       if (entry === null) return []
       const day = entry.final.date

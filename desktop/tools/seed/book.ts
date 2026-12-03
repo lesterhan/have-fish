@@ -94,6 +94,8 @@ export type BookOptions = {
 
 const HOUR_MS = 3_600_000
 
+export const DAY_MS = 86_400_000
+
 export const dayMs = (date: string) => Date.parse(`${date}T00:00:00Z`)
 
 /** Accounts kept to their own money: the generator throws rather than take one below zero. */
