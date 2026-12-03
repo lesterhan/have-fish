@@ -388,6 +388,8 @@ describe("money I didn't buy", () => {
     ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '1.45' }))
     made.earn('100', purse, '2026-11-02')
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost' })
+
     ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '0.8', fromHome: true }))
 
     expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '62.50', mark: 'cost' })
