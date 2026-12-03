@@ -178,12 +178,11 @@ function everyday(book: Book, date: string) {
 function onTrip(book: Book, trip: Trip, date: string, n: number) {
   const { currency } = trip
   const wallet = cash(currency)
-  // The yen trip draws on the yen it started with, so yen never has a known cost.
+  // The yen trip draws on the yen it started with, so yen never has a known cost. Every other
+  // trip changes CAD alone: the US account started with no cost on a Sunday, so money changed
+  // from it borrows a day's rate.
   if (currency !== 'JPY' && n === 0)
-    exchange(book, date, [CHEQUING, 40_000, 'CAD'], [wallet, currency])
-  // The euro trip changes CAD alone: US pay that came on a weekend borrows a day's rate.
-  if (currency !== 'JPY' && currency !== 'EUR' && n === 1)
-    exchange(book, date, [USD_BANK, 20_000, 'USD'], [wallet, currency])
+    exchange(book, date, [CHEQUING, 70_000, 'CAD'], [wallet, currency])
   const onCard = currency === 'GBP' && n % 2 === 1
   const from = onCard ? GBP_CARD : wallet
   const legs = spendLegs(from, 'expenses:travel', trip.cents, currency)
