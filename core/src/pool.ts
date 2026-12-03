@@ -9,6 +9,9 @@ import { type ShapeLeg, shapeOf } from './shapes'
 /** A transaction as the pool reads it: its day, and its legs. */
 export type PoolTransaction = { readonly date: string; readonly legs: readonly ShapeLeg[] }
 
+/** A transaction with its id kept, so the row it makes can name it. */
+export type IdentifiedTransaction = PoolTransaction & { readonly id: string }
+
 /** What one currency held and cost me after a day it moved. */
 export type PoolDay = {
   readonly date: string
@@ -23,6 +26,21 @@ export type PoolDay = {
 /** Each currency but the home one, by code: a day for each day it moved, in order. */
 export type Pools = ReadonlyMap<string, readonly PoolDay[]>
 
+/** One arrival as its currency's cost lists it: what came, what it cost, and whether it weighs. */
+export type CostRow = {
+  /** The transaction it arrived in. */
+  readonly id: string
+  readonly date: string
+  /** What arrived of this currency. */
+  readonly got: { readonly currency: string; readonly cents: number }
+  /** What it cost, as the transaction wrote it; null for an arrival of unknown cost. */
+  readonly paid: { readonly currency: string; readonly cents: number } | null
+  /** A starting balance's. */
+  readonly start: boolean
+  /** Whether it arrived at a known cost, so it weighs the rate. */
+  readonly costed: boolean
+}
+
 // The cost in millionths of a cent: exact fractions grow with every conversion.
 const SCALE = 1_000_000n
 
@@ -34,10 +52,39 @@ type Running = { rate: Rate | null; known: number; unknown: number }
  * another.
  */
 type Move =
-  | { phase: 1; kind: 'arrive'; currency: string; cents: number; cost: bigint | null }
+  | {
+      phase: 1
+      kind: 'arrive'
+      currency: string
+      cents: number
+      /** What it cost, as the transaction wrote it; null when its cost is unknown. */
+      paid: { currency: string; cents: number } | null
+      /** Whether it is a starting balance. */
+      start: boolean
+    }
   | { phase: 2; kind: 'carry'; from: string; to: string; out: number; into: number }
   | { phase: 3; kind: 'depart'; currency: string; cents: number }
-  | { phase: 3; kind: 'debt'; currency: string; cents: number; rate: Rate }
+  | {
+      phase: 3
+      kind: 'debt'
+      currency: string
+      cents: number
+      paid: { currency: string; cents: number }
+      rate: Rate
+    }
+
+/** What a move left behind that a row reads. */
+type Landed = {
+  /** Cents of the arrival still held, of the currency it arrived in; 0 for a departure. */
+  readonly held: number
+  /** Whether it came at a known cost, so it weighs the rate. */
+  readonly costed: boolean
+  /** Whether a debt start set the rate, so it is the row the rate comes from. */
+  readonly setRate: boolean
+}
+
+/** One move as it landed, and the transaction it came from. */
+type Step<T extends PoolTransaction> = { readonly transaction: T; readonly move: Move }
 
 /** Each currency's days, from the transactions, whatever order they come in. */
 export function poolsOf(
@@ -45,37 +92,60 @@ export function poolsOf(
   kindOf: (accountId: string) => AccountKind | undefined,
   home: string,
 ): Pools {
-  const ordered = [...transactions].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  const byDay: { date: string; transactions: PoolTransaction[] }[] = []
-  for (const transaction of ordered) {
-    const last = byDay.at(-1)
-    if (last !== undefined && last.date === transaction.date) last.transactions.push(transaction)
-    else byDay.push({ date: transaction.date, transactions: [transaction] })
-  }
-
-  const running = new Map<string, Running>()
   const pools = new Map<string, PoolDay[]>()
-  for (const { date, transactions: sameDay } of byDay) {
-    const moves = sameDay.flatMap((transaction) => movesOf(transaction.legs, kindOf, home))
-    // Within a day every arrival comes before every departure, whatever order they were written
-    // in: home-cost arrivals, then exchanges from another currency, then departures.
-    moves.sort((a, b) => a.phase - b.phase)
-    for (const move of moves) apply(move, running)
-    for (const currency of new Set(moves.flatMap(currenciesOf))) {
-      const figures = running.get(currency)
-      if (figures === undefined) continue
-      const day: PoolDay = {
-        date,
-        rate: figures.rate,
-        known: figures.known,
-        unknown: figures.unknown,
+  walk(transactions, kindOf, home, {
+    closed(date, steps, running) {
+      for (const currency of new Set(steps.flatMap((step) => currenciesOf(step.move)))) {
+        const figures = running.get(currency)
+        if (figures === undefined) continue
+        const day: PoolDay = {
+          date,
+          rate: figures.rate,
+          known: figures.known,
+          unknown: figures.unknown,
+        }
+        const days = pools.get(currency)
+        if (days === undefined) pools.set(currency, [day])
+        else days.push(day)
       }
-      const days = pools.get(currency)
-      if (days === undefined) pools.set(currency, [day])
-      else days.push(day)
-    }
-  }
+    },
+  })
   return pools
+}
+
+/** What `currency`'s rate on `date` averages, and its unknown-cost money held, oldest first. */
+export function costRowsOf(
+  transactions: readonly IdentifiedTransaction[],
+  kindOf: (accountId: string) => AccountKind | undefined,
+  home: string,
+  currency: string,
+  date: string,
+): CostRow[] {
+  // Each pot empties when what it holds runs out, and takes its rows with it.
+  const known: { row: CostRow; at: number }[] = []
+  const unknown: { row: CostRow; at: number }[] = []
+  let at = 0
+  walk(
+    transactions,
+    kindOf,
+    home,
+    {
+      landed(day, { transaction, move }, landed, running) {
+        if (!touches(move, currency)) return
+        const figures = running.get(currency)
+        if (figures === undefined) return
+        if (figures.known === 0) known.length = 0
+        if (figures.unknown === 0) unknown.length = 0
+        const row = rowOf(day, transaction.id, move, landed, currency)
+        if (row === null) return
+        at += 1
+        if (row.costed) known.push({ row, at })
+        else unknown.push({ row, at })
+      },
+    },
+    date,
+  )
+  return [...known, ...unknown].sort((a, b) => a.at - b.at).map((held) => held.row)
 }
 
 /** The last day the currency moved on or before `date`: what it costs on a day it didn't. */
@@ -83,6 +153,96 @@ export function costOn(pools: Pools, currency: string, date: string): PoolDay | 
   const days = pools.get(currency)
   if (days === undefined) return null
   return days[firstAfter(days, date) - 1] ?? null
+}
+
+/**
+ * Each day of `transactions`, its moves in the order they apply, each applied to the running
+ * figures: `landed` sees each move as it lands, `closed` the day once they all have. It walks no
+ * day past `until`, when given: nothing after it can change what was held on it.
+ */
+function walk<T extends PoolTransaction>(
+  transactions: readonly T[],
+  kindOf: (accountId: string) => AccountKind | undefined,
+  home: string,
+  hooks: {
+    landed?: (date: string, step: Step<T>, landed: Landed, running: Map<string, Running>) => void
+    closed?: (date: string, steps: readonly Step<T>[], running: Map<string, Running>) => void
+  },
+  until?: string,
+): void {
+  const ordered = [...transactions].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  const byDay: { date: string; transactions: T[] }[] = []
+  for (const transaction of ordered) {
+    const last = byDay.at(-1)
+    if (last !== undefined && last.date === transaction.date) last.transactions.push(transaction)
+    else byDay.push({ date: transaction.date, transactions: [transaction] })
+  }
+
+  const running = new Map<string, Running>()
+  for (const { date, transactions: sameDay } of byDay) {
+    if (until !== undefined && date > until) return
+    const steps = sameDay.flatMap((transaction) =>
+      movesOf(transaction.legs, kindOf, home).map((move) => ({ transaction, move })),
+    )
+    // Within a day every arrival comes before every departure, whatever order they were written
+    // in: home-cost arrivals, then exchanges from another currency, then departures.
+    steps.sort((a, b) => a.move.phase - b.move.phase)
+    for (const step of steps) {
+      const landed = apply(step.move, running)
+      hooks.landed?.(date, step, landed, running)
+    }
+    hooks.closed?.(date, steps, running)
+  }
+}
+
+/** Whether `move` moves `currency` at all. */
+function touches(move: Move, currency: string): boolean {
+  return move.kind === 'carry'
+    ? move.from === currency || move.to === currency
+    : move.currency === currency
+}
+
+/** The row `move` makes for `currency`, when it is one that currency's rate comes from. */
+function rowOf(
+  date: string,
+  id: string,
+  move: Move,
+  landed: Landed,
+  currency: string,
+): CostRow | null {
+  if (move.kind === 'debt') {
+    if (move.currency !== currency || !landed.setRate) return null
+    return {
+      id,
+      date,
+      got: { currency, cents: move.cents },
+      paid: move.paid,
+      start: true,
+      costed: true,
+    }
+  }
+  if (landed.held <= 0) return null
+  if (move.kind === 'arrive' && move.currency === currency) {
+    return {
+      id,
+      date,
+      got: { currency, cents: move.cents },
+      paid: move.paid,
+      start: move.start,
+      costed: landed.costed,
+    }
+  }
+  if (move.kind === 'carry' && move.to === currency) {
+    return {
+      id,
+      date,
+      got: { currency, cents: move.into },
+      paid: { currency: move.from, cents: move.out },
+      start: false,
+      costed: landed.costed,
+    }
+  }
+  return null
 }
 
 /** What the transaction moves, by the shape it takes and the kinds of its accounts. */
@@ -103,7 +263,8 @@ function movesOf(
           kind: 'arrive',
           currency: to.currency,
           cents: to.cents,
-          cost: BigInt(-from.cents) * SCALE,
+          paid: { currency: from.currency, cents: -from.cents },
+          start: false,
         },
       ]
     }
@@ -129,7 +290,8 @@ function movesOf(
           kind: 'arrive',
           currency: account.currency,
           cents: account.cents,
-          cost: BigInt(-opening.cents) * SCALE,
+          paid: { currency: opening.currency, cents: -opening.cents },
+          start: true,
         },
       ]
     }
@@ -139,6 +301,7 @@ function movesOf(
         kind: 'debt',
         currency: account.currency,
         cents: -account.cents,
+        paid: { currency: opening.currency, cents: opening.cents },
         rate: ratio(-account.cents, opening.cents),
       },
     ]
@@ -153,6 +316,7 @@ function netted(
   kindOf: (accountId: string) => AccountKind | undefined,
   home: string,
 ): Move[] {
+  const start = legs.some((leg) => kindOf(leg.accountId) === 'opening')
   const nets = new Map<string, number>()
   for (const leg of legs) {
     const kind = kindOf(leg.accountId)
@@ -161,7 +325,9 @@ function netted(
   }
   const moves: Move[] = []
   for (const [currency, cents] of nets) {
-    if (cents > 0) moves.push({ phase: 1, kind: 'arrive', currency, cents, cost: null })
+    if (cents > 0) {
+      moves.push({ phase: 1, kind: 'arrive', currency, cents, paid: null, start })
+    }
     if (cents < 0) moves.push({ phase: 3, kind: 'depart', currency, cents: -cents })
   }
   return moves
@@ -172,12 +338,16 @@ function currenciesOf(move: Move): string[] {
   return move.kind === 'carry' ? [move.from, move.to] : [move.currency]
 }
 
-function apply(move: Move, running: Map<string, Running>): void {
+function apply(move: Move, running: Map<string, Running>): Landed {
   switch (move.kind) {
     case 'arrive': {
-      if (move.cost === null) runningOf(running, move.currency).unknown += move.cents
-      else arriveAtCost(running, move.currency, move.cents, move.cost)
-      return
+      if (move.paid === null) {
+        runningOf(running, move.currency).unknown += move.cents
+        return { held: move.cents, costed: false, setRate: false }
+      }
+      const paid = move.paid
+      const held = arriveAtCost(running, move.currency, move.cents, BigInt(paid.cents) * SCALE)
+      return { held, costed: true, setRate: false }
     }
     case 'carry': {
       // The two currencies move in one step: the share of what arrived bought with known-cost
@@ -190,35 +360,38 @@ function apply(move: Move, running: Map<string, Running>): void {
       const rate = from.rate
       if (bought > 0 && rate !== null) {
         arriveAtCost(running, move.to, bought, half(BigInt(taken) * SCALE * rate.num, rate.den))
+        runningOf(running, move.to).unknown += move.into - bought
+        return { held: move.into, costed: true, setRate: false }
       }
       runningOf(running, move.to).unknown += move.into - bought
-      return
+      return { held: move.into - bought, costed: false, setRate: false }
     }
     case 'depart': {
       depart(running, move.currency, move.cents)
-      return
+      return { held: 0, costed: false, setRate: false }
     }
     case 'debt': {
       // A start I owe lowers what is held like a spend, and sets the rate only where the
       // currency has none: a debt never weighs the next conversion's average.
       const figures = runningOf(running, move.currency)
+      const setRate = figures.rate === null
       depart(running, move.currency, move.cents)
       if (figures.rate === null) figures.rate = move.rate
-      return
+      return { held: 0, costed: true, setRate }
     }
   }
 }
 
 /**
  * `cents` at a known `cost`, in millionths: what the currency owes is paid off first, and the rest
- * sets the new average over what it now holds.
+ * sets the new average over what it now holds. Answers the cents still held.
  */
 function arriveAtCost(
   running: Map<string, Running>,
   currency: string,
   cents: number,
   cost: bigint,
-): void {
+): number {
   const figures = runningOf(running, currency)
   const owed = figures.unknown < 0 ? Math.min(cents, -figures.unknown) : 0
   figures.unknown += owed
@@ -232,7 +405,7 @@ function arriveAtCost(
       const divisor = gcd(cost, bottom)
       figures.rate = { num: cost / divisor, den: bottom / divisor }
     }
-    return
+    return 0
   }
 
   const share = half(cost * BigInt(left), BigInt(cents))
@@ -245,6 +418,7 @@ function arriveAtCost(
   const divisor = gcd(top, bottom)
   figures.rate = { num: top / divisor, den: bottom / divisor }
   figures.known += left
+  return left
 }
 
 /** `cents` leave: what is of known cost first, then what is of unknown cost. */

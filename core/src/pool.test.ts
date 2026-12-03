@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountKind } from './account-kind'
 import { addDays } from './calendar-date'
-import { costOn, type PoolDay, type Pools, type PoolTransaction, poolsOf } from './pool'
+import {
+  type CostRow,
+  costOn,
+  costRowsOf,
+  type IdentifiedTransaction,
+  type PoolDay,
+  type Pools,
+  type PoolTransaction,
+  poolsOf,
+} from './pool'
 import { convert, type Rate, significant } from './rates'
 import type { ShapeLeg } from './shapes'
 
@@ -90,14 +99,39 @@ const POOL_FIRST = [...UNKNOWN_START, ...ONE, spend('2026-05-03', 10000)]
 const PAST_KNOWN = [...POOL_FIRST, spend('2026-05-04', 8000)]
 
 /** A card kept to EUR, owed 200 that cost 300 CAD, on the day given. */
-const owedStart = (date: string) =>
+const owedStart = (date: string) => owedAt(date, 'v', 'EUR', 20000, 30000)
+
+/** A card owing `cents` of `currency`, which cost `paid` home cents, on `date`. */
+const owedAt = (date: string, accountId: string, currency: string, cents: number, paid: number) =>
   tx(
     date,
-    leg('v', -20000, 'EUR'),
-    leg('x', 20000, 'EUR'),
-    leg('x', -30000, 'CAD'),
-    leg('o', 30000, 'CAD'),
+    leg(accountId, -cents, currency),
+    leg('x', cents, currency),
+    leg('x', -paid, 'CAD'),
+    leg('o', paid, 'CAD'),
   )
+
+/** `cents` of `currency` started into `accountId` on `date`, at `paid` home cents when given. */
+const startedAt = (
+  date: string,
+  accountId: string,
+  currency: string,
+  cents: number,
+  paid?: number,
+): PoolTransaction =>
+  paid === undefined
+    ? tx(date, leg(accountId, cents, currency), leg('o', -cents, currency))
+    : tx(
+        date,
+        leg(accountId, cents, currency),
+        leg('x', -cents, currency),
+        leg('x', paid, 'CAD'),
+        leg('o', -paid, 'CAD'),
+      )
+
+/** `cents` of EUR income into `w` on `date`. */
+const earned = (date: string, cents: number): PoolTransaction =>
+  tx(date, leg('w', cents, 'EUR'), leg('i', -cents, 'EUR'))
 
 /** 100 EUR spent on the card on 05-01, then 140 CAD paid in on 05-02 to settle it. */
 const PAYS_DEBT = [
@@ -106,13 +140,16 @@ const PAYS_DEBT = [
 ]
 
 /** 100 EUR of the pool changed into 16,000 JPY on `date`, through the conversion account. */
-const chainInto = (date: string) =>
+const chainInto = (date: string) => carriedInto(date, 10000, 1600000)
+
+/** `euros` changed into `yen` of JPY on `date`, through the conversion account. */
+const carriedInto = (date: string, euros: number, yen: number): PoolTransaction =>
   tx(
     date,
-    leg('j', 1600000, 'JPY'),
-    leg('x', -1600000, 'JPY'),
-    leg('x', 10000, 'EUR'),
-    leg('w', -10000, 'EUR'),
+    leg('j', yen, 'JPY'),
+    leg('x', -yen, 'JPY'),
+    leg('x', euros, 'EUR'),
+    leg('w', -euros, 'EUR'),
   )
 
 /** Fifty thousand transactions over ten years: one in ten an exchange from CAD, the rest spends. */
@@ -128,6 +165,17 @@ function tenYears(): PoolTransaction[] {
     return euros ? spend(date, 500) : tx(date, leg('f', 40000, 'JPY'), leg('j', -40000, 'JPY'))
   })
 }
+
+/** The transactions, each identified as t1, t2, … in the order given. */
+const identified = (transactions: readonly PoolTransaction[]): IdentifiedTransaction[] =>
+  transactions.map((transaction, i) => ({ ...transaction, id: `t${i + 1}` }))
+
+/** What `currency`'s cost on `date` lists, from the transactions given. */
+const rows = (
+  transactions: readonly PoolTransaction[],
+  currency: string,
+  date: string,
+): CostRow[] => costRowsOf(identified(transactions), kindOf, HOME, currency, date)
 
 describe('what a currency cost me', () => {
   it('one exchange out of the home currency sets the rate', () => {
@@ -470,6 +518,264 @@ describe('what a currency cost me', () => {
     const began = performance.now()
     pools(transactions)
     // Measured at about 17 ms warm; the bound is loose so a slow runner doesn't fail it.
+    expect(performance.now() - began).toBeLessThan(250)
+  })
+})
+
+describe('where a currency’s cost comes from', () => {
+  /** 200.00 CAD changed into 150.00 EUR on 2026-10-26. */
+  const exchange = boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000)
+  /** 50.00 EUR started with on 2026-11-03, which cost 62.50 CAD. */
+  const costedStart = startedAt('2026-11-03', 'w', 'EUR', 5000, 6250)
+  /** 30.00 EUR started with on 2026-11-06, of no known cost. */
+  const unknownStart = startedAt('2026-11-06', 'w', 'EUR', 3000)
+
+  it('shows the exchange that bought the euros, what came and what it cost', () => {
+    expect(rows([exchange], 'EUR', '2026-10-27')).toEqual([
+      {
+        id: 't1',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows a start at its cost as the row the rate comes from', () => {
+    expect(rows([costedStart], 'EUR', '2026-11-03')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-03',
+        got: { currency: 'EUR', cents: 5000 },
+        paid: { currency: 'CAD', cents: 6250 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows a start of unknown cost with nothing paid', () => {
+    expect(rows([unknownStart], 'EUR', '2026-11-06')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-06',
+        got: { currency: 'EUR', cents: 3000 },
+        paid: null,
+        start: true,
+        costed: false,
+      },
+    ])
+  })
+
+  it('shows income as an arrival of unknown cost', () => {
+    expect(rows([earned('2026-11-06', 4000)], 'EUR', '2026-11-06')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-06',
+        got: { currency: 'EUR', cents: 4000 },
+        paid: null,
+        start: false,
+        costed: false,
+      },
+    ])
+  })
+
+  it('lists the arrivals oldest first, whatever order they came in', () => {
+    expect(rows([unknownStart, costedStart, exchange], 'EUR', '2026-11-06')).toEqual([
+      {
+        id: 't3',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+      {
+        id: 't2',
+        date: '2026-11-03',
+        got: { currency: 'EUR', cents: 5000 },
+        paid: { currency: 'CAD', cents: 6250 },
+        start: true,
+        costed: true,
+      },
+      {
+        id: 't1',
+        date: '2026-11-06',
+        got: { currency: 'EUR', cents: 3000 },
+        paid: null,
+        start: true,
+        costed: false,
+      },
+    ])
+  })
+
+  it('drops an arrival once the money it bought has run out', () => {
+    const bought = [
+      boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000),
+      spend('2026-10-28', 15000),
+      boughtWithCad('2026-11-07', 'w', 'EUR', 13800, 20000),
+    ]
+    expect(rows(bought, 'EUR', '2026-11-07')).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-07',
+        got: { currency: 'EUR', cents: 13800 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('keeps an arrival while some of the money it bought is still held', () => {
+    const bought = [
+      boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000),
+      spend('2026-10-28', 10000),
+      boughtWithCad('2026-11-07', 'w', 'EUR', 13800, 20000),
+    ]
+    expect(rows(bought, 'EUR', '2026-11-07')).toEqual([
+      {
+        id: 't1',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+      {
+        id: 't3',
+        date: '2026-11-07',
+        got: { currency: 'EUR', cents: 13800 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('drops an arrival of unknown cost once its money has run out', () => {
+    const ofUnknown = [unknownStart, spend('2026-11-02', 3000), earned('2026-11-03', 2000)]
+    expect(rows(ofUnknown, 'EUR', '2026-11-03')).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-03',
+        got: { currency: 'EUR', cents: 2000 },
+        paid: null,
+        start: false,
+        costed: false,
+      },
+    ])
+  })
+
+  it('shows yen bought with known euros as paid in euros, at a known cost', () => {
+    const toYen = [
+      boughtWithCad('2026-10-26', 'w', 'EUR', 15000, 20000),
+      carriedInto('2026-11-02', 10000, 1600000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-02')).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-02',
+        got: { currency: 'JPY', cents: 1600000 },
+        paid: { currency: 'EUR', cents: 10000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows yen bought with euros of unknown cost as cost unknown', () => {
+    const toYen = [
+      startedAt('2026-11-01', 'w', 'EUR', 3000),
+      carriedInto('2026-11-02', 3000, 480000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-02')).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-02',
+        got: { currency: 'JPY', cents: 480000 },
+        paid: { currency: 'EUR', cents: 3000 },
+        start: false,
+        costed: false,
+      },
+    ])
+  })
+
+  it('shows yen bought with known and unknown euros as costed', () => {
+    const toYen = [
+      startedAt('2026-11-01', 'w', 'EUR', 3000),
+      boughtWithCad('2026-11-01', 'w', 'EUR', 7000, 10000),
+      carriedInto('2026-11-02', 10000, 1600000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-02')).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-02',
+        got: { currency: 'JPY', cents: 1600000 },
+        paid: { currency: 'EUR', cents: 10000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('lists nothing for a day before the first arrival', () => {
+    expect(rows([exchange], 'EUR', '2026-10-25')).toEqual([])
+  })
+
+  it('lists the rows of the currency asked, and no other', () => {
+    const both = [exchange, startedAt('2026-11-06', 'j', 'JPY', 1600000)]
+    expect(rows(both, 'EUR', '2026-11-06')).toEqual([
+      {
+        id: 't1',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('lists nothing for the home currency', () => {
+    expect(rows([exchange], 'CAD', '2026-10-27')).toEqual([])
+  })
+
+  it('shows a card started owing as the row its rate comes from', () => {
+    expect(rows([owedAt('2026-11-01', 'v', 'EUR', 9000, 12000)], 'EUR', '2026-11-01')).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-01',
+        got: { currency: 'EUR', cents: 9000 },
+        paid: { currency: 'CAD', cents: 12000 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows no debt start that set no rate', () => {
+    const withDebt = [exchange, owedAt('2026-10-27', 'v', 'EUR', 9000, 12000)]
+    expect(rows(withDebt, 'EUR', '2026-10-27')).toEqual([
+      {
+        id: 't1',
+        date: '2026-10-26',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('lists fifty thousand transactions over ten years, warm, in under 250 ms', () => {
+    const transactions = identified(tenYears())
+    costRowsOf(transactions, kindOf, HOME, 'EUR', addDays('2016-01-01', 3650))
+    const began = performance.now()
+    costRowsOf(transactions, kindOf, HOME, 'EUR', addDays('2016-01-01', 3650))
+    // Measured at about 10 ms warm; the bound is loose so a slow runner doesn't fail it.
     expect(performance.now() - began).toBeLessThan(250)
   })
 })
