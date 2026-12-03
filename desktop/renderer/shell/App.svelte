@@ -203,7 +203,7 @@
     if (shown !== null) await reveal(shown.place, shown.id, true)
   }
 
-  /** `id` selected in `to`; another place shows too, with the cursor, so you see what moved. */
+  /** `id` selected in `to`; another place shows too, with the cursor, so you see it. */
   async function reveal(to: Place, id: string, stepped: boolean) {
     const elsewhere = to !== place
     place = to
