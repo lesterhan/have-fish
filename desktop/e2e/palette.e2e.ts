@@ -174,7 +174,8 @@ describe('do anything from Ctrl+K', () => {
     await open(page, press)
     await page.keyboard.type('refile')
     await page.keyboard.press('Enter')
-    await expect.poll(() => focusedIn(page)).toBe('Ledger to')
+    // Its details open, so its card's into chip, not a field in the row.
+    await expect.poll(() => focusedIn(page)).toBe('The spend to')
   })
 
   test("Show or hide postings acts on the spend open beside Reports' tree", async () => {
@@ -189,14 +190,14 @@ describe('do anything from Ctrl+K', () => {
       .toBe(true)
   })
 
-  test("Refile spend opens the picker on the spend selected beside Reports' tree", async () => {
+  test("Refile spend opens the into chip of the spend open beside Reports' tree", async () => {
     const { page, press } = await launch(aHome())
     await lunchOpenInReports(page)
 
     await open(page, press)
     await page.keyboard.type('refile')
     await page.keyboard.press('Enter')
-    await expect.poll(() => focusedIn(page)).toBe('Its spends to')
+    await expect.poll(() => focusedIn(page)).toBe('The spend picked to')
   })
 
   test("Remove spend removes the spend open beside Reports' tree", async () => {
