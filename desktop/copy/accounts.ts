@@ -6,6 +6,17 @@ export const accounts = {
   add: 'Add account',
   /** The place's views, as tabs. */
   tabs: { accounts: 'Accounts', currencies: 'Currencies' },
+  /** The Currencies tab: the home currency's line, and a line for each currency I hold. */
+  currencies: {
+    label: 'Currencies',
+    home: (code: string) => `${code} is your home currency`,
+    held: (code: string, figure: string, count: number) =>
+      `${code} · ${figure} across ${count} ${count === 1 ? 'account' : 'accounts'}`,
+    owed: (code: string, figure: string, count: number) =>
+      `${code} · ${figure} owed across ${count} ${count === 1 ? 'account' : 'accounts'}`,
+    unknown: 'cost unknown',
+    none: 'You hold no other currency.',
+  },
   list: {
     label: 'Accounts',
     /** The headings over the list's columns. */

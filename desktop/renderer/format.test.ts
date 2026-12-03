@@ -11,6 +11,7 @@ import {
   money,
   moneyParts,
   rateText,
+  rateWords,
   todayIn,
   understood,
 } from './format'
@@ -84,6 +85,10 @@ describe('a rate, from what was paid and what it bought', () => {
   test('30 CAD for 20 EUR reads below one: 1 CAD = 0.6667 EUR', () => {
     const paid = { amount: '30.00', currency: 'CAD' }
     expect(rateText(paid, { amount: '20.00', currency: 'EUR' })).toBe('1 CAD = 0.6667 EUR')
+  })
+
+  test('rateWords reads one of `from` as so much of `to`: 1 CAD = 0.8 EUR', () => {
+    expect(rateWords('CAD', '0.8', 'EUR')).toBe('1 CAD = 0.8 EUR')
   })
 })
 

@@ -2,16 +2,17 @@
 
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
-import { copy } from '../copy'
 import {
   ACCOUNTS_TAB,
   ADD_ACCOUNT,
   aHome,
   BACK,
   CURRENCIES_TAB,
+  chooseCurrencies,
   focusedIn,
   focusedTab,
   launch,
+  listedCurrencies,
   openChip,
   openSelected,
   PANE,
@@ -28,7 +29,6 @@ const KIND = `${ADDING} select[name=kind]`
 const CURRENCY = `${ADDING} select[name=currency]`
 const TABLIST = 'role=tablist[name="Accounts"s]'
 const ACCOUNTS_PANEL = 'role=tabpanel[name="Accounts"s]'
-const CURRENCIES_PANEL = 'role=tabpanel[name="Currencies"s]'
 
 /** The accounts list as text: name and balance (Kind goes at the size the window opens). */
 const accounts = (page: Page) =>
@@ -58,12 +58,6 @@ async function boxOf(page: Page, target: string) {
   const box = await page.locator(target).boundingBox()
   if (box === null) throw new Error(`${target} has no box to measure`)
   return box
-}
-
-/** Currencies chosen, as a person clicks its tab; a failure while it isn't. */
-async function chooseCurrencies(page: Page) {
-  await page.click(CURRENCIES_TAB)
-  await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
 }
 
 describe('the places', () => {
@@ -155,7 +149,7 @@ describe('the tabs', () => {
     expect(button.y + button.height).toBeLessThanOrEqual(list.y)
   })
 
-  test('Ctrl+2, a click on the Accounts tab, then ArrowRight: Currencies is selected, its panel says under construction, and the list is hidden', async () => {
+  test('Ctrl+2, a click on the Accounts tab, then ArrowRight: Currencies is selected, its panel says the home currency, and the list is hidden', async () => {
     const { page, press } = await launch(aHome())
 
     press('ctrl+2')
@@ -166,8 +160,8 @@ describe('the tabs', () => {
 
     await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
     await expect
-      .poll(() => page.locator(CURRENCIES_PANEL).innerText())
-      .toBe(copy.app.underConstruction)
+      .poll(() => listedCurrencies(page).first().innerText())
+      .toBe('CAD is your home currency')
     await expect.poll(() => page.isVisible(LIST)).toBe(false)
   })
 

@@ -160,8 +160,19 @@ export const ADD_ACCOUNT = 'role=button[name="Add account"s]'
 /** Accounts' two tabs, by their words. */
 export const ACCOUNTS_TAB = 'role=tab[name="Accounts"s]'
 export const CURRENCIES_TAB = 'role=tab[name="Currencies"s]'
+/** The Currencies tab's panel, found by its tab's words. */
+export const CURRENCIES_PANEL = 'role=tabpanel[name="Currencies"s]'
 /** The form that adds an account, in its pane. */
 export const ADDING = 'section[aria-label="The account"] form[aria-label="Add an account"]'
+
+/** Currencies chosen, as a person clicks its tab; a failure while it isn't. */
+export async function chooseCurrencies(page: Page): Promise<void> {
+  await page.click(CURRENCIES_TAB)
+  await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
+}
+
+/** Each line of the Currencies panel, as a person reads them. */
+export const listedCurrencies = (page: Page) => page.locator(`${CURRENCIES_PANEL} >> role=listitem`)
 
 /** Adds an account on the Accounts place, kept to `currency` if given, then back to the ledger. */
 export async function addAccount(page: Page, name: string, kind: string, currency?: string) {
@@ -212,6 +223,36 @@ export const focusedName = (page: Page) =>
   page.evaluate(
     () => document.activeElement?.getAttribute('name') ?? document.activeElement?.tagName,
   )
+
+/** Opens the question a starting balance is typed in, and waits for the cursor in its amount. */
+export async function askStart(page: Page): Promise<void> {
+  await page.click('section[aria-label="The account"] details summary')
+  await expect.poll(() => focusedName(page)).toBe('start')
+}
+
+/**
+ * Adds an account with a start, and what it cost when given, from the Accounts place: the form,
+ * the start question, then Enter.
+ */
+export async function addAccountStarting(
+  page: Page,
+  name: string,
+  kind: string,
+  currency: string | undefined,
+  start: string,
+  cost?: string,
+): Promise<void> {
+  await page.click(ADD_ACCOUNT)
+  await page.fill(`${ADDING} input[name=name]`, name)
+  await page.selectOption(`${ADDING} select[name=kind]`, kind)
+  if (currency !== undefined) await page.selectOption(`${ADDING} select[name=currency]`, currency)
+  await askStart(page)
+  await page.keyboard.type(start)
+  await page.keyboard.press('Tab')
+  await expect.poll(() => focusedName(page)).toBe('cost')
+  if (cost !== undefined) await page.keyboard.type(cost)
+  await page.keyboard.press('Enter')
+}
 
 /** What the control holding the cursor is called, read out: a chip's part, such as `What for`. */
 export const focusedLabel = (page: Page) =>

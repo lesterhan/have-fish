@@ -5,7 +5,7 @@
   import AccountsTab from './AccountsTab.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
   import { wordsFor } from '../../ledger/refusals'
-  import Empty from '../../parts/Empty.svelte'
+  import Currencies from './Currencies.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Tabs from '../../parts/Tabs.svelte'
 
@@ -91,7 +91,7 @@
     tabindex="0"
     hidden={chosen !== 'currencies'}
   >
-    <Empty>{copy.app.underConstruction}</Empty>
+    <Currencies shown={!hidden && chosen === 'currencies'} {ledger} />
   </div>
 </main>
 

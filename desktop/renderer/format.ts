@@ -65,9 +65,18 @@ export function asTyped(amount: string, currency: string): string {
   return currency === HOME_CURRENCY ? figure : `${figure} ${currency}`
 }
 
+/** One of `from` as so much of `to`: `1 CAD = 0.8 EUR`. */
+export function rateWords(from: string, rate: string, to: string): string {
+  return `1 ${from} = ${rate} ${to}`
+}
+
 /** What one of `paid` bought of `got`, to four figures: `1 CAD = 110.5 JPY`. */
 export const rateText = (paid: Money, got: Money): string =>
-  `1 ${paid.currency} = ${significant(ratio(cents(paid.amount), cents(got.amount)), 4)} ${got.currency}`
+  rateWords(
+    paid.currency,
+    significant(ratio(cents(paid.amount), cents(got.amount)), 4),
+    got.currency,
+  )
 
 /** Today's date, `YYYY-MM-DD`, where this machine is: what a new spend's date starts at. */
 export const todayIn = (

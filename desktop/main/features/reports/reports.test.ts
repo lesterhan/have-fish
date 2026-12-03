@@ -21,12 +21,17 @@ import { addAccount } from '../accounts/accounts'
 import { chooseHome } from '../home/home'
 import { writeRate } from '../rates/rates'
 import { removeSpend, writeSpend } from '../spends/spends'
-import { spendingIn } from './reports'
+import { heldCostsIn, spendingIn } from './reports'
 
 function setup() {
   const ledger = tempLedger()
-  const clock: Time = { now: () => NOW, timeZone: () => 'UTC' }
+  let now = NOW
+  const clock: Time = { now: () => now, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: () => {}, time: clock })
+  /** The clock stands at `date` for what the app writes next. */
+  const on = (date: string) => {
+    now = Date.parse(`${date}T12:00:00Z`)
+  }
   /** A spend from `from` (the wallet when left out) to a category, or to an account of mine. */
   const spend = (
     amount: string,
@@ -48,13 +53,14 @@ function setup() {
   /** Each spend as `category amount`, and `''` for unsorted. */
   const lines = (start?: string, end?: string) =>
     week(start, end).spent.map((s) => `${s.category} ${s.amount}`)
-  /** An account the app makes, kept to `currency`, with `start` when it is given one. */
+  /** An account the app makes, kept to `currency`, with `start` and its `cost` when given. */
   const account = (
     name: string,
     kind: InputOf<'account.add'>['kind'],
     currency: string,
     start = '',
-  ) => ({ id: ok(addAccount(ctx, { name, kind, currency, start })).id, currency })
+    cost = '',
+  ) => ({ id: ok(addAccount(ctx, { name, kind, currency, start, cost })).id, currency })
   /** The account every exchange here goes through, as the app writes one. */
   const via = anAccount({ path: 'equity:conversion', kind: 'conversion' })
   ok(applyLocal(ledger, [via], NOW))
@@ -86,7 +92,9 @@ function setup() {
   const rate = (fields: Partial<RateDoc>) => ok(applyLocal(ledger, [aRate(fields)], NOW))
   /** The home currency the ledger reads, chosen as Settings chooses it. */
   const home = (currency: string) => ok(chooseHome(ctx, { currency }))
-  return { ledger, ctx, spend, week, lines, account, exchange, rate, home }
+  /** What each currency cost me on `date`. */
+  const costs = (date: string) => ok(heldCostsIn(ledger.db, { date }))
+  return { ledger, ctx, spend, week, lines, account, exchange, rate, home, costs, on }
 }
 
 /** A ledger with a card kept to `currency`, and ¥`amount` dinners from it, charged `charged`. */
@@ -519,6 +527,91 @@ describe('a spend in another currency', () => {
     exchange('2026-10-26', chequing, '200.00', wallet, '150.00')
 
     expect(week().spent).toEqual([{ id, category: 'food', amount: '20.00', mark: 'cost' }])
+  })
+})
+
+describe('what each currency cost me', () => {
+  test('200.00 CAD into 150.00 EUR on 2026-10-26, asked the next day, is 0.75 of it', () => {
+    const { account, exchange, costs } = setup()
+    const chequing = account('chequing', 'bank', 'CAD')
+    const wallet = account('cash:eur', 'cash', 'EUR')
+    exchange('2026-10-26', chequing, '200.00', wallet, '150.00')
+
+    expect(costs('2026-10-27')).toEqual({ costs: [{ currency: 'EUR', rate: '0.75' }] })
+  })
+
+  test('the same exchange, asked the day before, has no rate yet', () => {
+    const { account, exchange, costs } = setup()
+    const chequing = account('chequing', 'bank', 'CAD')
+    const wallet = account('cash:eur', 'cash', 'EUR')
+    exchange('2026-10-26', chequing, '200.00', wallet, '150.00')
+
+    expect(costs('2026-10-25')).toEqual({ costs: [{ currency: 'EUR', rate: null }] })
+  })
+
+  test('a euro start with no cost has no rate', () => {
+    const { account, costs } = setup()
+    account('cash:eur', 'cash', 'EUR', '130')
+
+    expect(costs('2026-10-29')).toEqual({ costs: [{ currency: 'EUR', rate: null }] })
+  })
+
+  test('a euro start of 130.00 that cost 162.50 is 0.8 of it', () => {
+    const { account, costs } = setup()
+    account('cash:eur', 'cash', 'EUR', '130', '162.50')
+
+    expect(costs('2026-10-29')).toEqual({ costs: [{ currency: 'EUR', rate: '0.8' }] })
+  })
+
+  test('by code: GBP first, then JPY, which is 110.5', () => {
+    const { account, costs, on } = setup()
+    on('2026-10-30')
+    account('cash:jpy', 'cash', 'JPY', '11050', '100')
+    on('2026-10-31')
+    account('cash:gbp', 'cash', 'GBP', '55', '100')
+
+    const { costs: found } = costs('2026-11-01')
+    expect(found.map((cost) => cost.currency)).toEqual(['GBP', 'JPY'])
+    expect(found[1]?.rate).toBe('110.5')
+  })
+
+  test('the home currency is left out of costs', () => {
+    const { account, exchange, costs } = setup()
+    const chequing = account('chequing', 'bank', 'CAD', '1000')
+    const wallet = account('cash:eur', 'cash', 'EUR')
+    exchange('2026-10-26', chequing, '200.00', wallet, '150.00')
+
+    expect(costs('2026-10-27').costs.map((cost) => cost.currency)).toEqual(['EUR'])
+  })
+
+  test('a home of EUR: 100.00 CAD bought for 80.00 EUR is 1.25', () => {
+    const { account, exchange, costs, home } = setup()
+    home('EUR')
+    const wise = account('wise', 'bank', 'EUR', '1000')
+    const chequing = account('chequing', 'bank', 'CAD')
+    exchange('2026-10-26', wise, '80.00', chequing, '100.00')
+
+    expect(costs('2026-10-27')).toEqual({ costs: [{ currency: 'CAD', rate: '1.25' }] })
+  })
+
+  test('a date that is no day is refused', () => {
+    const { ledger } = setup()
+
+    expect(heldCostsIn(ledger.db, { date: '2026-13-01' })).toEqual({
+      ok: false,
+      failure: { code: 'DATE_INVALID', details: { date: '2026-13-01' } },
+    })
+  })
+
+  test('asked twice with no write between, the second reads no history or rates', () => {
+    const { account, costs } = setup()
+    account('cash:eur', 'cash', 'EUR', '130', '162.50')
+    costs('2026-10-29')
+
+    const ran = recorded(() => costs('2026-10-29'))
+    expect(ran).toHaveLength(2)
+    expect(ran[0]?.sql).toContain('settings')
+    expect(ran[1]?.sql).toContain('total_changes()')
   })
 })
 

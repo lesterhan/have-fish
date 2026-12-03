@@ -1,4 +1,4 @@
-// What a report asks of main: what went where over some days.
+// What a report asks of main: what went where over some days, and what each currency cost me.
 
 import type { Mark } from '@have-fish/core/rate-for'
 import { z } from 'zod'
@@ -8,6 +8,8 @@ import { date } from './wire'
 export const reportInputs = {
   /** What went to each category from `start` to `end`, both days in it. */
   'report.spending': z.strictObject({ start: date, end: date }),
+  /** What each currency I hold cost me on `date`, as how much of it one of home bought. */
+  'report.costs': z.strictObject({ date }),
 }
 
 /** Why a spend's rate is a guess: its day and currency, and the day it borrowed from. */
@@ -40,4 +42,6 @@ export interface ReportValues {
    * amount.
    */
   'report.spending': { currency: string; spent: ReportedSpend[] }
+  /** What each currency I hold cost me on `date`, as how much of it one of home bought. */
+  'report.costs': { costs: { currency: string; rate: string | null }[] }
 }

@@ -6,9 +6,9 @@ import { isCalendarDate } from '@have-fish/core/calendar-date'
 import { format } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { UNSORTED } from '@have-fish/core/own-accounts'
-import { type Pools, poolsOf } from '@have-fish/core/pool'
+import { costOn, type Pools, poolsOf } from '@have-fish/core/pool'
 import { type Mark, type RateBook, rateBookOf, rateFor } from '@have-fish/core/rate-for'
-import { convert, significant } from '@have-fish/core/rates'
+import { convert, invert, significant } from '@have-fish/core/rates'
 import { type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import { and, between, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
@@ -154,6 +154,27 @@ export function spendingIn(
     }
   }
   return { ok: true, value: { currency: home, spent } }
+}
+
+/** What each currency but home cost me on `date`, as how much of it one of home bought. */
+export function heldCostsIn(
+  db: Database.Database,
+  { date }: InputOf<'report.costs'>,
+): Outcome<Values['report.costs']> {
+  if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
+  const home = homeCurrencyIn(db)
+  const { pools } = readingIn(db, home)
+  // The pool holds every currency but home.
+  const costs = [...pools.keys()]
+    .sort((a, b) => (a < b ? -1 : 1))
+    .map((currency) => {
+      const day = costOn(pools, currency, date)
+      return {
+        currency,
+        rate: day === null || day.rate === null ? null : significant(invert(day.rate), 4),
+      }
+    })
+  return { ok: true, value: { costs } }
 }
 
 /**

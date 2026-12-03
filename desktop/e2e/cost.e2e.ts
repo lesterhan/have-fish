@@ -6,7 +6,9 @@ import {
   ADD_ACCOUNT,
   ADDING,
   accountLines,
+  addAccountStarting,
   aHome,
+  askStart,
   chip,
   focusedName,
   goTo,
@@ -18,7 +20,6 @@ import {
 } from './app'
 
 const ACCOUNT = 'section[aria-label="The account"]'
-const QUESTION = `${ACCOUNT} details summary`
 const LIST = 'ol[aria-label=Accounts]'
 const COST_FORM = `${ACCOUNT} form[aria-label="What it cost"]`
 const today = () => new Date().toLocaleDateString('en-CA')
@@ -30,43 +31,13 @@ const started = (page: Page) =>
     .innerText()
     .then((t) => t.replace(/\s+/g, ' ').trim())
 
-/** Opens the question, and waits for the cursor to land in the amount. */
-async function ask(page: Page) {
-  await page.click(QUESTION)
-  await expect.poll(() => focusedName(page)).toBe('start')
-}
-
-/**
- * A name, a kind, maybe a currency, and a start typed in the opened question; then Tab to what it
- * cost, typed unless `cost` is undefined; then Enter.
- */
-async function add(
-  page: Page,
-  name: string,
-  kind: string,
-  currency: string | undefined,
-  start: string,
-  cost?: string,
-) {
-  await page.click(ADD_ACCOUNT)
-  await page.fill(`${ADDING} input[name=name]`, name)
-  await page.selectOption(`${ADDING} select[name=kind]`, kind)
-  if (currency !== undefined) await page.selectOption(`${ADDING} select[name=currency]`, currency)
-  await ask(page)
-  await page.keyboard.type(start)
-  await page.keyboard.press('Tab')
-  await expect.poll(() => focusedName(page)).toBe('cost')
-  if (cost !== undefined) await page.keyboard.type(cost)
-  await page.keyboard.press('Enter')
-}
-
 describe('a start in another currency, when adding', () => {
   test('asks what it cost, with CAD beside it', async () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
     await page.click(ADD_ACCOUNT)
     await page.selectOption(`${ADDING} select[name=currency]`, 'EUR')
-    await ask(page)
+    await askStart(page)
 
     await expect.poll(() => page.locator(`${ADDING} input[name=cost]`).count()).toBe(1)
     expect(
@@ -81,7 +52,7 @@ describe('a start in another currency, when adding', () => {
     await goTo(page, 'Accounts')
     await page.click(ADD_ACCOUNT)
     await page.selectOption(`${ADDING} select[name=kind]`, 'bank')
-    await ask(page)
+    await askStart(page)
 
     expect(await page.locator(`${ADDING} input[name=cost]`).count()).toBe(0)
   })
@@ -90,7 +61,7 @@ describe('a start in another currency, when adding', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
 
-    await add(page, 'wise:eur', 'bank', 'EUR', '200', '300')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200', '300')
 
     await expect.poll(() => started(page)).toContain(`Started with 200.00 EUR ${shownDay(today())}`)
   })
@@ -99,7 +70,7 @@ describe('a start in another currency, when adding', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
 
-    await add(page, 'wise:eur', 'bank', 'EUR', '200', '300')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200', '300')
 
     await expect
       .poll(() => page.locator('#account-cost-said').innerText())
@@ -110,7 +81,7 @@ describe('a start in another currency, when adding', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
 
-    await add(page, 'wise:eur', 'bank', 'EUR', '200', '300')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200', '300')
 
     await expect
       .poll(async () => (await accountLines(page)).find((line) => line.startsWith(':eur')))
@@ -121,7 +92,7 @@ describe('a start in another currency, when adding', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
 
-    await add(page, 'wise:eur', 'bank', 'EUR', '200')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200')
 
     await expect.poll(() => started(page)).toContain('Started with 200.00 EUR')
     expect(await page.locator('#account-cost-said').count()).toBe(0)
@@ -131,7 +102,7 @@ describe('a start in another currency, when adding', () => {
   test('the cost said in that form: the pane says it, and the form goes', async () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
-    await add(page, 'wise:eur', 'bank', 'EUR', '200')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200')
 
     await page.fill(`${COST_FORM} input[name=cost]`, '300')
     await page.keyboard.press('Enter')
@@ -145,7 +116,7 @@ describe('a start in another currency, when adding', () => {
   test('Ctrl+Z takes the cost back, and the form comes back', async () => {
     const { page, press } = await launch(aHome())
     await goTo(page, 'Accounts')
-    await add(page, 'wise:eur', 'bank', 'EUR', '200')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200')
     await page.fill(`${COST_FORM} input[name=cost]`, '300')
     await page.keyboard.press('Enter')
     await expect.poll(() => page.locator('#account-cost-said').count()).toBe(1)
@@ -160,7 +131,7 @@ describe('a start in another currency, when adding', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
 
-    await add(page, 'wise:eur', 'bank', 'EUR', '200', 'lots')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200', 'lots')
 
     await expect
       .poll(() => page.locator('#account-cost-error').innerText())
@@ -174,7 +145,7 @@ describe('a start in another currency, when adding', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
 
-    await add(page, 'visa:eur', 'card', 'EUR', '200', '300')
+    await addAccountStarting(page, 'visa:eur', 'card', 'EUR', '200', '300')
 
     await expect.poll(() => started(page)).toContain('Owed at the start 200.00 EUR')
     await expect
@@ -185,7 +156,7 @@ describe('a start in another currency, when adding', () => {
   test('the Ledger locks its amount, and its description still opens', async () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
-    await add(page, 'wise:eur', 'bank', 'EUR', '200', '300')
+    await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200', '300')
 
     await goTo(page, 'Ledger')
     await openSelected(page)
