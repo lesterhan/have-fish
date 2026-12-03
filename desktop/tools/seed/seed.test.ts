@@ -375,22 +375,22 @@ describe("a traveller's placed spends", () => {
     expect(placed).toHaveLength(12)
     expect(found.sort()).toEqual(placed.sort())
   })
-  test('gives each placed spend a row of its own in its week, and the HRK pair two days', () => {
+  test('gives each placed spend a row of its own in its week, but the HRK pair one on two days', () => {
     const seeded = seededTraveller()
     const spent = placedLines(seeded)
-    const byWeek = Map.groupBy(
-      seeded.book.placed.flatMap(({ entry }) => (entry === null ? [] : [entry.final])),
-      (final) => weekOf(final.date).start,
+    const finals = seeded.book.placed.flatMap(({ entry }) => (entry === null ? [] : [entry.final]))
+    const rows = Map.groupBy(
+      finals,
+      (f) => `${weekOf(f.date).start} ${spent.get(f.description)?.category}`,
     )
-    const dayOf = (name: string) =>
-      seeded.book.placed.find((p) => p.entry?.final.description === name)?.entry?.final.date ?? ''
-
-    expect(byWeek.size).toBe(3)
-    for (const [week, finals] of byWeek) {
-      const rows = finals.map((f) => spent.get(f.description)?.category)
-      expect(new Set(rows).size, week).toBe(rows.length)
-    }
+    const shared = [...rows].filter(([, held]) => held.length > 1)
+    const dayOf = (name: string) => finals.find((f) => f.description === name)?.date ?? ''
     const [ferry, bakery] = [dayOf('Ferry paid in kuna'), dayOf('Bakery paid in kuna')]
+
+    expect(finals).toHaveLength(12)
+    expect(shared.map(([row, held]) => [row, held.map((f) => f.description)])).toEqual([
+      ['2026-10-19 fun', ['Ferry paid in kuna', 'Bakery paid in kuna']],
+    ])
     expect(ferry).not.toBe(bakery)
     expect(weekOf(ferry)).toEqual(weekOf(bakery))
   })
