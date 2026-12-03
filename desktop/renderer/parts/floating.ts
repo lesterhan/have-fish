@@ -75,7 +75,7 @@ export function floating(node: HTMLElement, anchor: Anchor) {
       node.style.top = `${y}px`
     }
     // While an ancestor animates its translate (a card opening), it is the box a fixed layer
-    // is placed in; when the animation ends the window is again, so the layer is placed over.
+    // is placed in; when the animation ends the window is again, so the layer is placed again.
     const ended = (event: AnimationEvent) => {
       if (event.target instanceof Node && event.target.contains(node)) void place()
     }

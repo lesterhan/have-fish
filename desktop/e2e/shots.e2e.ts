@@ -193,7 +193,7 @@ describe('the shots, as a person runs them', () => {
     }
   })
 
-  test('ledger/refile-open with its animations slowed tenfold differs in no pixel', {
+  test('ledger/refile-open with its animations slowed fiftyfold differs in no pixel', {
     timeout: 120_000,
   }, async () => {
     const browser = await launch()
@@ -213,7 +213,7 @@ describe('the shots, as a person runs them', () => {
         await page.close()
       }
       await shot(1, 'full.png')
-      await shot(0.1, 'slowed.png')
+      await shot(0.02, 'slowed.png')
       expect(
         pixelsDifferent(
           join(parent, 'full.png'),
