@@ -251,6 +251,15 @@ describe('settings and the clipboard', () => {
       value: { rows: [] },
     })
   })
+
+  test('a scene’s report.dayRates answers no rates', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('report.dayRates', { currency: 'EUR' }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { rates: [] },
+    })
+  })
 })
 
 describe('writes', () => {

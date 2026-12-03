@@ -5,7 +5,7 @@ import { type Changed, type CommandName, type InputOf, inputs } from '../../shar
 import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
-import { anAccount, aSpend, NOW, ok, tempLedger } from '../ledger/fixtures'
+import { anAccount, aRate, aSpend, NOW, ok, tempLedger } from '../ledger/fixtures'
 import { type Log, runCommand } from './run'
 
 /** An input for each command whose `reads` leaves a kind out, and for no other. */
@@ -16,6 +16,7 @@ const SAMPLES: { [N in CommandName]?: InputOf<N> } = {
   'settings.rates.get': {},
   'settings.rates.set': { on: true },
   'home.get': {},
+  'report.dayRates': { currency: 'EUR' },
   'clipboard.copy': { text: 'Groceries 12.50' },
 }
 
@@ -37,7 +38,8 @@ function setup() {
   const wallet = anAccount({ path: WALLET.path, kind: WALLET.kind })
   const card = anAccount({ path: 'liabilities:visa', kind: 'card' })
   const category = anAccount({ path: 'expenses:food', kind: 'category' })
-  ok(applyLocal(ledger, [wallet, card, category, aSpend(wallet.id, category.id)], NOW))
+  const euros = aRate({ date: '2026-11-05', from: 'EUR', to: 'CAD', rate: '1.45' })
+  ok(applyLocal(ledger, [wallet, card, category, aSpend(wallet.id, category.id), euros], NOW))
   const announced: Changed[][] = []
   const ctx = contextFor({ ledger, announce: (changed) => announced.push(changed) })
   return { ctx, wallet, card, announced }

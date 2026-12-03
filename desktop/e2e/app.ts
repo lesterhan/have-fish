@@ -189,6 +189,13 @@ export const currencyTitle = (page: Page) => page.locator(`${CURRENCY_PANE} >> r
 export const currencyRows = (page: Page) =>
   page.locator('role=listbox[name="Where its cost comes from"s] >> role=option')
 
+/** The pane's day rates: each rate the ledger holds for the picked currency, newest day first. */
+export const dayRates = (page: Page) =>
+  page.locator('role=listbox[name="Day rates"s] >> role=option')
+
+/** The field under a day rate's row that changes it. */
+export const RATE_FIELD = `${CURRENCY_PANE} >> input[name=rate]`
+
 /** Adds an account on the Accounts place, kept to `currency` if given, then back to the ledger. */
 export async function addAccount(page: Page, name: string, kind: string, currency?: string) {
   await goTo(page, 'Accounts')
@@ -529,6 +536,22 @@ const keptHome = (page: Page) =>
     const asked = await haveFish.invoke('home.get', {})
     return asked.ok ? (asked.value?.currency ?? '') : ''
   })
+
+/** A rate typed for `date` through the page's bridge: one of `currency` is `rate` of home. */
+export async function typedRate(page: Page, date: string, currency: string, rate: string) {
+  const ok = await page.evaluate(
+    async (input) => {
+      type Answer = { ok: boolean }
+      const { haveFish } = window as unknown as {
+        haveFish: { invoke(name: string, input: unknown): Promise<Answer> }
+      }
+      const asked = await haveFish.invoke('rate.write', input)
+      return asked.ok
+    },
+    { date, currency, rate },
+  )
+  expect(ok).toBe(true)
+}
 
 /** What `control` is described by, read out: the note under it. */
 export const descriptionOf = (control: Locator) =>

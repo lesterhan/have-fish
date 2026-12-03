@@ -13,7 +13,7 @@ import { getDocument } from '../../ledger/store'
 import type { PublishedRate } from '../../rate-source'
 import { applyKeeping, record } from '../../undo/steps'
 
-/** A rate document, typed or fetched on `published`, a new version of the day's: origin kept. */
+/** A rate document, typed or fetched, a new version of the day's, from home if set: origin kept. */
 function rateDocOf(
   ctx: Context,
   line: InputOf<'rate.write'>,
@@ -22,7 +22,10 @@ function rateDocOf(
   published: string | null = null,
 ): RateDoc {
   const { db } = ctx.ledger
-  const fields = { date: line.date, from: line.currency, to: home }
+  const fields =
+    line.fromHome === true
+      ? { date: line.date, from: home, to: line.currency }
+      : { date: line.date, from: line.currency, to: home }
   const made = {
     source: published === null ? 'manual' : 'system',
     createdAt: now,
@@ -43,8 +46,9 @@ function rateDocOf(
 }
 
 /**
- * The day's rate from a currency I typed, as a new version of the day's document when there is
- * one. It keeps the stored origin, a tombstone's too: apply refuses a write that changes one.
+ * The day's rate I typed, from a currency or from home into it, as a new version of the day's
+ * document when there is one. It keeps the stored origin, a tombstone's too: apply refuses a
+ * write that changes one.
  */
 export function writeRate(ctx: Context, input: InputOf<'rate.write'>): Outcome<{ id: string }> {
   const now = ctx.now()

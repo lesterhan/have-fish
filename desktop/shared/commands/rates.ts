@@ -15,8 +15,11 @@ function eachOnce(rates: readonly { date: string; currency: string }[]): boolean
 }
 
 export const rateInputs = {
-  /** A rate I typed for a day, from `currency` into the home currency: one of it is `rate`. */
-  'rate.write': aRate,
+  /**
+   * A rate I typed for a day: one of `currency` is `rate` of home, or with `fromHome`, one of home
+   * is `rate` of `currency`, as the Currencies tab reads it.
+   */
+  'rate.write': z.strictObject({ ...aRate.shape, fromHome: z.literal(true).optional() }),
   /** Several rates I typed, written as one step: each day and currency once. */
   'rate.writeAll': z.strictObject({ rates: z.array(aRate).min(1).max(100).refine(eachOnce) }),
   /** Each day's published rate, as one step; last: a day with none in its week takes the last. */

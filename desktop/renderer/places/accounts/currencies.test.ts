@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ListedAccount } from '../../../shared/commands'
-import { type CurrencyLine, currencyLines, lineWords, titleWords } from './currencies'
+import { type CurrencyLine, currencyLines, dayRateWords, lineWords, titleWords } from './currencies'
 
 /** An account holding `amounts` of `currency`, as the Accounts list gives one. */
 const account = (name: string, currency: string, ...amounts: string[]): ListedAccount => ({
@@ -108,6 +108,20 @@ describe('lineWords', () => {
     expect(
       lineWords({ currency: 'JPY', cents: 1105000, owed: false, count: 1, rate: null }, 'CAD'),
     ).toBe('JPY · 11,050 across 1 account · cost unknown')
+  })
+})
+
+describe('dayRateWords', () => {
+  test('a typed rate says typed after it', () => {
+    expect(
+      dayRateWords({ id: 'a', date: '2026-11-03', rate: '0.6897', typed: true }, 'CAD', 'EUR'),
+    ).toBe('1 CAD = 0.6897 EUR · typed')
+  })
+
+  test('a fetched rate says fetched after it', () => {
+    expect(
+      dayRateWords({ id: 'a', date: '2026-11-03', rate: '0.6897', typed: false }, 'CAD', 'EUR'),
+    ).toBe('1 CAD = 0.6897 EUR · fetched')
   })
 })
 

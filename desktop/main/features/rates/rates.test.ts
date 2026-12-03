@@ -193,6 +193,97 @@ describe('writing a rate', () => {
   })
 })
 
+describe('writing a rate from home', () => {
+  test('writes the rate as typed, from home into the currency', () => {
+    const { ctx, stored } = setup()
+
+    const { id } = ok(
+      writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.58', fromHome: true }),
+    )
+
+    expect(stored(id)).toEqual<RateDoc>({
+      type: 'rate',
+      id,
+      date: '2026-11-05',
+      from: 'CAD',
+      to: 'GBP',
+      rate: '0.58',
+      published: null,
+      deletedAt: null,
+      origin: { source: 'manual', createdAt: NOW, deviceId: ctx.ledger.meta.deviceId },
+    })
+  })
+
+  test("takes the id of the day's typed rate into home", () => {
+    const { ctx } = setup()
+
+    const { id } = ok(
+      writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.58', fromHome: true }),
+    )
+
+    expect(id).toBe(rateId({ date: '2026-11-05', from: 'GBP', to: 'CAD', origin: MANUAL }))
+  })
+
+  test("the day's rate typed the other way round is one document, its origin kept", () => {
+    const { ctx, stored, later } = setup()
+
+    const first = ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.72' }))
+    later()
+    const second = ok(
+      writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.58', fromHome: true }),
+    )
+
+    expect(second.id).toBe(first.id)
+    expect(stored(first.id)).toMatchObject({
+      from: 'CAD',
+      to: 'GBP',
+      rate: '0.58',
+      origin: { createdAt: NOW },
+    })
+  })
+
+  test('undoing the change puts the rate back as it was stored', () => {
+    const { ctx, stored, later } = setup()
+
+    const first = ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.72' }))
+    later()
+    ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.58', fromHome: true }))
+
+    undoLast(ctx)
+
+    expect(stored(first.id)).toMatchObject({ from: 'GBP', to: 'CAD', rate: '1.72' })
+  })
+
+  test('converts the week at the rate typed from home', () => {
+    const { ctx, week, gbpSpend } = setup()
+    const id = gbpSpend()
+
+    ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.5', fromHome: true }))
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '8.40', mark: 'mine' }])
+  })
+
+  test('writes from the home the ledger chose', () => {
+    const { ctx, stored } = setup()
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    const { id } = ok(
+      writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.86', fromHome: true }),
+    )
+
+    expect(stored(id).from).toBe('EUR')
+    expect(stored(id).to).toBe('GBP')
+  })
+
+  test('fromHome is true or absent, never false', () => {
+    const input = { date: '2026-11-05', currency: 'GBP', rate: '1.72' }
+
+    expect(rateInputs['rate.write'].safeParse({ ...input, fromHome: false }).success).toBe(false)
+    expect(rateInputs['rate.write'].safeParse({ ...input, fromHome: true }).success).toBe(true)
+    expect(rateInputs['rate.write'].safeParse(input).success).toBe(true)
+  })
+})
+
 describe('a rate the ledger refuses', () => {
   test('is text that is not a rate, said with what it got', () => {
     const { ctx } = setup()

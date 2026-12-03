@@ -12,16 +12,23 @@ import {
   chooseCurrencies,
   currencyRows,
   currencyTitle,
+  dayRates,
+  daysAgo,
   focusedLabel,
   focusedName,
   focusedTab,
+  fromWallet,
+  goTo,
   homeLine,
   launch,
   listedCurrencies,
   PANE,
+  RATE_FIELD,
   type Running,
+  reportTree,
   selectedRow,
   shownDay,
+  typedRate,
   WRITE,
 } from './app'
 
@@ -35,22 +42,46 @@ const overTheList = (page: Page, label: string) =>
       return on?.closest('section')?.getAttribute('aria-label') === name
     }, label)
 
-/** A fresh app on the Currencies tab, with two euro starts: 130 EUR for 162.50 CAD, then 70. */
-async function twoEuroStarts(): Promise<Running> {
+/** A fresh app, its first run's line closed: it would take the cursor across places. */
+async function aClosedFirstRun(): Promise<Running> {
   const running = await launch(aHome())
-  const { page, press } = running
-  // The first run's line opens by itself, and would take the cursor across places.
+  const { page } = running
   await page.waitForSelector(WRITE)
   await expect.poll(() => focusedName(page)).toBe('from')
   await page.keyboard.press('Escape')
   await page.waitForSelector(WRITE, { state: 'detached' })
+  return running
+}
 
+/** A fresh app on the Currencies tab, with two euro starts: 130 EUR for 162.50 CAD, then 70. */
+async function twoEuroStarts(): Promise<Running> {
+  const running = await aClosedFirstRun()
+  const { page, press } = running
   press('ctrl+2')
   await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
   press('ctrl+shift+n')
   await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '70', '100.00')
   await chooseCurrencies(page)
   return running
+}
+
+/** 130 EUR for 162.50 CAD, and rates typed for today, 1.5, and a week back, 1.45. */
+async function euroRates(): Promise<Running> {
+  const running = await aClosedFirstRun()
+  const { page, press } = running
+  press('ctrl+2')
+  await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
+  await typedRate(page, daysAgo(7), 'EUR', '1.45')
+  await typedRate(page, daysAgo(0), 'EUR', '1.5')
+  await chooseCurrencies(page)
+  return running
+}
+
+/** The first day rate's field opened as the keys open it: a click on its row, then Enter. */
+async function openField(page: Page): Promise<void> {
+  await dayRates(page).first().click()
+  await page.keyboard.press('Enter')
+  await page.locator(RATE_FIELD).waitFor()
 }
 
 /** The transaction behind the cost row that reads `text`. */
@@ -284,5 +315,249 @@ describe('the Currencies tab', () => {
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(second)
+  })
+})
+
+describe('a currency’s day rates', () => {
+  test('the rates the ledger holds, newest first', async () => {
+    const { page } = await euroRates()
+    const today = shownDay(daysAgo(0))
+    const weekBack = shownDay(daysAgo(7))
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([
+        `${today} · 1 CAD = 0.6667 EUR · typed`,
+        `${weekBack} · 1 CAD = 0.6897 EUR · typed`,
+      ])
+  })
+
+  test('a currency with no rates says where they come from', async () => {
+    const { page, press } = await aClosedFirstRun()
+
+    press('ctrl+2')
+    await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
+    await chooseCurrencies(page)
+
+    await expect
+      .poll(() =>
+        page
+          .locator(`${CURRENCY_PANE} >> text=Rates you type or fetch in Reports show here.`)
+          .isVisible(),
+      )
+      .toBe(true)
+    await expect.poll(() => dayRates(page).count()).toBe(0)
+  })
+
+  test('Tab from the cost rows puts the cursor on the day rates', async () => {
+    const { page } = await euroRates()
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+  })
+
+  test('the day rates start with the first one active', async () => {
+    const { page } = await euroRates()
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+
+    await expect.poll(() => dayRates(page).first().getAttribute('aria-selected')).toBe('true')
+    await expect.poll(() => dayRates(page).nth(1).getAttribute('aria-selected')).toBe('false')
+  })
+
+  test('Enter opens the first row’s field with its rate', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6667')
+  })
+
+  test('Enter opens the field with the cursor in it', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await expect.poll(() => focusedName(page)).toBe('rate')
+  })
+
+  test('Enter opens the active row, not the first', async () => {
+    const { page } = await euroRates()
+
+    await dayRates(page).first().click()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6897')
+  })
+
+  test('a click selects a row, and a second click opens its field', async () => {
+    const { page } = await euroRates()
+
+    await dayRates(page).nth(1).click()
+    await expect.poll(() => dayRates(page).nth(1).getAttribute('aria-selected')).toBe('true')
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+
+    await dayRates(page).nth(1).click()
+    await expect.poll(() => page.locator(RATE_FIELD).isVisible()).toBe(true)
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6897')
+  })
+
+  test('Enter in the field writes the rate as typed', async () => {
+    const { page } = await euroRates()
+    const today = shownDay(daysAgo(0))
+    const weekBack = shownDay(daysAgo(7))
+    await openField(page)
+
+    await page.fill(RATE_FIELD, '0.7')
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${today} · 1 CAD = 0.7 EUR · typed`, `${weekBack} · 1 CAD = 0.6897 EUR · typed`])
+  })
+
+  test('the field closes and the cursor goes back to the list', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.fill(RATE_FIELD, '0.7')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+  })
+
+  test('Esc writes nothing and closes the field', async () => {
+    const { page } = await euroRates()
+    const today = shownDay(daysAgo(0))
+    await openField(page)
+
+    await page.fill(RATE_FIELD, '0.9')
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+    await expect
+      .poll(() => dayRates(page).first().innerText())
+      .toBe(`${today} · 1 CAD = 0.6667 EUR · typed`)
+  })
+
+  test('Esc gives the cursor back to the list', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.fill(RATE_FIELD, '0.9')
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+  })
+
+  test('Esc forgets what was typed, so opening the field again reads the rate', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.fill(RATE_FIELD, '0.9')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6667')
+  })
+
+  test('typing into the opened field replaces the selected rate', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.keyboard.type('0.8')
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.8')
+  })
+
+  test('a click on the row whose field is open puts the cursor back in it', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await dayRates(page).first().click()
+
+    await expect.poll(() => focusedName(page)).toBe('rate')
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(1)
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6667')
+  })
+
+  test('Enter with the field as it opened writes nothing', async () => {
+    const { page } = await launch(aHome())
+    const line = 'Unsorted | 1,450.00 | – | 1,450.00 more'
+    await fromWallet(page, 'purse', 'EUR', '1000')
+    await typedRate(page, daysAgo(0), 'EUR', '1.45')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual([line])
+
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await openField(page)
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6897')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual([line])
+  })
+
+  test('a rate it can’t read says why and keeps what was typed', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.fill(RATE_FIELD, 'abc')
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() => page.locator(`${CURRENCY_PANE} >> role=alert`).innerText())
+      .toBe(copy.errors.codes.RATE_INVALID)
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('abc')
+  })
+
+  test('reaching another row closes the field and keeps what was typed', async () => {
+    const { page } = await euroRates()
+    const today = shownDay(daysAgo(0))
+    await openField(page)
+    await page.fill(RATE_FIELD, '0.9')
+
+    await dayRates(page).nth(1).click()
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+
+    await dayRates(page).first().click()
+    await dayRates(page).first().click()
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.9')
+    await expect
+      .poll(() => dayRates(page).first().innerText())
+      .toBe(`${today} · 1 CAD = 0.6667 EUR · typed`)
+  })
+
+  test('a rate changed here converts the week in Reports', async () => {
+    const { page } = await launch(aHome())
+    const today = shownDay(daysAgo(0))
+    await fromWallet(page, 'purse', 'EUR', '10')
+    await typedRate(page, daysAgo(0), 'EUR', '1.45')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+
+    await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 14.50 | – | 14.50 more'])
+
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await openField(page)
+    await page.fill(RATE_FIELD, '0.8')
+    await page.keyboard.press('Enter')
+    await expect
+      .poll(() => dayRates(page).first().innerText())
+      .toBe(`${today} · 1 CAD = 0.8 EUR · typed`)
+
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 12.50 | – | 12.50 more'])
   })
 })

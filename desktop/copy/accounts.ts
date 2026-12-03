@@ -25,6 +25,16 @@ export const accounts = {
       start: 'Start',
       for: 'for',
     },
+    /** A currency's day rates, under its cost rows, and a field to change one. */
+    rates: {
+      label: 'Day rates',
+      typed: 'typed',
+      fetched: 'fetched',
+      none: 'Rates you type or fetch in Reports show here.',
+      field: 'Rate',
+      /** Before the field: one of the home currency, as so much of the picked one. */
+      one: (home: string) => `1 ${home} =`,
+    },
   },
   list: {
     label: 'Accounts',

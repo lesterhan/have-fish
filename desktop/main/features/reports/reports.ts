@@ -4,6 +4,7 @@ import type { AccountKind } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
 import { isCalendarDate } from '@have-fish/core/calendar-date'
 import { isValidCurrency } from '@have-fish/core/currencies'
+import type { RateDoc } from '@have-fish/core/documents'
 import { format } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { UNSORTED } from '@have-fish/core/own-accounts'
@@ -15,7 +16,7 @@ import {
   poolsOf,
 } from '@have-fish/core/pool'
 import { type Mark, type RateBook, rateBookOf, rateFor } from '@have-fish/core/rate-for'
-import { convert, invert, significant } from '@have-fish/core/rates'
+import { convert, invert, readRate, significant } from '@have-fish/core/rates'
 import { type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import { and, between, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
@@ -88,6 +89,8 @@ const statements = perConnection((orm, db) => ({
 type Reading = {
   pools: Pools
   book: RateBook
+  /** Every live rate document, as the ledger holds it: the day rates are read from these. */
+  rates: readonly RateDoc[]
   /** Every transaction with a posting in another currency, as a row reads it. */
   transactions: IdentifiedTransaction[]
   kindOf: (accountId: string) => AccountKind | undefined
@@ -211,6 +214,30 @@ export function heldCostRowsIn(
   return { ok: true, value: { rows } }
 }
 
+/** The rates the ledger holds for `currency` against home, a day at a time, newest first. */
+export function dayRatesIn(
+  db: Database.Database,
+  { currency }: InputOf<'report.dayRates'>,
+): Outcome<Values['report.dayRates']> {
+  if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
+  const home = homeCurrencyIn(db)
+  const rates: Values['report.dayRates']['rates'] = []
+  for (const doc of readingIn(db, home).rates) {
+    const paired =
+      (doc.from === currency && doc.to === home) || (doc.from === home && doc.to === currency)
+    if (!paired) continue
+    const read = readRate(doc.rate)
+    if (!read.ok) continue
+    const rate = significant(doc.from === home ? read.value : invert(read.value), 4)
+    rates.push({ id: doc.id, date: doc.date, rate, typed: doc.origin.source === 'manual' })
+  }
+  rates.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1
+    return Number(b.typed) - Number(a.typed)
+  })
+  return { ok: true, value: { rates } }
+}
+
 /**
  * The pool and the book for `db`, in `home`: the reading in hand while no write has moved the
  * ledger since it was made, else one read from the whole ledger, which every week then shares.
@@ -244,5 +271,6 @@ function readingOf(found: ReturnType<typeof statements>, home: string): Reading 
     kindOf,
     pools: poolsOf(transactions, kindOf, home),
     book: rateBookOf(docs, home),
+    rates: docs,
   }
 }
