@@ -37,7 +37,7 @@ export type ReportedSpend = {
   uncounted?: Money
 }
 
-/** One arrival the pane lists: what came, what it cost as written, and whether it weighs the rate. */
+/** One arrival the pane lists: what came, what it cost as written, and whether it weighs. */
 export type CostRowWire = {
   /** The transaction it arrived in. */
   id: string
