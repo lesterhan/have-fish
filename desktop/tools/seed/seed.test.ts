@@ -19,7 +19,8 @@ import { describe, expect, onTestFinished, test } from 'vitest'
 import { balancesQuery } from '../../main/features/accounts/accounts'
 import { spendingIn } from '../../main/features/reports/reports'
 import { rateId } from '../../main/ledger/rate-id'
-import type { Shape } from './book'
+import { sumText } from '../../renderer/places/reports/report'
+import { dayMs, type Shape } from './book'
 import { asksHelp, profileNamed, seedInto, seedsFirst, topUp } from './commands'
 import { money, SHAPES } from './guide'
 import { checkSandbox } from './journal'
@@ -268,7 +269,7 @@ describe('the other profiles', () => {
   })
 })
 
-/** A traveller seeded at `today`, and the book it was built from. */
+/** A traveller seeded at `today`, and the same book built again: another device, same entry ids. */
 function seededTraveller(today = TODAY) {
   const where = aSandbox('traveller')
   seedInto(where, 'traveller', { ...at, today })
@@ -287,9 +288,8 @@ function spentIn(where: Where, { start, end }: { start: string; end: string }) {
   }
 }
 
-/** Each placed spend's line in its week's report, by description, with today `today`. */
-function spendsAt(today: string) {
-  const { where, book } = seededTraveller(today)
+/** Each placed spend's line in its week's report, by description. */
+function placedLines({ where, book }: ReturnType<typeof seededTraveller>) {
   const lines = new Map<string, ReturnType<typeof spentIn>[number] | undefined>()
   for (const { entry } of book.placed) {
     if (entry === null) continue
@@ -301,6 +301,9 @@ function spendsAt(today: string) {
   }
   return lines
 }
+
+/** Each placed spend's line in its week's report, by description, with today `today`. */
+const spendsAt = (today: string) => placedLines(seededTraveller(today))
 
 const MARKS = {
   'Airport express': 'exact',
@@ -372,6 +375,25 @@ describe("a traveller's placed spends", () => {
     expect(placed).toHaveLength(12)
     expect(found.sort()).toEqual(placed.sort())
   })
+  test('gives each placed spend a row of its own in its week, and the HRK pair two days', () => {
+    const seeded = seededTraveller()
+    const spent = placedLines(seeded)
+    const byWeek = Map.groupBy(
+      seeded.book.placed.flatMap(({ entry }) => (entry === null ? [] : [entry.final])),
+      (final) => weekOf(final.date).start,
+    )
+    const dayOf = (name: string) =>
+      seeded.book.placed.find((p) => p.entry?.final.description === name)?.entry?.final.date ?? ''
+
+    expect(byWeek.size).toBe(3)
+    for (const [week, finals] of byWeek) {
+      const rows = finals.map((f) => spent.get(f.description)?.category)
+      expect(new Set(rows).size, week).toBe(rows.length)
+    }
+    const [ferry, bakery] = [dayOf('Ferry paid in kuna'), dayOf('Bakery paid in kuna')]
+    expect(ferry).not.toBe(bakery)
+    expect(weekOf(ferry)).toEqual(weekOf(bakery))
+  })
 })
 
 describe("a traveller's rates", () => {
@@ -380,25 +402,34 @@ describe("a traveller's rates", () => {
     expect(codes).toEqual(['CNY', 'EUR', 'GBP', 'MXN', 'USD'])
   })
 
-  test('are fetched every weekday of the year for each code, published that day', () => {
-    const weekdays: string[] = []
-    for (let date = '2025-11-09'; date <= TODAY; date = addDays(date, 1)) {
-      if (date < addDays(weekOf(date).start, 5)) weekdays.push(date)
-    }
-    const fetched = build('traveller').rates.filter((r) => r.origin.source === 'system')
+  test.each([
+    ['a Sunday', '2026-11-08', '2025-11-09', '2026-11-06'],
+    ['a Monday', '2026-11-09', '2025-11-10', '2026-11-09'],
+  ])(
+    'are fetched every weekday of the year to today %s, for each code, published that day',
+    (_, today, first, last) => {
+      const weekdays: string[] = []
+      for (let date = first; date <= today; date = addDays(date, 1)) {
+        if (date < addDays(weekOf(date).start, 5)) weekdays.push(date)
+      }
+      const fetched = build('traveller', { ...at, today }).rates.filter(
+        (r) => r.origin.source === 'system',
+      )
 
-    for (const code of ['USD', 'EUR', 'CNY', 'GBP', 'MXN']) {
-      const ofCode = fetched.filter((r) => r.from === code)
-      expect(
-        ofCode.map((r) => r.date),
-        code,
-      ).toEqual(weekdays)
-      expect(
-        ofCode.filter((r) => r.published !== r.date),
-        code,
-      ).toEqual([])
-    }
-  })
+      expect([weekdays[0], weekdays.at(-1)]).toEqual(['2025-11-10', last])
+      for (const code of ['USD', 'EUR', 'CNY', 'GBP', 'MXN']) {
+        const ofCode = fetched.filter((r) => r.from === code)
+        expect(
+          ofCode.map((r) => r.date),
+          code,
+        ).toEqual(weekdays)
+        expect(
+          ofCode.filter((r) => r.published !== r.date),
+          code,
+        ).toEqual([])
+      }
+    },
+  )
 
   test("one is typed: MXN on the hotel's day", () => {
     const typed = build('traveller').rates.filter((r) => r.origin.source === 'manual')
@@ -479,17 +510,46 @@ describe("a traveller's accounts", () => {
 })
 
 describe("a traveller's guide", () => {
-  test('has a Rates row for each placed state', () => {
-    const { where, book } = seededTraveller()
-    const lines = readFileSync(join(where.root, 'GUIDE.md'), 'utf8').split('\n')
-    const starts = book.placed.map((p) => {
-      const { start, end } = weekOf(p.day)
-      const week = p.entry === null ? 'Accounts' : `${p.week}, ${start} to ${end}`
-      return `| ${week} | ${p.day} | ${p.row} |`
+  test('has a Rates row for each placed state, in the week, day and row the ledger shows it', () => {
+    const seeded = seededTraveller()
+    const lines = readFileSync(join(seeded.where.root, 'GUIDE.md'), 'utf8').split('\n')
+    const spent = placedLines(seeded)
+    const WEEKS = ['This week', 'Last week', 'The week before last']
+    const weeksBack = (date: string) =>
+      (dayMs(weekOf(TODAY).start) - dayMs(weekOf(date).start)) / (7 * 86_400_000)
+    const spends = seeded.book.placed.flatMap(({ entry, state, look }) => {
+      if (entry === null) return []
+      const day = entry.final.date
+      const { start, end } = weekOf(day)
+      const week = `${WEEKS[weeksBack(day)]}, ${start} to ${end}`
+      const row = spent.get(entry.final.description)?.category
+      return [`| ${week} | ${day} | ${row} | ${state} | ${look} |`]
+    })
+    const accounts = [
+      '| Accounts | 2025-11-09 | assets:cash:eur | cost known: 130.00 EUR started at a cost of 162.50 CAD | A euro spend reads as cost: see Souvenir paid in euros |',
+      '| Accounts | 2025-11-09 | assets:cash:jpy | no cost: 50,000 JPY started with none, and no JPY rate in the ledger | A yen spend has no rate: see Ramen paid in yen |',
+      '| Accounts | 2025-11-09 | assets:cash:gbp and liabilities:card:gbp | cash and owed at once | Both under Every balance: the wallet above zero, the card owing |',
+    ]
+    const museum = seeded.book.placed.find((p) => p.entry?.final.description === 'Museum')
+
+    expect(spends).toHaveLength(12)
+    expect([...accounts, ...spends].filter((l) => !lines.includes(l))).toEqual([])
+    expect(museum?.look).toContain(`${spent.get('Museum')?.guess?.from?.date}'s rate`)
+  })
+
+  test('says the looks of a figure with nothing counted in the words the app gives it', () => {
+    const seeded = seededTraveller()
+    const spent = placedLines(seeded)
+    const looks = ['Manga paid in leftover yen', 'Ramen paid in yen'].map((name) => {
+      const placed = seeded.book.placed.find((p) => p.entry?.final.description === name)
+      const uncounted = spent.get(name)?.uncounted
+      if (placed === undefined || uncounted === undefined) throw new Error(`no ${name}`)
+      const one = { currency: uncounted.currency, cents: cents(uncounted.amount) }
+      return { look: placed.look, said: `\`${sumText(0, [one], 'CAD')}\` alone` }
     })
 
-    expect(starts).toHaveLength(15)
-    expect(starts.filter((s) => !lines.some((l) => l.startsWith(s)))).toEqual([])
+    expect(looks).toHaveLength(2)
+    for (const { look, said } of looks) expect(look.startsWith(said), look).toBe(true)
   })
 
   test('a year has no rate and no Rates section', () => {

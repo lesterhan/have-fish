@@ -5,7 +5,7 @@
 import type { AccountKind } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
 import { addDays, weekOf } from '@have-fish/core/calendar-date'
-import type { Book, Leg, Meta, Placed } from './book'
+import { type Book, dayMs, type Entry, type Shape } from './book'
 import { CHEQUING, FX, OPENING_PATH, VISA } from './moves'
 import { convert, type Rated, rateOn } from './rates'
 
@@ -58,7 +58,7 @@ const EVERYDAY = [
   ['expenses:transit', 'Transit'],
 ] as const
 
-const CASH_FOREIGN: Meta = { shape: 'cash-foreign' }
+const DAY_MS = 86_400_000
 
 /** A year of travel ending `today`, each rate state placed on purpose. Answers its first day. */
 export function travel(book: Book, today: string): string {
@@ -67,16 +67,16 @@ export function travel(book: Book, today: string): string {
   const lastWeek = addDays(thisWeek, -7)
   const before = addDays(thisWeek, -14)
 
-  openAccounts(book, start)
-  live(book, start, before)
-  fetchRates(book, start, today)
+  openTravellerAccounts(book, start)
+  liveUntil(book, start, before)
+  weekdayRates(book, start, today)
   placeWeekBefore(book, before)
   placeLastWeek(book, lastWeek)
   placeThisWeek(book, today)
   return start
 }
 
-function openAccounts(book: Book, start: string) {
+function openTravellerAccounts(book: Book, start: string) {
   for (const [path, kind, currency, cents] of ACCOUNTS) {
     book.open(path, kind, currency, start)
     if (cents === null) continue
@@ -122,7 +122,7 @@ function openAccounts(book: Book, start: string) {
 }
 
 /** Pay, rent, the card paid off, a spend each day at home, and the trips: up to `before`. */
-function live(book: Book, start: string, before: string) {
+function liveUntil(book: Book, start: string, before: string) {
   for (let date = start; date < before; date = addDays(date, 1)) {
     const day = Number(date.slice(8, 10))
     if (day === 1) {
@@ -159,12 +159,10 @@ function live(book: Book, start: string, before: string) {
         )
       }
     }
-    const trip = TRIPS.find((t) => {
-      const first = addDays(before, t.from)
-      return first <= date && date <= addDays(first, 6)
-    })
+    const fromBefore = (dayMs(date) - dayMs(before)) / DAY_MS
+    const trip = TRIPS.find((t) => t.from <= fromBefore && fromBefore <= t.from + 6)
     if (trip === undefined) everyday(book, date)
-    else onTrip(book, trip, date, addDays(before, trip.from))
+    else onTrip(book, trip, date, fromBefore - trip.from)
   }
 }
 
@@ -178,11 +176,10 @@ function everyday(book: Book, date: string) {
   ])
 }
 
-/** A trip's day: money changed on its first two days, then lunch, from the wallet or the card. */
-function onTrip(book: Book, trip: Trip, date: string, first: string) {
+/** A trip's day `n`: money changed on its first two days, then lunch, from wallet or card. */
+function onTrip(book: Book, trip: Trip, date: string, n: number) {
   const { currency } = trip
   const wallet = `assets:cash:${currency.toLowerCase()}`
-  const n = (Date.parse(date) - Date.parse(first)) / 86_400_000
   // The yen trip draws on the yen it started with, so yen never has a known cost.
   if (currency !== 'JPY' && n === 0)
     exchange(book, date, [CHEQUING, 40_000, 'CAD'], [wallet, currency])
@@ -197,7 +194,7 @@ function onTrip(book: Book, trip: Trip, date: string, first: string) {
       ['expenses:travel', trip.cents, currency],
       [from, -trip.cents, currency],
     ],
-    onCard ? { shape: 'spend' } : CASH_FOREIGN,
+    { shape: onCard ? 'spend' : 'cash-foreign' },
   )
 }
 
@@ -223,61 +220,73 @@ function exchange(
 }
 
 /** Each quoted code's rate on each weekday, as the service publishes them. */
-function fetchRates(book: Book, start: string, today: string) {
+function weekdayRates(book: Book, start: string, today: string) {
   for (let date = start; date <= today; date = addDays(date, 1)) {
     if (date >= addDays(weekOf(date).start, 5)) continue
     for (const code of FETCHED) book.addRate(date, code, rateOn(code, date).toFixed(6), 'system')
   }
 }
 
-/** A spend placed on purpose, and its row in the guide. */
-function place(
-  book: Book,
-  week: string,
-  [date, description, legs, meta]: [string, string, readonly Leg[], Meta],
-  state: string,
-  look: string,
-) {
-  const entry = book.add(date, description, legs, meta)
-  const category = legs[0]?.[0] ?? ''
-  const placed: Placed = { week, day: date, row: nameOf(category), state, look, entry }
-  book.placed.push(placed)
+/** What the guide says of a placed spend: its week, its state, and what the app shows. */
+type Said = { week: string; state: string; look: string }
+
+/** A spend placed on purpose: `entry`, in `category`'s row of the guide. */
+function place(book: Book, entry: Entry, category: string, { week, state, look }: Said) {
+  book.placed.push({ week, day: entry.final.date, row: nameOf(category), state, look, entry })
 }
 
-/** A spend from a wallet into a category, in the wallet's currency. */
-const fromWallet = (
-  date: string,
-  description: string,
-  wallet: string,
-  category: string,
-  cents: number,
-  currency: string,
-): [string, string, readonly Leg[], Meta] => [
-  date,
-  description,
-  [
+/** A spend of one currency, from a wallet unless it says otherwise. */
+type Spend = {
+  date: string
+  description: string
+  from: string
+  category: string
+  cents: number
+  currency: string
+  shape?: Shape
+}
+
+/** Adds `spend` and places it as `said`. */
+function placeSpend(book: Book, spend: Spend, said: Said) {
+  const { date, description, from, category, cents, currency, shape = 'cash-foreign' } = spend
+  const legs: [string, number, string][] = [
     [category, cents, currency],
-    [wallet, -cents, currency],
-  ],
-  CASH_FOREIGN,
-]
+    [from, -cents, currency],
+  ]
+  place(book, book.add(date, description, legs, { shape }), category, said)
+}
 
 function placeWeekBefore(book: Book, before: string) {
   const week = 'The week before last'
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(addDays(before, 1), 'Ferry paid in kuna', HRK_CASH, 'expenses:fun', 4_000, 'HRK'),
-    'missing: HRK on two days of one week',
-    "The week's figure: Fetch rates, then Allow this once: one HRK line names both days, " +
-      '`The service has no HRK rate within a week of …`, with Use it; Use it writes both',
+    {
+      date: addDays(before, 1),
+      description: 'Ferry paid in kuna',
+      from: HRK_CASH,
+      category: 'expenses:fun',
+      cents: 4_000,
+      currency: 'HRK',
+    },
+    {
+      week,
+      state: 'missing: HRK on two days of one week',
+      look:
+        "The week's figure: Fetch rates, then Allow this once: one HRK line names both days, " +
+        '`The service has no HRK rate within a week of …`, with Use it; Use it writes both',
+    },
   )
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(addDays(before, 3), 'Bakery paid in kuna', HRK_CASH, 'expenses:fun', 1_200, 'HRK'),
-    'missing: the second HRK day',
-    'Named with the ferry, in one line',
+    {
+      date: addDays(before, 3),
+      description: 'Bakery paid in kuna',
+      from: HRK_CASH,
+      category: 'expenses:fun',
+      cents: 1_200,
+      currency: 'HRK',
+    },
+    { week, state: 'missing: the second HRK day', look: 'Named with the ferry, in one line' },
   )
 }
 
@@ -285,100 +294,163 @@ function placeLastWeek(book: Book, lastWeek: string) {
   const week = 'Last week'
   const day = (n: number) => addDays(lastWeek, n)
   exchange(book, lastWeek, [USD_BANK, 30_000, 'USD'], [MXN_CASH, 'MXN'])
-  place(
+  placeSpend(
     book,
-    week,
-    [
-      lastWeek,
-      'Airport express',
-      [
-        ['expenses:transit', 2_400, 'CAD'],
-        [VISA, -2_400, 'CAD'],
-      ],
-      { shape: 'spend' },
-    ],
-    'exact: in CAD',
-    '24.00, with no line under it',
+    {
+      date: lastWeek,
+      description: 'Airport express',
+      from: VISA,
+      category: 'expenses:transit',
+      cents: 2_400,
+      currency: 'CAD',
+      shape: 'spend',
+    },
+    { week, state: 'exact: in CAD', look: '24.00, with no line under it' },
   )
-  place(
-    book,
-    week,
+  const dinner = book.add(
+    day(1),
+    'Dinner in Roma Norte',
     [
-      day(1),
-      'Dinner in Roma Norte',
-      [
-        ['expenses:dining', 85_000, 'MXN'],
-        [FX, -85_000, 'MXN'],
-        [FX, 6_340, 'CAD'],
-        [VISA, -6_340, 'CAD'],
-      ],
-      { shape: 'card-foreign' },
+      ['expenses:dining', 85_000, 'MXN'],
+      [FX, -85_000, 'MXN'],
+      [FX, 6_340, 'CAD'],
+      [VISA, -6_340, 'CAD'],
     ],
-    'exact: 850.00 MXN on the CAD card, charged 63.40 CAD',
-    '63.40, with no line under it',
+    { shape: 'card-foreign' },
   )
-  place(
-    book,
+  place(book, dinner, 'expenses:dining', {
     week,
-    fromWallet(day(2), 'Market in Coyoacán', MXN_CASH, 'expenses:groceries', 38_000, 'MXN'),
-    'estimate: the rate fetched that day',
-    'A dashed line, muted',
+    state: 'exact: 850.00 MXN on the CAD card, charged 63.40 CAD',
+    look: '63.40, with no line under it',
+  })
+  placeSpend(
+    book,
+    {
+      date: day(2),
+      description: 'Market in Coyoacán',
+      from: MXN_CASH,
+      category: 'expenses:groceries',
+      cents: 38_000,
+      currency: 'MXN',
+    },
+    { week, state: 'estimate: the rate fetched that day', look: 'A dashed line, muted' },
   )
   book.addRate(day(3), 'MXN', '0.0742', 'manual')
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(day(3), 'Hotel in Roma Norte', MXN_CASH, 'expenses:lodging', 240_000, 'MXN'),
-    'mine: 0.0742, typed for that day',
-    '178.08, with no line under it',
+    {
+      date: day(3),
+      description: 'Hotel in Roma Norte',
+      from: MXN_CASH,
+      category: 'expenses:lodging',
+      cents: 240_000,
+      currency: 'MXN',
+    },
+    { week, state: 'mine: 0.0742, typed for that day', look: '178.08, with no line under it' },
   )
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(day(4), 'Souvenir paid in euros', EUR_CASH, 'expenses:gifts', 1_250, 'EUR'),
-    'cost: what the euros cost',
-    'No line under it',
+    {
+      date: day(4),
+      description: 'Souvenir paid in euros',
+      from: EUR_CASH,
+      category: 'expenses:gifts',
+      cents: 1_250,
+      currency: 'EUR',
+    },
+    { week, state: 'cost: what the euros cost', look: 'No line under it' },
   )
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(day(5), 'Museum', MXN_CASH, 'expenses:fun', 12_000, 'MXN'),
-    'borrowed: no rate on a Saturday',
-    `A wavy line in the error's colour; clicked, it borrows ${day(4)}'s rate`,
+    {
+      date: day(5),
+      description: 'Museum',
+      from: MXN_CASH,
+      category: 'expenses:fun',
+      cents: 12_000,
+      currency: 'MXN',
+    },
+    {
+      week,
+      state: 'borrowed: no rate on a Saturday',
+      look: `A wavy line in the error's colour; clicked, it borrows ${day(4)}'s rate`,
+    },
   )
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(day(6), 'Manga paid in leftover yen', JPY_CASH, 'expenses:books', 120_000, 'JPY'),
-    'missing: no JPY rate on any day',
-    '`+ 1,200 JPY` under it, and nothing counted; clicked, `JPY · no rate on any day`',
+    {
+      date: day(6),
+      description: 'Manga paid in leftover yen',
+      from: JPY_CASH,
+      category: 'expenses:books',
+      cents: 120_000,
+      currency: 'JPY',
+    },
+    {
+      week,
+      state: 'missing: no JPY rate on any day',
+      look:
+        "`1,200 JPY` alone, with nothing counted, wavy in the error's colour; clicked, " +
+        '`JPY · no rate on any day`',
+    },
   )
 }
 
 function placeThisWeek(book: Book, today: string) {
   const week = 'This week'
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(today, 'Ramen paid in yen', JPY_CASH, 'expenses:dining', 150_000, 'JPY'),
-    'missing: no JPY rate on any day',
-    "`+ 1,500 JPY` under it. Fetch rates, Allow this once with the network off: `The app couldn't " +
-      'reach the rate service. Try again later, or type it.` Type 0.0091 for JPY: 13.65',
+    {
+      date: today,
+      description: 'Ramen paid in yen',
+      from: JPY_CASH,
+      category: 'expenses:dining',
+      cents: 150_000,
+      currency: 'JPY',
+    },
+    {
+      week,
+      state: 'missing: no JPY rate on any day',
+      look:
+        "`1,500 JPY` alone, with nothing counted, wavy in the error's colour. Fetch rates, Allow " +
+        "this once with the network off: `The app couldn't reach the rate service. Try again " +
+        'later, or type it.` Type 0.0091 for JPY: 13.65',
+    },
   )
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(today, 'Market paid in kuna', HRK_CASH, 'expenses:groceries', 7_500, 'HRK'),
-    'missing: the service stopped HRK at the end of 2022',
-    'Fetch rates, Allow this once: `The service has no HRK rate within a week of …. Its last, ' +
-      'from …, is ….`, with Use it under it',
+    {
+      date: today,
+      description: 'Market paid in kuna',
+      from: HRK_CASH,
+      category: 'expenses:groceries',
+      cents: 7_500,
+      currency: 'HRK',
+    },
+    {
+      week,
+      state: 'missing: the service stopped HRK at the end of 2022',
+      look:
+        'Fetch rates, Allow this once: `The service has no HRK rate within a week of …. Its ' +
+        'last, from …, is ….`, with Use it under it',
+    },
   )
-  place(
+  placeSpend(
     book,
-    week,
-    fromWallet(today, 'Bubble tea paid in NTD', NTD_CASH, 'expenses:snacks', 30_000, 'NTD'),
-    'missing: the service never quotes NTD',
-    'Fetch rates, Allow this once: `The service has no NTD rate for this day. Type it.`, and no ' +
-      'Use it',
+    {
+      date: today,
+      description: 'Bubble tea paid in NTD',
+      from: NTD_CASH,
+      category: 'expenses:snacks',
+      cents: 30_000,
+      currency: 'NTD',
+    },
+    {
+      week,
+      state: 'missing: the service never quotes NTD',
+      look:
+        'Fetch rates, Allow this once: `The service has no NTD rate for this day. Type it.`, ' +
+        'and no Use it',
+    },
   )
 }
