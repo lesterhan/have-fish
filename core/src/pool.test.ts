@@ -656,7 +656,11 @@ describe('where a currency’s cost comes from', () => {
   })
 
   it('drops an arrival of unknown cost once its money has run out', () => {
-    const ofUnknown = [unknownStart, spend('2026-11-02', 3000), earned('2026-11-03', 2000)]
+    const ofUnknown = [
+      startedAt('2026-11-01', 'w', 'EUR', 3000),
+      spend('2026-11-02', 3000),
+      earned('2026-11-03', 2000),
+    ]
     expect(rows(ofUnknown, 'EUR', '2026-11-03')).toEqual([
       {
         id: 't3',
@@ -740,7 +744,8 @@ describe('where a currency’s cost comes from', () => {
   })
 
   it('lists nothing for the home currency', () => {
-    expect(rows([exchange], 'CAD', '2026-10-27')).toEqual([])
+    const inHome = [exchange, tx('2026-10-27', leg('c', 500, 'CAD'), leg('i', -500, 'CAD'))]
+    expect(rows(inHome, 'CAD', '2026-10-27')).toEqual([])
   })
 
   it('shows a card started owing as the row its rate comes from', () => {
