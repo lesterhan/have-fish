@@ -2,7 +2,7 @@
 
 import { cents, format } from '@have-fish/core/money'
 import { copy } from '../../../copy'
-import type { ListedAccount } from '../../../shared/commands'
+import type { DayRateWire, ListedAccount } from '../../../shared/commands'
 import { moneyParts, rateWords } from '../../format'
 import type { Ask } from '../../ledger/query'
 
@@ -79,4 +79,15 @@ export function loadCostRows(
   input: { currency: string; date: string },
 ) {
   return ask('report.costRows', input)
+}
+
+/** A day rate as its row reads after its day: `1 CAD = 0.6897 EUR · fetched`. */
+export function dayRateWords(entry: DayRateWire, home: string, currency: string): string {
+  const words = copy.accounts.currencies.rates
+  return `${rateWords(home, entry.rate, currency)} · ${entry.typed ? words.typed : words.fetched}`
+}
+
+/** What DayRates' query loads: the rates the ledger holds for the picked currency. */
+export function loadDayRates(ask: Ask<'report.dayRates'>, currency: string) {
+  return ask('report.dayRates', { currency })
 }

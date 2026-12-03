@@ -16,6 +16,7 @@ const SAMPLES: { [N in CommandName]?: InputOf<N> } = {
   'settings.rates.get': {},
   'settings.rates.set': { on: true },
   'home.get': {},
+  'report.dayRates': { currency: 'EUR' },
   'clipboard.copy': { text: 'Groceries 12.50' },
 }
 

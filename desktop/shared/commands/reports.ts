@@ -1,4 +1,5 @@
-// What a report asks of main: what went where over some days, and what each currency cost me.
+// What a report asks of main: what went where over some days, what each currency cost me, and the
+// rates it holds for a day.
 
 import type { Mark } from '@have-fish/core/rate-for'
 import { z } from 'zod'
@@ -12,6 +13,8 @@ export const reportInputs = {
   'report.costs': z.strictObject({ date }),
   /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
   'report.costRows': z.strictObject({ currency: z.string(), date }),
+  /** The rates the ledger holds for `currency` against home, newest day first. */
+  'report.dayRates': z.strictObject({ currency: z.string() }),
 }
 
 /** Why a spend's rate is a guess: its day and currency, and the day it borrowed from. */
@@ -52,6 +55,17 @@ export type CostRowWire = {
   costed: boolean
 }
 
+/** A rate the pane lists: its day, one of home in the currency asked, and where it came from. */
+export type DayRateWire = {
+  /** The rate document's. */
+  id: string
+  date: string
+  /** One of home in the currency asked, to four figures: `0.6897`. */
+  rate: string
+  /** I typed it; else it was fetched. */
+  typed: boolean
+}
+
 export interface ReportValues {
   /**
    * In the home currency, `currency`, oldest day first: each spend in another currency at the best
@@ -63,4 +77,6 @@ export interface ReportValues {
   'report.costs': { costs: { currency: string; rate: string | null }[] }
   /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
   'report.costRows': { rows: CostRowWire[] }
+  /** The rates the ledger holds for `currency` against home, newest day first. */
+  'report.dayRates': { rates: DayRateWire[] }
 }

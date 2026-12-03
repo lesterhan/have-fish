@@ -11,7 +11,7 @@
     back: string
     onback: () => void
     title?: Snippet | undefined
-    /** Its last part, a list, takes the height under the heading and scrolls itself. */
+    /** Its last part takes the height under the heading, and a list there scrolls itself. */
     fill?: boolean
     children: Snippet
   }
@@ -45,7 +45,7 @@
     display: none;
   }
 
-  /* A list last: it takes what the heading leaves, and scrolls itself. */
+  /* Its last part takes what the heading leaves; a list there scrolls itself. */
   .pane.fill {
     display: flex;
     flex-direction: column;

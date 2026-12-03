@@ -1,7 +1,7 @@
 <script lang="ts">
   // The arrivals the picked currency's cost comes from, beside the list: each with its day, what
   // arrived and what it cost, and marked where that cost is a guess. A click or Enter on one shows
-  // its transaction in the Ledger.
+  // its transaction in the Ledger. Under them, the rates the ledger holds for it, a day at a time.
   import { copy } from '../../../copy'
   import { todayIn } from '../../format'
   import { homeCurrency } from '../../home.svelte'
@@ -13,6 +13,7 @@
   import Money from '../../parts/Money.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Pane from '../../parts/Pane.svelte'
+  import DayRates from './DayRates.svelte'
   import { type CurrencyLine, loadCostRows, titleWords } from './currencies'
 
   type Props = {
@@ -64,35 +65,46 @@
   {#snippet title()}{titleWords(line, homeCurrency.code)}{/snippet}
 
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
-  <Listbox
-    items={answered}
-    idOf={(row) => row.id}
-    {active}
-    label={words.rows}
-    idPrefix="cost"
-    columns="minmax(0, 1fr)"
-    {onkey}
-    onactive={(id) => (chosen = id)}
-    onpick={(id) => {
-      chosen = id
-      showInLedger(id)
-    }}
-  >
-    {#snippet row(cost)}
-      <span
-        ><Day date={cost.date} />{' · '}{#if cost.start}{words.start}{' · '}{/if}<Money
-          of={cost.got}
-          code
-        />{#if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<span
-            class="guessed"
-            data-look="guessed">{copy.accounts.currencies.unknown}</span
-          >{/if}</span
-      >
-    {/snippet}
-  </Listbox>
+  <div class="lists">
+    <Listbox
+      items={answered}
+      idOf={(row) => row.id}
+      {active}
+      label={words.rows}
+      idPrefix="cost"
+      columns="minmax(0, 1fr)"
+      {onkey}
+      onactive={(id) => (chosen = id)}
+      onpick={(id) => {
+        chosen = id
+        showInLedger(id)
+      }}
+    >
+      {#snippet row(cost)}
+        <span
+          ><Day date={cost.date} />{' · '}{#if cost.start}{words.start}{' · '}{/if}<Money
+            of={cost.got}
+            code
+          />{#if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<span
+              class="guessed"
+              data-look="guessed">{copy.accounts.currencies.unknown}</span
+            >{/if}</span
+        >
+      {/snippet}
+    </Listbox>
+    <DayRates {code} {shown} />
+  </div>
 </Pane>
 
 <style>
+  /* The cost rows take their height, up to half of what's here; the day rates take the rest. */
+  .lists {
+    display: grid;
+    grid-template-rows: fit-content(50%) minmax(0, 1fr);
+    gap: var(--space-3);
+    min-height: 0;
+  }
+
   .guessed {
     text-decoration: underline wavy var(--color-error);
   }
