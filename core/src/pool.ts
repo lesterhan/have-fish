@@ -71,6 +71,8 @@ type Running = {
   known: number
   unknown: number
   borrowed: BorrowedWorth | null
+  /** Whether the average holds money I bought, which keeps its rate once spent. */
+  bought: boolean
 }
 
 /**
@@ -408,11 +410,11 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       let held: number
       if (move.paid !== null) {
         const paid = move.paid
-        held = arriveAtCost(running, move.currency, move.cents, BigInt(paid.cents) * SCALE, null)
+        held = arriveAtCost(running, move.currency, move.cents, BigInt(paid.cents) * SCALE, null, true)
       } else if (move.worth !== null) {
         const { rate, borrowed } = move.worth
         const cost = half(BigInt(move.cents) * SCALE * rate.num, rate.den)
-        held = arriveAtCost(running, move.currency, move.cents, cost, borrowed)
+        held = arriveAtCost(running, move.currency, move.cents, cost, borrowed, false)
       } else {
         figures.unknown += move.cents
         // Only what it holds above what is owed: a refund that settles a debt holds nothing.
@@ -435,6 +437,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       // The two currencies move in one step: the share of what arrived bought with known-cost
       // money carries its cost, and the rest is of unknown cost.
       const from = runningOf(running, move.from)
+      endWorth(from)
       const taken = Math.min(move.out, from.known)
       from.known -= taken
       from.unknown -= move.out - taken
@@ -451,6 +454,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
               bought,
               half(BigInt(taken) * SCALE * rate.num, rate.den),
               from.borrowed,
+              from.bought,
             )
           : 0
       const share = move.into - bought
@@ -490,6 +494,7 @@ function arriveAtCost(
   cents: number,
   cost: bigint,
   borrowed: BorrowedWorth | null,
+  bought: boolean,
 ): number {
   const figures = runningOf(running, currency)
   const owed = figures.unknown < 0 ? Math.min(cents, -figures.unknown) : 0
@@ -497,13 +502,14 @@ function arriveAtCost(
   const left = cents - owed
 
   if (left === 0) {
-    // All of it paid off what I owed, so none of it is held: its rate is the currency's only
-    // where it has none yet, as a debt's start sets it.
-    if (figures.rate === null) {
+    // All of it paid off what I owed, so none of it is held: money I bought sets the rate where
+    // the currency has none, as a debt's start does; money I didn't buy sets none.
+    if (figures.rate === null && bought) {
       const bottom = BigInt(cents) * SCALE
       const divisor = gcd(cost, bottom)
       figures.rate = { num: cost / divisor, den: bottom / divisor }
       figures.borrowed = borrowed
+      figures.bought = true
     }
     return 0
   }
@@ -519,13 +525,23 @@ function arriveAtCost(
   figures.rate = { num: top / divisor, den: bottom / divisor }
   // A borrowed worth marks the average while it is in it, the first one named.
   figures.borrowed = startsOver ? borrowed : (figures.borrowed ?? borrowed)
+  figures.bought = startsOver ? bought : figures.bought || bought
   figures.known += left
   return left
+}
+
+/** An average made only of money I didn't buy ends once none of it is held: its rate and mark go. */
+function endWorth(figures: Running): void {
+  if (figures.known === 0 && !figures.bought) {
+    figures.rate = null
+    figures.borrowed = null
+  }
 }
 
 /** `cents` leave: what is of known cost first, then what is of unknown cost. */
 function depart(running: Map<string, Running>, currency: string, cents: number): void {
   const figures = runningOf(running, currency)
+  endWorth(figures)
   const taken = Math.min(cents, figures.known)
   figures.known -= taken
   figures.unknown -= cents - taken
@@ -535,7 +551,7 @@ function depart(running: Map<string, Running>, currency: string, cents: number):
 function runningOf(running: Map<string, Running>, currency: string): Running {
   const found = running.get(currency)
   if (found !== undefined) return found
-  const started: Running = { rate: null, known: 0, unknown: 0, borrowed: null }
+  const started: Running = { rate: null, known: 0, unknown: 0, borrowed: null, bought: false }
   running.set(currency, started)
   return started
 }

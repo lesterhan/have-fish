@@ -412,6 +412,44 @@ describe("money I didn't buy", () => {
       guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
     })
   })
+
+  test('an income’s worth ends with the income, and the next spend reads its day', () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    made.rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+    const gone = made.spend('100', 'food', '2026-11-03', purse.id)
+    made.rate({ date: '2026-11-06', from: 'EUR', to: 'CAD', rate: '1.50' })
+    const later = made.spend('50', 'food', '2026-11-06', purse.id)
+
+    expect(spentById(made, gone)).toEqual({
+      id: gone,
+      category: 'food',
+      amount: '145.00',
+      mark: 'cost',
+    })
+    expect(spentById(made, later)).toEqual({ id: later, category: 'food', amount: '75.00', mark: 'mine' })
+  })
+
+  test('a refund that only paid a card’s debt doesn’t price a later spend', () => {
+    const made = setup()
+    const card = made.account('visa-gbp', 'card', 'GBP')
+    made.spend('100', 'food', '2026-03-01', card.id)
+    const food = anAccount({ path: 'expenses:food', kind: 'category' })
+    const refund = aSpend(food.id, card.id, '10.00', {
+      date: '2026-03-02',
+      postings: [
+        { accountId: card.id, amount: '10.00', currency: 'GBP' },
+        { accountId: food.id, amount: '-10.00', currency: 'GBP' },
+      ],
+    })
+    ok(applyLocal(made.ledger, [food, refund], NOW))
+    made.rate({ date: '2026-03-02', from: 'GBP', to: 'CAD', rate: '1.72' })
+    made.rate({ date: '2026-11-06', from: 'GBP', to: 'CAD', rate: '1.80' })
+    const id = made.spend('50', 'food', '2026-11-06', card.id)
+
+    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '90.00', mark: 'mine' })
+  })
 })
 
 describe('in the home currency the ledger chose', () => {
