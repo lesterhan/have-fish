@@ -657,7 +657,7 @@ describe('money I didn’t buy', () => {
     expect(held.borrowed).toEqual(BORROWED)
   })
 
-  it('known money at zero is no start over', () => {
+  it('the spend that empties borrowed worth keeps its mark, and the next finds no rate', () => {
     const all = pools(
       [earned('2026-11-02', 10000), spend('2026-11-03', 10000), spend('2026-11-04', 2000)],
       BORROWED_WORTH,
