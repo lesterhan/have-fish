@@ -893,6 +893,24 @@ describe('where a currency’s cost comes from', () => {
     ])
   })
 
+  it('shows a carry that paid a debt and set the rate', () => {
+    const toYen = [
+      boughtWithCad('2026-11-01', 'w', 'EUR', 5000, 6250),
+      tx('2026-11-02', leg('v', -2000000, 'JPY'), leg('o', 2000000, 'JPY')),
+      carriedInto('2026-11-03', 5000, 800000),
+    ]
+    expect(rows(toYen, 'JPY', '2026-11-03')).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-03',
+        got: { currency: 'JPY', cents: 800000 },
+        paid: { currency: 'EUR', cents: 5000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
   it('shows a carry whose known yen paid a debt as of unknown cost', () => {
     const toYen = [
       boughtWithCad('2026-11-01', 'w', 'EUR', 5000, 6250),

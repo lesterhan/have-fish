@@ -389,7 +389,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
         currency: move.to,
         held: kept + Math.max(0, Math.min(share, to.unknown)),
         costed: weighs,
-        restart: weighs && (open || empty),
+        restart: weighs && empty,
       }
     }
     case 'depart': {
