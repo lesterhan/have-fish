@@ -2,11 +2,13 @@
 
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
+import { copy } from '../copy'
 import { todayIn } from '../renderer/format'
 import {
   addAccountStarting,
   aHome,
   CURRENCIES_PANEL,
+  CURRENCY_PANE,
   chooseCurrencies,
   currencyRows,
   currencyTitle,
@@ -16,18 +18,15 @@ import {
   shownDay,
 } from './app'
 
-/** The picked currency's pane, which slides over the list in a narrow window. */
-const CURRENCY = 'role=region[name="The currency"s]'
-
-/** Whether the pane is what shows at the first line's middle: it is drawn over the list. */
-const overTheList = (page: Page) =>
-  page.evaluate(() => {
-    const line = document.querySelector('#accounts-panel-currencies [role=option]')
-    if (line === null) return false
-    const { x, y, width, height } = line.getBoundingClientRect()
-    const on = document.elementFromPoint(x + width / 2, y + height / 2)
-    return on?.closest('section')?.getAttribute('aria-label') === 'The currency'
-  })
+/** Whether the pane `label` is what shows at the first line's middle: it is drawn over the list. */
+const overTheList = (page: Page, label: string) =>
+  listedCurrencies(page)
+    .first()
+    .evaluate((line, name) => {
+      const { x, y, width, height } = line.getBoundingClientRect()
+      const on = document.elementFromPoint(x + width / 2, y + height / 2)
+      return on?.closest('section')?.getAttribute('aria-label') === name
+    }, label)
 
 describe('the Currencies tab', () => {
   test('a fresh ledger: the panel’s first line is the home currency', async () => {
@@ -173,15 +172,15 @@ describe('the Currencies tab', () => {
     await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '130', '162.50')
     await chooseCurrencies(page)
 
-    const pane = page.locator(CURRENCY)
+    const pane = page.locator(CURRENCY_PANE)
     await expect.poll(() => pane.isVisible()).toBe(false)
 
     await listedCurrencies(page).first().click()
     await expect.poll(() => pane.isVisible()).toBe(true)
     await expect.poll(() => currencyTitle(page).isVisible()).toBe(true)
-    await expect.poll(() => overTheList(page)).toBe(true)
+    await expect.poll(() => overTheList(page, copy.accounts.currencies.pane.label)).toBe(true)
 
-    await page.click(`${CURRENCY} >> role=button[name="Back to the currencies"s]`)
+    await page.click(`${CURRENCY_PANE} >> role=button[name="Back to the currencies"s]`)
 
     await expect.poll(() => pane.isVisible()).toBe(false)
     await expect.poll(() => listedCurrencies(page).first().isVisible()).toBe(true)

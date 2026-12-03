@@ -179,7 +179,7 @@ export const homeLine = (page: Page) =>
   page.locator(`${CURRENCIES_PANEL} >> text=is your home currency`)
 
 /** The picked currency's pane, titled with its rate. */
-const CURRENCY_PANE = 'role=region[name="The currency"s]'
+export const CURRENCY_PANE = 'role=region[name="The currency"s]'
 
 /** What the pane is titled: `EUR · 1 CAD = 0.7619 EUR`. */
 export const currencyTitle = (page: Page) => page.locator(`${CURRENCY_PANE} >> role=heading`)

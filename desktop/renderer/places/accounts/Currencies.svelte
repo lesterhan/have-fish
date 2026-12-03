@@ -110,7 +110,11 @@
       </Listbox>
     </div>
     <div class="pane">
-      {#if line}<CurrencyPane {line} {shown} {open} onback={closePane} />{/if}
+      {#if line}
+        {#key picked}
+          <CurrencyPane {line} {shown} {open} onback={closePane} />
+        {/key}
+      {/if}
     </div>
   {/if}
 </div>

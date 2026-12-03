@@ -25,7 +25,9 @@
 
   const words = copy.accounts.currencies.pane
   const rows = query(window.haveFish, ['report.costRows'], loadCostRows)
-  $effect(() => rows.set({ currency: line.currency, date: todayIn() }))
+  /** The code picked: a write rebuilding the lines leaves it the same, so its query isn't asked again. */
+  const code = $derived(line.currency)
+  $effect(() => rows.set({ currency: code, date: todayIn() }))
   $effect(() => rows.start())
   $effect(() => rows.show(shown))
 
