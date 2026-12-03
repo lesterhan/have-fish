@@ -34,7 +34,7 @@ const overTheList = (page: Page, label: string) =>
       return on?.closest('section')?.getAttribute('aria-label') === name
     }, label)
 
-/** A fresh app on the Currencies tab, with two euro starts: 130 EUR for 162.50 CAD, then 70 for 100. */
+/** A fresh app on the Currencies tab, with two euro starts: 130 EUR for 162.50 CAD, then 70. */
 async function twoEuroStarts(): Promise<Running> {
   const running = await launch(aHome())
   const { page, press } = running
