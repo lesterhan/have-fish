@@ -156,9 +156,7 @@ export function spendingIn(
   return { ok: true, value: { currency: home, spent } }
 }
 
-/**
- * What each currency but home cost me on `date`, as how much of it one of home bought.
- */
+/** What each currency but home cost me on `date`, as how much of it one of home bought. */
 export function heldCostsIn(
   db: Database.Database,
   { date }: InputOf<'report.costs'>,

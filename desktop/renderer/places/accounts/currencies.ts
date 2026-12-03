@@ -1,4 +1,4 @@
-// The Currencies tab's lines: what each currency I hold is worth in the home currency.
+// The Currencies tab's lines: what each currency I hold comes to, and what it cost me.
 
 import { cents, format } from '@have-fish/core/money'
 import { copy } from '../../../copy'
@@ -48,7 +48,7 @@ export function currencyLines(
 
 /** A line as it reads: `EUR · 130.00 across 2 accounts · 1 CAD = 0.8 EUR`. */
 export function lineWords(line: CurrencyLine, home: string): string {
-  const { figure } = moneyParts(format(line.cents), line.currency, { home })
+  const { figure } = moneyParts(format(line.cents), line.currency)
   const held = line.owed
     ? copy.accounts.currencies.owed(line.currency, figure, line.count)
     : copy.accounts.currencies.held(line.currency, figure, line.count)

@@ -7,11 +7,12 @@ import {
   ADD_ACCOUNT,
   aHome,
   BACK,
-  CURRENCIES_PANEL,
   CURRENCIES_TAB,
+  chooseCurrencies,
   focusedIn,
   focusedTab,
   launch,
+  listedCurrencies,
   openChip,
   openSelected,
   PANE,
@@ -57,12 +58,6 @@ async function boxOf(page: Page, target: string) {
   const box = await page.locator(target).boundingBox()
   if (box === null) throw new Error(`${target} has no box to measure`)
   return box
-}
-
-/** Currencies chosen, as a person clicks its tab; a failure while it isn't. */
-async function chooseCurrencies(page: Page) {
-  await page.click(CURRENCIES_TAB)
-  await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
 }
 
 describe('the places', () => {
@@ -165,7 +160,7 @@ describe('the tabs', () => {
 
     await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
     await expect
-      .poll(() => page.locator(`${CURRENCIES_PANEL} >> role=listitem`).first().innerText())
+      .poll(() => listedCurrencies(page).first().innerText())
       .toBe('CAD is your home currency')
     await expect.poll(() => page.isVisible(LIST)).toBe(false)
   })

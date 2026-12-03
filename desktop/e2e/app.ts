@@ -165,6 +165,15 @@ export const CURRENCIES_PANEL = 'role=tabpanel[name="Currencies"s]'
 /** The form that adds an account, in its pane. */
 export const ADDING = 'section[aria-label="The account"] form[aria-label="Add an account"]'
 
+/** Currencies chosen, as a person clicks its tab; a failure while it isn't. */
+export async function chooseCurrencies(page: Page): Promise<void> {
+  await page.click(CURRENCIES_TAB)
+  await expect.poll(() => page.getAttribute(CURRENCIES_TAB, 'aria-selected')).toBe('true')
+}
+
+/** Each line of the Currencies panel, as a person reads them. */
+export const listedCurrencies = (page: Page) => page.locator(`${CURRENCIES_PANEL} >> role=listitem`)
+
 /** Adds an account on the Accounts place, kept to `currency` if given, then back to the ledger. */
 export async function addAccount(page: Page, name: string, kind: string, currency?: string) {
   await goTo(page, 'Accounts')
