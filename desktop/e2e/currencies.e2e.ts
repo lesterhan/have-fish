@@ -455,6 +455,59 @@ describe('a currency’s day rates', () => {
     await expect.poll(() => focusedLabel(page)).toBe('Day rates')
   })
 
+  test('Esc forgets what was typed, so opening the field again reads the rate', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.fill(RATE_FIELD, '0.9')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6667')
+  })
+
+  test('typing into the opened field replaces the selected rate', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await page.keyboard.type('0.8')
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.8')
+  })
+
+  test('a click on the row whose field is open puts the cursor back in it', async () => {
+    const { page } = await euroRates()
+    await openField(page)
+
+    await dayRates(page).first().click()
+
+    await expect.poll(() => focusedName(page)).toBe('rate')
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(1)
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6667')
+  })
+
+  test('Enter with the field as it opened writes nothing', async () => {
+    const { page } = await launch(aHome())
+    const line = 'Unsorted | 1,450.00 | – | 1,450.00 more'
+    await fromWallet(page, 'purse', 'EUR', '1000')
+    await typedRate(page, daysAgo(0), 'EUR', '1.45')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual([line])
+
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await openField(page)
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6897')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual([line])
+  })
+
   test('a rate it can’t read says why and keeps what was typed', async () => {
     const { page } = await euroRates()
     await openField(page)

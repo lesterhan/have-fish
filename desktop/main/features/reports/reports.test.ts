@@ -98,6 +98,8 @@ function setup() {
   /** The arrivals `currency`'s cost on `date` comes from. */
   const costRows = (currency: string, date: string) =>
     ok(heldCostRowsIn(ledger.db, { currency, date }))
+  /** The day rates the ledger holds for `currency`. */
+  const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
   return {
     ledger,
     ctx,
@@ -110,6 +112,7 @@ function setup() {
     home,
     costs,
     costRows,
+    dayRates,
     on,
   }
 }
@@ -702,8 +705,7 @@ describe('a currency’s day rates', () => {
   }
 
   test('newest day first, read as one of home in the currency', () => {
-    const { ledger, rate } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { rate, dayRates } = setup()
     const older = aRate({ date: '2026-10-27', from: 'EUR', to: 'CAD', rate: '1.45' })
     rate(older)
     const newer = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.5' })
@@ -718,8 +720,7 @@ describe('a currency’s day rates', () => {
   })
 
   test('a typed rate comes before a fetched one on the same day', () => {
-    const { ledger, rate } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { rate, dayRates } = setup()
     const fetched = aRate({
       date: '2026-11-03',
       from: 'EUR',
@@ -741,16 +742,14 @@ describe('a currency’s day rates', () => {
   })
 
   test('a rate stored from home reads as typed, not inverted', () => {
-    const { ledger, rate } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { rate, dayRates } = setup()
     rate(aRate({ date: '2026-11-03', from: 'CAD', to: 'EUR', rate: '0.7' }))
 
     expect(dayRates('EUR').rates[0]?.rate).toBe('0.7')
   })
 
   test('only the rates between the currency and home are listed', () => {
-    const { ledger, rate } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { rate, dayRates } = setup()
     rate(aRate({ date: '2026-11-03', from: 'GBP', to: 'CAD', rate: '1.72' }))
     const eur = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' })
     rate(eur)
@@ -761,8 +760,7 @@ describe('a currency’s day rates', () => {
   })
 
   test("a rate into another home isn't listed", () => {
-    const { ledger, rate, home } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { rate, home, dayRates } = setup()
     home('EUR')
     rate(aRate({ date: '2026-11-03', from: 'GBP', to: 'CAD', rate: '1.72' }))
 
@@ -770,8 +768,7 @@ describe('a currency’s day rates', () => {
   })
 
   test('a removed rate is not listed', () => {
-    const { ledger, rate } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { ledger, rate, dayRates } = setup()
     const typed = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' })
     rate(typed)
     ok(applyLocal(ledger, [{ ...typed, deletedAt: NOW }], NOW))
@@ -789,8 +786,7 @@ describe('a currency’s day rates', () => {
   })
 
   test('asked after the costs with no write between, it reads no history or rates', () => {
-    const { ledger, account, costs } = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+    const { account, costs, dayRates } = setup()
     account('cash:eur', 'cash', 'EUR', '130', '162.50')
     costs('2026-10-29')
 
@@ -802,10 +798,9 @@ describe('a currency’s day rates', () => {
 
   test('a change is written beside a fetched rate, which stays', () => {
     const made = setup()
-    const dayRates = (currency: string) => ok(dayRatesIn(made.ledger.db, { currency }))
     const { fetched, typed } = fetchedThenTyped(made)
 
-    expect(dayRates('EUR')).toEqual({
+    expect(made.dayRates('EUR')).toEqual({
       rates: [
         { id: typed, date: '2026-11-03', rate: '0.7', typed: true },
         { id: fetched, date: '2026-11-03', rate: '0.6897', typed: false },

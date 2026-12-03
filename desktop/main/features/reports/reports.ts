@@ -223,9 +223,9 @@ export function dayRatesIn(
   const home = homeCurrencyIn(db)
   const rates: Values['report.dayRates']['rates'] = []
   for (const doc of readingIn(db, home).rates) {
-    const between =
+    const paired =
       (doc.from === currency && doc.to === home) || (doc.from === home && doc.to === currency)
-    if (!between) continue
+    if (!paired) continue
     const read = readRate(doc.rate)
     if (!read.ok) continue
     const rate = significant(doc.from === home ? read.value : invert(read.value), 4)

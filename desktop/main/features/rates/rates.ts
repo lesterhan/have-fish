@@ -13,7 +13,7 @@ import { getDocument } from '../../ledger/store'
 import type { PublishedRate } from '../../rate-source'
 import { applyKeeping, record } from '../../undo/steps'
 
-/** A rate document, typed or fetched on `published`, from home if the line says: origin kept. */
+/** A rate document, typed or fetched, a new version of the day's, from home if set: origin kept. */
 function rateDocOf(
   ctx: Context,
   line: InputOf<'rate.write'>,

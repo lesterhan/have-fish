@@ -52,6 +52,8 @@
   let list = $state<ReturnType<typeof Listbox<DayRateWire>>>()
   /** What was typed in a row's field, by its rate's id: kept when another row is reached. */
   const drafts = new Map<string, string>()
+  // svelte-ignore non_reactive_update (a bound element, refocused when its row opens again)
+  let field: HTMLInputElement | undefined
   let saving = false
 
   /** The field under `id`'s row, holding its rate, or what was typed there before. */
@@ -59,6 +61,8 @@
     chosen = id
     opened = id
     refused = null
+    field?.focus()
+    field?.select()
   }
 
   /** The keys or a click on `id`: a field open under another row closes, keeping its typing. */
@@ -98,6 +102,12 @@
     }
     if (event.key !== 'Enter' || saving) return
     event.preventDefault()
+    // The shown rate is rounded and turned round, so writing it unchanged would change it.
+    if (event.currentTarget.value === entry.rate) {
+      drafts.delete(entry.id)
+      close()
+      return
+    }
     saving = true
     const answer = await window.haveFish.invoke('rate.write', {
       date: entry.date,
@@ -146,6 +156,7 @@
             <span class="rate">
               <span>{words.one(homeCurrency.code)}</span>
               <input
+                bind:this={field}
                 id="day-rate"
                 name="rate"
                 value={drafts.get(entry.id) ?? entry.rate}
