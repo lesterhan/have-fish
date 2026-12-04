@@ -63,3 +63,6 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     },
   }
 }
+
+/** A popover's saves, as `lineSaves` gives them: what each line came to, and the one queue. */
+export type LineSaves = ReturnType<typeof lineSaves>

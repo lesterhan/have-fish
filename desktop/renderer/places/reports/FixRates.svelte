@@ -8,30 +8,23 @@
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
   import FetchRates from '../../ledger/FetchRates.svelte'
-  import { missedWords } from '../../ledger/fetchRates'
   import Button from '../../parts/Button.svelte'
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
-  import { homeCurrency } from '../../home.svelte'
   import { dismiss } from './dismiss'
-  import GuessLine from './GuessLine.svelte'
+  import GuessLines from './GuessLines.svelte'
   import { lineSaves } from './lineSaves.svelte'
   import {
     allSaved,
     askingLines,
     fetchDays,
     guessKey,
-    guessWords,
     leftAfterOffer,
-    missedOn,
     nearestOf,
-    nextAsking,
     offerOf,
-    offering,
     rateOf,
     savedKeysOf,
     unsavedLines,
-    type LineOutcome,
   } from './report'
 
   type Props = {
@@ -64,10 +57,6 @@
 
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
-
-  /** A line's refusal, if it was refused; null while it waits, is saved, or was never tried. */
-  const refused = (one: LineOutcome | undefined): string | null =>
-    one === undefined || typeof one === 'string' ? null : one.refused
 
   // The first field takes the cursor, so Enter writes without a click.
   onMount(() => {
@@ -113,26 +102,11 @@
     })
   }
 
-  /** A line's rate saved, unless it is empty, already on its way or saved, or Escape closed it. */
-  async function saveLine(line: Guess, rate: string): Promise<void> {
-    const key = guessKey(line)
-    if (!(await saves.save(line, rate)) || gone) return
-    // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
-    if (document.activeElement?.id !== `guess-${key}`) return
-    await tick()
-    const next = nextAsking(shown, savedKeys, key)
-    const at =
-      next === null
-        ? layer?.querySelector<HTMLElement>('[data-done]')
-        : document.getElementById(`guess-${next}`)
-    at?.focus()
-  }
-
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
     for (const line of shown) {
       const input = document.getElementById(`guess-${guessKey(line)}`)
-      void saveLine(line, input instanceof HTMLInputElement ? input.value : '')
+      if (input instanceof HTMLInputElement) void saves.save(line, input.value)
     }
     onclose(back)
   }
@@ -184,31 +158,16 @@
 >
   <Popover>
     <div class="body">
-      <ul>
-        {#each shown as line (guessKey(line))}
-          {@const key = guessKey(line)}
-          {@const missed = missedOn(line, left, days)}
-          {@const words = missed.length === 0 ? null : missedWords(missed, today)}
-          {@const field = guessWords(line, homeCurrency.code, today)}
-          {@const saved = savedKeys.has(key)}
-          <li>
-            <!-- A saved line has no reason and no Use it; an older rate is a note. -->
-            <GuessLine
-              {key}
-              {field}
-              error={saved
-                ? null
-                : (refused(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
-              offer={saved ? null : offering(missed) ? words : null}
-              {saved}
-              busy={saving}
-              onsave={(rate) => saveLine(line, rate)}
-              onedit={() => saves.edit(key)}
-              onuse={saved || offerOf(missed).length === 0 ? null : () => useOffer(line, missed)}
-            />
-          </li>
-        {/each}
-      </ul>
+      <GuessLines
+        {shown}
+        saved={savedKeys}
+        {left}
+        {days}
+        {today}
+        {saves}
+        busy={saving}
+        onuse={useOffer}
+      />
       <div class="foot">
         {#if allSaved(shown, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
@@ -240,19 +199,6 @@
   .body {
     overflow-y: auto;
     min-block-size: 0;
-  }
-
-  ul {
-    display: grid;
-    gap: var(--space-2);
-    margin: 0;
-    padding: var(--space-2);
-    list-style: none;
-  }
-
-  li {
-    display: grid;
-    gap: var(--space-1);
   }
 
   /* Fetch first, as it's always there, then the nearest rates beside it; what Fetch opens grows
