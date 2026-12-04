@@ -2,9 +2,11 @@
 
 import { cents, format } from '@have-fish/core/money'
 import { copy } from '../../../copy'
-import type { DayRateWire, ListedAccount } from '../../../shared/commands'
+import type { Bridge, DayRateWire, ListedAccount } from '../../../shared/commands'
 import { moneyParts, rateWords } from '../../format'
 import type { Ask } from '../../ledger/query'
+import { wordsFor } from '../../ledger/refusals'
+import { afterRemoving } from '../../ledger/selection'
 
 /** One currency's line on the Currencies tab: its net, how many accounts hold it, and its rate. */
 export type CurrencyLine = {
@@ -90,4 +92,15 @@ export function dayRateWords(entry: DayRateWire, home: string, currency: string)
 /** What DayRates' query loads: the rates the ledger holds for the picked currency. */
 export function loadDayRates(ask: Ask<'report.dayRates'>, currency: string) {
   return ask('report.dayRates', { currency })
+}
+
+/** Delete on a day rate: its rate removed and the row to make active next, or why it wasn't. */
+export async function removeDayRate(
+  bridge: Pick<Bridge, 'invoke'>,
+  rates: readonly DayRateWire[],
+  id: string,
+): Promise<{ ok: true; next: string | null } | { ok: false; words: string }> {
+  const next = afterRemoving(rates, id)
+  const removed = await bridge.invoke('rate.remove', { id })
+  return removed.ok ? { ok: true, next } : { ok: false, words: wordsFor(removed) }
 }

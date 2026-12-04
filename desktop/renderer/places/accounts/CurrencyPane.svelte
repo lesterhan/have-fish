@@ -3,6 +3,7 @@
   // arrived and what it cost, and marked where that cost is a guess. A click or Enter on one shows
   // its transaction in the Ledger. Under them, the rates the ledger holds for it, a day at a time.
   import { copy } from '../../../copy'
+  import type { CostRowWire } from '../../../shared/commands'
   import { todayIn } from '../../format'
   import { homeCurrency } from '../../home.svelte'
   import { query } from '../../ledger/query'
@@ -51,6 +52,8 @@
   /** The row the keys are on, by its transaction's id: the first, until they move it. */
   let chosen = $state<string | null>(null)
   const active = $derived(kept(answered, chosen))
+  /** The cost rows' list: it takes the cursor when the last day rate is removed. */
+  let costs = $state<ReturnType<typeof Listbox<CostRowWire>>>()
 
   /** Enter: the active row's transaction, shown in the Ledger as a click on it shows it. */
   function onkey(event: KeyboardEvent): boolean {
@@ -67,6 +70,7 @@
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
   <div class="lists">
     <Listbox
+      bind:this={costs}
       items={answered}
       idOf={(row) => row.id}
       {active}
@@ -92,7 +96,7 @@
         >
       {/snippet}
     </Listbox>
-    <DayRates {code} {shown} />
+    <DayRates {code} {shown} onemptied={() => costs?.focus()} />
   </div>
 </Pane>
 

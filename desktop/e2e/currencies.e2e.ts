@@ -28,6 +28,7 @@ import {
   reportTree,
   selectedRow,
   shownDay,
+  twoFrames,
   typedRate,
   WRITE,
 } from './app'
@@ -559,5 +560,155 @@ describe('a currency’s day rates', () => {
 
     await goTo(page, 'Reports')
     await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 12.50 | – | 12.50 more'])
+  })
+})
+
+describe('removing a day’s rate', () => {
+  /** euroRates(), then Delete on today's row: a click on it, then the key. */
+  async function todayRemoved(): Promise<Running> {
+    const running = await euroRates()
+    await dayRates(running.page).first().click()
+    running.press('Delete')
+    await expect.poll(() => dayRates(running.page).count()).toBe(1)
+    return running
+  }
+
+  test('Delete on the list removes the rate, with nothing to confirm', async () => {
+    const { page, press } = await euroRates()
+    const weekBack = shownDay(daysAgo(7))
+
+    await dayRates(page).first().click()
+    press('Delete')
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${weekBack} · 1 CAD = 0.6897 EUR · typed`])
+  })
+
+  test('after the removal the cursor stays on the day rates', async () => {
+    const { page } = await todayRemoved()
+
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+  })
+
+  test('the row below the one removed becomes active', async () => {
+    const { page, press } = await euroRates()
+    await typedRate(page, daysAgo(14), 'EUR', '1.4')
+    await expect.poll(() => dayRates(page).count()).toBe(3)
+
+    await dayRates(page).nth(1).click()
+    press('Delete')
+
+    await expect.poll(() => dayRates(page).count()).toBe(2)
+    await expect.poll(() => dayRates(page).nth(1).getAttribute('aria-selected')).toBe('true')
+  })
+
+  test('Ctrl+Z puts the rate back in its place', async () => {
+    const { page, press } = await todayRemoved()
+    const today = shownDay(daysAgo(0))
+    const weekBack = shownDay(daysAgo(7))
+
+    press('ctrl+z')
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([
+        `${today} · 1 CAD = 0.6667 EUR · typed`,
+        `${weekBack} · 1 CAD = 0.6897 EUR · typed`,
+      ])
+  })
+
+  test('after Ctrl+Z the active row stays where Delete left it', async () => {
+    const { page, press } = await todayRemoved()
+
+    press('ctrl+z')
+
+    await expect.poll(() => dayRates(page).count()).toBe(2)
+    await expect.poll(() => dayRates(page).nth(1).getAttribute('aria-selected')).toBe('true')
+    await expect.poll(() => dayRates(page).nth(0).getAttribute('aria-selected')).toBe('false')
+  })
+
+  test('removing the last rate puts the cursor on the cost rows', async () => {
+    const { page, press } = await todayRemoved()
+
+    press('Delete')
+
+    await expect.poll(() => dayRates(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.accounts.currencies.pane.rows)
+  })
+
+  test('Ctrl+Z brings the last rate back', async () => {
+    const { page, press } = await todayRemoved()
+    const weekBack = shownDay(daysAgo(7))
+    press('Delete')
+    await expect.poll(() => dayRates(page).count()).toBe(0)
+
+    press('ctrl+z')
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${weekBack} · 1 CAD = 0.6897 EUR · typed`])
+  })
+
+  test('Delete in the rate field deletes text, never a rate', async () => {
+    const { page, press } = await euroRates()
+    await openField(page)
+
+    press('Delete')
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('')
+    await page.waitForTimeout(400)
+    expect(await dayRates(page).count()).toBe(2)
+  })
+
+  test('a rate removed with its field open comes back closed', async () => {
+    const { page, press } = await euroRates()
+    await openField(page)
+
+    await page.keyboard.press('Shift+Tab')
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+    press('Delete')
+    await expect.poll(() => dayRates(page).count()).toBe(1)
+
+    press('ctrl+z')
+    await expect.poll(() => dayRates(page).count()).toBe(2)
+    await twoFrames(page)
+    expect(await page.locator(RATE_FIELD).count()).toBe(0)
+  })
+
+  test('a rate removed with its field open comes back without what was typed', async () => {
+    const { page, press } = await euroRates()
+    await openField(page)
+    await page.fill(RATE_FIELD, '0.9')
+    await page.keyboard.press('Shift+Tab')
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+    press('Delete')
+    await expect.poll(() => dayRates(page).count()).toBe(1)
+
+    press('ctrl+z')
+    await expect.poll(() => dayRates(page).count()).toBe(2)
+    await dayRates(page).first().click()
+    await dayRates(page).first().click()
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('0.6667')
+  })
+
+  test('a rate removed here converts the week in Reports at the next one', async () => {
+    const { page, press } = await launch(aHome())
+    await fromWallet(page, 'purse', 'EUR', '10')
+    await typedRate(page, daysAgo(0), 'EUR', '1.45')
+    await typedRate(page, daysAgo(1), 'EUR', '1.40')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 14.50 | – | 14.50 more'])
+
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await dayRates(page).first().click()
+    press('Delete')
+    await expect.poll(() => dayRates(page).count()).toBe(1)
+
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 14.00 | – | 14.00 more'])
   })
 })
