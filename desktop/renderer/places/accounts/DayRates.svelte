@@ -16,7 +16,7 @@
   import Listbox from '../../parts/Listbox.svelte'
   import Notice from '../../parts/Notice.svelte'
   import { windowKeyOf } from '../../shortcuts'
-  import { dayRateWords, loadDayRates, removeDayRate } from './currencies'
+  import { dayRatesNotice, dayRateWords, loadDayRates, removeDayRate } from './currencies'
 
   type Props = {
     /** The currency picked in the list. */
@@ -56,11 +56,11 @@
   let saving = false
   let removing = false
 
-  const notice = $derived(unloaded !== dismissed ? unloaded : opened === null ? refused : null)
+  const notice = $derived(dayRatesNotice(unloaded, dismissed, refused, opened !== null))
 
   function dismiss() {
-    dismissed = unloaded
-    refused = null
+    if (unloaded !== null && unloaded !== dismissed) dismissed = unloaded
+    else refused = null
   }
 
   /** The field under `id`'s row, holding its rate, or what was typed there before. */

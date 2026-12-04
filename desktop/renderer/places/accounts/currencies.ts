@@ -104,3 +104,14 @@ export async function removeDayRate(
   const removed = await bridge.invoke('rate.remove', { id })
   return removed.ok ? { ok: true, next } : { ok: false, words: wordsFor(removed) }
 }
+
+/** The day rates' notice: a load failure not yet dismissed, else a refused removal while no field is open. */
+export function dayRatesNotice(
+  unloaded: string | null,
+  dismissed: string | null,
+  refused: string | null,
+  open: boolean,
+): string | null {
+  if (unloaded !== null && unloaded !== dismissed) return unloaded
+  return open ? null : refused
+}

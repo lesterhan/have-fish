@@ -252,10 +252,12 @@ describe("money I didn't buy", () => {
     const made = setup()
     const purse = made.account('purse', 'cash', 'EUR')
     made.earn('100', purse, '2026-11-02')
-    const day = ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '1.45' })).id
+    const arrivalRate = ok(
+      writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '1.45' }),
+    ).id
     ok(writeRate(made.ctx, { date: '2026-11-03', currency: 'EUR', rate: '1.50' }))
     const spent = made.spend('50', 'food', '2026-11-06', purse.id)
-    return { made, day, spent }
+    return { made, arrivalRate, spent }
   }
 
   test('an income is worth its day’s rate on the spend it paid for', () => {
@@ -270,9 +272,9 @@ describe("money I didn't buy", () => {
   })
 
   test('removing the arrival’s day’s rate makes its worth borrow the next day’s', () => {
-    const { made, day, spent } = incomeRated()
+    const { made, arrivalRate, spent } = incomeRated()
 
-    ok(removeRate(made.ctx, { id: day }))
+    ok(removeRate(made.ctx, { id: arrivalRate }))
 
     expect(spentById(made, spent)).toEqual({
       id: spent,
@@ -284,17 +286,17 @@ describe("money I didn't buy", () => {
   })
 
   test('removing the arrival’s day’s rate moves the currency’s cost', () => {
-    const { made, day } = incomeRated()
+    const { made, arrivalRate } = incomeRated()
     expect(made.costs('2026-11-06')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6897' }] })
 
-    ok(removeRate(made.ctx, { id: day }))
+    ok(removeRate(made.ctx, { id: arrivalRate }))
 
     expect(made.costs('2026-11-06')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6667' }] })
   })
 
   test('undoing that removal puts the arrival’s worth back at its day’s rate', () => {
-    const { made, day, spent } = incomeRated()
-    ok(removeRate(made.ctx, { id: day }))
+    const { made, arrivalRate, spent } = incomeRated()
+    ok(removeRate(made.ctx, { id: arrivalRate }))
 
     ok(undoLast(made.ctx))
 

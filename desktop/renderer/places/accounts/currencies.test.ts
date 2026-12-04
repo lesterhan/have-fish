@@ -4,6 +4,7 @@ import type { Bridge, CommandName, DayRateWire, ListedAccount } from '../../../s
 import {
   type CurrencyLine,
   currencyLines,
+  dayRatesNotice,
   dayRateWords,
   lineWords,
   removeDayRate,
@@ -202,5 +203,24 @@ describe('removeDayRate', () => {
       ok: false,
       words: copy.errors.codes.RATE_NOT_FOUND,
     })
+  })
+})
+
+describe('dayRatesNotice', () => {
+  test('a load failure not yet dismissed shows', () => {
+    expect(dayRatesNotice('load', null, null, false)).toBe('load')
+  })
+
+  test('a load failure dismissed then recovered leaves the place to a refusal', () => {
+    expect(dayRatesNotice(null, 'load', 'refused', false)).toBe('refused')
+  })
+
+  test('a refusal shows once the load failure is dismissed', () => {
+    expect(dayRatesNotice('load', null, 'refused', false)).toBe('load')
+    expect(dayRatesNotice('load', 'load', 'refused', false)).toBe('refused')
+  })
+
+  test('an open field shows the refusal under it, not in the notice', () => {
+    expect(dayRatesNotice(null, null, 'refused', true)).toBeNull()
   })
 })

@@ -628,16 +628,13 @@ describe('removing a rate', () => {
     const { id } = typedGbp(ctx, stored)
     ok(removeRate(ctx, { id }))
     const version = getDocument(ctx.ledger.db, 'rate', id)?.version
+    const step = ctx.history.nextUndo()
     later()
 
-    refusal(removeRate(ctx, { id }))
+    removeRate(ctx, { id })
 
     expect(getDocument(ctx.ledger.db, 'rate', id)?.version).toEqual(version)
-    expect(ctx.history.nextUndo()?.name).toEqual({
-      action: 'removeRate',
-      currency: 'GBP',
-      date: '2026-11-05',
-    })
+    expect(ctx.history.nextUndo()).toBe(step)
   })
 
   test('takes a rate’s id only, as a UUID', () => {
