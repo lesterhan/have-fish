@@ -1964,6 +1964,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
   test('a save the cursor left behind does not pull it back', async () => {
     const { page } = await aWeekOfTwoGuesses()
     const popover = await openFigure(page, 'change')
+    await page.waitForFunction(() => document.getAnimations().length === 0)
     const jpy = popover.getByRole('textbox', { name: asking('JPY') })
     await jpy.fill('0.0091')
 
