@@ -25,9 +25,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     /** A line's rate saved, unless it is empty, on its way, saved or refused: true once saved. */
     async save(line: Guess, rate: string): Promise<boolean> {
       const key = guessKey(line)
-      const now = outcomes[key]
-      if (cancelled || rate.trim() === '' || now === 'sending' || now === 'saved') return false
-      if (now !== undefined && typeof now === 'object') return false
+      if (cancelled || rate.trim() === '' || outcomes[key] !== undefined) return false
       outcomes = { ...outcomes, [key]: 'sending' }
       let saved = false
       await queued(async () => {

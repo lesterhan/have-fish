@@ -66,7 +66,7 @@
     gone = true
   })
 
-  /** Sends one call; a fetch's `rest` is what it leaves, and the popover closes at nothing. */
+  /** Sends one call after the saves before it, and nothing at all when `call` answers null. */
   async function send<T>(
     key: string,
     call: () => Promise<Wire<T>> | null,
@@ -174,7 +174,9 @@
         {:else}
           <FetchRates bind:this={fetcher} busy={saving} onfetch={fetchOnce} />
           {#if nearest.length > 0}
-            <Button onclick={useNearest} disabled={saving} data-nearest>{copy.reports.guesses.nearest}</Button>
+            <Button onclick={useNearest} disabled={saving} data-nearest
+              >{copy.reports.guesses.nearest}</Button
+            >
           {/if}
         {/if}
       </div>

@@ -1974,6 +1974,25 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} SUMMARY`)
   })
 
+  test('a fetch with no day left sends nothing', async () => {
+    const { page, popover, service } = await aSwitchedWeek([true])
+    const field = popover.getByRole('textbox')
+    await field.fill('0.0091')
+
+    await fetchButton(popover).click()
+    // The fetch's own turn comes after the save's: let the queue answer before reading it.
+    await page.waitForTimeout(300)
+
+    await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+    expect(service.asked()).toBe(0)
+    await expect.poll(() => popover.count()).toBe(1)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await expect.poll(() => popover.getByRole('button').count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button').first().innerText())
+      .toBe(copy.reports.guesses.done)
+  })
+
   test('a saved line shows Saved ✓ alone, with no offer to use', async () => {
     const { popover } = await missedAfterAllow({ JPY: { end: '2022-02-28' } })
     const older = copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091')

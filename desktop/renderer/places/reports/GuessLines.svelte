@@ -43,7 +43,7 @@
   const refused = (one: LineOutcome | undefined): string | null =>
     one === undefined || typeof one === 'string' ? null : one.refused
 
-  /** A line's rate saved, unless it is empty, already on its way or saved, or Escape closed it. */
+  /** A line's rate saved, then, after Enter, the cursor on the next line still asking or Done. */
   async function saveLine(line: Guess, rate: string): Promise<void> {
     const key = guessKey(line)
     if (!(await saves.save(line, rate))) return
