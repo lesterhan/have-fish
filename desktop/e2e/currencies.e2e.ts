@@ -78,6 +78,29 @@ async function euroRates(): Promise<Running> {
   return running
 }
 
+/** 100 EUR started with no cost today, and 1.45 typed for `day`: what that start is worth. */
+async function worthStart(day: string): Promise<Running> {
+  const running = await aClosedFirstRun()
+  const { page, press } = running
+  press('ctrl+2')
+  await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '100')
+  await typedRate(page, day, 'EUR', '1.45')
+  await chooseCurrencies(page)
+  return running
+}
+
+/** 150 EUR spent from a purse today, past 100 EUR started with no cost, worth 1.45 today. */
+async function owedPastWorth(): Promise<Running> {
+  const running = await aClosedFirstRun()
+  const { page, press } = running
+  await fromWallet(page, 'purse', 'EUR', '150')
+  await typedRate(page, daysAgo(0), 'EUR', '1.45')
+  press('ctrl+2')
+  await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '100')
+  await chooseCurrencies(page)
+  return running
+}
+
 /** The first day rate's field opened as the keys open it: a click on its row, then Enter. */
 async function openField(page: Page): Promise<void> {
   await dayRates(page).first().click()
@@ -710,5 +733,90 @@ describe('removing a day’s rate', () => {
 
     await goTo(page, 'Reports')
     await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 14.00 | – | 14.00 more'])
+  })
+})
+
+describe('money I didn’t buy, in its currency’s pane', () => {
+  test('a start with no cost reads what it was worth that day', async () => {
+    const { page } = await worthStart(daysAgo(0))
+
+    await expect
+      .poll(() => currencyRows(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · Start · 100.00 EUR worth 145.00 CAD`])
+  })
+
+  test('the title and the line take its worth into the rate', async () => {
+    const { page } = await worthStart(daysAgo(0))
+
+    await expect.poll(() => currencyTitle(page).innerText()).toBe('EUR · 1 CAD = 0.6897 EUR')
+    await expect
+      .poll(() => listedCurrencies(page).allInnerTexts())
+      .toEqual(['EUR · 100.00 across 1 account · 1 CAD = 0.6897 EUR'])
+  })
+
+  test('worth at its own day’s rate is drawn plain everywhere', async () => {
+    const { page } = await worthStart(daysAgo(0))
+
+    await expect.poll(() => currencyRows(page).count()).toBe(1)
+    await expect.poll(() => currencyRows(page).locator('[data-look]').count()).toBe(0)
+    await expect.poll(() => currencyTitle(page).locator('[data-look]').count()).toBe(0)
+    await expect.poll(() => listedCurrencies(page).locator('[data-look]').count()).toBe(0)
+  })
+
+  test('worth at another day’s rate names that day', async () => {
+    const { page } = await worthStart(daysAgo(1))
+
+    await expect
+      .poll(() => currencyRows(page).allInnerTexts())
+      .toEqual([
+        `${shownDay(daysAgo(0))} · Start · 100.00 EUR worth 145.00 CAD · rate of ${shownDay(daysAgo(1))}`,
+      ])
+  })
+
+  test('the borrowed day is drawn wavy, and only it', async () => {
+    const { page } = await worthStart(daysAgo(1))
+
+    await expect
+      .poll(() => currencyRows(page).locator('[data-look="guessed"]').allInnerTexts())
+      .toEqual([`rate of ${shownDay(daysAgo(1))}`])
+  })
+
+  test('borrowed worth draws the rate wavy in the title and the line', async () => {
+    const { page } = await worthStart(daysAgo(1))
+
+    await expect
+      .poll(() => currencyTitle(page).locator('[data-look="guessed"]').allInnerTexts())
+      .toEqual(['1 CAD = 0.6897 EUR'])
+    await expect
+      .poll(() => listedCurrencies(page).locator('[data-look="guessed"]').allInnerTexts())
+      .toEqual(['1 CAD = 0.6897 EUR'])
+  })
+
+  test('Enter on a borrowed row shows its transaction in the Ledger', async () => {
+    const { page } = await worthStart(daysAgo(1))
+    await expect.poll(() => currencyRows(page).count()).toBe(1)
+    const id = await currencyRows(page).first().getAttribute('data-id')
+
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(id)
+    await expect.poll(() => focusedLabel(page)).toBe('Ledger')
+  })
+
+  test('euros owed past what I didn’t buy read cost unknown', async () => {
+    const { page } = await owedPastWorth()
+
+    await expect
+      .poll(() => listedCurrencies(page).allInnerTexts())
+      .toEqual(['EUR · 50.00 owed across 2 accounts · cost unknown'])
+  })
+
+  test('euros owed past what I didn’t buy are drawn plain', async () => {
+    const { page } = await owedPastWorth()
+    await expect.poll(() => listedCurrencies(page).count()).toBe(1)
+
+    await expect.poll(() => listedCurrencies(page).locator('[data-look]').count()).toBe(0)
   })
 })

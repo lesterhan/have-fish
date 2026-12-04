@@ -291,7 +291,9 @@ describe("money I didn't buy", () => {
 
     ok(removeRate(made.ctx, { id: arrivalRate }))
 
-    expect(made.costs('2026-11-06')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6667' }] })
+    expect(made.costs('2026-11-06')).toEqual({
+      costs: [{ currency: 'EUR', rate: '0.6667', borrowed: true }],
+    })
   })
 
   test('undoing that removal puts the arrival’s worth back at its day’s rate', () => {
@@ -893,6 +895,61 @@ describe('what each currency cost me', () => {
     expect(costs('2026-10-27')).toEqual({ costs: [{ currency: 'CAD', rate: '1.25' }] })
   })
 
+  test('income on a day with its own rate is its worth, not borrowed', () => {
+    const { account, earn, rate, costs } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    earn('100', purse, '2026-11-02')
+    rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+
+    expect(costs('2026-11-06')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6897' }] })
+  })
+
+  test('income worth another day’s rate makes the cost borrowed', () => {
+    const { account, earn, rate, costs } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    earn('100', purse, '2026-11-02')
+    rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+
+    expect(costs('2026-11-06')).toEqual({
+      costs: [{ currency: 'EUR', rate: '0.6667', borrowed: true }],
+    })
+  })
+
+  test('income spent past nothing leaves no cost, and no mark', () => {
+    const { account, earn, rate, spend, costs } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    earn('100', purse, '2026-11-02')
+    rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+    spend('150', 'food', '2026-11-06', purse.id)
+
+    expect(costs('2026-11-06')).toEqual({ costs: [{ currency: 'EUR', rate: null }] })
+  })
+
+  test('a card started owing at a cost keeps it after a spend on the card', () => {
+    const { account, spend, costs } = setup()
+    const visa = account('visa', 'card', 'EUR', '200', '300')
+    spend('10', 'food', '2026-11-02', visa.id)
+
+    expect(costs('2026-11-02')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6667' }] })
+  })
+
+  test('a debt start past worth still held sets its typed cost, and the card spend reads it', () => {
+    const { account, earn, rate, spend, costs, week } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    earn('100', purse, '2026-10-27')
+    rate({ date: '2026-10-27', from: 'EUR', to: 'CAD', rate: '1.45' })
+    const visa = account('visa', 'card', 'EUR', '200', '300')
+    const id = spend('10', 'food', '2026-11-02', visa.id)
+
+    expect(costs('2026-11-02')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6667' }] })
+    expect(week('2026-11-02', '2026-11-08').spent.find((s) => s.id === id)).toEqual({
+      id,
+      category: 'food',
+      amount: '15.00',
+      mark: 'cost',
+    })
+  })
+
   test('a date that is no day is refused', () => {
     const { ledger } = setup()
 
@@ -932,6 +989,54 @@ describe('where a currency’s cost comes from', () => {
           costed: true,
         },
       ],
+    })
+  })
+
+  test('income is the row at its worth on its own day’s rate', () => {
+    const { account, earn, rate, costRows } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    const id = earn('100', purse, '2026-11-02')
+    rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+
+    expect(costRows('EUR', '2026-11-06')).toEqual({
+      rows: [
+        {
+          id,
+          date: '2026-11-02',
+          got: { amount: '100.00', currency: 'EUR' },
+          paid: null,
+          worth: { amount: '145.00', currency: 'CAD', from: null },
+          start: false,
+          costed: true,
+        },
+      ],
+    })
+  })
+
+  test('income worth another day’s rate names that day', () => {
+    const { account, earn, rate, costRows } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    earn('100', purse, '2026-11-02')
+    rate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.50' })
+
+    expect(costRows('EUR', '2026-11-06').rows[0]?.worth).toEqual({
+      amount: '150.00',
+      currency: 'CAD',
+      from: '2026-11-03',
+    })
+  })
+
+  test('worth is in the home currency the ledger chose', () => {
+    const { account, earn, rate, home, costRows } = setup()
+    home('EUR')
+    const chequing = account('chequing', 'bank', 'CAD')
+    earn('100', chequing, '2026-11-02')
+    rate({ date: '2026-11-02', from: 'CAD', to: 'EUR', rate: '0.69' })
+
+    expect(costRows('CAD', '2026-11-06').rows[0]?.worth).toEqual({
+      amount: '69.00',
+      currency: 'EUR',
+      from: null,
     })
   })
 

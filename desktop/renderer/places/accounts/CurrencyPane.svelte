@@ -1,7 +1,7 @@
 <script lang="ts">
   // The arrivals the picked currency's cost comes from, beside the list: each with its day, what
-  // arrived and what it cost, and marked where that cost is a guess. A click or Enter on one shows
-  // its transaction in the Ledger. Under them, the rates the ledger holds for it, a day at a time.
+  // arrived and what it cost or was worth, marked where that is a guess. A click or Enter on one
+  // shows its transaction in the Ledger. Under them, the rates the ledger holds for it, by day.
   import { copy } from '../../../copy'
   import type { CostRowWire } from '../../../shared/commands'
   import { todayIn } from '../../format'
@@ -15,7 +15,8 @@
   import Notice from '../../parts/Notice.svelte'
   import Pane from '../../parts/Pane.svelte'
   import DayRates from './DayRates.svelte'
-  import { type CurrencyLine, loadCostRows, titleWords } from './currencies'
+  import Guessed from './Guessed.svelte'
+  import { type CurrencyLine, costWords, loadCostRows } from './currencies'
 
   type Props = {
     /** The currency picked in the list. */
@@ -65,7 +66,9 @@
 </script>
 
 <Pane label={words.label} {open} back={words.back} {onback} fill>
-  {#snippet title()}{titleWords(line, homeCurrency.code)}{/snippet}
+  {#snippet title()}{line.currency}{' · '}<Guessed when={line.borrowed === true}
+      >{costWords(line, homeCurrency.code)}</Guessed
+    >{/snippet}
 
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
   <div class="lists">
@@ -89,9 +92,10 @@
           ><Day date={cost.date} />{' · '}{#if cost.start}{words.start}{' · '}{/if}<Money
             of={cost.got}
             code
-          />{#if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<span
-              class="guessed"
-              data-look="guessed">{copy.accounts.currencies.unknown}</span
+          />{#if cost.worth}{' '}{words.worth}{' '}<Money of={cost.worth} code />{#if cost.worth.from !== null}{' · '}<Guessed
+                >{words.rateOf}{' '}<Day date={cost.worth.from} /></Guessed
+              >{/if}{:else if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<Guessed
+              >{copy.accounts.currencies.unknown}</Guessed
             >{/if}</span
         >
       {/snippet}
@@ -107,9 +111,5 @@
     grid-template-rows: fit-content(50%) minmax(0, 1fr);
     gap: var(--space-3);
     min-height: 0;
-  }
-
-  .guessed {
-    text-decoration: underline wavy var(--color-error);
   }
 </style>

@@ -3,12 +3,12 @@ import { copy } from '../../../copy'
 import type { Bridge, CommandName, DayRateWire, ListedAccount } from '../../../shared/commands'
 import {
   type CurrencyLine,
+  costWords,
   currencyLines,
   dayRatesNotice,
   dayRateWords,
-  lineWords,
+  heldWords,
   removeDayRate,
-  titleWords,
 } from './currencies'
 
 /** An account holding `amounts` of `currency`, as the Accounts list gives one. */
@@ -86,37 +86,50 @@ describe('currencyLines', () => {
 
     expect(lines).toEqual([{ currency: 'EUR', cents: 13000, owed: false, count: 1, rate: null }])
   })
+
+  test('a cost whose average borrowed another day’s rate makes its line borrowed', () => {
+    const lines = currencyLines([account('cash:eur', 'EUR', '100.00')], 'CAD', [
+      { currency: 'EUR', rate: '0.6667', borrowed: true },
+    ])
+
+    expect(lines).toEqual([
+      { currency: 'EUR', cents: 10000, owed: false, count: 1, rate: '0.6667', borrowed: true },
+    ])
+  })
 })
 
-describe('lineWords', () => {
-  const euro: CurrencyLine = { currency: 'EUR', cents: 13000, owed: false, count: 2, rate: '0.8' }
+/** 130.00 EUR across two accounts, at 1 CAD = 0.8 EUR. */
+const euro: CurrencyLine = { currency: 'EUR', cents: 13000, owed: false, count: 2, rate: '0.8' }
 
-  test('one account says across 1 account, and its rate', () => {
-    expect(lineWords({ ...euro, count: 1 }, 'CAD')).toBe(
-      'EUR · 130.00 across 1 account · 1 CAD = 0.8 EUR',
-    )
+describe('heldWords', () => {
+  test('one account says across 1 account', () => {
+    expect(heldWords({ ...euro, count: 1 })).toBe('EUR · 130.00 across 1 account')
   })
 
   test('two accounts say across 2 accounts', () => {
-    expect(lineWords(euro, 'CAD')).toBe('EUR · 130.00 across 2 accounts · 1 CAD = 0.8 EUR')
+    expect(heldWords(euro)).toBe('EUR · 130.00 across 2 accounts')
   })
 
-  test('a line with no rate ends cost unknown', () => {
-    expect(lineWords({ ...euro, rate: null }, 'CAD')).toBe(
-      'EUR · 130.00 across 2 accounts · cost unknown',
+  test('an owed line says owed', () => {
+    expect(heldWords({ ...euro, cents: 4000, owed: true })).toBe(
+      'EUR · 40.00 owed across 2 accounts',
     )
   })
 
-  test('an owed line says owed before its rate', () => {
-    expect(
-      lineWords({ currency: 'EUR', cents: 4000, owed: true, count: 2, rate: '0.8' }, 'CAD'),
-    ).toBe('EUR · 40.00 owed across 2 accounts · 1 CAD = 0.8 EUR')
+  test('a yen line writes its figure with thousands, 11,050', () => {
+    expect(heldWords({ currency: 'JPY', cents: 1105000, owed: false, count: 1, rate: null })).toBe(
+      'JPY · 11,050 across 1 account',
+    )
+  })
+})
+
+describe('costWords', () => {
+  test('a line with a rate ends with it, as one of home', () => {
+    expect(costWords(euro, 'CAD')).toBe('1 CAD = 0.8 EUR')
   })
 
-  test('a yen line writes its figure with thousands, 11,050', () => {
-    expect(
-      lineWords({ currency: 'JPY', cents: 1105000, owed: false, count: 1, rate: null }, 'CAD'),
-    ).toBe('JPY · 11,050 across 1 account · cost unknown')
+  test('a line with no rate ends cost unknown', () => {
+    expect(costWords({ ...euro, rate: null }, 'CAD')).toBe('cost unknown')
   })
 })
 
@@ -131,24 +144,6 @@ describe('dayRateWords', () => {
     expect(
       dayRateWords({ id: 'a', date: '2026-11-03', rate: '0.6897', typed: false }, 'CAD', 'EUR'),
     ).toBe('1 CAD = 0.6897 EUR · fetched')
-  })
-})
-
-describe('titleWords', () => {
-  const euro: CurrencyLine = {
-    currency: 'EUR',
-    cents: 13000,
-    owed: false,
-    count: 2,
-    rate: '0.7619',
-  }
-
-  test('a line with a rate is titled with it', () => {
-    expect(titleWords(euro, 'CAD')).toBe('EUR · 1 CAD = 0.7619 EUR')
-  })
-
-  test('a line with no rate is titled cost unknown', () => {
-    expect(titleWords({ ...euro, rate: null }, 'CAD')).toBe('EUR · cost unknown')
   })
 })
 
