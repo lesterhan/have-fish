@@ -17,11 +17,11 @@ import {
   SYSTEM,
   tempLedger,
 } from '../../ledger/fixtures'
+import { undoLast } from '../../undo/steps'
 import { addAccount } from '../accounts/accounts'
 import { chooseHome } from '../home/home'
 import { removeRate, writeAllRates, writeRate } from '../rates/rates'
 import { removeSpend, writeSpend } from '../spends/spends'
-import { undoLast } from '../../undo/steps'
 import { dayRatesIn, heldCostRowsIn, heldCostsIn, spendingIn } from './reports'
 
 function setup() {
