@@ -81,7 +81,9 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   change the less sure of its two weeks. A spend's line in Reports' list, read in the home
   currency, is marked the same way, and is never a button: the days open from the tree. Money of
   unknown cost in a currency's pane on the Currencies tab takes the same wavy line, its words
-  `cost unknown`: it is the money a rate can't yet speak for.
+  `cost unknown`: it is the money a rate can't yet speak for. Money I didn't buy, worth another
+  day's rate there, takes it on `rate of` and that day, and the currency's rate in its line and
+  its pane's title takes it while the average holds such money; `Guessed` draws all three.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. The change nets each currency between the weeks and signs it: `13.65 more`, then

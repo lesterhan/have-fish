@@ -2,7 +2,7 @@
 
 import { cents, format } from '@have-fish/core/money'
 import { copy } from '../../../copy'
-import type { DayRateWire, ListedAccount } from '../../../shared/commands'
+import type { DayRateWire, HeldCostWire, ListedAccount } from '../../../shared/commands'
 import { moneyParts, rateWords } from '../../format'
 import type { Ask } from '../../ledger/query'
 
@@ -16,13 +16,15 @@ export type CurrencyLine = {
   count: number
   /** `report.costs`' text for it, or null where it has no rate. */
   rate: string | null
+  /** Its rate takes another day's for money I didn't buy, so it is a guess; absent otherwise. */
+  borrowed?: true
 }
 
 /** Each currency but home my accounts hold, netted across them, by code, with its rate. */
 export function currencyLines(
   accounts: readonly ListedAccount[],
   home: string,
-  costs: readonly { currency: string; rate: string | null }[],
+  costs: readonly HeldCostWire[],
 ): CurrencyLine[] {
   const nets = new Map<string, { cents: number; count: number }>()
   for (const account of accounts) {
@@ -37,35 +39,32 @@ export function currencyLines(
   return [...nets]
     .filter(([, net]) => net.cents !== 0)
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([currency, net]) => ({
-      currency,
-      cents: Math.abs(net.cents),
-      owed: net.cents < 0,
-      count: net.count,
-      rate: costs.find((cost) => cost.currency === currency)?.rate ?? null,
-    }))
+    .map(([currency, net]) => {
+      const cost = costs.find((one) => one.currency === currency)
+      return {
+        currency,
+        cents: Math.abs(net.cents),
+        owed: net.cents < 0,
+        count: net.count,
+        rate: cost?.rate ?? null,
+        ...(cost?.borrowed ? { borrowed: cost.borrowed } : {}),
+      }
+    })
 }
 
-/** A line as it reads: `EUR · 130.00 across 2 accounts · 1 CAD = 0.8 EUR`. */
-export function lineWords(line: CurrencyLine, home: string): string {
+/** What a line holds, before its rate: `EUR · 130.00 across 2 accounts`. */
+export function heldWords(line: CurrencyLine): string {
   const { figure } = moneyParts(format(line.cents), line.currency)
-  const held = line.owed
+  return line.owed
     ? copy.accounts.currencies.owed(line.currency, figure, line.count)
     : copy.accounts.currencies.held(line.currency, figure, line.count)
-  const rate =
-    line.rate === null
-      ? copy.accounts.currencies.unknown
-      : rateWords(home, line.rate, line.currency)
-  return `${held} · ${rate}`
 }
 
-/** A line as its pane's title: `EUR · 1 CAD = 0.7619 EUR`, or `EUR · cost unknown`. */
-export function titleWords(line: CurrencyLine, home: string): string {
-  const rate =
-    line.rate === null
-      ? copy.accounts.currencies.unknown
-      : rateWords(home, line.rate, line.currency)
-  return copy.accounts.currencies.title(line.currency, rate)
+/** The rate a line and its pane's title end with: `1 CAD = 0.8 EUR`, or `cost unknown`. */
+export function costWords(line: CurrencyLine, home: string): string {
+  return line.rate === null
+    ? copy.accounts.currencies.unknown
+    : rateWords(home, line.rate, line.currency)
 }
 
 /** What Currencies.svelte's query loads: what each currency cost me on `date`. */

@@ -14,7 +14,8 @@
   import Listbox from '../../parts/Listbox.svelte'
   import Notice from '../../parts/Notice.svelte'
   import CurrencyPane from './CurrencyPane.svelte'
-  import { type CurrencyLine, currencyLines, lineWords, loadCosts } from './currencies'
+  import Guessed from './Guessed.svelte'
+  import { type CurrencyLine, costWords, currencyLines, heldWords, loadCosts } from './currencies'
 
   type Props = {
     shown: boolean
@@ -108,7 +109,11 @@
           open = matchMedia(NARROW).matches
         }}
       >
-        {#snippet row(one)}<span>{lineWords(one, homeCurrency.code)}</span>{/snippet}
+        {#snippet row(one)}<span
+            >{heldWords(one)}{' · '}<Guessed when={one.borrowed === true}
+              >{costWords(one, homeCurrency.code)}</Guessed
+            ></span
+          >{/snippet}
       </Listbox>
     </div>
     <div class="pane">

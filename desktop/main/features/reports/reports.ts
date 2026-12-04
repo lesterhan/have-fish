@@ -184,14 +184,14 @@ export function heldCostsIn(
   const home = homeCurrencyIn(db)
   const { pools } = readingIn(db, home)
   // The pool holds every currency but home.
-  const costs = [...pools.keys()]
+  const costs: Values['report.costs']['costs'] = [...pools.keys()]
     .sort((a, b) => (a < b ? -1 : 1))
     .map((currency) => {
       const day = costOn(pools, currency, date)
-      return {
-        currency,
-        rate: day === null || day.rate === null ? null : significant(invert(day.rate), 4),
-      }
+      // Worth spent to nothing priced only the spend that emptied it: what is left has no cost.
+      if (day === null || day.rate === null || day.lapsed === true) return { currency, rate: null }
+      const rate = significant(invert(day.rate), 4)
+      return day.borrowed === undefined ? { currency, rate } : { currency, rate, borrowed: true }
     })
   return { ok: true, value: { costs } }
 }
@@ -204,13 +204,17 @@ export function heldCostRowsIn(
   if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
   if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
   const home = homeCurrencyIn(db)
-  const { transactions, kindOf } = readingIn(db, home)
-  const rows = costRowsOf(transactions, kindOf, home, currency, date).map((row) => ({
+  const { transactions, kindOf, book } = readingIn(db, home)
+  const found = costRowsOf(transactions, kindOf, home, worthFrom(book), currency, date)
+  const rows = found.map((row) => ({
     id: row.id,
     date: row.date,
     got: { amount: format(row.got.cents), currency: row.got.currency },
     paid:
       row.paid === null ? null : { amount: format(row.paid.cents), currency: row.paid.currency },
+    ...(row.worth === undefined
+      ? {}
+      : { worth: { amount: format(row.worth.cents), currency: home, from: row.worth.from } }),
     start: row.start,
     costed: row.costed,
   }))

@@ -47,12 +47,25 @@ export type CostRowWire = {
   date: string
   /** What arrived of the currency asked. */
   got: Money
-  /** What it cost, as the transaction wrote it; null for an arrival of unknown cost. */
+  /** What it cost, as the transaction wrote it; null for money I didn't buy. */
   paid: Money | null
+  /** What money I didn't buy was worth in home; absent for any other arrival. */
+  worth?: Money & {
+    /** The day whose rate it took, where not its own; null where it was. */
+    from: string | null
+  }
   /** A starting balance's. */
   start: boolean
   /** Whether it arrived at a known cost, so it weighs the rate. */
   costed: boolean
+}
+
+/** What a currency I hold cost me, as one of home in it, to four figures; null with no rate. */
+export type HeldCostWire = {
+  currency: string
+  rate: string | null
+  /** Its average holds money worth another day's rate; absent otherwise. */
+  borrowed?: true
 }
 
 /** A rate the pane lists: its day, one of home in the currency asked, and where it came from. */
@@ -74,7 +87,7 @@ export interface ReportValues {
    */
   'report.spending': { currency: string; spent: ReportedSpend[] }
   /** What each currency I hold cost me on `date`, as how much of it one of home bought. */
-  'report.costs': { costs: { currency: string; rate: string | null }[] }
+  'report.costs': { costs: HeldCostWire[] }
   /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
   'report.costRows': { rows: CostRowWire[] }
   /** The rates the ledger holds for `currency` against home, newest day first. */
