@@ -1488,7 +1488,7 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
     const took = performance.now() - opened
 
     expect(answer.rates.length).toBeGreaterThan(0)
-    // Measured on a quiet laptop at about 400 ms after a write. Loose for a slow runner.
+    // Measured on a quiet laptop at about 210 ms after a write. Loose for a slow runner.
     expect(took).toBeLessThan(2_000)
   })
 })
