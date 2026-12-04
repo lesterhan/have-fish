@@ -44,8 +44,11 @@
       content-visibility var(--duration-open) allow-discrete;
   }
 
+  /* Opening shows what it holds at once, so a field in it can take the cursor on the toggle; only
+     closing keeps it shown until it has shrunk. */
   details[open]::details-content {
     block-size: auto;
+    transition: block-size var(--duration-open) var(--ease-out);
   }
 
   /* As a plain Button looks: a summary can't hold a button, so it wears one. */
