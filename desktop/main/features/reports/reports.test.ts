@@ -110,8 +110,9 @@ function setup() {
   /** The arrivals `currency`'s cost on `date` comes from. */
   const costRows = (currency: string, date: string) =>
     ok(heldCostRowsIn(ledger.db, { currency, date }))
-  /** The day rates the ledger holds for `currency`. */
-  const dayRates = (currency: string) => ok(dayRatesIn(ledger.db, { currency }))
+  /** The day rates on a day after every one these tests write. */
+  const dayRates = (currency: string, date = '2026-12-31') =>
+    ok(dayRatesIn(ledger.db, { currency, date }))
   return {
     ledger,
     ctx,
@@ -1129,7 +1130,7 @@ describe('a currency’s day rates', () => {
     const { rate, dayRates } = setup()
     rate(aRate({ date: '2026-11-03', from: 'CAD', to: 'EUR', rate: '0.7' }))
 
-    expect(dayRates('EUR').rates[0]?.rate).toBe('0.7')
+    expect(dayRates('EUR').rates[0]).toMatchObject({ rate: '0.7' })
   })
 
   test('only the rates between the currency and home are listed', () => {
@@ -1163,21 +1164,222 @@ describe('a currency’s day rates', () => {
   test('a code that is no currency is refused', () => {
     const { ledger } = setup()
 
-    expect(dayRatesIn(ledger.db, { currency: 'EURO' })).toEqual({
+    expect(dayRatesIn(ledger.db, { currency: 'EURO', date: '2026-12-31' })).toEqual({
       ok: false,
       failure: { code: 'UNSUPPORTED_CURRENCY', details: { currency: 'EURO' } },
     })
   })
 
+  test('a date that is no day is refused', () => {
+    const { ledger } = setup()
+
+    expect(dayRatesIn(ledger.db, { currency: 'EUR', date: '2026-02-30' })).toEqual({
+      ok: false,
+      failure: { code: 'DATE_INVALID', details: { date: '2026-02-30' } },
+    })
+  })
+
+  test('a day a spend had no rate for is a gap among the rates', () => {
+    const { account, spend, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    spend('7.00', 'food', '2026-11-04', eur.id)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [{ id: 'gap-2026-11-04', date: '2026-11-04', from: null }],
+    })
+  })
+
+  test('a day that borrowed a rate is a gap, beside the rate it took', () => {
+    const { account, spend, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    spend('7.00', 'food', '2026-11-04', eur.id)
+    const typed = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' })
+    rate(typed)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [
+        { id: 'gap-2026-11-04', date: '2026-11-04', from: '2026-11-03' },
+        { id: typed.id, date: '2026-11-03', rate: '0.6897', typed: true },
+      ],
+    })
+  })
+
+  test('gaps sit among the rates newest day first, both ends of the list', () => {
+    const { account, spend, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    rate(aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' }))
+    rate(aRate({ date: '2026-11-05', from: 'EUR', to: 'CAD', rate: '1.5' }))
+    for (const day of ['2026-11-02', '2026-11-04', '2026-11-06']) {
+      spend('7.00', 'food', day, eur.id)
+    }
+
+    const { rates } = dayRates('EUR')
+    expect(rates.map((row) => row.date)).toEqual([
+      '2026-11-06',
+      '2026-11-05',
+      '2026-11-04',
+      '2026-11-03',
+      '2026-11-02',
+    ])
+    expect(rates.map((row) => ('from' in row ? row.from : null))).toEqual([
+      '2026-11-05',
+      null,
+      '2026-11-03',
+      null,
+      '2026-11-03',
+    ])
+  })
+
+  test('two spends on one day with no rate make one gap', () => {
+    const { account, spend, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    spend('7.00', 'food', '2026-11-04', eur.id)
+    spend('7.00', 'books', '2026-11-04', eur.id)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [{ id: 'gap-2026-11-04', date: '2026-11-04', from: null }],
+    })
+  })
+
+  test('a day with its own rate is no gap', () => {
+    const { account, spend, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    const typed = aRate({ date: '2026-11-04', from: 'EUR', to: 'CAD', rate: '1.45' })
+    rate(typed)
+    spend('7.00', 'food', '2026-11-04', eur.id)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [{ id: typed.id, date: '2026-11-04', rate: '0.6897', typed: true }],
+    })
+  })
+
+  test('a day fetched at an estimate is no gap', () => {
+    const { account, spend, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    const fetched = aRate({
+      date: '2026-11-04',
+      from: 'EUR',
+      to: 'CAD',
+      rate: '1.45',
+      published: '2026-11-04',
+      origin: SYSTEM,
+    })
+    rate(fetched)
+    spend('7.00', 'food', '2026-11-04', eur.id)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [{ id: fetched.id, date: '2026-11-04', rate: '0.6897', typed: false }],
+    })
+  })
+
+  test('a spend at the pool’s cost needs no day of its own', () => {
+    const { account, spend, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR', '130', '162.50')
+    spend('7.00', 'food', '2026-11-04', eur.id)
+
+    expect(dayRates('EUR')).toEqual({ rates: [] })
+  })
+
+  test('a spend in another currency puts no gap under this one', () => {
+    const { account, spend, dayRates } = setup()
+    const gbp = account('cash:gbp', 'cash', 'GBP')
+    spend('4.20', 'food', '2026-11-04', gbp.id)
+
+    expect(dayRates('EUR')).toEqual({ rates: [] })
+  })
+
+  test('money I didn’t buy worth another day’s rate puts its arrival in the list', () => {
+    const { account, earn, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    earn('100.00', eur, '2026-11-02')
+    const typed = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' })
+    rate(typed)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [
+        { id: typed.id, date: '2026-11-03', rate: '0.6897', typed: true },
+        { id: 'gap-2026-11-02', date: '2026-11-02', from: '2026-11-03' },
+      ],
+    })
+  })
+
+  test('money I didn’t buy with no rate anywhere puts its arrival in the list', () => {
+    const { account, earn, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    earn('100.00', eur, '2026-11-02')
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [{ id: 'gap-2026-11-02', date: '2026-11-02', from: null }],
+    })
+  })
+
+  test('money I didn’t buy worth its own day’s rate puts nothing in the list', () => {
+    const { account, earn, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    earn('100.00', eur, '2026-11-02')
+    const typed = aRate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
+    rate(typed)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [{ id: typed.id, date: '2026-11-02', rate: '0.6897', typed: true }],
+    })
+  })
+
+  test('money I didn’t buy that hasn’t arrived by the day asked is not held', () => {
+    const { account, earn, rate, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    earn('100.00', eur, '2026-11-10')
+    const typed = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' })
+    rate(typed)
+
+    expect(dayRates('EUR', '2026-11-05')).toEqual({
+      rates: [{ id: typed.id, date: '2026-11-03', rate: '0.6897', typed: true }],
+    })
+  })
+
+  test('a gap names the currency whose rate is missing, not the spend’s', () => {
+    const { account, earn, rate, exchange, spend, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    earn('100.00', eur, '2026-11-02')
+    const typed = aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' })
+    rate(typed)
+    const jpy = account('cash:jpy', 'cash', 'JPY')
+    exchange('2026-11-04', eur, '100.00', jpy, '15000')
+    spend('1500', 'food', '2026-11-05', jpy.id)
+
+    expect(dayRates('EUR')).toEqual({
+      rates: [
+        { id: typed.id, date: '2026-11-03', rate: '0.6897', typed: true },
+        { id: 'gap-2026-11-02', date: '2026-11-02', from: '2026-11-03' },
+      ],
+    })
+  })
+
+  test('a spend in yen paid by borrowed euros puts no gap under the yen', () => {
+    const { account, earn, rate, exchange, spend, dayRates } = setup()
+    const eur = account('cash:eur', 'cash', 'EUR')
+    earn('100.00', eur, '2026-11-02')
+    rate(aRate({ date: '2026-11-03', from: 'EUR', to: 'CAD', rate: '1.45' }))
+    const jpy = account('cash:jpy', 'cash', 'JPY')
+    exchange('2026-11-04', eur, '100.00', jpy, '15000')
+    spend('1500', 'food', '2026-11-05', jpy.id)
+
+    expect(dayRates('JPY')).toEqual({ rates: [] })
+  })
+
   test('asked after the costs with no write between, it reads no history or rates', () => {
-    const { account, costs, dayRates } = setup()
-    account('cash:eur', 'cash', 'EUR', '130', '162.50')
+    const { account, spend, costs, dayRates } = setup()
+    const gbp = account('cash:gbp', 'cash', 'GBP')
+    spend('4.20', 'food', '2026-10-29', gbp.id)
     costs('2026-10-29')
 
-    const ran = recorded(() => dayRates('EUR'))
+    const ran = recorded(() => dayRates('GBP'))
     expect(ran).toHaveLength(2)
     expect(ran[0]?.sql).toContain('settings')
     expect(ran[1]?.sql).toContain('total_changes()')
+    expect(dayRates('GBP')).toEqual({
+      rates: [{ id: 'gap-2026-10-29', date: '2026-10-29', from: null }],
+    })
   })
 
   test('a change is written beside a fetched rate, which stays', () => {
@@ -1276,5 +1478,17 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
     // Measured on a quiet laptop at about 180 ms after a write, and 1 ms with the reading kept.
     expect(read).toBeLessThan(2_000)
     expect(reused).toBeLessThan(50)
+  })
+
+  test('the day rates after a write take under 2,000 ms', () => {
+    ok(applyLocal(ledger, [aRate()], NOW))
+    const today = new Date(NOW).toISOString().slice(0, 10)
+    const opened = performance.now()
+    const answer = ok(dayRatesIn(ledger.db, { currency: 'USD', date: today }))
+    const took = performance.now() - opened
+
+    expect(answer.rates.length).toBeGreaterThan(0)
+    // Measured on a quiet laptop at about 400 ms after a write. Loose for a slow runner.
+    expect(took).toBeLessThan(2_000)
   })
 })

@@ -255,7 +255,7 @@ describe('settings and the clipboard', () => {
 
   test('a scene’s report.dayRates answers no rates', async () => {
     await expect(
-      replayBridge(aFixture()).invoke('report.dayRates', { currency: 'EUR' }),
+      replayBridge(aFixture()).invoke('report.dayRates', { currency: 'EUR', date: '2026-11-03' }),
     ).resolves.toEqual({
       ok: true,
       value: { rates: [] },

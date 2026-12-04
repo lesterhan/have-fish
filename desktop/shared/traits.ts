@@ -48,8 +48,9 @@ const TRAITS = {
   'report.costs': { writes: false, reads: ALL_TYPES },
   // The arrivals a currency's cost comes from read every kind too.
   'report.costRows': { writes: false, reads: ALL_TYPES },
-  // A currency's day rates: its rate documents, read against the home currency.
-  'report.dayRates': { writes: false, reads: ['rate', 'setting'] },
+  // A currency's day rates, and the days its spends and the money I didn't buy had none: every
+  // kind, as the cost rows read.
+  'report.dayRates': { writes: false, reads: ALL_TYPES },
 
   'rate.write': { writes: true, reads: ALL_TYPES },
   'rate.writeAll': { writes: true, reads: ALL_TYPES },

@@ -13,8 +13,11 @@ export const reportInputs = {
   'report.costs': z.strictObject({ date }),
   /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
   'report.costRows': z.strictObject({ currency: z.string(), date }),
-  /** The rates the ledger holds for `currency` against home, newest day first. */
-  'report.dayRates': z.strictObject({ currency: z.string() }),
+  /**
+   * The rates the ledger holds for `currency` against home, and each day a spend, or money I
+   * didn't buy held on `date`, needed one and had none: newest day first.
+   */
+  'report.dayRates': z.strictObject({ currency: z.string(), date }),
 }
 
 /** Why a spend's rate is a guess: its day and currency, and the day it borrowed from. */
@@ -79,6 +82,15 @@ export type DayRateWire = {
   typed: boolean
 }
 
+/** A day the pane's currency needed a rate and had none: what its Fetch asks for. */
+export type DayGapWire = {
+  /** `gap-` and its day: never a rate document's id. */
+  id: string
+  date: string
+  /** The day whose rate it borrowed; null where no day has one. */
+  from: string | null
+}
+
 export interface ReportValues {
   /**
    * In the home currency, `currency`, oldest day first: each spend in another currency at the best
@@ -90,6 +102,6 @@ export interface ReportValues {
   'report.costs': { costs: HeldCostWire[] }
   /** The arrivals `currency`'s cost on `date` comes from, oldest first. */
   'report.costRows': { rows: CostRowWire[] }
-  /** The rates the ledger holds for `currency` against home, newest day first. */
-  'report.dayRates': { rates: DayRateWire[] }
+  /** The rates the ledger holds for `currency`, and the days it had none: newest first. */
+  'report.dayRates': { rates: (DayRateWire | DayGapWire)[] }
 }
