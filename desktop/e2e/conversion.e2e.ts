@@ -2,23 +2,28 @@
 // the row reads the yen, the card says the dollars and the rate, and the card owes the dollars,
 // and Reports counts them.
 
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { addDays, calendarDateAt } from '@have-fish/core/calendar-date'
+import { calendarDateAt } from '@have-fish/core/calendar-date'
 import type { Locator, Page } from 'playwright-core'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
   AMOUNT,
+  type Answers,
   accountLines,
   addAccount,
   aHome,
+  allowAlways,
+  allowButton,
+  allowOnce,
+  aRateService,
   BEHIND,
   CONVERTED,
   chip,
   chooseHome,
   convertedLine,
   daysAgo,
+  fetchButton,
+  fetchSummary,
   focusedId,
   focusedIn,
   focusedLabel,
@@ -33,6 +38,7 @@ import {
   PANE,
   pickPath,
   type Running,
+  ratesSwitchIn,
   reportSums,
   reportTree,
   rows,
@@ -308,79 +314,6 @@ async function aBorrowedWeek(
   const lastWeek = await openFigure(page, 'before')
   await writeAndClose(lastWeek, rate, 'JPY')
   return page
-}
-
-/** What the stand-in answers for a currency: a failed status, or the last day it published. */
-type Answers = Record<string, { status?: number; end?: string | null }>
-
-/**
- * frankfurter.dev's stand-in: `rate` CAD for one of any currency each day asked, or `status`.
- * `by` names, per asked base, a failed `status` or the `end` of what it published; its coverage
- * answers that end, or 422 for none.
- */
-async function aRateService(rate = '0.0091', status = 200, by: Answers = {}) {
-  let asked = 0
-  let answers = by
-  const askedBases: string[] = []
-  const server = createServer((request, response) => {
-    asked += 1
-    const at = new URL(request.url ?? '', 'http://127.0.0.1')
-    const base = at.searchParams.get('base') ?? ''
-    const quotes = at.searchParams.get('quotes') ?? ''
-    const one = answers[base]
-    const failed = one?.status ?? status
-    if (failed !== 200) {
-      // A failed request answers after a moment, as a network's failure does: the app's wait shows.
-      setTimeout(() => {
-        if (response.destroyed) return
-        response.writeHead(failed)
-        response.end()
-      }, 150)
-      return
-    }
-    const end = one?.end
-    if (at.pathname.endsWith('/coverage')) {
-      if (end === undefined || end === null) {
-        response.writeHead(422)
-        response.end()
-        return
-      }
-      response.writeHead(200, { 'content-type': 'application/json' })
-      response.end(`{"end_date":"${end}"}`)
-      return
-    }
-    askedBases.push(base)
-    const from = at.searchParams.get('from') ?? ''
-    const to = at.searchParams.get('to') ?? ''
-    // A currency in `by` with an end publishes only days up to it; the rest cover every day asked.
-    const last = end === undefined ? to : end
-    const rates = []
-    for (let day = from; last !== null && day <= last; day = addDays(day, 1)) {
-      rates.push(`{"date":"${day}","base":"${base}","quote":"${quotes}","rate":${rate}}`)
-    }
-    response.writeHead(200, { 'content-type': 'application/json' })
-    response.end(`[${rates.join(',')}]`)
-  })
-  server.listen(0, '127.0.0.1')
-  await new Promise((resolve) => server.once('listening', resolve))
-  onTestFinished(
-    () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections()
-        server.close(() => resolve())
-      }),
-  )
-  const { port } = server.address() as AddressInfo
-  return {
-    env: { HAVE_FISH_RATES_URL: `http://127.0.0.1:${port}/v2/rates` },
-    asked: () => asked,
-    /** Each rates ask's base, in the order asked; a coverage ask names none. */
-    bases: () => askedBases,
-    /** What it answers from now on, for every request after it. */
-    answer: (next: Answers) => {
-      answers = next
-    },
-  }
 }
 
 describe('a yen spend my CAD card paid', () => {
@@ -1396,6 +1329,24 @@ describe('fixing a guessed rate in Reports', () => {
       .toBe(1)
   })
 
+  test('a rate left by a click away is written once', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await popover.getByRole('textbox').fill('0.0091')
+
+    await page.getByText(copy.reports.tree.total, { exact: true }).click()
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+
+    await page.keyboard.press('Control+z')
+
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(1)
+  })
+
   test('Enter moves the cursor to the next line still asking', async () => {
     const { page } = await aWeekOfTwoGuesses()
     const popover = await openFigure(page, 'change')
@@ -1743,6 +1694,12 @@ describe('using the nearest rates in Reports', () => {
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(0)
     await expect.poll(() => shownText(page)).toContain('2,700.00')
+    await expect.poll(() => popover.count()).toBe(1)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await expect.poll(() => popover.getByRole('button').count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button').first().innerText())
+      .toBe(copy.reports.guesses.done)
   })
 
   test('a line with no rate is left as it was', async () => {
@@ -1797,30 +1754,6 @@ describe('using the nearest rates in Reports', () => {
 
 // A packaged build always asks frankfurter.dev, whatever HAVE_FISH_RATES_URL says.
 describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () => {
-  /** The Fetch rates summary, which opens what fetching sends. */
-  const fetchSummary = (popover: Locator) =>
-    popover.locator('summary', { hasText: copy.reports.fetch.open })
-
-  /** Allow this once. */
-  const allowButton = (popover: Locator) =>
-    popover.getByRole('button', { name: copy.reports.fetch.once })
-
-  /** Always allow. */
-  const alwaysButton = (popover: Locator) =>
-    popover.getByRole('button', { name: copy.reports.fetch.always })
-
-  /** Fetch rates, then Allow this once. */
-  async function allowOnce(popover: Locator) {
-    await fetchSummary(popover).click()
-    await allowButton(popover).click()
-  }
-
-  /** Fetch rates, then Always allow. */
-  async function allowAlways(popover: Locator) {
-    await fetchSummary(popover).click()
-    await alwaysButton(popover).click()
-  }
-
   /** The Unsorted row's guessed figures in `cell`, each a button of its own. */
   const guessedIn = (page: Page, cell: string) =>
     treeRow(page, 'Unsorted').locator(`[data-cell=${cell}] [data-guessed]`)
@@ -1843,16 +1776,6 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const popover = await openFigure(page, 'shown')
     await allow(popover)
     return { page, popover, service }
-  }
-
-  /** The button that fetches without asking, with this computer looking rates up. */
-  const fetchButton = (popover: Locator) =>
-    popover.getByRole('button', { name: copy.reports.fetch.open })
-
-  /** Settings' Look up rates online switch, for a test to poll. */
-  async function ratesSwitchIn(page: Page) {
-    await goTo(page, 'Settings')
-    return page.getByRole('switch', { name: copy.settings.rates })
   }
 
   /** The switch set as `on` says, in Settings, then back to Reports: how a test sets it. */
@@ -2036,6 +1959,18 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await allowOnce(popover)
 
     await expect.poll(() => service.bases()).toEqual(['EUR'])
+  })
+
+  test('a save the cursor left behind does not pull it back', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    const jpy = popover.getByRole('textbox', { name: asking('JPY') })
+    await jpy.fill('0.0091')
+
+    await fetchSummary(popover).click()
+
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} SUMMARY`)
   })
 
   test('a saved line shows Saved ✓ alone, with no offer to use', async () => {

@@ -18,7 +18,9 @@
     saved: boolean
     /** Whether a call of the popover's waits: Use it waits with it. */
     busy: boolean
+    /** Hands the rate typed here to the popover, when the field is done with it. */
     onsave: (rate: string) => void
+    /** Says the text changed, so a saved note or a refusal goes. */
     onedit: () => void
     /** Use it, when the line has an older rate to use; null hides it. */
     onuse: (() => void) | null
@@ -27,7 +29,7 @@
 
   let input: HTMLInputElement | undefined
 
-  /** The rate as typed: read from the field, never the event, which an await would have spent. */
+  /** The rate as typed, read from the field. */
   function save(): void {
     onsave(input?.value ?? '')
   }

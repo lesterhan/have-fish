@@ -7,13 +7,15 @@
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
+  import FetchRates from '../../ledger/FetchRates.svelte'
+  import { missedWords } from '../../ledger/fetchRates'
   import Button from '../../parts/Button.svelte'
-  import Fold from '../../parts/Fold.svelte'
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
   import { homeCurrency } from '../../home.svelte'
   import { dismiss } from './dismiss'
   import GuessLine from './GuessLine.svelte'
+  import { lineSaves } from './lineSaves.svelte'
   import {
     allSaved,
     askingLines,
@@ -22,7 +24,6 @@
     guessWords,
     leftAfterOffer,
     missedOn,
-    missedWords,
     nearestOf,
     nextAsking,
     offerOf,
@@ -32,37 +33,57 @@
     unsavedLines,
     type LineOutcome,
   } from './report'
-  type Props = { lines: Guess[]; days: InputOf<'rate.fetch'>['days']; anchor: HTMLElement; today: string; onclose: (back: boolean) => void }
+
+  type Props = {
+    /** The lines the amount guessed: a borrowed day and currency once, a missing currency once. */
+    lines: Guess[]
+    /** Every guessed day and currency behind the amount, each once: what a fetch asks for. */
+    days: InputOf<'rate.fetch'>['days']
+    /** The figure clicked, which the popover hangs from. */
+    anchor: HTMLElement
+    /** Today, so a day of another year says its year. */
+    today: string
+    /** Closed, written or not; `back` when the cursor goes back to the tree. */
+    onclose: (back: boolean) => void
+  }
   let { lines, days, anchor, today, onclose }: Props = $props()
-  let outcomes = $state<Record<string, LineOutcome>>({})
+
+  const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
-  let allow = $state<Button>()
-  let lookUp = $state(false)
+  let fetcher = $state<FetchRates>()
+  /** Every day a fetch missed, each once, or null before one has answered. */
   let left = $state<Missed[] | null>(null)
   let layer: HTMLElement | undefined
+  // Set as it goes: a write's answer that comes back now has no popover to close.
   let gone = false
-  let cancelled = false
-  let queue: Promise<void> = Promise.resolve()
-  const savedKeys = $derived(savedKeysOf(outcomes))
+
+  const savedKeys = $derived(savedKeysOf(saves.outcomes))
+
   /** The lines shown: every one before a fetch, then those it missed and those saved here. */
   const shown = $derived(askingLines(lines, left, days, savedKeys))
+
+  /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
-  onMount(() => { layer?.querySelector<HTMLInputElement>('input')?.focus(); void askLookUp() })
-  onDestroy(() => void (gone = true))
-  async function askLookUp(): Promise<void> {
-    const asked = await window.haveFish.invoke('settings.rates.get', {})
-    if (!gone) lookUp = asked.ok && asked.value.on
-  }
+
   /** A line's refusal, if it was refused; null while it waits, is saved, or was never tried. */
   const refused = (one: LineOutcome | undefined): string | null =>
     one === undefined || typeof one === 'string' ? null : one.refused
-  /** Runs job after every call before it, so none is dropped while another waits. */
-  function queued(job: () => Promise<void>): Promise<void> {
-    return (queue = queue.then(job))
-  }
+
+  // The first field takes the cursor, so Enter writes without a click.
+  onMount(() => {
+    layer?.querySelector<HTMLInputElement>('input')?.focus()
+  })
+  onDestroy(() => {
+    gone = true
+  })
+
   /** Sends one call; a fetch's `rest` is what it leaves, and the popover closes at nothing. */
-  function send<T>(key: string, call: () => Promise<Wire<T>> | null, rest?: (one: T) => Missed[]) {
-    return queued(async () => {
+  async function send<T>(
+    key: string,
+    call: () => Promise<Wire<T>> | null,
+    rest?: (value: T) => Missed[],
+  ): Promise<void> {
+    await saves.queued(async () => {
       const asked = call()
       if (asked === null) return
       saving = true
@@ -70,15 +91,15 @@
       if (gone) return
       if (!answered.ok) {
         saving = false
-        outcomes = { ...outcomes, [key]: { refused: wordsFor(answered) } }
-        // A disabled Allow lost the cursor as it waited: a refusal gives it back, so Esc closes.
+        saves.refuse(key, wordsFor(answered))
+        // Disabled while it waited, Allow lost the cursor: a refusal gives it back, so Esc closes.
         if (rest !== undefined) {
           await tick()
-          allow?.focus()
+          fetcher?.focus()
         }
         return
       }
-      outcomes = Object.fromEntries(Object.entries(outcomes).filter(([, one]) => typeof one !== 'object'))
+      saves.clearRefusals()
       const kept = rest === undefined ? [] : rest(answered.value)
       if (kept.length === 0) {
         saving = false
@@ -91,63 +112,64 @@
       saving = false
     })
   }
+
   /** A line's rate saved, unless it is empty, already on its way or saved, or Escape closed it. */
-  function saveLine(line: Guess, rate: string): void {
+  async function saveLine(line: Guess, rate: string): Promise<void> {
     const key = guessKey(line)
-    const now = outcomes[key]
-    if (cancelled || rate.trim() === '' || now === 'sending' || now === 'saved') return
-    // A refusal stands until the text is typed over: a blur doesn't send it again.
-    if (refused(now) !== null) return
-    outcomes = { ...outcomes, [key]: 'sending' }
-    void queued(async () => {
-      const answered = await window.haveFish.invoke('rate.write', rateOf(line, rate))
-      if (!answered.ok) {
-        outcomes = { ...outcomes, [key]: { refused: wordsFor(answered) } }
-        return
-      }
-      outcomes = { ...outcomes, [key]: 'saved' }
-      if (gone) return
-      await tick()
-      const next = nextAsking(shown, savedKeys, key)
-      const at = next === null ? layer?.querySelector<HTMLElement>('[data-done]') : document.getElementById(`guess-${next}`)
-      at?.focus()
-    })
+    if (!(await saves.save(line, rate)) || gone) return
+    // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
+    if (document.activeElement?.id !== `guess-${key}`) return
+    await tick()
+    const next = nextAsking(shown, savedKeys, key)
+    const at =
+      next === null
+        ? layer?.querySelector<HTMLElement>('[data-done]')
+        : document.getElementById(`guess-${next}`)
+    at?.focus()
   }
-  function edit(key: string): void {
-    if (outcomes[key] === 'sending' || outcomes[key] === undefined) return
-    outcomes = Object.fromEntries(Object.entries(outcomes).filter(([at]) => at !== key))
-  }
+
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
     for (const line of shown) {
-      const field = document.getElementById(`guess-${guessKey(line)}`)
-      saveLine(line, field instanceof HTMLInputElement ? field.value : '')
+      const input = document.getElementById(`guess-${guessKey(line)}`)
+      void saveLine(line, input instanceof HTMLInputElement ? input.value : '')
     }
     onclose(back)
   }
+
+  /** The rates used here as typed rates, in one go: what the field holds isn't read. */
   async function useNearest(): Promise<void> {
     const [first] = nearest
     if (first === undefined) return
-    await send(guessKey(first), () => window.haveFish.invoke('rate.writeAll', { rates: nearest }))
+    await send(guessKey(first), () => {
+      if (nearest.length === 0) return null
+      return window.haveFish.invoke('rate.writeAll', { rates: nearest })
+    })
   }
+
+  /** Allow this once: the published rate for every guessed day behind the amount, fetched now. */
   async function fetchOnce(): Promise<void> {
     const [first] = shown
     if (first === undefined) return
-    await send(guessKey(first), () => {
-      const ask = { days: fetchDays(left, days, shown, savedKeys) }
-      return ask.days.length === 0 ? null : window.haveFish.invoke('rate.fetch', ask)
-    }, (one) => one.missed)
+    await send(
+      guessKey(first),
+      () => {
+        const ask = { days: fetchDays(left, days, shown, savedKeys) }
+        return ask.days.length === 0 ? null : window.haveFish.invoke('rate.fetch', ask)
+      },
+      (v) => v.missed,
+    )
   }
-  async function fetchAlways(): Promise<void> {
-    if (saving) return
-    const set = await window.haveFish.invoke('settings.rates.set', { on: true })
-    if (!gone) lookUp = set.ok
-    await fetchOnce()
-  }
+
+  /** Use it under a line: the last rate before its days, fetched as the service published it. */
   async function useOffer(line: Guess, missed: readonly Missed[]): Promise<void> {
     const offered = offerOf(missed)
     if (offered.length === 0) return
-    await send(guessKey(line), () => window.haveFish.invoke('rate.fetch', { days: offered, last: true }), (one) => leftAfterOffer(left ?? [], offered, one.missed))
+    await send(
+      guessKey(line),
+      () => window.haveFish.invoke('rate.fetch', { days: offered, last: true }),
+      (value) => leftAfterOffer(left ?? [], offered, value.missed),
+    )
   }
 </script>
 
@@ -158,7 +180,7 @@
   tabindex="-1"
   bind:this={layer}
   use:floating={anchor}
-  use:dismiss={{ waiting: () => saving, onclose: close, oncancel: () => (cancelled = true) }}
+  use:dismiss={{ waiting: () => saving, onclose: close, oncancel: () => saves.cancel() }}
 >
   <Popover>
     <div class="body">
@@ -174,12 +196,14 @@
             <GuessLine
               {key}
               {field}
-              error={saved ? null : (refused(outcomes[key]) ?? (offering(missed) ? null : words))}
+              error={saved
+                ? null
+                : (refused(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
               offer={saved ? null : offering(missed) ? words : null}
               {saved}
               busy={saving}
               onsave={(rate) => saveLine(line, rate)}
-              onedit={() => edit(key)}
+              onedit={() => saves.edit(key)}
               onuse={saved || offerOf(missed).length === 0 ? null : () => useOffer(line, missed)}
             />
           </li>
@@ -188,36 +212,17 @@
       <div class="foot">
         {#if allSaved(shown, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
-        {:else if lookUp}
-          <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
-            ><span class="swap">
-              <span class:shown={!saving}>{copy.reports.fetch.open}</span>
-              <span class:shown={saving}>{copy.reports.fetch.fetching}</span>
-            </span>
-            <span aria-hidden="true">{copy.reports.fetch.globe}</span></Button
-          >
         {:else}
-          <Fold summary={`${copy.reports.fetch.open} ${copy.reports.fetch.globe}`}>
-            <p>{copy.reports.fetch.from}</p>
-            <p>{copy.reports.fetch.sent}</p>
-            <ul class="data">
-              {#each copy.reports.fetch.data as one (one)}<li>{one}</li>{/each}
-            </ul>
-            <div class="allow">
-              <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
-                >{copy.reports.fetch.once}</Button
-              >
-              <Button onclick={fetchAlways} disabled={saving}>{copy.reports.fetch.always}</Button>
-            </div>
-          </Fold>
-        {/if}
-        {#if nearest.length > 0}
-          <Button onclick={useNearest} disabled={saving} data-nearest>{copy.reports.guesses.nearest}</Button>
+          <FetchRates bind:this={fetcher} busy={saving} onfetch={fetchOnce} />
+          {#if nearest.length > 0}
+            <Button onclick={useNearest} disabled={saving} data-nearest>{copy.reports.guesses.nearest}</Button>
+          {/if}
         {/if}
       </div>
     </div>
   </Popover>
 </div>
+
 <style>
   /* Laid over what the figure sits in, as a path picker's options are; floating.ts places it. */
   .layer {
@@ -280,41 +285,5 @@
 
   .foot :global(details > .opened) {
     margin-block-start: var(--space-2);
-  }
-
-  p {
-    margin: 0;
-  }
-
-  /* Both words in one cell, the other hidden, so Fetching… doesn't change the button's width. */
-  .swap {
-    display: grid;
-  }
-
-  .swap > span {
-    grid-area: 1 / 1;
-    visibility: hidden;
-  }
-
-  .swap > .shown {
-    visibility: visible;
-  }
-
-  /* What a fetch sends, a bullet each, under the words that say so. */
-  .data {
-    display: block;
-    margin: 0;
-    padding: 0 0 0 var(--space-4);
-    list-style: disc;
-  }
-
-  .data li {
-    display: list-item;
-  }
-
-  .allow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
   }
 </style>

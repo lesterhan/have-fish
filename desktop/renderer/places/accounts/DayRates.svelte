@@ -1,10 +1,11 @@
 <script lang="ts">
   // The rates the ledger holds for the picked currency, newest day first, each read as one of
-  // home in it and said typed or fetched. Enter or a second click on one opens a field under it,
-  // which writes what's typed as my rate for that day on Enter, and closes on Esc. Delete on one
-  // removes its rate, with nothing to confirm: Ctrl+Z puts it back.
+  // home in it and said typed or fetched, and each day one was needed and missing. Enter or a
+  // second click on a row opens a field under it, which writes what's typed as my rate for that
+  // day on Enter, and closes on Esc. Delete on a rate removes it, with nothing to confirm: Ctrl+Z
+  // puts it back. Fetch asks for each day that has none.
   import { copy } from '../../../copy'
-  import type { DayRateWire } from '../../../shared/commands'
+  import type { DayGapWire, DayRateWire } from '../../../shared/commands'
   import { homeCurrency } from '../../home.svelte'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
@@ -16,7 +17,16 @@
   import Listbox from '../../parts/Listbox.svelte'
   import Notice from '../../parts/Notice.svelte'
   import { windowKeyOf } from '../../shortcuts'
-  import { dayRatesNotice, dayRateWords, loadDayRates, removeDayRate } from './currencies'
+  import FetchMissing from './FetchMissing.svelte'
+  import Guessed from './Guessed.svelte'
+  import {
+    dayRatesNotice,
+    dayRateWords,
+    fieldValueOf,
+    loadDayRates,
+    removeDayRate,
+    saveDayRate,
+  } from './currencies'
 
   type Props = {
     /** The currency picked in the list. */
@@ -46,9 +56,9 @@
 
   /** The row whose field is open, by its rate's id; none until Enter or a second click. */
   let opened = $state<string | null>(null)
-  /** Why the last change or removal was refused: under its field, else in the notice. */
+  /** Why the last change, removal or fetch fell short: under its field, else in the notice. */
   let refused = $state<string | null>(null)
-  let list = $state<ReturnType<typeof Listbox<DayRateWire>>>()
+  let list = $state<ReturnType<typeof Listbox<DayRateWire | DayGapWire>>>()
   /** What was typed in a row's field, by its rate's id: kept when another row is reached. */
   const drafts = new Map<string, string>()
   // svelte-ignore non_reactive_update (a bound element, refocused when its row opens again)
@@ -115,7 +125,7 @@
   /** Enter writes what's typed as my rate for the row's day, one of home in it; Esc closes. */
   async function onfield(
     event: KeyboardEvent & { currentTarget: HTMLInputElement },
-    entry: DayRateWire,
+    entry: DayRateWire | DayGapWire,
   ) {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -125,33 +135,36 @@
     }
     if (event.key !== 'Enter' || saving) return
     event.preventDefault()
-    // The shown rate is rounded and turned round, so writing it unchanged would change it.
-    if (event.currentTarget.value === entry.rate) {
-      drafts.delete(entry.id)
-      close()
-      return
-    }
     saving = true
-    const answer = await window.haveFish.invoke('rate.write', {
-      date: entry.date,
-      currency: code,
-      rate: event.currentTarget.value,
-      fromHome: true,
-    })
+    const answer = await saveDayRate(window.haveFish, entry, code, event.currentTarget.value)
     saving = false
     if (!answer.ok) {
-      refused = wordsFor(answer)
+      refused = answer.words
       return
     }
     drafts.delete(entry.id)
-    chosen = answer.value.id
+    if (answer.id !== null) chosen = answer.id
     close()
   }
 </script>
 
+{#snippet rateOf(day: string)}
+  {copy.accounts.currencies.pane.rateOf}{' '}<Day date={day} />
+{/snippet}
+
 <div class="rates">
   <Headings columns="minmax(0, 1fr)" names={[{ name: words.label }]} />
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
+  {#if shown}
+    <FetchMissing
+      rows={answered}
+      {code}
+      onsaid={(said) => {
+        close()
+        refused = said
+      }}
+    />
+  {/if}
   {#if $rates.value !== null && answered.length === 0}
     <Empty>{words.none}</Empty>
   {:else}
@@ -170,7 +183,9 @@
     >
       {#snippet row(entry)}
         <span
-          ><Day date={entry.date} />{' · '}{dayRateWords(entry, homeCurrency.code, code)}</span
+          ><Day date={entry.date} />{' · '}{#if 'from' in entry}<Guessed
+              >{#if entry.from === null}{words.missing}{:else}{@render rateOf(entry.from)}{/if}</Guessed
+            >{:else}{dayRateWords(entry, homeCurrency.code, code)}{/if}</span
         >
       {/snippet}
       {#snippet details(entry)}
@@ -182,7 +197,7 @@
                 bind:this={field}
                 id="day-rate"
                 name="rate"
-                value={drafts.get(entry.id) ?? entry.rate}
+                value={drafts.get(entry.id) ?? fieldValueOf(entry)}
                 inputmode="decimal"
                 autocomplete="off"
                 maxlength="64"
