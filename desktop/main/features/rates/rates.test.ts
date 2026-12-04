@@ -4,7 +4,7 @@ import { failure } from '@have-fish/core/outcome'
 import { describe, expect, test } from 'vitest'
 import { rateInputs } from '../../../shared/commands'
 import { type Log, runCommand } from '../../commands/run'
-import { contextFor, type Time } from '../../context'
+import { contextFor, type Context, type Time } from '../../context'
 import { MANUAL, NOW, ok, SYSTEM, tempLedger } from '../../ledger/fixtures'
 import { rateId } from '../../ledger/rate-id'
 import { getDocument } from '../../ledger/store'
@@ -15,9 +15,12 @@ import { addAccount } from '../accounts/accounts'
 import { chooseHome } from '../home/home'
 import { spendingIn } from '../reports/reports'
 import { writeSpend } from '../spends/spends'
-import { fetchRates, writeAllRates, writeRate } from './rates'
+import { fetchRates, removeRate, writeAllRates, writeRate } from './rates'
 
 const HOUR = 3_600_000
+
+/** A UUID no rate in these tests has. */
+const NOWHERE = '00000000-0000-4000-8000-000000000001'
 
 const refusal = (outcome: { ok: boolean; failure?: unknown }) =>
   outcome.ok ? null : outcome.failure
@@ -468,6 +471,178 @@ describe('undoing a rate', () => {
     expect(undoItems(ctx.history, { undo: false, redo: false }).undo.label).toBe(
       'Undo GBP rate for 2026-11-05',
     )
+  })
+})
+
+describe('removing a rate', () => {
+  /** The 1.72 GBP rate typed for 5 November, its id, and the document as it was stored. */
+  const typedGbp = (ctx: Context, stored: (id: string) => RateDoc) => {
+    const { id } = ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.72' }))
+    return { id, before: stored(id) }
+  }
+
+  test('leaves a tombstone that keeps every field the rate had', () => {
+    const { ctx, stored } = setup()
+    const { id, before } = typedGbp(ctx, stored)
+
+    ok(removeRate(ctx, { id }))
+
+    expect(stored(id)).toEqual({ ...before, deletedAt: NOW })
+  })
+
+  test('answers the rate’s id, as a spend’s removal does', () => {
+    const { ctx, stored } = setup()
+    const { id } = typedGbp(ctx, stored)
+
+    expect(removeRate(ctx, { id })).toEqual({ ok: true, value: { id } })
+  })
+
+  test('removes a fetched rate as a typed one', async () => {
+    const { ctx, stored } = setup({ GBP: [{ date: '2026-11-05', rate: '1.80' }] })
+    const { ids } = ok(await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] }))
+    const id = ids[0] as string
+
+    ok(removeRate(ctx, { id }))
+
+    expect(stored(id).deletedAt).toBe(NOW)
+  })
+
+  test('a spend takes the fetched rate left on the day when the typed one goes', async () => {
+    const { ctx, stored, gbpSpend, week } = setup({
+      GBP: [{ date: '2026-11-05', rate: '1.80' }],
+    })
+    const id = gbpSpend()
+    ok(await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] }))
+    const typed = typedGbp(ctx, stored)
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '7.22', mark: 'mine' }])
+
+    ok(removeRate(ctx, { id: typed.id }))
+
+    expect(week().spent).toEqual([{ id, category: 'food', amount: '7.56', mark: 'estimate' }])
+  })
+
+  test('a spend borrows the nearest day’s rate when the day’s own goes', () => {
+    const { ctx, stored, gbpSpend, week } = setup()
+    const id = gbpSpend()
+    const { id: typed } = typedGbp(ctx, stored)
+    ok(writeRate(ctx, { date: '2026-11-04', currency: 'GBP', rate: '1.70' }))
+
+    ok(removeRate(ctx, { id: typed }))
+
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '7.14',
+        mark: 'borrowed',
+        guess: { date: '2026-11-05', currency: 'GBP', from: { date: '2026-11-04', rate: '1.7' } },
+      },
+    ])
+  })
+
+  test('a spend counts nothing when the day’s only rate goes', () => {
+    const { ctx, stored, gbpSpend, week } = setup()
+    const id = gbpSpend()
+    const { id: typed } = typedGbp(ctx, stored)
+
+    ok(removeRate(ctx, { id: typed }))
+
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '0.00',
+        mark: 'missing',
+        guess: { date: '2026-11-05', currency: 'GBP', from: null },
+        uncounted: { amount: '4.20', currency: 'GBP' },
+      },
+    ])
+  })
+
+  test('undo puts the rate back as it was', () => {
+    const { ctx, stored } = setup()
+    const { id, before } = typedGbp(ctx, stored)
+    ok(removeRate(ctx, { id }))
+
+    ok(undoLast(ctx))
+
+    expect(stored(id)).toEqual(before)
+  })
+
+  test('undoing a removal leaves the window where it is', () => {
+    const { ctx, stored } = setup()
+    const { id } = typedGbp(ctx, stored)
+    ok(removeRate(ctx, { id }))
+
+    expect(undoLast(ctx)).toEqual({ ok: true, value: { spends: [], accounts: [] } })
+  })
+
+  test('names the step for the rate that went', () => {
+    const { ctx, stored } = setup()
+    const { id } = typedGbp(ctx, stored)
+
+    ok(removeRate(ctx, { id }))
+
+    expect(undoItems(ctx.history, { undo: false, redo: false }).undo.label).toBe(
+      'Undo remove GBP rate for 2026-11-05',
+    )
+  })
+
+  test('names the currency that isn’t home, where the rate is stored from home', () => {
+    const { ctx, stored } = setup()
+    const { id } = ok(
+      writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.58', fromHome: true }),
+    )
+
+    ok(removeRate(ctx, { id }))
+
+    expect(undoItems(ctx.history, { undo: false, redo: false }).undo.label).toBe(
+      'Undo remove GBP rate for 2026-11-05',
+    )
+    expect(stored(id).from).toBe('CAD')
+  })
+
+  test('refuses a rate this ledger doesn’t hold', () => {
+    const { ctx } = setup()
+
+    expect(refusal(removeRate(ctx, { id: NOWHERE }))).toEqual({
+      code: 'RATE_NOT_FOUND',
+      details: { id: NOWHERE },
+    })
+  })
+
+  test('refuses a rate already removed', () => {
+    const { ctx, stored } = setup()
+    const { id } = typedGbp(ctx, stored)
+    ok(removeRate(ctx, { id }))
+
+    expect(refusal(removeRate(ctx, { id }))).toEqual({
+      code: 'RATE_NOT_FOUND',
+      details: { id },
+    })
+  })
+
+  test('writes nothing and adds no step when it refuses a second removal', () => {
+    const { ctx, stored, later } = setup()
+    const { id } = typedGbp(ctx, stored)
+    ok(removeRate(ctx, { id }))
+    const version = getDocument(ctx.ledger.db, 'rate', id)?.version
+    later()
+
+    refusal(removeRate(ctx, { id }))
+
+    expect(getDocument(ctx.ledger.db, 'rate', id)?.version).toEqual(version)
+    expect(ctx.history.nextUndo()?.name).toEqual({
+      action: 'removeRate',
+      currency: 'GBP',
+      date: '2026-11-05',
+    })
+  })
+
+  test('takes a rate’s id only, as a UUID', () => {
+    expect(rateInputs['rate.remove'].safeParse({ id: 'abc' }).success).toBe(false)
+    expect(rateInputs['rate.remove'].safeParse({ id: NOWHERE }).success).toBe(true)
   })
 })
 

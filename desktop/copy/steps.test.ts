@@ -35,6 +35,18 @@ describe('the words for a step', () => {
     expect(copy.steps.said('redo', { action: 'fetchRates', count: 3 })).toBe('Redo 3 fetched rates')
   })
 
+  test('name a rate removed, by its currency and day', () => {
+    expect(
+      copy.steps.said('undo', { action: 'removeRate', currency: 'EUR', date: '2026-11-03' }),
+    ).toBe('Undo remove EUR rate for 2026-11-03')
+  })
+
+  test('name a removal put back, by its currency and day', () => {
+    expect(
+      copy.steps.said('redo', { action: 'removeRate', currency: 'EUR', date: '2026-11-03' }),
+    ).toBe('Redo remove EUR rate for 2026-11-03')
+  })
+
   test('name choosing the home currency, either way', () => {
     expect(copy.steps.undo.chooseHome({ action: 'chooseHome' })).toBe('Undo home currency')
     expect(copy.steps.redo.chooseHome({ action: 'chooseHome' })).toBe('Redo home currency')

@@ -57,6 +57,7 @@ test('every code takes the detail the table gives it', () => {
   failure('SETTING_ID_MISMATCH', { id: '00000000-0000-4000-8000-000000000001' })
   failure('RATE_PUBLISHED_TYPED', { published: '2026-11-04' })
   failure('RATE_PUBLISHED_MISSING', { date: '2026-11-05' })
+  failure('RATE_NOT_FOUND', { id: '00000000-0000-4000-8000-000000000001' })
   failure('RATES_NOT_FETCHED')
   failure('RATES_UNREADABLE')
 })
@@ -68,6 +69,8 @@ test('a code with detail refuses to compile without it', () => {
   failure('PATH_INVALID', { currency: 'CAD' })
   // @ts-expect-error half the detail is not the detail
   failure('POSTINGS_DO_NOT_BALANCE', { currency: 'CAD' })
+  // @ts-expect-error RATE_NOT_FOUND needs its id
+  failure('RATE_NOT_FOUND')
 })
 
 test('a code without detail refuses one', () => {

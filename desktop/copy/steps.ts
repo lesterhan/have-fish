@@ -15,6 +15,7 @@ const undo: Words = {
   writeRate: ({ currency, date }) => `Undo ${currency} rate for ${date}`,
   writeAllRates: ({ count }) => (count === 1 ? 'Undo 1 rate' : `Undo ${count} rates`),
   fetchRates: ({ count }) => (count === 1 ? 'Undo 1 fetched rate' : `Undo ${count} fetched rates`),
+  removeRate: ({ currency, date }) => `Undo remove ${currency} rate for ${date}`,
   chooseHome: () => 'Undo home currency',
 }
 
@@ -28,6 +29,7 @@ const redo: Words = {
   writeRate: ({ currency, date }) => `Redo ${currency} rate for ${date}`,
   writeAllRates: ({ count }) => (count === 1 ? 'Redo 1 rate' : `Redo ${count} rates`),
   fetchRates: ({ count }) => (count === 1 ? 'Redo 1 fetched rate' : `Redo ${count} fetched rates`),
+  removeRate: ({ currency, date }) => `Redo remove ${currency} rate for ${date}`,
   chooseHome: () => 'Redo home currency',
 }
 
@@ -53,6 +55,8 @@ function said(way: 'undo' | 'redo', name: StepName): string {
       return words.writeAllRates(name)
     case 'fetchRates':
       return words.fetchRates(name)
+    case 'removeRate':
+      return words.removeRate(name)
     case 'chooseHome':
       return words.chooseHome(name)
   }
