@@ -1491,4 +1491,16 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
     // Measured on a quiet laptop at about 210 ms after a write. Loose for a slow runner.
     expect(took).toBeLessThan(2_000)
   })
+
+  test('the day rates with the reading kept take under 50 ms', () => {
+    const today = new Date(NOW).toISOString().slice(0, 10)
+    ok(dayRatesIn(ledger.db, { currency: 'USD', date: today }))
+    const again = performance.now()
+    const answer = ok(dayRatesIn(ledger.db, { currency: 'EUR', date: today }))
+    const took = performance.now() - again
+
+    expect(answer.rates.length).toBeGreaterThan(0)
+    // Measured on a quiet laptop at about 16 ms with the reading kept. Loose for a slow runner.
+    expect(took).toBeLessThan(50)
+  })
 })

@@ -74,16 +74,17 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   code.
 - **A row's sign reads without colour**: a spend has none, money in has `+` and the money-in
   colour, a transfer has ⇄ before it.
-- **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or
-  none at all, has a wavy line in the error's colour, and opens the days behind it, on a click or,
-  for a selected row's change, with G. One from a fetched rate has a dashed line, muted. One from
-  an exact, cost or typed rate has none. A row or total takes the least sure of its spends, and a
-  change the less sure of its two weeks. A spend's line in Reports' list, read in the home
-  currency, is marked the same way, and is never a button: the days open from the tree. Money of
-  unknown cost in a currency's pane on the Currencies tab takes the same wavy line, its words
-  `cost unknown`: it is the money a rate can't yet speak for. Money I didn't buy, worth another
-  day's rate there, takes it on `rate of` and that day, and the currency's rate in its line and
-  its pane's title takes it while the average holds such money. A day rate's row for a day that had none takes it on `no rate`, or on `rate of` and the day it borrowed; `Guessed` draws each.
+- **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or none
+  at all, has a wavy line in the error's colour, and opens the days behind it, on a click or, for a
+  selected row's change, with G. One from a fetched rate has a dashed line, muted. One from an
+  exact, cost or typed rate has none. A row or total takes the least sure of its spends, and a
+  change the less sure of its two weeks. A spend's line in Reports' list, read in the home currency,
+  is marked the same way, and is never a button: the days open from the tree. Money of unknown cost
+  in a currency's pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it
+  is the money a rate can't yet speak for. Money I didn't buy, worth another day's rate there, takes
+  it on `rate of` and that day, and the currency's rate in its line and its pane's title takes it
+  while the average holds such money. A day rate's row for a day that had none takes it on
+  `no rate`, or on `rate of` and the day it borrowed; `Guessed` draws each.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. The change nets each currency between the weeks and signs it: `13.65 more`, then

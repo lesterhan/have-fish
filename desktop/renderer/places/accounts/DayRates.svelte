@@ -148,6 +148,10 @@
   }
 </script>
 
+{#snippet rateOf(day: string)}
+  {copy.accounts.currencies.pane.rateOf}{' '}<Day date={day} />
+{/snippet}
+
 <div class="rates">
   <Headings columns="minmax(0, 1fr)" names={[{ name: words.label }]} />
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
@@ -156,9 +160,8 @@
       rows={answered}
       {code}
       onsaid={(said) => {
-        opened = null
+        close()
         refused = said
-        list?.focus()
       }}
     />
   {/if}
@@ -181,8 +184,7 @@
       {#snippet row(entry)}
         <span
           ><Day date={entry.date} />{' · '}{#if 'from' in entry}<Guessed
-              >{#if entry.from === null}{words.missing}{:else}{copy.accounts.currencies.pane
-                  .rateOf}{' '}<Day date={entry.from} />{/if}</Guessed
+              >{#if entry.from === null}{words.missing}{:else}{@render rateOf(entry.from)}{/if}</Guessed
             >{:else}{dayRateWords(entry, homeCurrency.code, code)}{/if}</span
         >
       {/snippet}

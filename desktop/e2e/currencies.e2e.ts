@@ -1067,6 +1067,25 @@ describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', ()
       .poll(() => dayRates(page).allInnerTexts())
       .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
   })
+
+  test('the pane never takes the last published rate without asking', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { end: daysAgo(10) } })
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() =>
+        pane(page)
+          .getByRole('alert')
+          .getByText(copy.reports.fetch.older('EUR', shownDay(daysAgo(10)), '1.45'))
+          .count(),
+      )
+      .toBe(1)
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
+  })
 })
 
 describe('money I didn’t buy, in its currency’s pane', () => {

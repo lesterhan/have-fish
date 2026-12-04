@@ -254,5 +254,4 @@
   .foot :global(details > .opened) {
     margin-block-start: var(--space-2);
   }
-
 </style>
