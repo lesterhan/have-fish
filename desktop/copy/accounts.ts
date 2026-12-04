@@ -31,6 +31,8 @@ export const accounts = {
       label: 'Day rates',
       typed: 'typed',
       fetched: 'fetched',
+      /** A day a rate was needed for and none was there, nor any day's to borrow. */
+      missing: 'no rate',
       none: 'Rates you type or fetch in Reports show here.',
       field: 'Rate',
       /** Before the field: one of the home currency, as so much of the picked one. */
