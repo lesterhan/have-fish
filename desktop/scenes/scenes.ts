@@ -42,6 +42,8 @@ export type Scene = {
   fixture: 'empty' | 'starter' | 'year'
   density?: Density
   rates?: Rates
+  /** Draw one part alone, held open, rather than the window: `rates` is the rates popover. */
+  stand?: 'rates'
   steps: readonly Step[]
 }
 
@@ -51,16 +53,8 @@ export const COMPOSER = 'form[aria-label="Write down a spend"]'
 /** The rates popover, as a step's selector finds it. */
 const LAYER = '[role=dialog][aria-label="The rates this amount guessed"]'
 
-/** Fetch rates with lookup on: the foot's one button, since the fixture borrows no rates. */
-const FETCH = `${LAYER} .foot button`
-
-/** Reports two weeks back, the fixture's last week with guessed rates, its first guess opened. */
-const POPOVER: readonly Step[] = [
-  { action: 'showReports' },
-  { click: 'button[aria-label="The week before"]' },
-  { click: 'button[aria-label="The week before"]' },
-  { click: '[data-guessed]' },
-]
+/** Fetch rates with lookup on: the foot's first button, before the nearest rates. */
+const FETCH = `${LAYER} .foot > button:first-child`
 
 export const SCENES: readonly Scene[] = [
   {
@@ -177,71 +171,81 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'reports/rates-popover',
-    about: "A guessed figure's rates popover, lookup off",
-    fixture: 'year',
-    steps: POPOVER,
+    about: 'The rates popover, lookup off: a borrowed line and a missing one',
+    fixture: 'empty',
+    stand: 'rates',
+    steps: [],
   },
   {
     name: 'reports/rates-asking',
     about: 'Fetch opened with lookup off: what fetching sends, and the two allows',
-    fixture: 'year',
-    steps: [...POPOVER, { click: `${LAYER} summary` }],
+    fixture: 'empty',
+    stand: 'rates',
+    steps: [{ click: `${LAYER} summary` }],
   },
   {
     name: 'reports/rates-on',
     about: 'The popover with lookup on: Fetch rates fetches at once',
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true },
-    steps: POPOVER,
+    steps: [],
   },
   {
     name: 'reports/rates-waiting',
     about: 'A fetch asked for, waiting on the network',
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true, fetch: 'waits' },
-    steps: [...POPOVER, { click: FETCH }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-refused',
     about: "A fetch refused: the service couldn't be reached",
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true, fetch: 'refused' },
-    steps: [...POPOVER, { click: FETCH }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-not-fetched',
     about: 'A fetch that missed every day: not fetched',
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true, fetch: 'RATES_NOT_FETCHED' },
-    steps: [...POPOVER, { click: FETCH }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-unreadable',
     about: "A fetch that missed every day: the answer couldn't be read",
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true, fetch: 'RATES_UNREADABLE' },
-    steps: [...POPOVER, { click: FETCH }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-none',
     about: 'A fetch that missed every day: none published, and none before',
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true, fetch: 'none' },
-    steps: [...POPOVER, { click: FETCH }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-offer',
     about: "A fetch that missed every day, each line offering the service's last rate",
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { on: true, fetch: 'offer' },
-    steps: [...POPOVER, { click: FETCH }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-typed-refused',
     about: "A typed rate refused: it isn't a number",
-    fixture: 'year',
+    fixture: 'empty',
+    stand: 'rates',
     rates: { typed: 'invalid' },
-    steps: [...POPOVER, { fill: `${LAYER} input`, text: 'abc' }, { key: 'Enter' }],
+    steps: [{ fill: `${LAYER} input`, text: 'abc' }, { key: 'Enter' }],
   },
 ]
 

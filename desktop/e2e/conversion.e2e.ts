@@ -131,13 +131,35 @@ async function writeRate(popover: Locator, rate: string, currency?: string) {
   const field =
     currency === undefined
       ? popover.getByRole('textbox')
-      : popover.getByRole('textbox', { name: new RegExp(`(^| · )${currency} · `) })
+      : popover.getByRole('textbox', { name: asking(currency) })
   await field.fill(rate)
   await field.press('Enter')
 }
 
 /** The popover's fields' labels, in the order they show. */
 const labelsOf = (popover: Locator) => popover.locator('label').allInnerTexts()
+
+/** A line's label for `currency`, on whichever day: what a test that doesn't pin the day reads. */
+const asking = (currency: string) => {
+  const [before = '', after = ''] = copy.reports.guesses.rate(currency, 'CAD', '\0').split('\0')
+  const quoted = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${quoted(before)}.+${quoted(after)}$`)
+}
+
+/** A borrowed line, as its label and the hint its field holds: its day, and where its rate came from. */
+const borrowedLine = (on: string, rate: string, from: string) => ({
+  label: copy.reports.guesses.rate('JPY', 'CAD', shownDay(on)),
+  hint: copy.reports.guesses.borrowed(rate, shownDay(from)),
+})
+
+/** The popover's fields, each as its label and the hint it holds until a rate is typed. */
+const fieldsOf = (popover: Locator) =>
+  popover.getByRole('textbox').evaluateAll((all) =>
+    all.map((one) => ({
+      label: (one as HTMLInputElement).labels?.[0]?.innerText ?? '',
+      hint: (one as HTMLInputElement).placeholder,
+    })),
+  )
 
 /** Each of `found`'s texts, its white space read as one space. */
 const textsOf = (found: Locator) =>
@@ -1115,7 +1137,9 @@ describe('fixing a guessed rate in Reports', () => {
     await expect
       .poll(() =>
         popover
-          .getByRole('textbox', { name: copy.reports.guesses.missing('JPY'), exact: true })
+          .getByRole('textbox', {
+            name: asking('JPY'),
+          })
           .count(),
       )
       .toBe(1)
@@ -1133,7 +1157,7 @@ describe('fixing a guessed rate in Reports', () => {
 
     const popover = await openFigure(page, 'change')
 
-    await expect.poll(() => labelsOf(popover)).toEqual([copy.reports.guesses.missing('JPY')])
+    await expect.poll(() => labelsOf(popover)).toEqual([expect.stringMatching(asking('JPY'))])
   })
 
   test('the same yen both weeks: the change reads same, and is underlined', async () => {
@@ -1150,8 +1174,8 @@ describe('fixing a guessed rate in Reports', () => {
     const popover = await figureOnceWritten(page, 'change', 'before', 'shown')
 
     await expect
-      .poll(() => labelsOf(popover))
-      .toEqual([`${shownDay(today())} · JPY · using 0.0091 from ${shownDay(daysAgo(7))}`])
+      .poll(() => fieldsOf(popover))
+      .toEqual([borrowedLine(today(), '0.0091', daysAgo(7))])
   })
 
   test('this week’s figure writes today, and last week borrows it', async () => {
@@ -1160,8 +1184,8 @@ describe('fixing a guessed rate in Reports', () => {
     const popover = await figureOnceWritten(page, 'shown', 'shown', 'before')
 
     await expect
-      .poll(() => labelsOf(popover))
-      .toEqual([`${shownDay(daysAgo(7))} · JPY · using 0.0091 from ${shownDay(today())}`])
+      .poll(() => fieldsOf(popover))
+      .toEqual([borrowedLine(daysAgo(7), '0.0091', today())])
   })
 
   test('Enter writes the rate, and the figure stops being a guess', async () => {
@@ -1203,8 +1227,8 @@ describe('fixing a guessed rate in Reports', () => {
     const popover = await figureOnceWritten(page, 'before', 'before', 'shown')
 
     await expect
-      .poll(() => labelsOf(popover))
-      .toEqual([`${shownDay(today())} · JPY · using 0.0091 from ${shownDay(daysAgo(7))}`])
+      .poll(() => fieldsOf(popover))
+      .toEqual([borrowedLine(today(), '0.0091', daysAgo(7))])
   })
 
   test('Ctrl+Z takes the rate out, and the figure is a guess again', async () => {
@@ -1321,7 +1345,9 @@ describe('fixing a guessed rate in Reports', () => {
     await expect
       .poll(() =>
         popover
-          .getByRole('textbox', { name: copy.reports.guesses.missing('JPY'), exact: true })
+          .getByRole('textbox', {
+            name: asking('JPY'),
+          })
           .count(),
       )
       .toBe(1)
@@ -1378,7 +1404,7 @@ describe('fixing a guessed rate from the keys', () => {
 
     await expect
       .poll(() => labelsOf(popover))
-      .toEqual([copy.reports.guesses.missing('JPY'), copy.reports.guesses.missing('EUR')])
+      .toEqual([expect.stringMatching(asking('JPY')), expect.stringMatching(asking('EUR'))])
   })
 
   test('G hangs the popover from the row’s change', async () => {
@@ -1550,8 +1576,8 @@ describe('using the nearest rates in Reports', () => {
     await expect
       .poll(() => labelsOf(popover))
       .toEqual([
-        copy.reports.guesses.missing('EUR'),
-        `${shownDay(today())} · JPY · using 0.0091 from ${shownDay(daysAgo(7))}`,
+        expect.stringMatching(asking('EUR')),
+        copy.reports.guesses.rate('JPY', 'CAD', shownDay(today())),
       ])
 
     await nearestButton(popover).click()
@@ -1566,7 +1592,7 @@ describe('using the nearest rates in Reports', () => {
         await page.keyboard.press('Escape')
         return labels
       })
-      .toEqual([copy.reports.guesses.missing('EUR')])
+      .toEqual([expect.stringMatching(asking('EUR'))])
   })
 
   test('one undo takes every rate the button wrote', async () => {
@@ -1703,7 +1729,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const popover = await openFigure(page, 'shown')
     await fetchSummary(popover).click()
 
-    await expect.poll(() => popover.getByText(copy.reports.fetch.sends).count()).toBe(1)
+    await expect.poll(() => popover.getByText(copy.reports.fetch.from).count()).toBe(1)
   })
 
   test('opened, it offers Allow this once, then Always allow', async () => {
@@ -1722,7 +1748,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const page = await aYenWeek(service.env)
     const popover = await openFigure(page, 'shown')
     await fetchSummary(popover).click()
-    await expect.poll(() => popover.getByText(copy.reports.fetch.sends).count()).toBe(1)
+    await expect.poll(() => popover.getByText(copy.reports.fetch.from).count()).toBe(1)
     expect(service.asked()).toBe(0)
 
     await allowButton(popover).click()
@@ -1810,7 +1836,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => allowButton(lastWeek).count()).toBe(0)
     await fetchSummary(lastWeek).click()
 
-    await expect.poll(() => lastWeek.getByText(copy.reports.fetch.sends).count()).toBe(1)
+    await expect.poll(() => lastWeek.getByText(copy.reports.fetch.from).count()).toBe(1)
   })
 
   test('a rate typed but not entered is not what a fetch uses', async () => {
@@ -1857,7 +1883,9 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect
       .poll(() =>
         popover
-          .getByRole('textbox', { name: copy.reports.guesses.missing('EUR'), exact: true })
+          .getByRole('textbox', {
+            name: asking('EUR'),
+          })
           .count(),
       )
       .toBe(1)
@@ -1888,7 +1916,9 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
         const again = await openFigure(page, 'shown')
         const fields = await again.getByRole('textbox').count()
         const euros = await again
-          .getByRole('textbox', { name: copy.reports.guesses.missing('EUR'), exact: true })
+          .getByRole('textbox', {
+            name: asking('EUR'),
+          })
           .count()
         await page.keyboard.press('Escape')
         return [fields, euros]
@@ -1935,9 +1965,11 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const popover = await openFigure(page, 'shown')
     await allowOnce(popover)
 
+    // An offer, not a refusal: said in the field's note, with no alert.
     await expect
-      .poll(() => popover.getByRole('alert').innerText())
-      .toBe(copy.reports.fetch.older('JPY', [shownDay(today())], 'Mon 28 Feb 2022', '0.0091'))
+      .poll(() => popover.locator('.note').innerText())
+      .toBe(copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091'))
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
   })
 
   test('and a Use it button under it', async () => {
@@ -1984,7 +2016,9 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect
       .poll(() =>
         popover
-          .getByRole('textbox', { name: copy.reports.guesses.missing('EUR'), exact: true })
+          .getByRole('textbox', {
+            name: asking('EUR'),
+          })
           .count(),
       )
       .toBe(1)
@@ -2128,7 +2162,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await fetchSummary(popover).click()
 
-    await expect.poll(() => popover.getByText(copy.reports.fetch.sends).count()).toBe(1)
+    await expect.poll(() => popover.getByText(copy.reports.fetch.from).count()).toBe(1)
     expect(service.asked()).toBe(0)
   })
 

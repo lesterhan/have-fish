@@ -56,11 +56,11 @@ describe('shotsOf', () => {
     expect(shotsOf([])).toEqual([])
   })
 
-  test('of the fifteen scenes makes ninety shots, each once', () => {
+  test('of the twenty-five scenes makes a hundred and fifty shots, each once', () => {
     const files = shotsOf(NAMES).map((shot) => shot.file)
-    expect(NAMES).toHaveLength(15)
-    expect(files).toHaveLength(90)
-    expect(new Set(files).size).toBe(90)
+    expect(NAMES).toHaveLength(25)
+    expect(files).toHaveLength(150)
+    expect(new Set(files).size).toBe(150)
   })
 })
 
