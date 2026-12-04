@@ -1,4 +1,4 @@
-// What writing or fetching a rate asks of main: its input, and what it answers.
+// What writing, fetching or removing a rate asks of main: its input, and what it answers.
 
 import { z } from 'zod'
 import { date, typed } from './wire'
@@ -27,6 +27,8 @@ export const rateInputs = {
     days: z.array(aDay).min(1).max(200).refine(eachOnce),
     last: z.literal(true).optional(),
   }),
+  /** A day's rate document taken out, typed or fetched, by its id. */
+  'rate.remove': z.strictObject({ id: z.uuid() }),
 }
 
 /** A day a fetch wrote nothing for: its currency's refusal, or none published in its week. */
@@ -45,6 +47,8 @@ export interface RateValues {
   'rate.writeAll': { ids: string[] }
   /** Each rate fetched, then each day that got none, both in the order the days came. */
   'rate.fetch': { ids: string[]; missed: Missed[] }
+  /** The rate document removed. */
+  'rate.remove': { id: string }
 }
 
 /** What an undo step of a rate is called. */
@@ -52,3 +56,4 @@ export type RateStep =
   | { action: 'writeRate'; currency: string; date: string }
   | { action: 'writeAllRates'; count: number }
   | { action: 'fetchRates'; count: number }
+  | { action: 'removeRate'; currency: string; date: string }

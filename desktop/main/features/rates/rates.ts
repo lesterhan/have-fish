@@ -1,8 +1,8 @@
-// The rates for a day into the home currency: typed, one or several as one step, or fetched.
+// The rates against the home currency: typed, one or several as one step, fetched, or removed.
 
 import { addDays, isCalendarDate } from '@have-fish/core/calendar-date'
 import { isValidCurrency } from '@have-fish/core/currencies'
-import type { RateDoc } from '@have-fish/core/documents'
+import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
 import { type FailureCode, failure, type Outcome } from '@have-fish/core/outcome'
 import type { InputOf, Missed } from '../../../shared/commands'
 import { idOf, outcomeOf } from '../../commands/applied'
@@ -57,6 +57,22 @@ export function writeRate(ctx: Context, input: InputOf<'rate.write'>): Outcome<{
   const { applied, changes } = applyKeeping(ctx, [doc], now, [doc])
   record(ctx, { action: 'writeRate', currency: input.currency, date: input.date }, changes)
   return idOf(applied, doc.id)
+}
+
+/** A tombstone in place of the day's rate, typed or fetched; undo writes it back as it was. */
+export function removeRate(ctx: Context, input: InputOf<'rate.remove'>): Outcome<{ id: string }> {
+  const { id } = input
+  const stored = getDocument(ctx.ledger.db, 'rate', id)
+  if (stored === null || stored.doc.deletedAt !== null) return failure('RATE_NOT_FOUND', { id })
+  const { doc } = stored
+
+  const now = ctx.now()
+  const tombstone = DOCUMENT_TYPES.rate.tombstone(doc, now)
+  const { applied, changes } = applyKeeping(ctx, [tombstone], now, [tombstone])
+  // The step names the side that isn't home, as the pane lists the rate.
+  const currency = doc.from === homeCurrencyIn(ctx.ledger.db) ? doc.to : doc.from
+  record(ctx, { action: 'removeRate', currency, date: doc.date }, changes)
+  return idOf(applied, id)
 }
 
 /** The rates I typed, as one step: written whole or refused whole. */

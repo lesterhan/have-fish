@@ -273,6 +273,7 @@ describe('writes', () => {
     'rate.write',
     'rate.writeAll',
     'rate.fetch',
+    'rate.remove',
     'home.choose',
     'ledger.undo',
     'ledger.redo',

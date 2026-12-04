@@ -17,9 +17,10 @@ import {
   SYSTEM,
   tempLedger,
 } from '../../ledger/fixtures'
+import { undoLast } from '../../undo/steps'
 import { addAccount } from '../accounts/accounts'
 import { chooseHome } from '../home/home'
-import { writeAllRates, writeRate } from '../rates/rates'
+import { removeRate, writeAllRates, writeRate } from '../rates/rates'
 import { removeSpend, writeSpend } from '../spends/spends'
 import { dayRatesIn, heldCostRowsIn, heldCostsIn, spendingIn } from './reports'
 
@@ -246,6 +247,19 @@ describe("money I didn't buy", () => {
   const spentById = (made: ReturnType<typeof setup>, id: string) =>
     made.week('2026-11-02', '2026-11-08').spent.find((s) => s.id === id)
 
+  /** Income of 100 EUR on 2 November, typed rates for that day and the next, a spend on the 6th. */
+  const incomeRated = () => {
+    const made = setup()
+    const purse = made.account('purse', 'cash', 'EUR')
+    made.earn('100', purse, '2026-11-02')
+    const arrivalRate = ok(
+      writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '1.45' }),
+    ).id
+    ok(writeRate(made.ctx, { date: '2026-11-03', currency: 'EUR', rate: '1.50' }))
+    const spent = made.spend('50', 'food', '2026-11-06', purse.id)
+    return { made, arrivalRate, spent }
+  }
+
   test('an income is worth its day’s rate on the spend it paid for', () => {
     const made = setup()
     const purse = made.account('purse', 'cash', 'EUR')
@@ -255,6 +269,45 @@ describe("money I didn't buy", () => {
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
 
     expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost' })
+  })
+
+  test('removing the arrival’s day’s rate makes its worth borrow the next day’s', () => {
+    const { made, arrivalRate, spent } = incomeRated()
+
+    ok(removeRate(made.ctx, { id: arrivalRate }))
+
+    expect(spentById(made, spent)).toEqual({
+      id: spent,
+      category: 'food',
+      amount: '75.00',
+      mark: 'borrowed',
+      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+    })
+  })
+
+  test('removing the arrival’s day’s rate moves the currency’s cost', () => {
+    const { made, arrivalRate } = incomeRated()
+    expect(made.costs('2026-11-06')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6897' }] })
+
+    ok(removeRate(made.ctx, { id: arrivalRate }))
+
+    expect(made.costs('2026-11-06')).toEqual({
+      costs: [{ currency: 'EUR', rate: '0.6667', borrowed: true }],
+    })
+  })
+
+  test('undoing that removal puts the arrival’s worth back at its day’s rate', () => {
+    const { made, arrivalRate, spent } = incomeRated()
+    ok(removeRate(made.ctx, { id: arrivalRate }))
+
+    ok(undoLast(made.ctx))
+
+    expect(spentById(made, spent)).toEqual({
+      id: spent,
+      category: 'food',
+      amount: '72.50',
+      mark: 'cost',
+    })
   })
 
   test('a fetched rate on the arrival’s day is its worth, unmarked', () => {

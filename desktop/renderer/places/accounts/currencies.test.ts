@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest'
-import type { ListedAccount } from '../../../shared/commands'
-import { type CurrencyLine, costWords, currencyLines, dayRateWords, heldWords } from './currencies'
+import { copy } from '../../../copy'
+import type { Bridge, CommandName, DayRateWire, ListedAccount } from '../../../shared/commands'
+import {
+  type CurrencyLine,
+  costWords,
+  currencyLines,
+  dayRatesNotice,
+  dayRateWords,
+  heldWords,
+  removeDayRate,
+} from './currencies'
 
 /** An account holding `amounts` of `currency`, as the Accounts list gives one. */
 const account = (name: string, currency: string, ...amounts: string[]): ListedAccount => ({
@@ -135,5 +144,78 @@ describe('dayRateWords', () => {
     expect(
       dayRateWords({ id: 'a', date: '2026-11-03', rate: '0.6897', typed: false }, 'CAD', 'EUR'),
     ).toBe('1 CAD = 0.6897 EUR · fetched')
+  })
+})
+
+describe('removeDayRate', () => {
+  const dayRate = (id: string): DayRateWire => ({
+    id,
+    date: '2026-11-03',
+    rate: '0.6897',
+    typed: true,
+  })
+  const RATES = [dayRate('a'), dayRate('b'), dayRate('c')]
+
+  /** A bridge that answers every command with `answer`, and keeps what it sent. */
+  function aBridge(answer: unknown = { ok: true, value: { id: 'b' } }) {
+    const sent: [CommandName, unknown][] = []
+    const bridge = {
+      async invoke(name: CommandName, input: unknown) {
+        sent.push([name, input])
+        return answer
+      },
+    } as Pick<Bridge, 'invoke'>
+    return { bridge, sent }
+  }
+
+  test('sends the rate’s id as rate.remove', async () => {
+    const { bridge, sent } = aBridge()
+
+    await removeDayRate(bridge, RATES, 'b')
+
+    expect(sent).toEqual([['rate.remove', { id: 'b' }]])
+  })
+
+  test('answers the row below the one removed', async () => {
+    expect(await removeDayRate(aBridge().bridge, RATES, 'b')).toEqual({ ok: true, next: 'c' })
+  })
+
+  test('answers the row above when the last of several goes', async () => {
+    expect(await removeDayRate(aBridge().bridge, RATES, 'c')).toEqual({ ok: true, next: 'b' })
+  })
+
+  test('answers no row when the only one goes', async () => {
+    expect(await removeDayRate(aBridge().bridge, [dayRate('a')], 'a')).toEqual({
+      ok: true,
+      next: null,
+    })
+  })
+
+  test('a refusal answers its words', async () => {
+    const { bridge } = aBridge({ ok: false, error: 'RATE_NOT_FOUND', detail: { id: 'b' } })
+
+    expect(await removeDayRate(bridge, RATES, 'b')).toEqual({
+      ok: false,
+      words: copy.errors.codes.RATE_NOT_FOUND,
+    })
+  })
+})
+
+describe('dayRatesNotice', () => {
+  test('a load failure not yet dismissed shows', () => {
+    expect(dayRatesNotice('load', null, null, false)).toBe('load')
+  })
+
+  test('a load failure dismissed then recovered leaves the place to a refusal', () => {
+    expect(dayRatesNotice(null, 'load', 'refused', false)).toBe('refused')
+  })
+
+  test('a refusal shows once the load failure is dismissed', () => {
+    expect(dayRatesNotice('load', null, 'refused', false)).toBe('load')
+    expect(dayRatesNotice('load', 'load', 'refused', false)).toBe('refused')
+  })
+
+  test('an open field shows the refusal under it, not in the notice', () => {
+    expect(dayRatesNotice(null, null, 'refused', true)).toBeNull()
   })
 })

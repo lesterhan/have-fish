@@ -55,6 +55,7 @@ const TRAITS = {
   'rate.writeAll': { writes: true, reads: ALL_TYPES },
   // It asks frankfurter.dev for the published rates, so it waits.
   'rate.fetch': { writes: true, reads: ALL_TYPES, waits: true },
+  'rate.remove': { writes: true, reads: ALL_TYPES },
 
   // The ledger's home currency.
   'home.get': { writes: false, reads: ['setting'] },

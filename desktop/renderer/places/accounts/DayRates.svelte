@@ -1,7 +1,8 @@
 <script lang="ts">
   // The rates the ledger holds for the picked currency, newest day first, each read as one of
   // home in it and said typed or fetched. Enter or a second click on one opens a field under it,
-  // which writes what's typed as my rate for that day on Enter, and closes on Esc.
+  // which writes what's typed as my rate for that day on Enter, and closes on Esc. Delete on one
+  // removes its rate, with nothing to confirm: Ctrl+Z puts it back.
   import { copy } from '../../../copy'
   import type { DayRateWire } from '../../../shared/commands'
   import { homeCurrency } from '../../home.svelte'
@@ -14,15 +15,18 @@
   import Headings from '../../parts/Headings.svelte'
   import Listbox from '../../parts/Listbox.svelte'
   import Notice from '../../parts/Notice.svelte'
-  import { dayRateWords, loadDayRates } from './currencies'
+  import { windowKeyOf } from '../../shortcuts'
+  import { dayRatesNotice, dayRateWords, loadDayRates, removeDayRate } from './currencies'
 
   type Props = {
     /** The currency picked in the list. */
     code: string
     /** Its tab is chosen, and Accounts showing. */
     shown: boolean
+    /** The last rate was removed, and the list with it: the cursor goes where the pane says. */
+    onemptied: () => void
   }
-  let { code, shown }: Props = $props()
+  let { code, shown, onemptied }: Props = $props()
 
   const words = copy.accounts.currencies.rates
   const rates = query(window.haveFish, ['report.dayRates'], loadDayRates)
@@ -35,11 +39,6 @@
   /** Why the rates couldn't load, until I put it away; a different failure shows again. */
   const unloaded = $derived($rates.failure && wordsFor($rates.failure))
   let dismissed = $state<string | null>(null)
-  const notice = $derived(unloaded !== dismissed ? unloaded : null)
-
-  function dismiss() {
-    dismissed = unloaded
-  }
 
   /** The row the keys are on, by its rate's id: the first, until they move it. */
   let chosen = $state<string | null>(null)
@@ -47,7 +46,7 @@
 
   /** The row whose field is open, by its rate's id; none until Enter or a second click. */
   let opened = $state<string | null>(null)
-  /** Why the last change was refused; gone when the field closes. */
+  /** Why the last change or removal was refused: under its field, else in the notice. */
   let refused = $state<string | null>(null)
   let list = $state<ReturnType<typeof Listbox<DayRateWire>>>()
   /** What was typed in a row's field, by its rate's id: kept when another row is reached. */
@@ -55,6 +54,14 @@
   // svelte-ignore non_reactive_update (a bound element, refocused when its row opens again)
   let field: HTMLInputElement | undefined
   let saving = false
+  let removing = false
+
+  const notice = $derived(dayRatesNotice(unloaded, dismissed, refused, opened !== null))
+
+  function dismiss() {
+    if (unloaded !== null && unloaded !== dismissed) dismissed = unloaded
+    else refused = null
+  }
 
   /** The field under `id`'s row, holding its rate, or what was typed there before. */
   function edit(id: string) {
@@ -81,12 +88,28 @@
     list?.focus()
   }
 
-  /** Enter on the active row opens its field. */
+  /** Enter on the active row opens its field; Delete removes its rate. */
   function onkey(event: KeyboardEvent): boolean {
-    if (event.key !== 'Enter' || active === null) return false
+    const pressedDelete = windowKeyOf(event) === 'remove'
+    if ((event.key !== 'Enter' && !pressedDelete) || active === null) return false
     event.preventDefault()
-    edit(active)
+    if (pressedDelete) void takeOut(active)
+    else edit(active)
     return true
+  }
+
+  /** `id`'s rate taken out: the row below it active, else the one above, and its typing gone. */
+  async function takeOut(id: string) {
+    if (removing) return
+    removing = true
+    const answer = await removeDayRate(window.haveFish, answered, id)
+    removing = false
+    refused = answer.ok ? null : answer.words
+    if (!answer.ok) return
+    drafts.delete(id)
+    if (opened === id) opened = null
+    chosen = answer.next
+    if (answer.next === null) onemptied()
   }
 
   /** Enter writes what's typed as my rate for the row's day, one of home in it; Esc closes. */
