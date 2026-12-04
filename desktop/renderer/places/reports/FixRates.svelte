@@ -6,9 +6,10 @@
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
+  import FetchRates from '../../ledger/FetchRates.svelte'
+  import { missedWords } from '../../ledger/fetchRates'
   import Button from '../../parts/Button.svelte'
   import Field from '../../parts/Field.svelte'
-  import Fold from '../../parts/Fold.svelte'
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
   import Well from '../../parts/Well.svelte'
@@ -20,7 +21,6 @@
     guessWords,
     leftAfterOffer,
     missedOn,
-    missedWords,
     nearestOf,
     offerOf,
     offering,
@@ -44,9 +44,7 @@
 
   let error = $state<{ key: string; words: string } | null>(null)
   let saving = $state(false)
-  let allow = $state<Button>()
-  /** Whether this computer's switch lets a fetch look rates up: off until main says it is on. */
-  let lookUp = $state(false)
+  let fetcher = $state<FetchRates>()
   /** Every day a fetch missed, each once, or null before one has answered. */
   let left = $state<Missed[] | null>(null)
   let layer: HTMLElement | undefined
@@ -59,21 +57,13 @@
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(shown))
 
-  // The first field takes the cursor, so Enter writes without a click; then if a fetch may ask.
+  // The first field takes the cursor, so Enter writes without a click.
   onMount(() => {
     layer?.querySelector<HTMLInputElement>('input')?.focus()
-    void askLookUp()
   })
   onDestroy(() => {
     gone = true
   })
-
-  /** Asks main whether this computer looks rates up; the Fold shows until it answers. */
-  async function askLookUp(): Promise<void> {
-    const asked = await window.haveFish.invoke('settings.rates.get', {})
-    if (gone) return
-    lookUp = asked.ok && asked.value.on
-  }
 
   /** Sends one call; a fetch's `rest` is what it leaves, and the popover closes at nothing. */
   async function send<T>(
@@ -91,7 +81,7 @@
       // Disabled while it waited, Allow lost the cursor: a refusal gives it back, so Esc closes.
       if (rest !== undefined) {
         await tick()
-        allow?.focus()
+        fetcher?.focus()
       }
       return
     }
@@ -128,15 +118,6 @@
     if (first === undefined) return
     const ask = { days: daysToAsk(left, days) }
     await send(guessKey(first), () => window.haveFish.invoke('rate.fetch', ask), (v) => v.missed)
-  }
-
-  /** Always allow: turns this computer’s lookup on, then fetches as Allow this once does. */
-  async function fetchAlways(): Promise<void> {
-    if (saving) return
-    const set = await window.haveFish.invoke('settings.rates.set', { on: true })
-    if (gone) return
-    lookUp = set.ok
-    await fetchOnce()
   }
 
   /** Use it under a line: the last rate before its days, fetched as the service published it. */
@@ -201,29 +182,7 @@
         {/each}
       </ul>
       <div class="foot">
-        {#if lookUp}
-          <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
-            ><span class="swap">
-              <span class:shown={!saving}>{copy.reports.fetch.open}</span>
-              <span class:shown={saving}>{copy.reports.fetch.fetching}</span>
-            </span>
-            <span aria-hidden="true">{copy.reports.fetch.globe}</span></Button
-          >
-        {:else}
-          <Fold summary={`${copy.reports.fetch.open} ${copy.reports.fetch.globe}`}>
-            <p>{copy.reports.fetch.from}</p>
-            <p>{copy.reports.fetch.sent}</p>
-            <ul class="data">
-              {#each copy.reports.fetch.data as one (one)}<li>{one}</li>{/each}
-            </ul>
-            <div class="allow">
-              <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
-                >{copy.reports.fetch.once}</Button
-              >
-              <Button onclick={fetchAlways} disabled={saving}>{copy.reports.fetch.always}</Button>
-            </div>
-          </Fold>
-        {/if}
+        <FetchRates bind:this={fetcher} busy={saving} onfetch={fetchOnce} />
         {#if nearest.length > 0}
           <Button onclick={useNearest} disabled={saving} data-nearest>{copy.reports.guesses.nearest}</Button>
         {/if}
@@ -294,41 +253,5 @@
 
   .foot :global(details > .opened) {
     margin-block-start: var(--space-2);
-  }
-
-  p {
-    margin: 0;
-  }
-
-  /* Both words in one cell, the other hidden, so Fetching… doesn't change the button's width. */
-  .swap {
-    display: grid;
-  }
-
-  .swap > span {
-    grid-area: 1 / 1;
-    visibility: hidden;
-  }
-
-  .swap > .shown {
-    visibility: visible;
-  }
-
-  /* What a fetch sends, a bullet each, under the words that say so. */
-  .data {
-    display: block;
-    margin: 0;
-    padding: 0 0 0 var(--space-4);
-    list-style: disc;
-  }
-
-  .data li {
-    display: list-item;
-  }
-
-  .allow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
   }
 </style>

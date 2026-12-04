@@ -203,25 +203,9 @@ export function leftAfterOffer(
   return [...left.filter((one) => !done.has(guessKey(one))), ...missed]
 }
 
-/** What a missed line says: its code, else its last rate before it, else that it has none. */
 /** Whether the missed days' words are an offer to act on rather than a refusal: no code, an offer. */
 export const offering = (missed: readonly Missed[]): boolean =>
   missed.every((one) => one.why === 'none') && missed.some((one) => one.offer !== null)
-
-export function missedWords(missed: readonly Missed[], today: string): string {
-  for (const one of missed) {
-    if (one.why === 'RATES_NOT_FETCHED' || one.why === 'RATES_UNREADABLE') {
-      return copy.errors.codes[one.why]
-    }
-  }
-  const first = missed[0]
-  if (first === undefined) return ''
-  const days = missed.map((one) => day(one.date, today))
-  const offers = missed.filter((one) => one.offer !== null)
-  const offer = offers[0]?.offer
-  if (offer === undefined || offer === null) return copy.reports.fetch.none(first.currency, days)
-  return copy.reports.fetch.older(first.currency, day(offer.date, today), offer.rate)
-}
 
 /** The missed days with an older rate, each once: what a line's Use it fetches. */
 export const offerOf = (missed: readonly Missed[]): AskedDay[] =>

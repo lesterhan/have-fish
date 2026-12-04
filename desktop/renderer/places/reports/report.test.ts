@@ -11,6 +11,7 @@ import type {
   Values,
   Wire,
 } from '../../../shared/commands'
+import { missedWords } from '../../ledger/fetchRates'
 import { type Ask, query } from '../../ledger/query'
 import {
   askingLines,
@@ -29,7 +30,6 @@ import {
   lineDays,
   lineLabel,
   missedOn,
-  missedWords,
   nearestOf,
   offering,
   offerOf,

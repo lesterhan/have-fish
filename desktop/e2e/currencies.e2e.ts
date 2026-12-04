@@ -7,6 +7,9 @@ import { todayIn } from '../renderer/format'
 import {
   addAccountStarting,
   aHome,
+  allowAlways,
+  allowOnce,
+  aRateService,
   CURRENCIES_PANEL,
   CURRENCY_PANE,
   chooseCurrencies,
@@ -14,6 +17,8 @@ import {
   currencyTitle,
   dayRates,
   daysAgo,
+  fetchButton,
+  fetchSummary,
   focusedLabel,
   focusedName,
   focusedTab,
@@ -25,6 +30,7 @@ import {
   PANE,
   RATE_FIELD,
   type Running,
+  ratesSwitchIn,
   reportTree,
   selectedRow,
   shownDay,
@@ -43,9 +49,12 @@ const overTheList = (page: Page, label: string) =>
       return on?.closest('section')?.getAttribute('aria-label') === name
     }, label)
 
+/** The picked currency's pane, as the examples' `pane(page)` names it. */
+const pane = (page: Page) => page.locator(CURRENCY_PANE)
+
 /** A fresh app, its first run's line closed: it would take the cursor across places. */
-async function aClosedFirstRun(): Promise<Running> {
-  const running = await launch(aHome())
+async function aClosedFirstRun(extra: Record<string, string> = {}): Promise<Running> {
+  const running = await launch(aHome(), extra)
   const { page } = running
   await page.waitForSelector(WRITE)
   await expect.poll(() => focusedName(page)).toBe('from')
@@ -79,8 +88,8 @@ async function euroRates(): Promise<Running> {
 }
 
 /** 100 EUR started with no cost today, and 1.45 typed for `day`: what that start is worth. */
-async function worthStart(day: string): Promise<Running> {
-  const running = await aClosedFirstRun()
+async function worthStart(day: string, extra: Record<string, string> = {}): Promise<Running> {
+  const running = await aClosedFirstRun(extra)
   const { page, press } = running
   press('ctrl+2')
   await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '100')
@@ -97,6 +106,20 @@ async function owedPastWorth(): Promise<Running> {
   await typedRate(page, daysAgo(0), 'EUR', '1.45')
   press('ctrl+2')
   await addAccountStarting(page, 'cash:eur', 'cash', 'EUR', '100')
+  await chooseCurrencies(page)
+  return running
+}
+
+/** 10 EUR spent from a purse today, on the tab; 1.40 typed `typed` days back, when given. */
+async function euroSpend(
+  extra: Record<string, string> = {},
+  typed: number | null = null,
+): Promise<Running> {
+  const running = await aClosedFirstRun(extra)
+  const { page, press } = running
+  await fromWallet(page, 'purse', 'EUR', '10')
+  if (typed !== null) await typedRate(page, daysAgo(typed), 'EUR', '1.40')
+  press('ctrl+2')
   await chooseCurrencies(page)
   return running
 }
@@ -729,10 +752,339 @@ describe('removing a day’s rate', () => {
     await chooseCurrencies(page)
     await dayRates(page).first().click()
     press('Delete')
-    await expect.poll(() => dayRates(page).count()).toBe(1)
+    await expect
+      .poll(() => dayRates(page).first().innerText())
+      .toBe(`${shownDay(daysAgo(0))} · rate of ${shownDay(daysAgo(1))}`)
 
     await goTo(page, 'Reports')
     await expect.poll(() => reportTree(page)).toEqual(['Unsorted | 14.00 | – | 14.00 more'])
+  })
+})
+
+describe('a currency’s days with no rate', () => {
+  test('a spend with no rate shows as a gap row', async () => {
+    const { page } = await euroSpend()
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
+  })
+
+  test('the gap’s words are the guessed ones', async () => {
+    const { page } = await euroSpend()
+
+    await expect
+      .poll(() => dayRates(page).locator('[data-look="guessed"]').allInnerTexts())
+      .toEqual(['no rate'])
+  })
+
+  test('a day that borrowed a rate names the day it took', async () => {
+    const { page } = await euroSpend({}, 1)
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([
+        `${shownDay(daysAgo(0))} · rate of ${shownDay(daysAgo(1))}`,
+        `${shownDay(daysAgo(1))} · 1 CAD = 0.7143 EUR · typed`,
+      ])
+  })
+
+  test('only the borrowed words are wavy', async () => {
+    const { page } = await euroSpend({}, 1)
+
+    await expect
+      .poll(() => dayRates(page).locator('[data-look="guessed"]').allInnerTexts())
+      .toEqual([`rate of ${shownDay(daysAgo(1))}`])
+  })
+
+  test('a gap’s field opens empty', async () => {
+    const { page } = await euroSpend()
+
+    await openField(page)
+
+    await expect.poll(() => page.locator(RATE_FIELD).inputValue()).toBe('')
+  })
+
+  test('Enter writes what’s typed as its day’s rate', async () => {
+    const { page } = await euroSpend()
+    await openField(page)
+    await page.fill(RATE_FIELD, '0.7')
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.7 EUR · typed`])
+  })
+
+  test('Enter with nothing typed writes nothing', async () => {
+    const { page } = await euroSpend()
+    await openField(page)
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
+  })
+
+  test('Delete on a gap does nothing', async () => {
+    const { page, press } = await euroSpend()
+    await dayRates(page).first().click()
+    press('Delete')
+    await page.waitForTimeout(400)
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
+    expect(await page.locator(`${CURRENCY_PANE} >> role=alert`).count()).toBe(0)
+  })
+
+  test('a spend written while the pane is hidden shows its day too', async () => {
+    const { page } = await euroSpend()
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
+
+    await goTo(page, 'Ledger')
+    await fromWallet(page, 'purse', 'EUR', '5', daysAgo(3), false)
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`, `${shownDay(daysAgo(3))} · no rate`])
+  })
+
+  test('a gap puts Fetch under the day rates', async () => {
+    const { page } = await euroSpend()
+
+    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(1)
+  })
+
+  test('a currency with no gap has no Fetch', async () => {
+    const { page } = await euroRates()
+    await expect.poll(() => dayRates(page).count()).toBe(2)
+
+    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+    await expect.poll(() => fetchButton(pane(page)).count()).toBe(0)
+  })
+
+  test('a switch set elsewhere holds in the pane', async () => {
+    const { page } = await euroSpend()
+    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(1)
+
+    const rates = await ratesSwitchIn(page)
+    await rates.click()
+    await expect.poll(() => rates.isChecked()).toBe(true)
+
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+
+    await expect.poll(() => fetchButton(pane(page)).count()).toBe(1)
+    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+  })
+})
+
+// A packaged build always asks frankfurter.dev, whatever HAVE_FISH_RATES_URL says.
+describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', () => {
+  test('nothing is sent until I allow it', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await euroSpend(service.env)
+
+    await fetchSummary(pane(page)).click()
+
+    await expect.poll(() => pane(page).getByText(copy.reports.fetch.from).count()).toBe(1)
+    expect(await service.asked()).toBe(0)
+  })
+
+  test('Allow writes the day', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
+  })
+
+  test('one press asks the service once for every day', async () => {
+    const service = await aRateService('1.45')
+    const { page, press } = await aClosedFirstRun(service.env)
+    await fromWallet(page, 'purse', 'EUR', '10')
+    await fromWallet(page, 'purse', 'EUR', '5', daysAgo(3), false)
+    press('ctrl+2')
+    await chooseCurrencies(page)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([
+        `${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`,
+        `${shownDay(daysAgo(3))} · 1 CAD = 0.6897 EUR · fetched`,
+      ])
+    expect(await service.asked()).toBe(1)
+  })
+
+  test('a borrowed day is fetched, and the typed one stays', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await euroSpend(service.env, 1)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([
+        `${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`,
+        `${shownDay(daysAgo(1))} · 1 CAD = 0.7143 EUR · typed`,
+      ])
+  })
+
+  test('a start worth another day’s rate loses its borrowed mark', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await worthStart(daysAgo(1), service.env)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() => currencyRows(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · Start · 100.00 EUR worth 145.00 CAD`])
+  })
+
+  test('the answer puts the cursor on the day rates', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
+
+    await expect.poll(() => focusedLabel(page)).toBe('Day rates')
+  })
+
+  test('with no gap left, Fetch goes', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
+
+    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+  })
+
+  test('a fetch that missed everything says why', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { status: 500 } })
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() =>
+        pane(page).getByRole('alert').getByText(copy.errors.codes.RATES_NOT_FETCHED).count(),
+      )
+      .toBe(1)
+  })
+
+  test('a missed day stays a gap row', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { status: 500 } })
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+    await expect
+      .poll(() =>
+        pane(page).getByRole('alert').getByText(copy.errors.codes.RATES_NOT_FETCHED).count(),
+      )
+      .toBe(1)
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
+  })
+
+  test('a fetch’s words close the open field so the notice shows', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { status: 500 } })
+    const { page } = await euroSpend(service.env)
+    await openField(page)
+    await page.fill(RATE_FIELD, '0.9')
+
+    await allowOnce(pane(page))
+    await expect
+      .poll(() =>
+        pane(page).getByRole('alert').getByText(copy.errors.codes.RATES_NOT_FETCHED).count(),
+      )
+      .toBe(1)
+
+    await expect.poll(() => page.locator(RATE_FIELD).count()).toBe(0)
+  })
+
+  test('Always allow turns the switch on', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { status: 500 } })
+    const { page } = await euroSpend(service.env)
+
+    await allowAlways(pane(page))
+    await expect
+      .poll(() =>
+        pane(page).getByRole('alert').getByText(copy.errors.codes.RATES_NOT_FETCHED).count(),
+      )
+      .toBe(1)
+
+    const rates = await ratesSwitchIn(page)
+
+    await expect.poll(() => rates.isChecked()).toBe(true)
+  })
+
+  test('Always allow leaves the button in place of the fold', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { status: 500 } })
+    const { page } = await euroSpend(service.env)
+
+    await allowAlways(pane(page))
+    await expect
+      .poll(() =>
+        pane(page).getByRole('alert').getByText(copy.errors.codes.RATES_NOT_FETCHED).count(),
+      )
+      .toBe(1)
+
+    await expect.poll(() => fetchButton(pane(page)).count()).toBe(1)
+    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+  })
+
+  test('with the switch on, the button fetches', async () => {
+    const service = await aRateService('1.45')
+    const { page } = await euroSpend(service.env)
+
+    const rates = await ratesSwitchIn(page)
+    await rates.click()
+    await expect.poll(() => rates.isChecked()).toBe(true)
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await fetchButton(pane(page)).click()
+
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
+  })
+
+  test('the pane never takes the last published rate without asking', async () => {
+    const service = await aRateService('1.45', 200, { EUR: { end: daysAgo(10) } })
+    const { page } = await euroSpend(service.env)
+
+    await allowOnce(pane(page))
+
+    await expect
+      .poll(() =>
+        pane(page)
+          .getByRole('alert')
+          .getByText(copy.reports.fetch.older('EUR', shownDay(daysAgo(10)), '1.45'))
+          .count(),
+      )
+      .toBe(1)
+    await expect
+      .poll(() => dayRates(page).allInnerTexts())
+      .toEqual([`${shownDay(daysAgo(0))} · no rate`])
   })
 })
 

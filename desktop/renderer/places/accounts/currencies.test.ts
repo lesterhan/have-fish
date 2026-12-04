@@ -1,14 +1,26 @@
+import { addDays } from '@have-fish/core/calendar-date'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import type { Bridge, CommandName, DayRateWire, ListedAccount } from '../../../shared/commands'
+import type {
+  Bridge,
+  CommandName,
+  DayGapWire,
+  DayRateWire,
+  ListedAccount,
+} from '../../../shared/commands'
+import { rateInputs } from '../../../shared/commands'
 import {
   type CurrencyLine,
   costWords,
   currencyLines,
   dayRatesNotice,
   dayRateWords,
+  daysToFetch,
+  FETCH_MOST,
+  fieldValueOf,
   heldWords,
   removeDayRate,
+  saveDayRate,
 } from './currencies'
 
 /** An account holding `amounts` of `currency`, as the Accounts list gives one. */
@@ -21,6 +33,21 @@ const account = (name: string, currency: string, ...amounts: string[]): ListedAc
   balance: amounts.map((amount) => ({ amount, currency })),
   awaiting: [],
 })
+
+/** A gap row: a day the picked currency needed a rate and had none. */
+const GAP: DayGapWire = { id: 'gap-2026-11-04', date: '2026-11-04', from: '2026-11-03' }
+
+/** A bridge that answers every command with `answer`, and keeps what it sent. */
+function aBridge(answer: unknown = { ok: true, value: { id: 'b' } }) {
+  const sent: [CommandName, unknown][] = []
+  const bridge = {
+    async invoke(name: CommandName, input: unknown) {
+      sent.push([name, input])
+      return answer
+    },
+  } as Pick<Bridge, 'invoke'>
+  return { bridge, sent }
+}
 
 describe('currencyLines', () => {
   test('two euro accounts holding 100.00 and 30.00 are one line of 130.00', () => {
@@ -156,18 +183,6 @@ describe('removeDayRate', () => {
   })
   const RATES = [dayRate('a'), dayRate('b'), dayRate('c')]
 
-  /** A bridge that answers every command with `answer`, and keeps what it sent. */
-  function aBridge(answer: unknown = { ok: true, value: { id: 'b' } }) {
-    const sent: [CommandName, unknown][] = []
-    const bridge = {
-      async invoke(name: CommandName, input: unknown) {
-        sent.push([name, input])
-        return answer
-      },
-    } as Pick<Bridge, 'invoke'>
-    return { bridge, sent }
-  }
-
   test('sends the rate’s id as rate.remove', async () => {
     const { bridge, sent } = aBridge()
 
@@ -197,6 +212,144 @@ describe('removeDayRate', () => {
     expect(await removeDayRate(bridge, RATES, 'b')).toEqual({
       ok: false,
       words: copy.errors.codes.RATE_NOT_FOUND,
+    })
+  })
+})
+
+describe('a gap on the day rates', () => {
+  const dayRate = (id: string): DayRateWire => ({
+    id,
+    date: '2026-11-03',
+    rate: '0.6897',
+    typed: true,
+  })
+  const RATES = [dayRate('a'), dayRate('b'), dayRate('c')]
+
+  test('takes nothing out and asks nothing', async () => {
+    const { bridge, sent } = aBridge()
+
+    await removeDayRate(bridge, [GAP, ...RATES], GAP.id)
+
+    expect(sent).toEqual([])
+  })
+
+  test('leaves its own row active', async () => {
+    expect(await removeDayRate(aBridge().bridge, [GAP, ...RATES], GAP.id)).toEqual({
+      ok: true,
+      next: GAP.id,
+    })
+  })
+})
+
+describe('fieldValueOf', () => {
+  test('a rate’s field opens holding its rate', () => {
+    expect(fieldValueOf({ id: 'a', date: '2026-11-03', rate: '0.6897', typed: true })).toBe(
+      '0.6897',
+    )
+  })
+
+  test('a day with none opens holding nothing', () => {
+    expect(fieldValueOf(GAP)).toBe('')
+  })
+})
+
+describe('daysToFetch', () => {
+  test('each gap’s day, in the rows’ order, and no rate’s', () => {
+    expect(
+      daysToFetch(
+        [
+          { id: 'gap-2026-11-06', date: '2026-11-06', from: '2026-11-05' },
+          { id: 'r', date: '2026-11-05', rate: '0.6667', typed: true },
+          { id: 'gap-2026-11-04', date: '2026-11-04', from: null },
+        ],
+        'EUR',
+      ),
+    ).toEqual([
+      { date: '2026-11-06', currency: 'EUR' },
+      { date: '2026-11-04', currency: 'EUR' },
+    ])
+  })
+
+  test('the newest 200, and not the oldest', () => {
+    const rows = Array.from({ length: FETCH_MOST + 1 }, (_, i) => ({
+      id: `gap-${i}`,
+      date: addDays('2026-11-30', -i),
+      from: null,
+    }))
+
+    const days = daysToFetch(rows, 'EUR')
+
+    expect(days).toHaveLength(FETCH_MOST)
+    expect(days[0]).toEqual({ date: '2026-11-30', currency: 'EUR' })
+    expect(days.at(-1)).toEqual({ date: addDays('2026-11-30', -(FETCH_MOST - 1)), currency: 'EUR' })
+  })
+
+  test('the schema takes what it gives', () => {
+    const rows = Array.from({ length: FETCH_MOST + 1 }, (_, i) => ({
+      id: `gap-${i}`,
+      date: addDays('2026-11-30', -i),
+      from: null,
+    }))
+
+    expect(rateInputs['rate.fetch'].safeParse({ days: daysToFetch(rows, 'EUR') }).success).toBe(
+      true,
+    )
+  })
+})
+
+describe('saveDayRate', () => {
+  const dayRate = (id: string): DayRateWire => ({
+    id,
+    date: '2026-11-03',
+    rate: '0.6897',
+    typed: true,
+  })
+
+  test('a rate typed unchanged sends nothing', async () => {
+    const { bridge, sent } = aBridge()
+
+    await saveDayRate(bridge, dayRate('a'), 'EUR', '0.6897')
+
+    expect(sent).toEqual([])
+  })
+
+  test('a rate typed unchanged answers no id', async () => {
+    expect(await saveDayRate(aBridge().bridge, dayRate('a'), 'EUR', '0.6897')).toEqual({
+      ok: true,
+      id: null,
+    })
+  })
+
+  test('a gap left empty sends nothing', async () => {
+    const { bridge, sent } = aBridge()
+
+    await saveDayRate(bridge, GAP, 'EUR', '')
+
+    expect(sent).toEqual([])
+  })
+
+  test('a gap’s typed rate is written for its day, one of home in it', async () => {
+    const { bridge, sent } = aBridge()
+
+    await saveDayRate(bridge, GAP, 'EUR', '0.7')
+
+    expect(sent).toEqual([
+      ['rate.write', { date: '2026-11-04', currency: 'EUR', rate: '0.7', fromHome: true }],
+    ])
+  })
+
+  test('a write’s id is its answer', async () => {
+    const { bridge } = aBridge({ ok: true, value: { id: 'new' } })
+
+    expect(await saveDayRate(bridge, GAP, 'EUR', '0.7')).toEqual({ ok: true, id: 'new' })
+  })
+
+  test('a refusal answers its words', async () => {
+    const { bridge } = aBridge({ ok: false, error: 'RATE_INVALID', detail: { rate: 'abc' } })
+
+    expect(await saveDayRate(bridge, GAP, 'EUR', 'abc')).toEqual({
+      ok: false,
+      words: copy.errors.codes.RATE_INVALID,
     })
   })
 })

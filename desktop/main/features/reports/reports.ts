@@ -15,9 +15,16 @@ import {
   type Pools,
   poolsOf,
 } from '@have-fish/core/pool'
-import { type Mark, type RateBook, rateBookOf, rateFor, worthFrom } from '@have-fish/core/rate-for'
+import {
+  type Mark,
+  type MarkedRate,
+  type RateBook,
+  rateBookOf,
+  rateFor,
+  worthFrom,
+} from '@have-fish/core/rate-for'
 import { convert, invert, readRate, significant } from '@have-fish/core/rates'
-import { type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
+import { type Shape, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import { and, between, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import type { Guess, InputOf, Values } from '../../../shared/commands'
@@ -109,6 +116,31 @@ type Amount = {
 /** The reading in hand for a connection, and the write count it was made at. */
 const kept = new WeakMap<Database.Database, { changes: number; reading: Reading }>()
 
+/** The legs a spend counts: a converted one's charge, in what it paid, else each category's. */
+function countedOf<L extends ShapeLeg>(
+  legs: readonly L[],
+  shape: Shape,
+  kindOf: (accountId: string) => AccountKind | undefined,
+): L[] {
+  if (shape.shape !== 'converted') return legs.filter((leg) => kindOf(leg.accountId) === 'category')
+  const { from, to } = shape
+  return legs
+    .filter((leg) => leg.accountId === to.accountId)
+    .map((leg) => ({ ...leg, cents: -from.cents, currency: from.currency }))
+}
+
+/** Why a rate is a guess: the day and currency a fetch asks for, and the day it borrowed. */
+function guessOf(
+  leg: { currency: string; date: string },
+  rate: Extract<MarkedRate, { mark: 'borrowed' | 'missing' }>,
+): Guess {
+  if (rate.mark === 'missing') return { date: leg.date, currency: leg.currency, from: null }
+  // Money that came at another day's rate is fixed on the day it came, in its currency.
+  const wanted = rate.arrival ?? { currency: leg.currency, arrived: leg.date, rate: rate.rate }
+  const from = { date: rate.day, rate: significant(wanted.rate, 4) }
+  return { date: wanted.arrived, currency: wanted.currency, from }
+}
+
 /**
  * Each spend's money in a category from `start` to `end`, both days in it, in the home currency.
  * Transfers between my accounts, income and starting balances go to no category, so they are not
@@ -136,37 +168,24 @@ export function spendingIn(
     const rate = rateFor({ currency: leg.currency, date: leg.date, own: null }, pools, book, home)
     // A spend with no rate at all adds nothing to the sums it is in.
     if (rate.mark === 'missing') {
-      const guess = { date: leg.date, currency: leg.currency, from: null }
       return {
         amount: format(0),
         mark: rate.mark,
-        guess,
+        guess: guessOf(leg, rate),
         uncounted: { amount: format(leg.cents), currency: leg.currency },
       }
     }
     const amount = format(convert(leg.cents, rate.rate))
-    if (rate.mark === 'borrowed') {
-      // Money that came at another day's rate is fixed on the day it came, in its currency.
-      const wanted = rate.arrival ?? { currency: leg.currency, arrived: leg.date, rate: rate.rate }
-      const from = { date: rate.day, rate: significant(wanted.rate, 4) }
-      const guess = { date: wanted.arrived, currency: wanted.currency, from }
-      return { amount, mark: rate.mark, guess }
-    }
+    if (rate.mark === 'borrowed') return { amount, mark: rate.mark, guess: guessOf(leg, rate) }
     return { amount, mark: rate.mark }
   }
 
   const byTransaction = Map.groupBy(statements(db).postingsIn.all({ start, end }), (p) => p.id)
   for (const [id, posted] of byTransaction) {
     const accountKinds = new Map(posted.map((p) => [p.accountId, p.kind]))
-    const shape = shapeOf(posted, (accountId) => accountKinds.get(accountId))
-    // A converted spend counts what its account paid, in the currency it paid in.
-    const counted =
-      shape.shape === 'converted'
-        ? posted
-            .filter((p) => p.accountId === shape.to.accountId)
-            .map((p) => ({ ...p, cents: -shape.from.cents, currency: shape.from.currency }))
-        : posted.filter((p) => p.kind === 'category')
-    for (const leg of counted) {
+    const kindOf = (accountId: string) => accountKinds.get(accountId)
+    const shape = shapeOf(posted, kindOf)
+    for (const leg of countedOf(posted, shape, kindOf)) {
       // A spend with no category reports as unsorted, `''`.
       const category = leg.pathKey === UNSORTED.path ? '' : nameOf(leg.path)
       spent.push({ id, category, ...amountOf(leg) })
@@ -221,15 +240,49 @@ export function heldCostRowsIn(
   return { ok: true, value: { rows } }
 }
 
-/** The rates the ledger holds for `currency` against home, a day at a time, newest first. */
+/**
+ * Each day `currency` needed a rate and had none, with the day it borrowed or null: a spend's
+ * guess anywhere in the ledger, and money I didn't buy held on `date` that arrived that day.
+ */
+function gapsIn(
+  reading: Reading,
+  home: string,
+  currency: string,
+  date: string,
+): Map<string, string | null> {
+  const { pools, book, transactions, kindOf } = reading
+  const gaps = new Map<string, string | null>()
+  for (const transaction of transactions) {
+    const shape = shapeOf(transaction.legs, kindOf)
+    for (const leg of countedOf(transaction.legs, shape, kindOf)) {
+      if (leg.currency === home) continue
+      const at = { currency: leg.currency, date: transaction.date }
+      const rate = rateFor({ ...at, own: null }, pools, book, home)
+      if (rate.mark !== 'borrowed' && rate.mark !== 'missing') continue
+      const guess = guessOf(at, rate)
+      if (guess.currency === currency) gaps.set(guess.date, guess.from?.date ?? null)
+    }
+  }
+  for (const row of costRowsOf(transactions, kindOf, home, worthFrom(book), currency, date)) {
+    // Money I didn't buy: no worth where no day has a rate, and a `from` where it borrowed one.
+    if (row.paid !== null) continue
+    if (row.worth === undefined) gaps.set(row.date, null)
+    else if (row.worth.from !== null) gaps.set(row.date, row.worth.from)
+  }
+  return gaps
+}
+
+/** The rates the ledger holds for `currency`, and the days it had none: newest first. */
 export function dayRatesIn(
   db: Database.Database,
-  { currency }: InputOf<'report.dayRates'>,
+  { currency, date }: InputOf<'report.dayRates'>,
 ): Outcome<Values['report.dayRates']> {
+  if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
   if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
   const home = homeCurrencyIn(db)
+  const reading = readingIn(db, home)
   const rates: Values['report.dayRates']['rates'] = []
-  for (const doc of readingIn(db, home).rates) {
+  for (const doc of reading.rates) {
     const paired =
       (doc.from === currency && doc.to === home) || (doc.from === home && doc.to === currency)
     if (!paired) continue
@@ -238,9 +291,12 @@ export function dayRatesIn(
     const rate = significant(doc.from === home ? read.value : invert(read.value), 4)
     rates.push({ id: doc.id, date: doc.date, rate, typed: doc.origin.source === 'manual' })
   }
+  for (const [day, from] of gapsIn(reading, home, currency, date)) {
+    rates.push({ id: `gap-${day}`, date: day, from })
+  }
   rates.sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1
-    return Number(b.typed) - Number(a.typed)
+    return Number('typed' in b && b.typed) - Number('typed' in a && a.typed)
   })
   return { ok: true, value: { rates } }
 }

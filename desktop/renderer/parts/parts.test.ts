@@ -27,6 +27,7 @@ const LAYOUT_ONLY = [
   'places/accounts/AccountList.svelte',
   'places/accounts/AccountPane.svelte',
   'places/accounts/DayRates.svelte',
+  'places/accounts/FetchMissing.svelte',
 ]
 
 describe('parts own what they draw', () => {

@@ -74,16 +74,17 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   code.
 - **A row's sign reads without colour**: a spend has none, money in has `+` and the money-in
   colour, a transfer has ⇄ before it.
-- **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or
-  none at all, has a wavy line in the error's colour, and opens the days behind it, on a click or,
-  for a selected row's change, with G. One from a fetched rate has a dashed line, muted. One from
-  an exact, cost or typed rate has none. A row or total takes the least sure of its spends, and a
-  change the less sure of its two weeks. A spend's line in Reports' list, read in the home
-  currency, is marked the same way, and is never a button: the days open from the tree. Money of
-  unknown cost in a currency's pane on the Currencies tab takes the same wavy line, its words
-  `cost unknown`: it is the money a rate can't yet speak for. Money I didn't buy, worth another
-  day's rate there, takes it on `rate of` and that day, and the currency's rate in its line and
-  its pane's title takes it while the average holds such money; `Guessed` draws all three.
+- **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or none
+  at all, has a wavy line in the error's colour, and opens the days behind it, on a click or, for a
+  selected row's change, with G. One from a fetched rate has a dashed line, muted. One from an
+  exact, cost or typed rate has none. A row or total takes the least sure of its spends, and a
+  change the less sure of its two weeks. A spend's line in Reports' list, read in the home currency,
+  is marked the same way, and is never a button: the days open from the tree. Money of unknown cost
+  in a currency's pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it
+  is the money a rate can't yet speak for. Money I didn't buy, worth another day's rate there, takes
+  it on `rate of` and that day, and the currency's rate in its line and its pane's title takes it
+  while the average holds such money. A day rate's row for a day that had none takes it on
+  `no rate`, or on `rate of` and the day it borrowed; `Guessed` draws each.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. The change nets each currency between the weeks and signs it: `13.65 more`, then
@@ -205,7 +206,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Band` | A day, or a root of accounts by its `Path`, with what its rows come to, saying its code on Accounts; frosted while rows pass under | The ledger, the batch, Accounts, Reports |
 | `Card` | Attached to its row and lifted with it: the list's full width, a space below the row above, radius 9px, the accent ring; a foot band for where it came from and the actions | The ledger, Reports' spends |
 | `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off. A text input is no box: the band behind its text over a 2px dotted line in the border's colour; focused, the line solid in the accent and heavier; refused, the line red, dotted or solid. A select keeps its box | Accounts' pane, Settings, the guessed rates' popover |
-| `Fold` | A question folded away, its summary a plain button with a chevron asking it; opened, the chevron turns and what answers it (a field, or words and buttons) unfolds under it in a `Well`, what holds it growing with it; closed again, it wasn't asked | Accounts' pane, the guessed rates' popover |
+| `Fold` | A question folded away, its summary a plain button with a chevron asking it; opened, the chevron turns and what answers it (a field, or words and buttons) unfolds under it in a `Well`, what holds it growing with it; closed again, it wasn't asked | Accounts' pane, `FetchRates` |
 | `Well` | A section set into what holds it, to be taken on by itself: a hard edge, faint top and left, bottom and right halfway to a control's border; no shadow | A `Fold`'s answer, each currency of the guessed rates' popover |
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
@@ -219,6 +220,7 @@ screen that needs it, not copied until a third copy forces it out.
 |---|---|---|
 | `Postings` | Shown or hidden; a balance check per currency, Copy, the transaction as text with a root per kind | The card |
 | `PathPicker` | Opens on focus at the current level; letters in order anywhere in the path; last used first; a trail you can click at every level; Create last | The composer, chips, Refile, Accounts |
+| `FetchRates` | Lookup on: Fetch rates and its globe, Fetching… while a fetch waits; off: a `Fold` saying what a fetch sends and to whom, then Allow this once and Always allow, which turns lookup on first; every button disabled while a write or a fetch waits | The guessed rates' popover, a currency's day rates |
 
 **Focus** is a 2px accent ring outside the control, except a `Field`'s text input, whose own line turns solid in the accent instead. Every control has a hover state.
 
@@ -309,7 +311,8 @@ the other windows on the machine before it has any look of its own.
   fractional scaling.
 - **Nothing is fetched unless I allow it.** Fonts, icons and themes ship inside the app, and it
   opens with the network off. The one request it makes is for published rates, from the guessed
-  rates' popover: it says first what it sends and to whom, and sends nothing until I allow it.
+  rates' popover or a currency's day rates, both through `FetchRates`: it says first what it
+  sends and to whom, and sends nothing until I allow it; Always allow in one holds in the other.
   The window shows once the page is ready, on the theme's background colour, so a launch never
   flashes white.
 - **It reopens where it was left**: the window's size and place, and in time the screen and

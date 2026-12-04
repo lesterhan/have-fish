@@ -5,9 +5,11 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { calendarDateAt } from '@have-fish/core/calendar-date'
+import { addDays, calendarDateAt } from '@have-fish/core/calendar-date'
 import electron from 'electron'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { expect, onTestFinished } from 'vitest'
@@ -563,3 +565,110 @@ export const descriptionOf = (control: Locator) =>
       .join(' ')
       .trim()
   })
+
+/** What the stand-in answers for a currency: a failed status, or the last day it published. */
+export type Answers = Record<string, { status?: number; end?: string | null }>
+
+/**
+ * frankfurter.dev's stand-in: `rate` CAD for one of any currency each day asked, or `status`.
+ * `by` names, per asked base, a failed `status` or the `end` of what it published; its coverage
+ * answers that end, or 422 for none.
+ */
+export async function aRateService(rate = '0.0091', status = 200, by: Answers = {}) {
+  let asked = 0
+  let answers = by
+  const askedBases: string[] = []
+  const server = createServer((request, response) => {
+    asked += 1
+    const at = new URL(request.url ?? '', 'http://127.0.0.1')
+    const base = at.searchParams.get('base') ?? ''
+    const quotes = at.searchParams.get('quotes') ?? ''
+    const one = answers[base]
+    const failed = one?.status ?? status
+    if (failed !== 200) {
+      // A failed request answers after a moment, as a network's failure does: the app's wait shows.
+      setTimeout(() => {
+        if (response.destroyed) return
+        response.writeHead(failed)
+        response.end()
+      }, 150)
+      return
+    }
+    const end = one?.end
+    if (at.pathname.endsWith('/coverage')) {
+      if (end === undefined || end === null) {
+        response.writeHead(422)
+        response.end()
+        return
+      }
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(`{"end_date":"${end}"}`)
+      return
+    }
+    askedBases.push(base)
+    const from = at.searchParams.get('from') ?? ''
+    const to = at.searchParams.get('to') ?? ''
+    // A currency in `by` with an end publishes only days up to it; the rest cover every day asked.
+    const last = end === undefined ? to : end
+    const rates = []
+    for (let day = from; last !== null && day <= last; day = addDays(day, 1)) {
+      rates.push(`{"date":"${day}","base":"${base}","quote":"${quotes}","rate":${rate}}`)
+    }
+    response.writeHead(200, { 'content-type': 'application/json' })
+    response.end(`[${rates.join(',')}]`)
+  })
+  server.listen(0, '127.0.0.1')
+  await new Promise((resolve) => server.once('listening', resolve))
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections()
+        server.close(() => resolve())
+      }),
+  )
+  const { port } = server.address() as AddressInfo
+  return {
+    env: { HAVE_FISH_RATES_URL: `http://127.0.0.1:${port}/v2/rates` },
+    asked: () => asked,
+    /** Each rates ask's base, in the order asked; a coverage ask names none. */
+    bases: () => askedBases,
+    /** What it answers from now on, for every request after it. */
+    answer: (next: Answers) => {
+      answers = next
+    },
+  }
+}
+
+/** The Fetch rates summary in `around`, the popover or a pane: it opens what fetching sends. */
+export const fetchSummary = (around: Locator) =>
+  around.locator('summary', { hasText: copy.reports.fetch.open })
+
+/** Allow this once, in `around`. */
+export const allowButton = (around: Locator) =>
+  around.getByRole('button', { name: copy.reports.fetch.once })
+
+/** Always allow, in `around`. */
+export const alwaysButton = (around: Locator) =>
+  around.getByRole('button', { name: copy.reports.fetch.always })
+
+/** Fetch rates, then Allow this once, in `around`. */
+export async function allowOnce(around: Locator) {
+  await fetchSummary(around).click()
+  await allowButton(around).click()
+}
+
+/** Fetch rates, then Always allow, in `around`. */
+export async function allowAlways(around: Locator) {
+  await fetchSummary(around).click()
+  await alwaysButton(around).click()
+}
+
+/** The button that fetches without asking, with this computer looking rates up, in `around`. */
+export const fetchButton = (around: Locator) =>
+  around.getByRole('button', { name: copy.reports.fetch.open })
+
+/** Settings' Look up rates online switch, for a test to poll. */
+export async function ratesSwitchIn(page: Page) {
+  await goTo(page, 'Settings')
+  return page.getByRole('switch', { name: copy.settings.rates })
+}

@@ -81,8 +81,8 @@ function setup(
   }
   /** How many rows a table holds. */
   const count = (table: string) => ledger.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()
-  /** The 4.20 GBP spend from a wallet kept to GBP, on 5 November. */
-  const gbpSpend = () => {
+  /** The 4.20 GBP spend from a wallet kept to GBP, on `date`: 5 November unless given. */
+  const gbpSpend = (date = '2026-11-05') => {
     const wallet = ok(addAccount(ctx, { name: 'cash:gbp', kind: 'cash', currency: 'GBP' })).id
     return ok(
       writeSpend(ctx, {
@@ -90,7 +90,7 @@ function setup(
         description: '',
         to: { category: 'food' },
         from: wallet,
-        date: '2026-11-05',
+        date,
       }),
     ).id
   }
@@ -1016,6 +1016,18 @@ describe('fetching rates', () => {
       published: '2026-11-06',
       rate: '0.0090',
     })
+  })
+
+  test('a weekend spend that borrowed Friday’s rate reads estimate once its day is fetched', async () => {
+    const { ctx, gbpSpend, week } = setup({ GBP: [{ date: '2026-11-06', rate: '1.80' }] })
+    ok(writeRate(ctx, { date: '2026-11-06', currency: 'GBP', rate: '1.75' }))
+    gbpSpend('2026-11-07')
+
+    expect(week().spent[0]?.mark).toBe('borrowed')
+
+    ok(await fetchRates(ctx, { days: [day('2026-11-07', 'GBP')] }))
+
+    expect(week().spent[0]?.mark).toBe('estimate')
   })
 
   test('the latest published day on or before the one asked, whatever order it came in', async () => {
