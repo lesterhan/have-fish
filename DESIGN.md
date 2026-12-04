@@ -204,12 +204,13 @@ screen that needs it, not copied until a third copy forces it out.
 | `Row` | Rest; hover a lighter step; selected in a focused list (tint, accent edge, its keys as `Hint`s at its end, the last cell cut short before them; a path's tag lifted onto the card colour so the tint doesn't wash it out); selected elsewhere (plain tint); being rewritten (●); landed where it lands (the selection tint and the accent edge, fading) | Every list |
 | `Band` | A day, or a root of accounts by its `Path`, with what its rows come to, saying its code on Accounts; frosted while rows pass under | The ledger, the batch, Accounts, Reports |
 | `Card` | Attached to its row and lifted with it: the list's full width, a space below the row above, radius 9px, the accent ring; a foot band for where it came from and the actions | The ledger, Reports' spends |
-| `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off | The card, Accounts' pane, Settings |
-| `Fold` | A question folded away, its summary asking it; opened, what answers it (a field, or words and a button); closed again, it wasn't asked | Accounts' pane, the guessed rates' popover |
+| `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off. A text input is no box: the band behind its text over a 2px dotted line in the border's colour; focused, the line solid in the accent and heavier; refused, the line red, dotted or solid. A select keeps its box | Accounts' pane, Settings, the guessed rates' popover |
+| `Fold` | A question folded away, its summary a plain button with a chevron asking it; opened, the chevron turns and what answers it (a field, or words and buttons) unfolds under it in a `Well`, what holds it growing with it; closed again, it wasn't asked | Accounts' pane, the guessed rates' popover |
+| `Well` | A section set into what holds it, to be taken on by itself: a hard edge, faint top and left, bottom and right halfway to a control's border; no shadow | A `Fold`'s answer, each currency of the guessed rates' popover |
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest, hover, focus, changing (it becomes its own editor), just saved (an accent flash, a tick), locked | The card's sentence |
-| `Popover` | Opaque, fades in 4px down | Pickers, the date list |
+| `Popover` | Opaque, edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label | The sidebar |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Empty` | Shows what to do rather than saying it: an example, a drop target, the composer open. Where something is still to come, the app's one line for it, `copy.app.underConstruction` | Every list, the palette, a tab still to come |
@@ -219,7 +220,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Postings` | Shown or hidden; a balance check per currency, Copy, the transaction as text with a root per kind | The card |
 | `PathPicker` | Opens on focus at the current level; letters in order anywhere in the path; last used first; a trail you can click at every level; Create last | The composer, chips, Refile, Accounts |
 
-**Focus** is always a 2px accent ring outside the control. Every control has a hover state.
+**Focus** is a 2px accent ring outside the control, except a `Field`'s text input, whose own line turns solid in the accent instead. Every control has a hover state.
 
 ### Writing and changing
 
@@ -249,6 +250,7 @@ and nothing moves under a number you are reading. A wash changes colour, never p
 | What happens | How it moves | Time |
 |---|---|---|
 | Details open | Unfold from their row | 160ms |
+| A fold opens | Grows to what it holds, easing out, what holds it growing with it; the `Well` fades in 4px down | 160ms |
 | A picker opens | Fades in 4px down | 120ms |
 | The palette opens | Fades in from 98% | 160ms |
 | A line is saved in the batch | Drops 38px into it; the fresh line fades in | 420ms, 250ms |

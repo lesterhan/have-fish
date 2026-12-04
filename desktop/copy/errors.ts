@@ -53,8 +53,8 @@ const codes: { [C in FailureCode]: string } = {
 
   // Fetching published rates.
   RATES_NOT_FETCHED:
-    'Something went wrong when fetching the rate. Try again later, or enter a rate.',
-  RATES_UNREADABLE: 'Something went wrong when reading the rate. Enter a rate.',
+    'Something went wrong when fetching the rate. Try again later, or enter one instead.',
+  RATES_UNREADABLE: 'Something went wrong when reading the rate. Enter one instead.',
 
   // Only a bug reaches these.
   COMMAND_UNKNOWN: TRY_AGAIN,

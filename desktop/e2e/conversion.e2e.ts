@@ -139,11 +139,11 @@ async function writeRate(popover: Locator, rate: string, currency?: string) {
 /** The popover's fields' labels, in the order they show. */
 const labelsOf = (popover: Locator) => popover.locator('label').allInnerTexts()
 
-/** A line's label for `currency`, on whichever day: what a test that doesn't pin the day reads. */
+/** A line's label for `currency`, in whichever home and on whichever day. */
 const asking = (currency: string) => {
-  const [before = '', after = ''] = copy.reports.guesses.rate(currency, 'CAD', '\0').split('\0')
   const quoted = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`^${quoted(before)}.+${quoted(after)}$`)
+  const parts = copy.reports.guesses.rate(currency, '\0', '\0').split('\0')
+  return new RegExp(`^${parts.map(quoted).join('.+')}$`)
 }
 
 /** A borrowed line, as its label and the hint its field holds: its day, and where its rate came from. */
@@ -1547,9 +1547,7 @@ describe('using the nearest rates in Reports', () => {
   test('the button writes the figures the label showed, not the borrowed day’s whole rate', async () => {
     const page = await aBorrowedWeek('0.0091234')
     const popover = await openFigure(page, 'shown')
-    await expect
-      .poll(() => popover.getByRole('textbox', { name: /using 0\.009123 from/ }).count())
-      .toBe(1)
+    await expect.poll(() => popover.getByPlaceholder(/^0\.009123 \(/).count()).toBe(1)
 
     await nearestButton(popover).click()
 
@@ -1614,8 +1612,11 @@ describe('using the nearest rates in Reports', () => {
 
     const again = await openFigure(page, 'shown')
     await expect
-      .poll(() => labelsOf(again))
-      .toEqual([expect.stringContaining('using'), expect.stringContaining('using')])
+      .poll(async () => (await fieldsOf(again)).map((field) => field.hint))
+      .toEqual([
+        expect.stringContaining('(borrowed from '),
+        expect.stringContaining('(borrowed from '),
+      ])
   })
 })
 
@@ -1967,8 +1968,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     // An offer, not a refusal: said in the field's note, with no alert.
     await expect
-      .poll(() => popover.locator('.note').innerText())
-      .toBe(copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091'))
+      .poll(() =>
+        popover.getByText(copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091')).count(),
+      )
+      .toBe(1)
     await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
   })
 
@@ -2008,7 +2011,11 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       { JPY: { end: '2022-02-28' }, EUR: { status: 500 } },
       aYenAndEuroWeek,
     )
-    await expect.poll(() => popover.getByRole('alert').count()).toBe(2)
+    // EUR's refusal is an alert; JPY's older rate is an offer, in its note.
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
+      .toBe(1)
 
     await popover.getByRole('button', { name: copy.reports.fetch.use }).click()
 

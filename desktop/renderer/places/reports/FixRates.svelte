@@ -1,8 +1,7 @@
 <script lang="ts">
-  // The lines whose rate an amount guessed, each with a field for its rate: Enter writes it and
-  // closes, the nearest button writes every borrowed line. With lookup on, Fetch rates fetches
-  // every guessed day; otherwise Fetch says what a fetch sends, and Allow this once or Always
-  // allow (lookup on first) fetches. A fetch keeps the lines it missed, each with its reason.
+  // The lines an amount guessed, each in a Well with a field for its rate: Enter writes it and
+  // closes, the nearest button writes every borrowed line, and Fetch (or, lookup off, its Allows)
+  // fetches every guessed day. A fetch keeps the lines it missed, each with its reason.
   import { onDestroy, onMount, tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
@@ -12,6 +11,7 @@
   import Fold from '../../parts/Fold.svelte'
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
+  import Well from '../../parts/Well.svelte'
   import { homeCurrency } from '../../home.svelte'
   import {
     askingLines,
@@ -172,29 +172,31 @@
           <li>
             <!-- An older rate is an offer, said as a note; anything else missed is a refusal. -->
             {#snippet offer()}{words}{/snippet}
-            <Field
-              id={`guess-${key}`}
-              label={field.label}
-              error={error?.key === key ? error.words : offered ? null : words}
-              note={offered ? offer : undefined}
-              figures
-            >
-              {#snippet children(describedby)}
-                <input
-                  id={`guess-${key}`}
-                  aria-describedby={describedby}
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder={field.hint}
-                  onkeydown={(event) => write(line, event)}
-                />
-              {/snippet}
-            </Field>
-            {#if offerOf(missed).length > 0}
-              <Button onclick={() => useOffer(line, missed)} disabled={saving}
-                >{copy.reports.fetch.use}</Button
+            <Well>
+              <Field
+                id={`guess-${key}`}
+                label={field.label}
+                error={error?.key === key ? error.words : offered ? null : words}
+                note={offered ? offer : undefined}
+                figures
               >
-            {/if}
+                {#snippet children(describedby)}
+                  <input
+                    id={`guess-${key}`}
+                    aria-describedby={describedby}
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder={field.hint}
+                    onkeydown={(event) => write(line, event)}
+                  />
+                {/snippet}
+              </Field>
+              {#if offerOf(missed).length > 0}
+                <Button onclick={() => useOffer(line, missed)} disabled={saving}
+                  >{copy.reports.fetch.use}</Button
+                >
+              {/if}
+            </Well>
           </li>
         {/each}
       </ul>
@@ -223,7 +225,7 @@
           </Fold>
         {/if}
         {#if nearest.length > 0}
-          <Button onclick={useNearest} disabled={saving}>{copy.reports.guesses.nearest}</Button>
+          <Button onclick={useNearest} disabled={saving} data-nearest>{copy.reports.guesses.nearest}</Button>
         {/if}
       </div>
     </div>
@@ -262,18 +264,36 @@
     gap: var(--space-1);
   }
 
-  /* Fetch first, as it's always there, then the nearest rates beside it; an open fold takes the
-     whole line, so its panel spans the popover and the nearest rates wrap under it. */
+  /* Fetch first, as it's always there, then the nearest rates beside it; what Fetch opens grows
+     in a row under both, so the nearest rates never move. */
   .foot {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: var(--space-2);
     align-items: start;
-    gap: var(--space-2);
     padding: var(--space-2);
   }
 
-  .foot > :global(details[open]) {
-    flex-basis: 100%;
+  .foot > :global([data-nearest]) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* The fold shares the foot's columns: its button in the first, what it opens across both. */
+  .foot > :global(details) {
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    grid-column: 1 / -1;
+    grid-row: 1 / 3;
+    row-gap: 0;
+  }
+
+  .foot > :global(details::details-content) {
+    grid-column: 1 / -1;
+  }
+
+  .foot :global(details > .opened) {
+    margin-block-start: var(--space-2);
   }
 
   p {

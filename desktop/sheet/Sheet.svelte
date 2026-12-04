@@ -10,6 +10,7 @@
   import Empty from '../renderer/parts/Empty.svelte'
   import Field from '../renderer/parts/Field.svelte'
   import Fold from '../renderer/parts/Fold.svelte'
+  import Well from '../renderer/parts/Well.svelte'
   import Header from '../renderer/parts/Header.svelte'
   import Hint from '../renderer/parts/Hint.svelte'
   import Icon from '../renderer/parts/Icon.svelte'
@@ -380,6 +381,25 @@
     <div class="frame"><Band date={TODAY} today={TODAY} net={[cad('-32.69')]} /></div>
     <div class="frame"><Band net={[cad('12276.65')]}><Path path="assets" /></Band></div>
     <div class="frame"><Band net={[cad('12276.65')]} code><Path path="assets" /></Band></div>
+  </section>
+
+  <section aria-label="Field">
+    <h2>Field: a text input at rest, then refused (focused, its line is solid in the accent)</h2>
+    <div class="frame">{@render amount('field-rest')}</div>
+    <div class="frame">
+      <Field id="field-refused" label="Rate" error="Can't read this rate. Use a decimal number." figures>
+        {#snippet children(describedby)}<input
+            id="field-refused"
+            value="abc"
+            aria-describedby={describedby}
+          />{/snippet}
+      </Field>
+    </div>
+  </section>
+
+  <section aria-label="Well">
+    <h2>Well: a section set into what holds it</h2>
+    <div class="frame"><Well>{@render amount('well')}</Well></div>
   </section>
 
   <section aria-label="Fold">

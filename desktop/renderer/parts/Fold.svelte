@@ -1,9 +1,9 @@
 <script lang="ts">
   // A question folded away until it's opened: its summary, a button with a chevron, asks it, and
-  // what answers it opens under, in a panel raised off what it sits in. Closed again, it wasn't
-  // asked.
+  // what answers it opens under, in a Well. Closed again, it wasn't asked.
   import type { Snippet } from 'svelte'
   import Icon from './Icon.svelte'
+  import Well from './Well.svelte'
 
   type Props = {
     summary: string
@@ -24,13 +24,28 @@
 
 <details bind:this={details} bind:open ontoggle={(e) => ontoggle?.(e.currentTarget.open)}>
   <summary>{summary}<Icon name="chevron-down" /></summary>
-  <div class="opened">{@render children()}</div>
+  <div class="opened"><Well>{@render children()}</Well></div>
 </details>
 
 <style>
   details {
     display: grid;
     gap: var(--space-2);
+    interpolate-size: allow-keywords;
+  }
+
+  /* What opens grows from nothing to its height, so what holds the fold (a popover, a pane) grows
+     with it rather than jumping; closing shrinks it back. */
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size var(--duration-open) var(--ease-out),
+      content-visibility var(--duration-open) allow-discrete;
+  }
+
+  details[open]::details-content {
+    block-size: auto;
   }
 
   /* As a plain Button looks: a summary can't hold a button, so it wears one. */
@@ -68,12 +83,18 @@
 
   .opened {
     display: grid;
-    gap: var(--space-2);
-    justify-items: start;
-    padding: var(--space-2);
-    border: var(--border-width) solid var(--color-rule);
-    border-radius: var(--radius-control);
-    background: var(--color-background);
-    box-shadow: var(--shadow-pop);
+  }
+
+  /* Opened, the panel drops into place from just under the button. On the open state, since a
+     closed fold's content is still drawn, hidden, and would play it unseen. */
+  details[open] > .opened {
+    animation: unfold var(--duration-open) var(--ease-out);
+  }
+
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      translate: 0 calc(-1 * var(--space-1));
+    }
   }
 </style>

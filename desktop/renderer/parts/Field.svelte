@@ -60,6 +60,24 @@
     background: transparent;
   }
 
+  /* A text field is a muted ground over a dotted line, not a box: it sits in the page. Focused,
+     the line turns solid in the accent, in place of the window's ring. Twice a rule's width, so
+     the dots read as dots. */
+  .field :global(input:not([type='checkbox'])) {
+    border: none;
+    border-block-end: calc(2 * var(--border-width)) dotted var(--color-border);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    background: var(--color-band);
+  }
+
+  .field :global(input:not([type='checkbox']):focus-visible) {
+    outline: none;
+    border-block-end-style: solid;
+    border-block-end-color: var(--color-accent);
+    /* A rule's width more inside the line, so it's heavier and nothing below moves. */
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-accent);
+  }
+
   /* A select's open list is painted from its options' background, white when see-through. */
   .field :global(option) {
     background: var(--color-background);
@@ -74,6 +92,16 @@
   .refused :global(input),
   .refused :global(select) {
     border-color: var(--color-error);
+  }
+
+  /* Refused, a text field's line is red, dotted at rest and solid with the cursor in it. */
+  .refused :global(input:not([type='checkbox'])) {
+    border-block-end-color: var(--color-error);
+  }
+
+  .refused :global(input:not([type='checkbox']):focus-visible) {
+    border-block-end-color: var(--color-error);
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-error);
   }
 
   p {

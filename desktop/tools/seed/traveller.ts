@@ -412,7 +412,7 @@ function placeThisWeek(book: Book, today: string) {
       look:
         "`1,500 JPY` alone, with nothing counted, wavy in the error's colour. Fetch rates, Allow " +
         'this once with the network off: `Something went wrong when fetching the rate. Try ' +
-        'again later, or enter a rate.` Type 0.0091 for JPY: 13.65',
+        'again later, or enter one instead.` Type 0.0091 for JPY: 13.65',
     },
   )
   placeSpend(
