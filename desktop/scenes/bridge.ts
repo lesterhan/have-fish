@@ -129,6 +129,9 @@ export function replayBridge(
         const { rate } = input as InputOf<'rate.write'>
         return Promise.resolve({ ok: false, error: 'RATE_INVALID', detail: { rate } } as never)
       }
+      if (name === 'rate.write' && rates.typed === 'saved') {
+        return Promise.resolve({ ok: true, value: { id: 'scene-rate' } } as never)
+      }
       const reply = (answers as Partial<{ [N in CommandName]: Reply<N> }>)[name]
       return Promise.resolve(reply === undefined ? unknown(name) : reply(input))
     },

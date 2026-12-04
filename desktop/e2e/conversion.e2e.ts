@@ -145,6 +145,23 @@ async function writeRate(popover: Locator, rate: string, currency?: string) {
 /** The popover's fields' labels, in the order they show. */
 const labelsOf = (popover: Locator) => popover.locator('label').allInnerTexts()
 
+/** The note under a line's field that says it was saved: one, or none. */
+const savedUnder = (popover: Locator, currency?: string): Locator => {
+  const lines = popover.getByRole('listitem')
+  if (currency === undefined) return lines.getByText(copy.reports.guesses.saved)
+  // The field is found from the page: a filter's `has` is re-rooted inside each line.
+  const field = popover.page().getByRole('textbox', { name: asking(currency) })
+  return lines.filter({ has: field }).getByText(copy.reports.guesses.saved)
+}
+
+/** A rate written as writeRate does, then, once saved, the popover closed with Escape. */
+async function writeAndClose(popover: Locator, rate: string, currency?: string): Promise<void> {
+  await writeRate(popover, rate, currency)
+  await expect.poll(() => savedUnder(popover, currency).count()).toBe(1)
+  await popover.page().keyboard.press('Escape')
+  await expect.poll(() => popover.count()).toBe(0)
+}
+
 /** A line's label for `currency`, in whichever home and on whichever day. */
 const asking = (currency: string) => {
   const quoted = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -242,8 +259,7 @@ async function aTypedWeek(home = aHome()) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await goTo(page, 'Reports')
   const popover = await openFigure(page, 'shown')
-  await writeRate(popover, '0.0091')
-  await expect.poll(() => popover.count()).toBe(0)
+  await writeAndClose(popover, '0.0091')
   return { ...running, home }
 }
 
@@ -268,8 +284,8 @@ async function aYenWeekAndTheOneBefore(env: Record<string, string> = {}): Promis
 }
 
 /** Yen seven days back and 10 EUR from purse today, neither with a rate, in Reports at 1440. */
-async function aWeekOfTwoGuesses(): Promise<Running> {
-  const running = await launch(aHome())
+async function aWeekOfTwoGuesses(env: Record<string, string> = {}): Promise<Running> {
+  const running = await launch(aHome(), env)
   await yenFromCash(running.page, daysAgo(7))
   await fromWallet(running.page, 'purse', 'EUR', '10', today())
   await running.page.setViewportSize({ width: 1440, height: 900 })
@@ -296,8 +312,7 @@ async function aBorrowedWeek(
   await page.setViewportSize({ width: 1440, height: 900 })
   await goTo(page, 'Reports')
   const lastWeek = await openFigure(page, 'before')
-  await writeRate(lastWeek, rate, 'JPY')
-  await expect.poll(() => lastWeek.count()).toBe(0)
+  await writeAndClose(lastWeek, rate, 'JPY')
   return page
 }
 
@@ -1052,7 +1067,7 @@ describe('fixing a guessed rate in Reports', () => {
     read: string,
   ): Promise<Locator> {
     const popover = await openFigure(page, write)
-    await writeRate(popover, '0.0091')
+    await writeAndClose(popover, '0.0091')
     await expect
       .poll(() =>
         treeRow(page, 'Unsorted').locator(`[data-cell=${cleared}] [data-guessed]`).count(),
@@ -1144,16 +1159,6 @@ describe('fixing a guessed rate in Reports', () => {
     await expectNoLine(treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
   })
 
-  test('Enter closes the popover, and the tree takes the cursor', async () => {
-    const page = await aYenWeek()
-    const popover = await openFigure(page, 'shown')
-
-    await writeRate(popover, '0.0091')
-
-    await expect.poll(() => popover.count()).toBe(0)
-    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
-  })
-
   test('a rate written for last week is borrowed by this week', async () => {
     const page = await aYenWeekAndTheOneBefore()
 
@@ -1167,7 +1172,7 @@ describe('fixing a guessed rate in Reports', () => {
   test('Ctrl+Z takes the rate out, and the figure is a guess again', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
-    await writeRate(popover, '0.0091')
+    await writeAndClose(popover, '0.0091')
     await expect
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(0)
@@ -1235,19 +1240,6 @@ describe('fixing a guessed rate in Reports', () => {
     await expect.poll(() => popover.count()).toBe(0)
   })
 
-  test('a click away saves nothing', async () => {
-    const page = await aYenWeek()
-    const popover = await openFigure(page, 'shown')
-    await popover.getByRole('textbox').fill('0.0091')
-
-    await page.getByText(copy.reports.tree.total, { exact: true }).click()
-
-    await expect.poll(() => popover.count()).toBe(0)
-    await expect
-      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
-      .toBe(1)
-  })
-
   test('a click on nothing gives the tree the cursor', async () => {
     const page = await aYenWeek()
     await openFigure(page, 'shown')
@@ -1294,6 +1286,210 @@ describe('fixing a guessed rate in Reports', () => {
     await row.locator('[data-cell=shown] [data-guessed]').click()
 
     await expect.poll(() => row.getAttribute('aria-selected')).toBe('false')
+  })
+
+  test('a rate typed and Enter: the popover stays open', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await writeRate(popover, '0.0091')
+
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+    await expect.poll(() => popover.count()).toBe(1)
+  })
+
+  test('a rate typed and Enter: Saved ✓ under it, and the field holds it', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await writeRate(popover, '0.0091')
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+    await expect.poll(() => popover.getByRole('textbox').inputValue()).toBe('0.0091')
+  })
+
+  test('a rate left twice is written once, so one undo takes it', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    await page.getByText(copy.reports.tree.total, { exact: true }).click()
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+
+    await page.keyboard.press('Control+z')
+
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(1)
+  })
+
+  test('a rate left by a click away is written once', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await popover.getByRole('textbox').fill('0.0091')
+
+    await page.getByText(copy.reports.tree.total, { exact: true }).click()
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+
+    await page.keyboard.press('Control+z')
+
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(1)
+  })
+
+  test('Enter moves the cursor to the next line still asking', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+
+    await writeRate(popover, '0.0091', 'JPY')
+
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-EUR`)
+  })
+
+  test('Tab saves the rate and Saved ✓ shows under it', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    const jpy = popover.getByRole('textbox', { name: asking('JPY') })
+
+    await jpy.fill('0.0091')
+    await jpy.press('Tab')
+
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+    await expect.poll(() => savedUnder(popover, 'EUR').count()).toBe(0)
+  })
+
+  test('Tab from an empty field saves nothing and says nothing', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+
+    await popover.getByRole('textbox', { name: asking('JPY') }).press('Tab')
+    await twoFrames(page)
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+  })
+
+  test('a click away saves the rate and closes', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await popover.getByRole('textbox').fill('0.0091')
+
+    await page.getByText(copy.reports.tree.total, { exact: true }).click()
+
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+  })
+
+  test('typing in a saved line drops Saved ✓ until it saves again', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    const field = popover.getByRole('textbox')
+    await field.press('End')
+    await field.pressSequentially('2')
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+
+    await field.press('Enter')
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+  })
+
+  test('Escape drops what is typed and keeps a rate saved before it', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    await writeRate(popover, '0.0091', 'JPY')
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+
+    await popover.getByRole('textbox', { name: asking('EUR') }).fill('1.5')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => popover.count()).toBe(0)
+
+    const again = await openFigure(page, 'change')
+
+    await expect.poll(() => labelsOf(again)).toEqual([expect.stringMatching(asking('EUR'))])
+  })
+
+  test('every line saved: the foot is one Done', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await writeRate(popover, '0.0091')
+
+    await expect.poll(() => popover.getByRole('button').count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button').first().innerText())
+      .toBe(copy.reports.guesses.done)
+  })
+
+  test('Done takes the cursor once the last rate saves', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await writeRate(popover, '0.0091')
+
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} BUTTON`)
+  })
+
+  test('Enter on Done closes the popover and the tree takes the cursor', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} BUTTON`)
+
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+  })
+
+  test('the popover stays where it opened once its figure stops being a guess', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+    const at = await popover.boundingBox()
+
+    await writeRate(popover, '0.0091')
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+    // Placed again with its figure gone: it stays where it was.
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await twoFrames(page)
+
+    const after = await popover.boundingBox()
+    expect(after?.x).toBe(at?.x)
+    expect(after?.y).toBe(at?.y)
+  })
+
+  test('a refused rate on the last line, Tab keeps the popover', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    await popover.getByRole('textbox', { name: asking('EUR') }).fill('abc')
+
+    await page.keyboard.press('Tab')
+
+    await expect.poll(() => popover.count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('alert').innerText())
+      .toBe(copy.errors.codes.RATE_INVALID)
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=change] [data-guessed]').count())
+      .toBe(1)
   })
 })
 
@@ -1487,17 +1683,23 @@ describe('using the nearest rates in Reports', () => {
     await expect.poll(() => shownText(page)).toContain('13.68')
   })
 
-  test('a rate typed in a field but not entered is not what the button writes', async () => {
+  test('a rate typed and not entered is saved before the button writes', async () => {
     const page = await aBorrowedWeek()
     const popover = await openFigure(page, 'shown')
     await popover.getByRole('textbox').fill('1.80')
 
     await nearestButton(popover).click()
+
     await expect
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(0)
-
-    await expect.poll(() => shownText(page)).toContain('13.65')
+    await expect.poll(() => shownText(page)).toContain('2,700.00')
+    await expect.poll(() => popover.count()).toBe(1)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await expect.poll(() => popover.getByRole('button').count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button').first().innerText())
+      .toBe(copy.reports.guesses.done)
   })
 
   test('a line with no rate is left as it was', async () => {
@@ -1529,10 +1731,7 @@ describe('using the nearest rates in Reports', () => {
   test('one undo takes every rate the button wrote', async () => {
     const page = await aBorrowedWeek('0.0091', [daysAgo(7), today()])
     const lastWeek = await openFigure(page, 'before')
-    await writeRate(lastWeek, '1.5', 'EUR')
-    await expect
-      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=before] [data-guessed]').count())
-      .toBe(0)
+    await writeAndClose(lastWeek, '1.5', 'EUR')
 
     const popover = await openFigure(page, 'shown')
     await nearestButton(popover).click()
@@ -1739,18 +1938,78 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => lastWeek.getByText(copy.reports.fetch.from).count()).toBe(1)
   })
 
-  test('a rate typed but not entered is not what a fetch uses', async () => {
+  test('a rate typed before a fetch is saved first, and the fetch skips it', async () => {
     const service = await aRateService('0.0091')
-    const page = await aYenWeek(service.env)
-    const popover = await openFigure(page, 'shown')
-    await popover.getByRole('textbox').fill('1.80')
+    const { page } = await aWeekOfTwoGuesses(service.env)
+    const popover = await openFigure(page, 'change')
+    await popover.getByRole('textbox', { name: asking('JPY') }).fill('0.0100')
 
     await allowOnce(popover)
 
+    await expect.poll(() => service.bases()).toEqual(['EUR'])
+  })
+
+  test('a fetch skips the lines saved in the popover', async () => {
+    const service = await aRateService('0.0091')
+    const { page } = await aWeekOfTwoGuesses(service.env)
+    const popover = await openFigure(page, 'change')
+    await writeRate(popover, '0.0091', 'JPY')
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+
+    await allowOnce(popover)
+
+    await expect.poll(() => service.bases()).toEqual(['EUR'])
+  })
+
+  test('a save the cursor left behind does not pull it back', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+    const jpy = popover.getByRole('textbox', { name: asking('JPY') })
+    await jpy.fill('0.0091')
+
+    await fetchSummary(popover).click()
+
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} SUMMARY`)
+  })
+
+  test('a fetch with no day left sends nothing', async () => {
+    const { page, popover, service } = await aSwitchedWeek([true])
+    const field = popover.getByRole('textbox')
+    await field.fill('0.0091')
+
+    await fetchButton(popover).click()
+    // The fetch's own turn comes after the save's: let the queue answer before reading it.
+    await page.waitForTimeout(300)
+
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+    expect(service.asked()).toBe(0)
+    await expect.poll(() => popover.count()).toBe(1)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await expect.poll(() => popover.getByRole('button').count()).toBe(1)
     await expect
-      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown]').innerText())
-      .toContain('13.65')
+      .poll(() => popover.getByRole('button').first().innerText())
+      .toBe(copy.reports.guesses.done)
+  })
+
+  test('a saved line shows Saved ✓ alone, with no offer to use', async () => {
+    const { popover } = await missedAfterAllow({ JPY: { end: '2022-02-28' } })
+    const older = copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091')
+    await expect.poll(() => popover.getByText(older).count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
+      .toBe(1)
+
+    await popover.getByRole('textbox').fill('0.0091')
+    await popover.getByRole('textbox').press('Enter')
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
+      .toBe(0)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await expect.poll(() => popover.getByText(older).count()).toBe(0)
   })
 
   test('Ctrl+Z takes the fetched rates back', async () => {

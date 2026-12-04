@@ -361,6 +361,14 @@ describe("a scene's rates", () => {
     ).resolves.toEqual({ ok: false, error: 'RATE_INVALID', detail: { rate: 'abc' } })
   })
 
+  test('typed saved: a typed rate answered as written', async () => {
+    const typed = replayBridge(aFixture(), { rates: { typed: 'saved' } })
+
+    await expect(
+      typed.invoke('rate.write', { date: '2026-10-23', currency: 'EUR', rate: '1.5' }),
+    ).resolves.toEqual({ ok: true, value: { id: 'scene-rate' } })
+  })
+
   test('waits: never answers', async () => {
     const waited = await Promise.race([
       fetchWith('waits').then(() => 'answered'),

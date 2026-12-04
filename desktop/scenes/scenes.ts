@@ -26,12 +26,12 @@ export type Step =
  * what a fetch answers. `waits` never answers; `refused` is the service unreachable; a `why`
  * misses every day asked for that reason; `offer` misses each with the service's last rate a
  * week before. With no fetch named, a fetch is refused as a write is. `typed: 'invalid'` refuses
- * a typed rate as main refuses one that isn't a number.
+ * a typed rate as main refuses one that isn't a number; `typed: 'saved'` answers it as written.
  */
 export type Rates = {
   on?: boolean
   fetch?: 'waits' | 'refused' | Missed['why'] | 'offer'
-  typed?: 'invalid'
+  typed?: 'invalid' | 'saved'
 }
 
 export type Scene = {
@@ -246,6 +246,27 @@ export const SCENES: readonly Scene[] = [
     stand: 'rates',
     rates: { typed: 'invalid' },
     steps: [{ fill: `${LAYER} input`, text: 'abc' }, { key: 'Enter' }],
+  },
+  {
+    name: 'reports/rates-saved',
+    about: 'A typed rate saved: the popover stays open, the cursor on the next line',
+    fixture: 'empty',
+    stand: 'rates',
+    rates: { typed: 'saved' },
+    steps: [{ fill: `${LAYER} input`, text: '1.5' }, { key: 'Enter' }],
+  },
+  {
+    name: 'reports/rates-done',
+    about: 'Every line saved: the foot is Done',
+    fixture: 'empty',
+    stand: 'rates',
+    rates: { typed: 'saved' },
+    steps: [
+      { fill: `${LAYER} input`, text: '1.5' },
+      { key: 'Enter' },
+      { fill: '#guess-2026-10-25-NTD', text: '0.0432' },
+      { key: 'Enter' },
+    ],
   },
 ]
 

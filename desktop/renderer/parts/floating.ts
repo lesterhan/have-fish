@@ -40,6 +40,13 @@ function referenceOf(anchor: Anchor): HTMLElement | VirtualElement | null {
   }
 }
 
+/** Whether what a layer hangs from is in the page. */
+function connected(reference: HTMLElement | VirtualElement): boolean {
+  return reference instanceof HTMLElement
+    ? reference.isConnected
+    : reference.contextElement?.isConnected !== false
+}
+
 export function floating(node: HTMLElement, anchor: Anchor) {
   node.style.position = 'fixed'
   let stop = () => {}
@@ -52,6 +59,8 @@ export function floating(node: HTMLElement, anchor: Anchor) {
       return
     }
     const place = async () => {
+      // Hanging from nothing for now (its figure redrawn), it stays where it was.
+      if (!connected(reference)) return
       // Measured whole, without last time's cap: capped to the room on one side, it would fit
       // there and never flip. The cap is back before a frame is drawn, so a list keeps its scroll.
       node.style.removeProperty('--room')
