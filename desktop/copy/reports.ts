@@ -14,6 +14,10 @@ export const reports = {
     borrowed: (rate: string, from: string) => `${rate} (borrowed from ${from})`,
     missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}`,
     nearest: 'Use nearest rates',
+    /** Under a line's field once its rate is saved, in place of what was typed means. */
+    saved: 'Saved ✓',
+    /** The foot's one button once every line is saved. */
+    done: 'Done',
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {

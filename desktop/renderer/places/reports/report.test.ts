@@ -13,11 +13,13 @@ import type {
 } from '../../../shared/commands'
 import { type Ask, query } from '../../ledger/query'
 import {
+  allSaved,
   askingLines,
   changeFigureOf,
   changeMarkOf,
   changeOf,
   daysToAsk,
+  fetchDays,
   figureOf,
   fixingFor,
   guessesBehind,
@@ -31,9 +33,11 @@ import {
   missedOn,
   missedWords,
   nearestOf,
+  nextAsking,
   offering,
   offerOf,
   rateOf,
+  savedKeysOf,
   spendsBehind,
   spentOf,
   sumText,
@@ -41,6 +45,7 @@ import {
   treeColumnsOf,
   treeKey,
   treeRows,
+  unsavedLines,
   weekAfter,
   weekSpending,
 } from './report'
@@ -609,6 +614,19 @@ describe('nearestOf', () => {
       ]),
     ).toEqual([])
   })
+
+  test('a line saved here is left out, so a write skips it', () => {
+    const eur = { date: '2026-11-23', currency: 'EUR', from: { date: '2026-11-20', rate: '1.4' } }
+    const jpy = {
+      date: '2026-11-23',
+      currency: 'JPY',
+      from: { date: '2026-11-20', rate: '0.0091' },
+    }
+
+    expect(nearestOf(unsavedLines([eur, jpy], new Set([guessKey(eur)])))).toEqual([
+      { date: '2026-11-23', currency: 'JPY', rate: '0.0091' },
+    ])
+  })
 })
 
 /** One day a fetch wrote nothing for, with its offer when the service had an older rate. */
@@ -780,6 +798,139 @@ describe('askingLines', () => {
 
   test('after one, only the lines it missed', () => {
     expect(askingLines([JPY, GBP], [missed('JPY', '2026-11-03')], askedDays)).toEqual([JPY])
+  })
+
+  test('a saved line stays after a fetch, beside the one it missed', () => {
+    const eur = { date: '2026-11-23', currency: 'EUR', from: { ...OFFER } }
+    const ntd = { date: '2026-11-25', currency: 'NTD', from: null }
+
+    expect(
+      askingLines(
+        [eur, ntd],
+        [missed('NTD', '2026-11-25')],
+        [
+          { date: '2026-11-23', currency: 'EUR' },
+          { date: '2026-11-25', currency: 'NTD' },
+        ],
+        new Set([guessKey(eur)]),
+      ),
+    ).toEqual([eur, ntd])
+  })
+
+  test('the same with nothing saved keeps only the line it missed', () => {
+    const eur = { date: '2026-11-23', currency: 'EUR', from: { ...OFFER } }
+    const ntd = { date: '2026-11-25', currency: 'NTD', from: null }
+
+    expect(
+      askingLines(
+        [eur, ntd],
+        [missed('NTD', '2026-11-25')],
+        [
+          { date: '2026-11-23', currency: 'EUR' },
+          { date: '2026-11-25', currency: 'NTD' },
+        ],
+      ),
+    ).toEqual([ntd])
+  })
+})
+
+describe('savedKeysOf', () => {
+  test('the keys saved, and no line on its way or refused', () => {
+    expect(savedKeysOf({ a: 'saved', b: 'sending', c: { refused: 'RATE_INVALID' } })).toEqual(
+      new Set(['a']),
+    )
+  })
+})
+
+describe('unsavedLines', () => {
+  test('the lines not saved here, in their order', () => {
+    const eur = { date: '2026-11-23', currency: 'EUR', from: null }
+    const jpy = { date: '2026-11-23', currency: 'JPY', from: null }
+
+    expect(unsavedLines([eur, jpy], new Set([guessKey(eur)]))).toEqual([jpy])
+  })
+})
+
+/** A week with one borrowed currency a day and a missing one on two days. */
+const WEEK = {
+  days: [
+    { date: '2026-11-23', currency: 'EUR' },
+    { date: '2026-11-25', currency: 'NTD' },
+    { date: '2026-11-27', currency: 'NTD' },
+  ],
+  lines: [
+    { date: '2026-11-23', currency: 'EUR', from: { date: '2026-11-20', rate: '1.4' } },
+    { date: '2026-11-25', currency: 'NTD', from: null },
+  ],
+}
+
+describe('fetchDays', () => {
+  const [eur, ntd] = WEEK.lines as [(typeof WEEK.lines)[number], (typeof WEEK.lines)[number]]
+
+  test('before a fetch: every day but a saved line’s', () => {
+    expect(fetchDays(null, WEEK.days, WEEK.lines, new Set([guessKey(eur)]))).toEqual([
+      { date: '2026-11-25', currency: 'NTD' },
+      { date: '2026-11-27', currency: 'NTD' },
+    ])
+  })
+
+  test('a saved missing currency drops every one of its days', () => {
+    expect(fetchDays(null, WEEK.days, WEEK.lines, new Set([guessKey(ntd)]))).toEqual([
+      { date: '2026-11-23', currency: 'EUR' },
+    ])
+  })
+
+  test('after a fetch: its days but a saved line’s', () => {
+    expect(
+      fetchDays(
+        [missed('NTD', '2026-11-25'), missed('NTD', '2026-11-27')],
+        WEEK.days,
+        WEEK.lines,
+        new Set([guessKey(ntd)]),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe('nextAsking', () => {
+  const A = { date: '2026-11-23', currency: 'EUR', from: null }
+  const B = { date: '2026-11-24', currency: 'EUR', from: null }
+  const C = { date: '2026-11-25', currency: 'EUR', from: null }
+  const shown = [A, B, C]
+  const keys = (...lines: (typeof A)[]) => new Set(lines.map(guessKey))
+
+  test('the next line after it that is not saved', () => {
+    expect(nextAsking(shown, keys(), guessKey(A))).toBe(guessKey(B))
+  })
+
+  test('the first line again when no line follows', () => {
+    expect(nextAsking(shown, keys(B, C), guessKey(C))).toBe(guessKey(A))
+  })
+
+  test('past a saved one', () => {
+    expect(nextAsking(shown, keys(B), guessKey(A))).toBe(guessKey(C))
+  })
+
+  test('none when every line is saved', () => {
+    expect(nextAsking([A, B], keys(A, B), guessKey(B))).toBeNull()
+  })
+})
+
+describe('allSaved', () => {
+  const A = { date: '2026-11-23', currency: 'EUR', from: null }
+  const B = { date: '2026-11-24', currency: 'EUR', from: null }
+  const keys = (...lines: (typeof A)[]) => new Set(lines.map(guessKey))
+
+  test('every line saved, so the foot is Done', () => {
+    expect(allSaved([A, B], keys(A, B))).toBe(true)
+  })
+
+  test('one still asking', () => {
+    expect(allSaved([A, B], keys(A))).toBe(false)
+  })
+
+  test('none shown', () => {
+    expect(allSaved([], new Set())).toBe(false)
   })
 })
 

@@ -158,6 +158,17 @@ export type Fixing = { lines: Guess[]; days: AskedDay[] }
 /** One day and currency a fetch asks for. */
 export type AskedDay = InputOf<'rate.fetch'>['days'][number]
 
+/** What a line's save came to: on its way, saved, or refused and why. */
+export type LineOutcome = 'sending' | 'saved' | { refused: string }
+
+/** The keys of the lines saved here, from each line's outcome. */
+export const savedKeysOf = (outcomes: Readonly<Record<string, LineOutcome>>): Set<string> =>
+  new Set(Object.keys(outcomes).filter((key) => outcomes[key] === 'saved'))
+
+/** The lines not saved here: what a fetch or Use nearest may still fill. */
+export const unsavedLines = (lines: readonly Guess[], saved: ReadonlySet<string>): Guess[] =>
+  lines.filter((line) => !saved.has(guessKey(line)))
+
 /** The days a guessed line stands for: a missing currency's every day, a borrowed one its own. */
 export function lineDays(line: Guess, days: readonly AskedDay[]): AskedDay[] {
   if (line.from !== null) return [{ date: line.date, currency: line.currency }]
@@ -179,14 +190,46 @@ export function daysToAsk(left: readonly Missed[] | null, days: readonly AskedDa
   return left === null ? [...days] : left.map((one) => ({ date: one.date, currency: one.currency }))
 }
 
-/** The lines a fetch still has asking: every one before it, then only those it missed. */
+/** What a fetch asks: daysToAsk's days, less every day of a line saved here. */
+export function fetchDays(
+  left: readonly Missed[] | null,
+  days: readonly AskedDay[],
+  lines: readonly Guess[],
+  saved: ReadonlySet<string>,
+): AskedDay[] {
+  const kept = lines.filter((line) => saved.has(guessKey(line)))
+  const done = new Set(kept.flatMap((line) => lineDays(line, days)).map(guessKey))
+  return daysToAsk(left, days).filter((one) => !done.has(guessKey(one)))
+}
+
+/** The lines shown: every one before a fetch, then those it missed and those saved here. */
 export function askingLines(
   lines: readonly Guess[],
   left: readonly Missed[] | null,
   days: readonly AskedDay[],
+  saved: ReadonlySet<string> = new Set(),
 ): Guess[] {
-  return left === null ? [...lines] : lines.filter((one) => missedOn(one, left, days).length > 0)
+  return left === null
+    ? [...lines]
+    : lines.filter((one) => saved.has(guessKey(one)) || missedOn(one, left, days).length > 0)
 }
+
+/** The line the cursor goes to after key saved: the next not saved, from the first again. */
+export function nextAsking(
+  shown: readonly Guess[],
+  saved: ReadonlySet<string>,
+  key: string,
+): string | null {
+  const at = shown.findIndex((line) => guessKey(line) === key)
+  if (at < 0) return null
+  const after = [...shown.slice(at + 1), ...shown.slice(0, at)]
+  const next = after.find((line) => !saved.has(guessKey(line)))
+  return next === undefined ? null : guessKey(next)
+}
+
+/** Whether every shown line is saved, so the foot is Done. */
+export const allSaved = (shown: readonly Guess[], saved: ReadonlySet<string>): boolean =>
+  shown.length > 0 && shown.every((line) => saved.has(guessKey(line)))
 
 /** A line's rate as I typed it, as rate.write takes it. */
 export function rateOf(line: Guess, rate: string): InputOf<'rate.write'> {
@@ -203,11 +246,11 @@ export function leftAfterOffer(
   return [...left.filter((one) => !done.has(guessKey(one))), ...missed]
 }
 
-/** What a missed line says: its code, else its last rate before it, else that it has none. */
 /** Whether the missed days' words are an offer to act on rather than a refusal: no code, an offer. */
 export const offering = (missed: readonly Missed[]): boolean =>
   missed.every((one) => one.why === 'none') && missed.some((one) => one.offer !== null)
 
+/** What a missed line says: its code, else its last rate before it, else that it has none. */
 export function missedWords(missed: readonly Missed[], today: string): string {
   for (const one of missed) {
     if (one.why === 'RATES_NOT_FETCHED' || one.why === 'RATES_UNREADABLE') {

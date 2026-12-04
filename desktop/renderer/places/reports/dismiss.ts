@@ -2,8 +2,12 @@
 // it, or a click outside while a write waits. A disabled control's blur, while it waits, comes
 // with no focusout of the click after it, so that click is caught on the window.
 
-/** While a write waits, and what closes the popover; `back` gives the tree the cursor. */
-export type Dismissing = { waiting: () => boolean; onclose: (back: boolean) => void }
+/** While a write waits, what closes the popover, and what Escape does first. */
+export type Dismissing = {
+  waiting: () => boolean
+  onclose: (back: boolean) => void
+  oncancel?: () => void
+}
 
 /** Where a click lands: in the popover, on a control outside it, or on nothing. */
 type Click = 'in' | 'control' | 'nothing'
@@ -35,7 +39,10 @@ export function dismiss(layer: HTMLElement, how: Dismissing) {
   let current = how
 
   function keydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') current.onclose(true)
+    if (event.key === 'Escape') {
+      current.oncancel?.()
+      current.onclose(true)
+    }
   }
 
   // A click on another control keeps the cursor there, one on nothing gives the tree the cursor,
