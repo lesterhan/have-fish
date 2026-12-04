@@ -845,6 +845,91 @@ describe('money I didn’t buy', () => {
       unknown: -21000,
     })
   })
+
+  it('a card started owing past worth still held takes the debt’s cost', () => {
+    const transactions = [
+      earned('2026-11-02', 10000),
+      owedAt('2026-11-03', 'v', 'EUR', 20000, 30000),
+      spend('2026-11-04', 1000, 'v'),
+    ]
+    const all = pools(transactions, typedOn('2026-11-02'))
+
+    expect(day(all, 'EUR', '2026-11-03')).toEqual({
+      date: '2026-11-03',
+      rate: { num: 3n, den: 2n },
+      known: 0,
+      unknown: -10000,
+    })
+    expect(day(all, 'EUR', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: { num: 3n, den: 2n },
+      known: 0,
+      unknown: -11000,
+    })
+    expect(rows(transactions, 'EUR', '2026-11-04', typedOn('2026-11-02'))).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-03',
+        got: { currency: 'EUR', cents: 20000 },
+        paid: { currency: 'CAD', cents: 30000 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
+  it('a card started owing after worth spent past nothing takes the debt’s cost', () => {
+    const transactions = [
+      earned('2026-11-02', 10000),
+      spend('2026-11-03', 15000),
+      owedAt('2026-11-04', 'v', 'EUR', 20000, 30000),
+      spend('2026-11-05', 1000, 'v'),
+    ]
+    const all = pools(transactions, typedOn('2026-11-02'))
+
+    expect(day(all, 'EUR', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: { num: 3n, den: 2n },
+      known: 0,
+      unknown: -25000,
+    })
+    expect(rows(transactions, 'EUR', '2026-11-05', typedOn('2026-11-02'))).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-04',
+        got: { currency: 'EUR', cents: 20000 },
+        paid: { currency: 'CAD', cents: 30000 },
+        start: true,
+        costed: true,
+      },
+    ])
+  })
+
+  it('bought money that only pays a debt sets the rate over lapsed worth', () => {
+    const transactions = [
+      earned('2026-11-02', 10000),
+      spend('2026-11-03', 15000),
+      boughtWithCad('2026-11-04', 'w', 'EUR', 3000, 4500),
+    ]
+    const all = pools(transactions, typedOn('2026-11-02'))
+
+    expect(day(all, 'EUR', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: { num: 3n, den: 2n },
+      known: 0,
+      unknown: -2000,
+    })
+    expect(rows(transactions, 'EUR', '2026-11-04', typedOn('2026-11-02'))).toEqual([
+      {
+        id: 't3',
+        date: '2026-11-04',
+        got: { currency: 'EUR', cents: 3000 },
+        paid: { currency: 'CAD', cents: 4500 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
 })
 
 describe('where a currency’s cost comes from', () => {

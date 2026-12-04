@@ -76,7 +76,8 @@ type Running = {
   known: number
   unknown: number
   borrowed: BorrowedWorth | null
-  /** Whether the average holds money I bought, which keeps its rate once spent. */
+  /** Whether the average holds money I bought, or a debt's typed cost: either keeps its rate
+   * once spent. */
   bought: boolean
 }
 
@@ -422,6 +423,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
   switch (move.kind) {
     case 'arrive': {
       const figures = runningOf(running, move.currency)
+      endWorth(figures)
       const open = figures.rate === null
       const empty = figures.known === 0
       let held: number
@@ -468,6 +470,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       const bought = Number(half(BigInt(move.into) * BigInt(taken), BigInt(move.out)))
       const rate = from.rate
       const to = runningOf(running, move.to)
+      endWorth(to)
       const open = to.rate === null
       const empty = to.known === 0
       const kept =
@@ -499,9 +502,11 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       // A start I owe lowers what is held like a spend, and sets the rate only where the
       // currency has none: a debt never weighs the next conversion's average.
       const figures = runningOf(running, move.currency)
-      const open = figures.rate === null
       depart(running, move.currency, move.cents)
-      if (figures.rate === null) {
+      // Worth this debt spent to nothing is no rate: the debt's cost sets it.
+      endWorth(figures)
+      const open = figures.rate === null
+      if (open) {
         figures.rate = move.rate
         // A cost I typed, so its rate outlives what is owed, as bought money's does.
         figures.bought = true

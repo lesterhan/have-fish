@@ -880,6 +880,23 @@ describe('what each currency cost me', () => {
     expect(costs('2026-11-02')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6667' }] })
   })
 
+  test('a debt start past worth still held sets its typed cost, and the card spend reads it', () => {
+    const { account, earn, rate, spend, costs, week } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    earn('100', purse, '2026-10-27')
+    rate({ date: '2026-10-27', from: 'EUR', to: 'CAD', rate: '1.45' })
+    const visa = account('visa', 'card', 'EUR', '200', '300')
+    const id = spend('10', 'food', '2026-11-02', visa.id)
+
+    expect(costs('2026-11-02')).toEqual({ costs: [{ currency: 'EUR', rate: '0.6667' }] })
+    expect(week('2026-11-02', '2026-11-08').spent.find((s) => s.id === id)).toEqual({
+      id,
+      category: 'food',
+      amount: '15.00',
+      mark: 'cost',
+    })
+  })
+
   test('a date that is no day is refused', () => {
     const { ledger } = setup()
 
