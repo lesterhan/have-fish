@@ -5,26 +5,40 @@ export const reports = {
   /** The popover of a guessed figure's lines. */
   guesses: {
     label: 'The rates this amount guessed',
-    borrowed: (day: string, currency: string, rate: string, from: string) =>
-      `${day} · ${currency} · using ${rate} from ${from}`,
-    missing: (currency: string) => `${currency} · no rate on any day`,
-    nearest: 'Use the nearest rates',
+    /** A line's label: what its field takes. A missing currency's line names no day. */
+    rate: (currency: string, home: string, day: string | null) =>
+      day === null
+        ? `Rate of 1 ${currency} in ${home}:`
+        : `Rate of 1 ${currency} in ${home}, on ${day}:`,
+    /** In the field until a rate is typed: the rate the amount used, or that there is none. */
+    borrowed: (rate: string, from: string) => `${rate} (borrowed from ${from})`,
+    missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}`,
+    nearest: 'Use nearest rates',
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {
-    open: 'Fetch rates ⚡',
+    open: 'Fetch rates',
+    /** Beside Fetch rates: where the rates come from. */
+    globe: '🌍',
+    /** Fetch rates while its fetch waits. */
+    fetching: 'Fetching…',
+    /** Asked before a fetch: where the rates come from, then what a fetch sends, as a list. */
+    from: 'Use exchange rates from the European Central Bank, served by frankfurter.dev.',
+    sent: 'Data sent for each fetch:',
+    data: ['Your IP address', 'Dates you need the rates for', 'Currencies you need the rates for'],
+    /** The same, as one line: the note under Settings' switch. */
     sends:
-      "Fetching sends the currencies and days these amounts need, and your IP address, to frankfurter.dev, which serves the European Central Bank's daily rates.",
+      'Use exchange rates from the European Central Bank, served by frankfurter.dev. Data sent for each fetch: your IP address, dates and currencies you need rates for.',
     once: 'Allow this once',
     always: 'Always allow',
-    /** A day the service published nothing for, and one with no rate on or before it. */
+    /** A day the ECB published nothing for, or several. */
     none: (currency: string, days: string[]) =>
       days.length === 1
-        ? `The service has no ${currency} rate for this day. Type it.`
-        : `The service has no ${currency} rate for ${or(days)}. Type them.`,
+        ? `The ECB has no ${currency} rate for this day. Enter a rate.`
+        : `The ECB has no ${currency} rates for these dates. Enter a rate.`,
     /** Its last rate before the missed days, which Use it fetches instead. */
-    older: (currency: string, days: string[], from: string, rate: string) =>
-      `The service has no ${currency} rate within a week of ${or(days)}. Its last, from ${from}, is ${rate}.`,
+    older: (currency: string, from: string, rate: string) =>
+      `The closest ${currency} rate is ${rate}, from ${from}.`,
     use: 'Use it',
   },
   week: {
@@ -75,7 +89,3 @@ export const reports = {
   },
   card: { label: 'The spend picked' },
 }
-
-/** The days as one name: `a`, `a or b`, `a, b or c`. */
-const or = (days: string[]): string =>
-  days.length <= 1 ? (days[0] ?? '') : `${days.slice(0, -1).join(', ')} or ${days.at(-1)}`

@@ -31,9 +31,32 @@ async function show(scene: Scene, density: string | null) {
   // The window reads the time only through Date.now, via todayIn: it is always noon of the
   // fixture's last day, so a shot doesn't move with the calendar.
   Date.now = () => noonOf(fixture.today)
-  const bridge = replayBridge(fixture, { density: densityFor(scene, density) })
+  const bridge = replayBridge(fixture, { density: densityFor(scene, density), rates: scene.rates })
   window.haveFish = bridge
-  await import('../renderer/main')
+  if (scene.stand === 'rates') await standRates()
+  else await import('../renderer/main')
   // A shot waits for the mark play sets, never for a timer.
   await play(scene.steps, bridge)
+}
+
+/** The rates popover alone, in the density and home currency the window would have. */
+async function standRates() {
+  const target = document.getElementById('app')
+  if (target === null) throw new Error('index.html has no #app')
+  await import('../renderer/fonts.css')
+  await import('../renderer/tokens.css')
+  const [{ mount }, { showDensity }, { homeCurrency }, { default: RatesStand }] = await Promise.all(
+    [
+      import('svelte'),
+      import('../renderer/density'),
+      import('../renderer/home.svelte'),
+      import('./RatesStand.svelte'),
+    ],
+  )
+  const kept = await window.haveFish.invoke('settings.density.get', {})
+  if (kept.ok) showDensity(kept.value.density)
+  homeCurrency.code = 'CAD'
+  mount(RatesStand, { target })
+  // A frame for the popover to ask whether lookup is on, before a step clicks its Fetch.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 }

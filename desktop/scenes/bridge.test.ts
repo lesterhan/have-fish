@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import type { ListedAccount, ListedPath, ListedTransaction, Wire } from '../shared/commands'
 import { type Replay, replayBridge } from './bridge'
 import { EMPTY, type Fixture, SCENE_TODAY } from './fixture'
+import type { Rates } from './scenes'
 
 // The fixture the bridge is tested over, written here rather than recorded: 250 rows on ten
 // days (the page examples slice it), three accounts, and two recorded weeks.
@@ -295,6 +296,77 @@ describe('writes', () => {
       error: 'COMMAND_UNKNOWN',
       detail: { name: 'spend.frobnicate' },
     })
+  })
+})
+
+describe("a scene's rates", () => {
+  const days = [
+    { date: '2026-10-23', currency: 'EUR' },
+    { date: '2026-10-25', currency: 'NTD' },
+  ]
+  const fetchWith = (fetch: NonNullable<Rates['fetch']>) =>
+    replayBridge(aFixture(), { rates: { fetch } }).invoke('rate.fetch', { days })
+
+  test('lookup is off unless the scene turns it on', async () => {
+    const on = replayBridge(aFixture(), { rates: { on: true } })
+    await expect(on.invoke('settings.rates.get', {})).resolves.toEqual({
+      ok: true,
+      value: { on: true },
+    })
+  })
+
+  test('with no fetch named, a fetch is refused as unknown', async () => {
+    const off = replayBridge(aFixture(), { rates: { on: true } })
+    await expect(off.invoke('rate.fetch', { days })).resolves.toMatchObject({
+      error: 'COMMAND_UNKNOWN',
+    })
+  })
+
+  test('refused: the service unreachable', async () => {
+    await expect(fetchWith('refused')).resolves.toEqual({
+      ok: false,
+      error: 'RATES_NOT_FETCHED',
+      detail: undefined,
+    })
+  })
+
+  test.each(['RATES_NOT_FETCHED', 'RATES_UNREADABLE', 'none'] as const)(
+    '%s misses every day asked, with no offer',
+    async (why) => {
+      await expect(fetchWith(why)).resolves.toEqual({
+        ok: true,
+        value: { ids: [], missed: days.map((day) => ({ ...day, why, offer: null })) },
+      })
+    },
+  )
+
+  test("offer misses every day, each offered the service's rate a week before", async () => {
+    const answered = await fetchWith('offer')
+    expect(answered).toEqual({
+      ok: true,
+      value: {
+        ids: [],
+        missed: [
+          { ...days[0], why: 'none', offer: { date: '2026-10-16', rate: '0.0432' } },
+          { ...days[1], why: 'none', offer: { date: '2026-10-18', rate: '0.0432' } },
+        ],
+      },
+    })
+  })
+
+  test("typed invalid: a typed rate refused as main refuses one that isn't a number", async () => {
+    const typed = replayBridge(aFixture(), { rates: { typed: 'invalid' } })
+    await expect(
+      typed.invoke('rate.write', { date: '2026-10-23', currency: 'EUR', rate: 'abc' }),
+    ).resolves.toEqual({ ok: false, error: 'RATE_INVALID', detail: { rate: 'abc' } })
+  })
+
+  test('waits: never answers', async () => {
+    const waited = await Promise.race([
+      fetchWith('waits').then(() => 'answered'),
+      new Promise((resolve) => setTimeout(() => resolve('waiting'), 20)),
+    ])
+    expect(waited).toBe('waiting')
   })
 })
 

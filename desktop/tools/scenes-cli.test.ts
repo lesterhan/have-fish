@@ -1,11 +1,12 @@
 // The impure half's own tests: the server a shot loads from, and what a launch says when it
 // finds no browser. Neither needs a browser to run.
 
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { launch, serve } from './scenes-cli'
+import { launch, pixelsDifferent, serve } from './scenes-cli'
 
 const REPO = join(import.meta.dirname, '..', '..')
 
@@ -41,6 +42,30 @@ describe('launch', () => {
       console.error = error
     }
     expect(said.join('\n')).toContain('Nowhere')
+  })
+})
+
+// Two runs can draw an edge's antialiasing a colour step apart; that is no change. See #731.
+describe.skipIf(spawnSync('compare', ['-version']).status !== 0)('pixelsDifferent', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'have-fish-compare-'))
+  const png = (name: string, colour: string) => {
+    const file = join(dir, name)
+    const made = spawnSync('convert', ['-size', '4x4', `xc:${colour}`, `PNG24:${file}`])
+    expect(made.status).toBe(0)
+    return file
+  }
+
+  test('counts no pixel a colour step apart', () => {
+    const a = png('a.png', 'rgb(137,140,146)')
+    const b = png('b.png', 'rgb(136,140,145)')
+    expect(pixelsDifferent(a, b, join(dir, 'ab.png'))).toBe(0)
+  })
+
+  test('counts a change that can be seen', () => {
+    const a = png('c.png', 'rgb(137,140,146)')
+    const b = png('d.png', 'rgb(120,140,146)')
+    // ImageMagick 7.1.2 counts a fraction of a pixel where older ones count 16: either is a change.
+    expect(pixelsDifferent(a, b, join(dir, 'cd.png'))).toBeGreaterThan(0)
   })
 })
 

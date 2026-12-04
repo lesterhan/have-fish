@@ -22,7 +22,7 @@ import {
   fixingFor,
   guessesBehind,
   guessKey,
-  guessLabel,
+  guessWords,
   homeFiguresOf,
   idsWanted,
   leftAfterOffer,
@@ -31,6 +31,7 @@ import {
   missedOn,
   missedWords,
   nearestOf,
+  offering,
   offerOf,
   rateOf,
   spendsBehind,
@@ -515,21 +516,21 @@ describe('guessKey', () => {
   })
 })
 
-describe('guessLabel', () => {
-  test('a borrowed day says where its rate came from', () => {
+describe('guessWords: the label', () => {
+  test('a borrowed line says what its field takes, on its day', () => {
     const guess = {
       date: '2026-11-05',
       currency: 'GBP',
       from: { date: '2026-11-02', rate: '1.71' },
     }
 
-    expect(guessLabel(guess, '2026-11-25')).toBe('Thu 5 Nov · GBP · using 1.71 from Mon 2 Nov')
+    expect(guessWords(guess, 'CAD', '2026-11-25').label).toBe('Rate of 1 GBP in CAD, on Thu 5 Nov:')
   })
 
-  test('a currency with no rate says so, with no day', () => {
+  test('a missing currency names the day its rate is written for', () => {
     const guess = { date: '2026-11-05', currency: 'JPY', from: null }
 
-    expect(guessLabel(guess, '2026-11-25')).toBe('JPY · no rate on any day')
+    expect(guessWords(guess, 'CAD', '2026-11-25').label).toBe('Rate of 1 JPY in CAD, on Thu 5 Nov:')
   })
 
   test('a day of another year says its year', () => {
@@ -539,9 +540,27 @@ describe('guessLabel', () => {
       from: { date: '2025-12-26', rate: '0.0091' },
     }
 
-    expect(guessLabel(guess, '2026-01-02')).toBe(
-      'Mon 29 Dec 2025 · JPY · using 0.0091 from Fri 26 Dec 2025',
+    expect(guessWords(guess, 'CAD', '2026-01-02').label).toBe(
+      'Rate of 1 JPY in CAD, on Mon 29 Dec 2025:',
     )
+  })
+})
+
+describe('guessWords: the hint', () => {
+  test('a borrowed line shows the rate it used and the day it came from', () => {
+    const guess = {
+      date: '2026-11-05',
+      currency: 'GBP',
+      from: { date: '2026-11-02', rate: '1.71' },
+    }
+
+    expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('1.71 (borrowed from Mon 2 Nov)')
+  })
+
+  test('a missing currency says the ledger has none', () => {
+    const guess = { date: '2026-11-05', currency: 'JPY', from: null }
+
+    expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('Ledger has no rates for JPY → CAD')
   })
 })
 
@@ -635,30 +654,28 @@ describe('missedWords', () => {
 
   test('a day with no rate at all says so, once', () => {
     expect(missedWords([missed('JPY', '2026-11-05')], TODAY)).toBe(
-      'The service has no JPY rate for this day. Type it.',
+      'The ECB has no JPY rate for this day. Enter a rate.',
     )
   })
 
-  test('several days with no rate at all name each of them', () => {
+  test('several days with no rate at all say so as a group', () => {
     expect(missedWords([missed('JPY', '2026-11-03'), missed('JPY', '2026-11-05')], TODAY)).toBe(
-      'The service has no JPY rate for Tue 3 Nov or Thu 5 Nov. Type them.',
+      'The ECB has no JPY rates for these dates. Enter a rate.',
     )
   })
 
   test('an older rate is named with its day and figure', () => {
     expect(missedWords([missed('JPY', '2026-11-05', 'none', { ...OFFER })], TODAY)).toBe(
-      'The service has no JPY rate within a week of Thu 5 Nov. Its last, from Mon 28 Feb 2022, is 0.0091.',
+      'The closest JPY rate is 0.0091, from Mon 28 Feb 2022.',
     )
   })
 
-  test('three days with an older rate name all three', () => {
+  test('three days with an older rate offer it once', () => {
     const days = ['2026-11-02', '2026-11-03', '2026-11-05'].map((date) =>
       missed('JPY', date, 'none', { ...OFFER }),
     )
 
-    expect(missedWords(days, TODAY)).toBe(
-      'The service has no JPY rate within a week of Mon 2 Nov, Tue 3 Nov or Thu 5 Nov. Its last, from Mon 28 Feb 2022, is 0.0091.',
-    )
+    expect(missedWords(days, TODAY)).toBe('The closest JPY rate is 0.0091, from Mon 28 Feb 2022.')
   })
 
   test('a code on any day wins over an offer on another', () => {
@@ -670,12 +687,28 @@ describe('missedWords', () => {
     expect(missedWords(days, TODAY)).toBe(copy.errors.codes.RATES_NOT_FETCHED)
   })
 
-  test('an offer on one day wins over none on another, naming the day it has', () => {
+  test('an offer on one day wins over none on another', () => {
     const days = [missed('JPY', '2026-11-03'), missed('JPY', '2026-11-05', 'none', { ...OFFER })]
 
-    expect(missedWords(days, TODAY)).toBe(
-      'The service has no JPY rate within a week of Thu 5 Nov. Its last, from Mon 28 Feb 2022, is 0.0091.',
-    )
+    expect(missedWords(days, TODAY)).toBe('The closest JPY rate is 0.0091, from Mon 28 Feb 2022.')
+  })
+})
+
+describe('offering', () => {
+  test('an older rate with no code is an offer', () => {
+    expect(offering([missed('JPY', '2026-11-05', 'none', { ...OFFER })])).toBe(true)
+  })
+
+  test('no rate at all is no offer', () => {
+    expect(offering([missed('JPY', '2026-11-05')])).toBe(false)
+  })
+
+  test('a code on any day makes it a refusal, offer or not', () => {
+    const days = [
+      missed('JPY', '2026-11-03', 'RATES_NOT_FETCHED'),
+      missed('JPY', '2026-11-05', 'none', { ...OFFER }),
+    ]
+    expect(offering(days)).toBe(false)
   })
 })
 

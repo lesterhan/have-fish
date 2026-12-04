@@ -204,6 +204,10 @@ export function leftAfterOffer(
 }
 
 /** What a missed line says: its code, else its last rate before it, else that it has none. */
+/** Whether the missed days' words are an offer to act on rather than a refusal: no code, an offer. */
+export const offering = (missed: readonly Missed[]): boolean =>
+  missed.every((one) => one.why === 'none') && missed.some((one) => one.offer !== null)
+
 export function missedWords(missed: readonly Missed[], today: string): string {
   for (const one of missed) {
     if (one.why === 'RATES_NOT_FETCHED' || one.why === 'RATES_UNREADABLE') {
@@ -216,8 +220,7 @@ export function missedWords(missed: readonly Missed[], today: string): string {
   const offers = missed.filter((one) => one.offer !== null)
   const offer = offers[0]?.offer
   if (offer === undefined || offer === null) return copy.reports.fetch.none(first.currency, days)
-  const named = offers.map((one) => day(one.date, today))
-  return copy.reports.fetch.older(first.currency, named, day(offer.date, today), offer.rate)
+  return copy.reports.fetch.older(first.currency, day(offer.date, today), offer.rate)
 }
 
 /** The missed days with an older rate, each once: what a line's Use it fetches. */
@@ -241,11 +244,17 @@ export function fixingFor(
   return { lines: guessesBehind(spent, row), days: [...days.values()] }
 }
 
-/** What a guessed line says: a borrowed day's, with its day; a missing currency's, with none. */
-export function guessLabel(guess: Guess, today: string): string {
+/** A guessed line's label, and what its field holds until a rate is typed. */
+export function guessWords(
+  guess: Guess,
+  home: string,
+  today: string,
+): { label: string; hint: string } {
   const { date, currency, from } = guess
-  if (from === null) return copy.reports.guesses.missing(currency)
-  return copy.reports.guesses.borrowed(day(date, today), currency, from.rate, day(from.date, today))
+  const { rate, borrowed, missing } = copy.reports.guesses
+  const label = rate(currency, home, day(date, today))
+  if (from === null) return { label, hint: missing(currency, home) }
+  return { label, hint: borrowed(from.rate, day(from.date, today)) }
 }
 
 /** The rates the popover's borrowed lines used, as rate.writeAll takes them, in order. */

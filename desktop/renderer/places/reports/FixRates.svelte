@@ -1,9 +1,7 @@
 <script lang="ts">
-  // The lines whose rate an amount guessed, each with a field for the rate I'd give it. Enter
-  // writes it and closes; the nearest button writes every borrowed line. With this computer looking
-  // rates up, Fetch rates ⚡ fetches every guessed day behind the amount; otherwise Fetch says what
-  // fetching sends: Allow this once fetches them, Always allow turns lookup on first. A fetch that
-  // missed some keeps only those lines, each with its reason. Escape, or a click away, closes.
+  // The lines an amount guessed, each in a Well with a field for its rate: Enter writes it and
+  // closes, the nearest button writes every borrowed line, and Fetch (or, lookup off, its Allows)
+  // fetches every guessed day. A fetch keeps the lines it missed, each with its reason.
   import { onDestroy, onMount, tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
@@ -13,16 +11,19 @@
   import Fold from '../../parts/Fold.svelte'
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
+  import Well from '../../parts/Well.svelte'
+  import { homeCurrency } from '../../home.svelte'
   import {
     askingLines,
     daysToAsk,
     guessKey,
-    guessLabel,
+    guessWords,
     leftAfterOffer,
     missedOn,
     missedWords,
     nearestOf,
     offerOf,
+    offering,
     rateOf,
   } from './report'
   import { dismiss } from './dismiss'
@@ -166,47 +167,65 @@
           {@const key = guessKey(line)}
           {@const missed = missedOn(line, left, days)}
           {@const words = missed.length === 0 ? null : missedWords(missed, today)}
+          {@const field = guessWords(line, homeCurrency.code, today)}
+          {@const offered = offering(missed)}
           <li>
-            <Field
-              id={`guess-${key}`}
-              label={guessLabel(line, today)}
-              error={error?.key === key ? error.words : words}
-              figures
-            >
-              {#snippet children(describedby)}
-                <input
-                  id={`guess-${key}`}
-                  aria-describedby={describedby}
-                  autocomplete="off"
-                  spellcheck="false"
-                  onkeydown={(event) => write(line, event)}
-                />
-              {/snippet}
-            </Field>
-            {#if offerOf(missed).length > 0}
-              <Button onclick={() => useOffer(line, missed)} disabled={saving}
-                >{copy.reports.fetch.use}</Button
+            <!-- An older rate is an offer, said as a note; anything else missed is a refusal. -->
+            {#snippet offer()}{words}{/snippet}
+            <Well>
+              <Field
+                id={`guess-${key}`}
+                label={field.label}
+                error={error?.key === key ? error.words : offered ? null : words}
+                note={offered ? offer : undefined}
+                figures
               >
-            {/if}
+                {#snippet children(describedby)}
+                  <input
+                    id={`guess-${key}`}
+                    aria-describedby={describedby}
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder={field.hint}
+                    onkeydown={(event) => write(line, event)}
+                  />
+                {/snippet}
+              </Field>
+              {#if offerOf(missed).length > 0}
+                <Button onclick={() => useOffer(line, missed)} disabled={saving}
+                  >{copy.reports.fetch.use}</Button
+                >
+              {/if}
+            </Well>
           </li>
         {/each}
       </ul>
       <div class="foot">
-        {#if nearest.length > 0}
-          <Button onclick={useNearest}>{copy.reports.guesses.nearest}</Button>
-        {/if}
         {#if lookUp}
           <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
-            >{copy.reports.fetch.open}</Button
+            ><span class="swap">
+              <span class:shown={!saving}>{copy.reports.fetch.open}</span>
+              <span class:shown={saving}>{copy.reports.fetch.fetching}</span>
+            </span>
+            <span aria-hidden="true">{copy.reports.fetch.globe}</span></Button
           >
         {:else}
-          <Fold summary={copy.reports.fetch.open}>
-            <p>{copy.reports.fetch.sends}</p>
-            <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
-              >{copy.reports.fetch.once}</Button
-            >
-            <Button onclick={fetchAlways} disabled={saving}>{copy.reports.fetch.always}</Button>
+          <Fold summary={`${copy.reports.fetch.open} ${copy.reports.fetch.globe}`}>
+            <p>{copy.reports.fetch.from}</p>
+            <p>{copy.reports.fetch.sent}</p>
+            <ul class="data">
+              {#each copy.reports.fetch.data as one (one)}<li>{one}</li>{/each}
+            </ul>
+            <div class="allow">
+              <Button bind:this={allow} onclick={fetchOnce} disabled={saving}
+                >{copy.reports.fetch.once}</Button
+              >
+              <Button onclick={fetchAlways} disabled={saving}>{copy.reports.fetch.always}</Button>
+            </div>
           </Fold>
+        {/if}
+        {#if nearest.length > 0}
+          <Button onclick={useNearest} disabled={saving} data-nearest>{copy.reports.guesses.nearest}</Button>
         {/if}
       </div>
     </div>
@@ -222,11 +241,9 @@
     z-index: 2;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
-    inline-size: max-content;
-    min-inline-size: 100%;
-    max-inline-size: min(24rem, 90vw);
-    /* Shorter where the window has less room, on whichever side it opens. */
-    max-height: min(14rem, var(--room, 14rem));
+    /* One width, so Fetch's words wrap rather than widen it; as tall as the window has room. */
+    inline-size: min(20rem, 90vw);
+    max-height: var(--room, none);
   }
 
   .body {
@@ -247,13 +264,71 @@
     gap: var(--space-1);
   }
 
+  /* Fetch first, as it's always there, then the nearest rates beside it; what Fetch opens grows
+     in a row under both, so the nearest rates never move. */
   .foot {
     display: grid;
-    gap: var(--space-2);
+    grid-template-columns: max-content 1fr;
+    column-gap: var(--space-2);
+    align-items: start;
     padding: var(--space-2);
+  }
+
+  .foot > :global([data-nearest]) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* The fold shares the foot's columns: its button in the first, what it opens across both. */
+  .foot > :global(details) {
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    grid-column: 1 / -1;
+    grid-row: 1 / 3;
+    row-gap: 0;
+  }
+
+  .foot > :global(details::details-content) {
+    grid-column: 1 / -1;
+  }
+
+  .foot :global(details > .opened) {
+    margin-block-start: var(--space-2);
   }
 
   p {
     margin: 0;
+  }
+
+  /* Both words in one cell, the other hidden, so Fetching… doesn't change the button's width. */
+  .swap {
+    display: grid;
+  }
+
+  .swap > span {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+
+  .swap > .shown {
+    visibility: visible;
+  }
+
+  /* What a fetch sends, a bullet each, under the words that say so. */
+  .data {
+    display: block;
+    margin: 0;
+    padding: 0 0 0 var(--space-4);
+    list-style: disc;
+  }
+
+  .data li {
+    display: list-item;
+  }
+
+  .allow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 </style>

@@ -4,7 +4,7 @@
 import type { FailureCode } from '@have-fish/core/outcome'
 
 /** For a refusal only a bug reaches: nothing a person typed can cause it. */
-const TRY_AGAIN = "That couldn't be saved. Try again."
+const TRY_AGAIN = 'Something went wrong. Try again.'
 
 /** Every code has words, so a new one in core fails `bun run check` until it's given some. */
 const codes: { [C in FailureCode]: string } = {
@@ -15,11 +15,11 @@ const codes: { [C in FailureCode]: string } = {
   ARRIVED_INVALID: 'Type what arrived, in the currency it arrived in.',
   COST_INVALID: 'Type what it cost you, as an amount above zero.',
   AMOUNT_TOO_PRECISE: 'That currency has no cents. Type a whole amount, like 1500.',
-  DATE_INVALID: "That isn't a day on the calendar.",
+  DATE_INVALID: "Can't read this date.",
   DOCUMENT_MALFORMED: "Some of that text can't be saved. Try typing it again.",
-  RATE_INVALID: "That isn't a rate. Type a number above zero, like 0.0091.",
-  RATE_SAME_CURRENCY: 'A rate is between two different currencies.',
-  UNSUPPORTED_CURRENCY: "have-fish doesn't know that currency.",
+  RATE_INVALID: "Can't read this rate. Use a decimal number.",
+  RATE_SAME_CURRENCY: "Can't have a rate between the same currency.",
+  UNSUPPORTED_CURRENCY: "have-fish doesn't support this currency.",
 
   // A transaction.
   POSTINGS_DO_NOT_BALANCE: "The money in and the money out don't add up to the same amount.",
@@ -52,8 +52,9 @@ const codes: { [C in FailureCode]: string } = {
   LEDGER_UNREADABLE: "Your ledger can't be read.",
 
   // Fetching published rates.
-  RATES_NOT_FETCHED: "The app couldn't reach the rate service. Try again later, or type it.",
-  RATES_UNREADABLE: "The rate service's answer couldn't be read. Type it.",
+  RATES_NOT_FETCHED:
+    'Something went wrong when fetching the rate. Try again later, or enter one instead.',
+  RATES_UNREADABLE: 'Something went wrong when reading the rate. Enter one instead.',
 
   // Only a bug reaches these.
   COMMAND_UNKNOWN: TRY_AGAIN,

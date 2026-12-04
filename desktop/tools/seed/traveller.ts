@@ -269,7 +269,7 @@ function placeWeekBefore(book: Book, before: string) {
       state: 'missing: HRK on two days of one week',
       look:
         "The week's figure: Fetch rates, then Allow this once: one HRK line names both days, " +
-        '`The service has no HRK rate within a week of …`, with Use it; Use it writes both',
+        '`The closest HRK rate is …, from ….`, with Use it; Use it writes both',
     },
   )
   placeSpend(
@@ -411,8 +411,8 @@ function placeThisWeek(book: Book, today: string) {
       state: 'missing: no JPY rate on any day',
       look:
         "`1,500 JPY` alone, with nothing counted, wavy in the error's colour. Fetch rates, Allow " +
-        "this once with the network off: `The app couldn't reach the rate service. Try again " +
-        'later, or type it.` Type 0.0091 for JPY: 13.65',
+        'this once with the network off: `Something went wrong when fetching the rate. Try ' +
+        'again later, or enter one instead.` Type 0.0091 for JPY: 13.65',
     },
   )
   placeSpend(
@@ -428,9 +428,7 @@ function placeThisWeek(book: Book, today: string) {
     {
       week,
       state: 'missing: the service stopped HRK at the end of 2022',
-      look:
-        'Fetch rates, Allow this once: `The service has no HRK rate within a week of …. Its ' +
-        'last, from …, is ….`, with Use it under it',
+      look: 'Fetch rates, Allow this once: `The closest HRK rate is …, from ….`, with Use it under it',
     },
   )
   placeSpend(
@@ -447,7 +445,7 @@ function placeThisWeek(book: Book, today: string) {
       week,
       state: 'missing: the service never quotes NTD',
       look:
-        'Fetch rates, Allow this once: `The service has no NTD rate for this day. Type it.`, ' +
+        'Fetch rates, Allow this once: `The ECB has no NTD rate for this day. Enter a rate.`, ' +
         'and no Use it',
     },
   )

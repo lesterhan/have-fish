@@ -14,7 +14,7 @@
     display: flex;
     flex-direction: column;
     min-block-size: 0;
-    border: var(--border-width) solid var(--color-border);
+    border: var(--border-width) solid var(--color-accent);
     border-radius: var(--radius-control);
     background: var(--color-background);
     box-shadow: var(--shadow-pop);

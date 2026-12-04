@@ -250,14 +250,18 @@ const canCompare = (): boolean => spawnSync('compare', ['-version']).status === 
 
 /** The pixels that differ between two shots, writing their difference to `out`. */
 export function pixelsDifferent(before: string, after: string, out: string): number {
-  const result = spawnSync('compare', ['-metric', 'AE', before, after, out], { encoding: 'utf8' })
+  // A colour 1% off is no change: two runs can antialias an edge a step apart (see #731).
+  const result = spawnSync('compare', ['-metric', 'AE', '-fuzz', '1%', before, after, out], {
+    encoding: 'utf8',
+  })
   if (result.error) throw result.error
   if (result.status !== 0 && result.status !== 1) {
     throw new Error(`compare ${before} ${after}: ${result.stderr.trim()}`)
   }
-  // `-metric AE` says the count, then the count over the pixels: `100 (1)`.
+  // `-metric AE` says the count, then the count over the pixels: `100 (1)`. ImageMagick 7.1.2
+  // says a fraction (`0.36 (0.02)`), which is still a change.
   const said = (result.stderr || result.stdout).trim()
-  const count = Number.parseInt(said, 10)
+  const count = Number.parseFloat(said)
   if (Number.isNaN(count)) throw new Error(`compare ${before} ${after}: ${said}`)
   return count
 }
