@@ -905,6 +905,26 @@ describe('money I didn’t buy', () => {
     ])
   })
 
+  it('euros carried into lapsed yen that only pay a debt set the yen rate', () => {
+    const transactions = [
+      tx('2026-11-02', leg('j', 1600000, 'JPY'), leg('i', -1600000, 'JPY')),
+      tx('2026-11-03', leg('f', 2000000, 'JPY'), leg('j', -2000000, 'JPY')),
+      boughtWithCad('2026-11-03', 'w', 'EUR', 10000, 15000),
+      carriedInto('2026-11-04', 10000, 300000),
+    ]
+    const worth = stubWorth({
+      'JPY 2026-11-02': { rate: { num: 1n, den: 100n }, day: '2026-11-02' },
+    })
+    const all = pools(transactions, worth)
+
+    expect(day(all, 'JPY', '2026-11-04')).toEqual({
+      date: '2026-11-04',
+      rate: { num: 1n, den: 20n },
+      known: 0,
+      unknown: -100000,
+    })
+  })
+
   it('bought money that only pays a debt sets the rate over lapsed worth', () => {
     const transactions = [
       earned('2026-11-02', 10000),
