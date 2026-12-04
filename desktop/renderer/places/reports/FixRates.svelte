@@ -170,7 +170,7 @@
           {@const field = guessWords(line, homeCurrency.code, today)}
           {@const saved = savedKeys.has(key)}
           <li>
-            <!-- A saved line has no reason and no Use it; an older rate is an offer, said as a note. -->
+            <!-- A saved line has no reason and no Use it; an older rate is a note. -->
             <GuessLine
               {key}
               {field}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One guessed line: its field in a Well, and the button that uses an older rate when there is one.
+  // One guessed line: its field in a Well, and the button an older rate offers.
   import { copy } from '../../../copy'
   import Button from '../../parts/Button.svelte'
   import Field from '../../parts/Field.svelte'
