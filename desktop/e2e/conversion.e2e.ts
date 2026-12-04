@@ -1515,6 +1515,9 @@ describe('fixing a guessed rate in Reports', () => {
     await expect
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(0)
+    // Placed again with its figure gone: it stays where it was.
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await twoFrames(page)
 
     const after = await popover.boundingBox()
     expect(after?.x).toBe(at?.x)
@@ -1729,17 +1732,17 @@ describe('using the nearest rates in Reports', () => {
     await expect.poll(() => shownText(page)).toContain('13.68')
   })
 
-  test('a rate typed in a field but not entered is not what the button writes', async () => {
+  test('a rate typed and not entered is saved before the button writes', async () => {
     const page = await aBorrowedWeek()
     const popover = await openFigure(page, 'shown')
     await popover.getByRole('textbox').fill('1.80')
 
     await nearestButton(popover).click()
+
     await expect
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(0)
-
-    await expect.poll(() => shownText(page)).toContain('13.65')
+    await expect.poll(() => shownText(page)).toContain('2,700.00')
   })
 
   test('a line with no rate is left as it was', async () => {

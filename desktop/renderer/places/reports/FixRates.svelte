@@ -96,6 +96,8 @@
     const key = guessKey(line)
     const now = outcomes[key]
     if (cancelled || rate.trim() === '' || now === 'sending' || now === 'saved') return
+    // A refusal stands until the text is typed over: a blur doesn't send it again.
+    if (refused(now) !== null) return
     outcomes = { ...outcomes, [key]: 'sending' }
     void queued(async () => {
       const answered = await window.haveFish.invoke('rate.write', rateOf(line, rate))
