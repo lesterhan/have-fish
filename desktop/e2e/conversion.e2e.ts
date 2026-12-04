@@ -6,9 +6,9 @@ import { calendarDateAt } from '@have-fish/core/calendar-date'
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import type { Answers } from './app'
 import {
   AMOUNT,
-  type Answers,
   accountLines,
   addAccount,
   aHome,
