@@ -7,7 +7,6 @@ import {
   costOn,
   costRowsOf,
   type IdentifiedTransaction,
-  NO_WORTH,
   type PoolDay,
   type Pools,
   type PoolTransaction,
@@ -41,6 +40,9 @@ const leg = (accountId: string, cents: number, currency: string): ShapeLeg => ({
 const tx = (date: string, ...legs: ShapeLeg[]): PoolTransaction => ({ date, legs })
 
 const HOME = 'CAD'
+
+/** No day has a rate: money I didn't buy is of unknown cost. */
+const NO_WORTH: WorthOn = () => null
 const pools = (transactions: readonly PoolTransaction[], worthOn: WorthOn = NO_WORTH): Pools =>
   poolsOf(transactions, kindOf, HOME, worthOn)
 
@@ -197,12 +199,13 @@ function tenYears(): PoolTransaction[] {
 const identified = (transactions: readonly PoolTransaction[]): IdentifiedTransaction[] =>
   transactions.map((transaction, i) => ({ ...transaction, id: `t${i + 1}` }))
 
-/** What `currency`'s cost on `date` lists, from the transactions given. */
+/** What `currency`'s cost on `date` lists, worth as `worthOn` says. */
 const rows = (
   transactions: readonly PoolTransaction[],
   currency: string,
   date: string,
-): CostRow[] => costRowsOf(identified(transactions), kindOf, HOME, currency, date)
+  worthOn: WorthOn = NO_WORTH,
+): CostRow[] => costRowsOf(identified(transactions), kindOf, HOME, worthOn, currency, date)
 
 describe('what a currency cost me', () => {
   it('one exchange out of the home currency sets the rate', () => {
@@ -669,6 +672,7 @@ describe('money I didn’t buy', () => {
       known: 0,
       unknown: 0,
       borrowed: BORROWED,
+      lapsed: true,
     })
     expect(day(all, 'EUR', '2026-11-04')).toEqual({
       date: '2026-11-04',
@@ -753,6 +757,7 @@ describe('money I didn’t buy', () => {
       rate: { num: 29n, den: 20n },
       known: 0,
       unknown: 0,
+      lapsed: true,
     })
     expect(day(all, 'EUR', '2026-11-06')).toEqual({
       date: '2026-11-06',
@@ -799,6 +804,46 @@ describe('money I didn’t buy', () => {
 
     expect(rateOf(day(all, 'JPY', '2026-11-04'))).toEqual({ num: 29n, den: 3200n })
     expect(day(all, 'JPY', '2026-11-06').rate).toBeNull()
+  })
+
+  it('worth spent past nothing keeps its rate for that spend, lapsed', () => {
+    const all = pools(
+      [earned('2026-11-02', 10000), spend('2026-11-06', 15000)],
+      typedOn('2026-11-02'),
+    )
+
+    expect(day(all, 'EUR', '2026-11-06')).toEqual({
+      date: '2026-11-06',
+      rate: { num: 29n, den: 20n },
+      known: 0,
+      unknown: -5000,
+      lapsed: true,
+    })
+  })
+
+  it('bought money spent past nothing keeps its rate, not lapsed', () => {
+    const all = pools([
+      boughtWithCad('2026-11-02', 'w', 'EUR', 15000, 20000),
+      spend('2026-11-06', 20000),
+    ])
+
+    expect(day(all, 'EUR', '2026-11-06')).toEqual({
+      date: '2026-11-06',
+      rate: { num: 4n, den: 3n },
+      known: 0,
+      unknown: -5000,
+    })
+  })
+
+  it('a card started owing at a cost keeps its rate after a spend on it', () => {
+    const all = pools([owedStart('2026-11-01'), spend('2026-11-02', 1000, 'v')])
+
+    expect(day(all, 'EUR', '2026-11-02')).toEqual({
+      date: '2026-11-02',
+      rate: { num: 3n, den: 2n },
+      known: 0,
+      unknown: -21000,
+    })
   })
 })
 
@@ -1272,10 +1317,171 @@ describe('where a currency’s cost comes from', () => {
 
   it('lists fifty thousand transactions over ten years, warm, in under 250 ms', () => {
     const transactions = identified(tenYears())
-    costRowsOf(transactions, kindOf, HOME, 'EUR', addDays('2016-01-01', 3650))
+    costRowsOf(transactions, kindOf, HOME, NO_WORTH, 'EUR', addDays('2016-01-01', 3650))
     const began = performance.now()
-    costRowsOf(transactions, kindOf, HOME, 'EUR', addDays('2016-01-01', 3650))
+    costRowsOf(transactions, kindOf, HOME, NO_WORTH, 'EUR', addDays('2016-01-01', 3650))
     // Measured at about 10 ms warm; the bound is loose so a slow runner doesn't fail it.
     expect(performance.now() - began).toBeLessThan(250)
+  })
+})
+
+describe('money I didn’t buy, as its row', () => {
+  it('shows income at its worth on its own day’s rate', () => {
+    expect(rows([earned('2026-11-02', 10000)], 'EUR', '2026-11-06', typedOn('2026-11-02'))).toEqual(
+      [
+        {
+          id: 't1',
+          date: '2026-11-02',
+          got: { currency: 'EUR', cents: 10000 },
+          paid: null,
+          start: false,
+          costed: true,
+          worth: { cents: 14500, from: null },
+        },
+      ],
+    )
+  })
+
+  it('names the day whose rate it borrowed', () => {
+    expect(rows([earned('2026-11-02', 10000)], 'EUR', '2026-11-06', BORROWED_WORTH)).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-02',
+        got: { currency: 'EUR', cents: 10000 },
+        paid: null,
+        start: false,
+        costed: true,
+        worth: { cents: 15000, from: '2026-11-03' },
+      },
+    ])
+  })
+
+  it('names each borrowed arrival’s own day, not the average’s first', () => {
+    const worths = rows(
+      [earned('2026-11-02', 10000), earned('2026-11-06', 5000)],
+      'EUR',
+      '2026-11-06',
+      stubWorth({
+        'EUR 2026-11-02': { rate: { num: 3n, den: 2n }, day: '2026-11-03' },
+        'EUR 2026-11-06': { rate: { num: 8n, den: 5n }, day: '2026-11-07' },
+      }),
+    ).map((row) => row.worth)
+
+    expect(worths).toEqual([
+      { cents: 15000, from: '2026-11-03' },
+      { cents: 8000, from: '2026-11-07' },
+    ])
+  })
+
+  it('shows a start with no cost at its worth', () => {
+    expect(
+      rows([startedAt('2026-11-02', 'w', 'EUR', 5000)], 'EUR', '2026-11-02', typedOn('2026-11-02')),
+    ).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-02',
+        got: { currency: 'EUR', cents: 5000 },
+        paid: null,
+        start: true,
+        costed: true,
+        worth: { cents: 7250, from: null },
+      },
+    ])
+  })
+
+  it('shows a bought arrival at what it cost, with no worth', () => {
+    expect(
+      rows(
+        [boughtWithCad('2026-11-02', 'w', 'EUR', 15000, 20000)],
+        'EUR',
+        '2026-11-02',
+        typedOn('2026-11-02'),
+      ),
+    ).toEqual([
+      {
+        id: 't1',
+        date: '2026-11-02',
+        got: { currency: 'EUR', cents: 15000 },
+        paid: { currency: 'CAD', cents: 20000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows yen bought with borrowed worth as paid in euros, with no worth of their own', () => {
+    expect(
+      rows(
+        [earned('2026-11-02', 10000), carriedInto('2026-11-03', 10000, 1600000)],
+        'JPY',
+        '2026-11-03',
+        BORROWED_WORTH,
+      ),
+    ).toEqual([
+      {
+        id: 't2',
+        date: '2026-11-03',
+        got: { currency: 'JPY', cents: 1600000 },
+        paid: { currency: 'EUR', cents: 10000 },
+        start: false,
+        costed: true,
+      },
+    ])
+  })
+
+  it('shows no refund whose worth only paid off what I owe', () => {
+    const refunded = [
+      spend('2026-11-02', 10000, 'v'),
+      tx('2026-11-03', leg('v', 4000, 'EUR'), leg('f', -4000, 'EUR')),
+    ]
+
+    expect(rows(refunded, 'EUR', '2026-11-03', typedOn('2026-11-03'))).toEqual([])
+  })
+
+  it('shows no yen bought with worth that only paid off what I owe', () => {
+    const toYen = [
+      tx('2026-11-01', leg('v', -2000000, 'JPY'), leg('o', 2000000, 'JPY')),
+      earned('2026-11-02', 10000),
+      carriedInto('2026-11-03', 10000, 1600000),
+    ]
+
+    expect(rows(toYen, 'JPY', '2026-11-03', typedOn('2026-11-02'))).toEqual([])
+  })
+
+  it('drops worth spent past nothing in one spend', () => {
+    expect(
+      rows(
+        [earned('2026-11-02', 10000), spend('2026-11-06', 15000)],
+        'EUR',
+        '2026-11-06',
+        typedOn('2026-11-02'),
+      ),
+    ).toEqual([])
+  })
+
+  it('drops worth once its rate has ended', () => {
+    expect(
+      rows(
+        [earned('2026-11-02', 10000), spend('2026-11-04', 10000), spend('2026-11-06', 5000, 'v')],
+        'EUR',
+        '2026-11-06',
+        typedOn('2026-11-02'),
+      ),
+    ).toEqual([])
+  })
+
+  it('keeps worth and a purchase spent past nothing together, as their rate stays', () => {
+    expect(
+      rows(
+        [
+          earned('2026-11-02', 10000),
+          boughtWithCad('2026-11-03', 'w', 'EUR', 15000, 20000),
+          spend('2026-11-04', 30000),
+        ],
+        'EUR',
+        '2026-11-04',
+        typedOn('2026-11-02'),
+      ).map((row) => row.id),
+    ).toEqual(['t1', 't2'])
   })
 })

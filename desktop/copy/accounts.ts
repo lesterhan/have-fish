@@ -17,13 +17,14 @@ export const accounts = {
     unknown: 'cost unknown',
     none: 'You hold no other currency.',
     /** A currency's pane: its rate as the title, and the rows its cost comes from. */
-    title: (code: string, rest: string) => `${code} · ${rest}`,
     pane: {
       label: 'The currency',
       back: 'Back to the currencies',
       rows: 'Where its cost comes from',
       start: 'Start',
       for: 'for',
+      worth: 'worth',
+      rateOf: 'rate of',
     },
     /** A currency's day rates, under its cost rows, and a field to change one. */
     rates: {

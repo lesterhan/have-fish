@@ -3,7 +3,7 @@
 
 import { type AccountKind, isAddable } from './account-kind'
 import { firstAfter } from './calendar-date'
-import { gcd, type Rate, ratio } from './rates'
+import { convert, gcd, type Rate, ratio } from './rates'
 import { type ShapeLeg, shapeOf } from './shapes'
 
 /** A transaction as the pool reads it: its day, and its legs. */
@@ -39,6 +39,8 @@ export type PoolDay = {
   readonly unknown: number
   /** The first money in the average worth another day's rate; absent when there is none. */
   readonly borrowed?: BorrowedWorth
+  /** Its rate is of worth no longer held, so the next move out clears it; absent otherwise. */
+  readonly lapsed?: true
 }
 
 /** Each currency but the home one, by code: a day for each day it moved, in order. */
@@ -51,16 +53,19 @@ export type CostRow = {
   readonly date: string
   /** What arrived of this currency. */
   readonly got: { readonly currency: string; readonly cents: number }
-  /** What it cost, as the transaction wrote it; null for an arrival of unknown cost. */
+  /** What it cost, as the transaction wrote it; null for money I didn't buy. */
   readonly paid: { readonly currency: string; readonly cents: number } | null
+  /** What money I didn't buy was worth in home cents; absent for any other arrival. */
+  readonly worth?: {
+    readonly cents: number
+    /** The day whose rate it took, where not its own; null where it was. */
+    readonly from: string | null
+  }
   /** A starting balance's. */
   readonly start: boolean
   /** Whether it arrived at a known cost, so it weighs the rate. */
   readonly costed: boolean
 }
-
-// The rows show money I didn't buy as of unknown cost, whatever its day's rate.
-export const NO_WORTH: WorthOn = () => null
 
 // The cost in millionths of a cent: exact fractions grow with every conversion.
 const SCALE = 1_000_000n
@@ -137,6 +142,7 @@ export function poolsOf(
           known: figures.known,
           unknown: figures.unknown,
           ...(figures.borrowed === null ? {} : { borrowed: figures.borrowed }),
+          ...(figures.rate !== null && worthGone(figures) ? { lapsed: true } : {}),
         }
         const days = pools.get(currency)
         if (days === undefined) pools.set(currency, [day])
@@ -152,6 +158,7 @@ export function costRowsOf(
   transactions: readonly IdentifiedTransaction[],
   kindOf: (accountId: string) => AccountKind | undefined,
   home: string,
+  worthOn: WorthOn,
   currency: string,
   date: string,
 ): CostRow[] {
@@ -162,7 +169,7 @@ export function costRowsOf(
     transactions,
     kindOf,
     home,
-    NO_WORTH,
+    worthOn,
     {
       landed(day, { transaction, move }, landed, running) {
         if (!touches(move, currency)) return
@@ -170,6 +177,8 @@ export function costRowsOf(
         if (figures === undefined) return
         // The known rows last until the average they explain starts over.
         if (landed.restart && landed.currency === currency) known.length = 0
+        // Worth spent to nothing explains no rate, so its rows go with it.
+        if (worthGone(figures)) known.length = 0
         if (figures.unknown <= 0) unknown.length = 0
         const row = rowOf(day, transaction.id, move, landed, currency)
         if (row === null) return
@@ -269,6 +278,14 @@ function rowOf(
       paid: move.paid,
       start: move.start,
       costed: landed.costed,
+      ...(move.worth === null
+        ? {}
+        : {
+            worth: {
+              cents: convert(move.cents, move.worth.rate),
+              from: move.worth.borrowed?.from ?? null,
+            },
+          }),
     }
   }
   if (move.kind === 'carry' && move.to === currency) {
@@ -437,7 +454,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
         held,
         costed: true,
         // It sets the rate over none, or sets the average over what it holds alone.
-        restart: open || (empty && held > 0),
+        restart: (open && figures.rate !== null) || (empty && held > 0),
       }
     }
     case 'carry': {
@@ -466,7 +483,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
           : 0
       const share = move.into - bought
       to.unknown += share
-      const weighs = bought > 0 && rate !== null && (kept > 0 || open)
+      const weighs = bought > 0 && rate !== null && (kept > 0 || (open && to.rate !== null))
       return {
         currency: move.to,
         held: kept + Math.max(0, Math.min(share, to.unknown)),
@@ -484,7 +501,11 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       const figures = runningOf(running, move.currency)
       const open = figures.rate === null
       depart(running, move.currency, move.cents)
-      if (figures.rate === null) figures.rate = move.rate
+      if (figures.rate === null) {
+        figures.rate = move.rate
+        // A cost I typed, so its rate outlives what is owed, as bought money's does.
+        figures.bought = true
+      }
       return { currency: move.currency, held: 0, costed: false, restart: open }
     }
   }
@@ -539,10 +560,15 @@ function arriveAtCost(
 
 /** An average made only of money I didn't buy ends once none is held: its rate and mark go. */
 function endWorth(figures: Running): void {
-  if (figures.known === 0 && !figures.bought) {
+  if (worthGone(figures)) {
     figures.rate = null
     figures.borrowed = null
   }
+}
+
+/** Whether the average is made only of money I didn't buy, and none of it is held. */
+function worthGone(figures: Running): boolean {
+  return figures.known === 0 && !figures.bought
 }
 
 /** `cents` leave: what is of known cost first, then what is of unknown cost. */
