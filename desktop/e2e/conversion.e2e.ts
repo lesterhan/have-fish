@@ -2147,6 +2147,20 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => descriptionOf(field)).toBe('')
   })
 
+  test('typing over a filled field keeps what is typed', async () => {
+    const service = await aRateService()
+    const page = await aYenWeek(service.env)
+    const popover = await openFigure(page, 'shown')
+    await allowOnce(popover)
+    const field = dayField(popover, 'JPY', today())
+    await expect.poll(() => descriptionOf(field)).toBe(copy.reports.guesses.fetched)
+
+    await field.press('End')
+    await field.pressSequentially('2')
+
+    await expect.poll(() => field.inputValue()).toBe('0.00912')
+  })
+
   test('a split line stays split while its one filled day is typed over', async () => {
     const { popover } = await fetchedOverTwoDays({ JPY: { start: daysAgo(3) } })
     const field = dayField(popover, 'JPY', today())
