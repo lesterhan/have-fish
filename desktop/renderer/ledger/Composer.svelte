@@ -533,28 +533,24 @@
     background: var(--color-accent);
   }
 
+  /* Each part is a text field over a dotted line; the one typed in takes Field's muted ground,
+     and its line turns solid in the accent, a rule heavier inside. */
   .part {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
     min-block-size: 26px;
-    padding: 0 var(--space-1);
-    border-bottom: 2px solid transparent;
-    border-radius: var(--radius-chip);
+    padding: 0 var(--space-2);
+    border-bottom: calc(2 * var(--border-width)) dotted var(--color-border);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
     white-space: nowrap;
   }
 
-  /* A filled part rests on the band, as a chip does; the one being typed in is underlined. */
-  .part.filled:not(.active) {
-    padding: 0 var(--space-2);
-    border: var(--border-width) solid var(--color-rule);
-    background: var(--color-band);
-  }
-
   .part.active {
+    background: var(--color-band);
+    border-bottom-style: solid;
     border-bottom-color: var(--color-accent);
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-accent);
   }
 
   /* Hidden, never removed: a node added or taken away beside a field splits Chromium's undo of
@@ -569,11 +565,14 @@
 
   .part.next {
     border-bottom-color: var(--color-muted);
-    border-bottom-style: dotted;
   }
 
   .part.refused {
     border-bottom-color: var(--color-error);
+  }
+
+  .part.refused.active {
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-error);
   }
 
   input {
