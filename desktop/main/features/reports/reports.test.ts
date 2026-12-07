@@ -1507,7 +1507,7 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
 })
 
 describe('with no home currency', () => {
-  test('a week read with no home says so, and nothing else changes', () => {
+  test('a week read with no home has no currency', () => {
     const { account, home, spend, week } = setup()
     home('EUR')
     home(null)

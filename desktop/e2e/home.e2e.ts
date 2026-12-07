@@ -4,10 +4,15 @@
 // With none, every amount says its code, and nothing converts: the week's figures and the header
 // say each currency apart, the spends beside the tree are what I paid, and Currencies says why.
 
+import { randomUUID } from 'node:crypto'
 import { CURRENCIES } from '@have-fish/core/currencies'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import { openLedger } from '../main/db/ledger'
+import { readOrCreateInstallId } from '../main/install-id'
+import { applyLocal } from '../main/ledger/apply'
+import { anAccount, MANUAL, NOW, ok } from '../main/ledger/fixtures'
 import {
   aHome,
   BEHIND,
@@ -16,10 +21,12 @@ import {
   chooseCurrencies,
   chooseHome,
   currencyTitle,
+  daysAgo,
   descriptionOf,
   fromWallet,
   goTo,
   launch,
+  ledgerDirIn,
   listedCurrencies,
   openChip,
   openSpend,
@@ -27,6 +34,7 @@ import {
   REPORT_TREE,
   reportSums,
   reportTree,
+  settingsDirIn,
   spendCells,
   treeRow,
 } from './app'
@@ -55,6 +63,34 @@ async function undoInTheLedger(page: Page): Promise<void> {
 
 /** The Home currency select on Settings. */
 const pickerOn = (page: Page) => page.getByRole('combobox', { name: copy.settings.home })
+
+/** A home whose ledger spent 10.00 EUR to food and took 10.00 EUR back the same day. */
+function aWeekInNothing(): string {
+  const home = aHome()
+  const opened = openLedger({
+    dir: ledgerDirIn(home),
+    installId: readOrCreateInstallId(settingsDirIn(home)),
+    now: NOW,
+  })
+  if (!opened.ok) throw new Error('the ledger could not be made')
+  const purse = anAccount({ path: 'assets:cash:purse', kind: 'cash', currency: 'EUR' })
+  const food = anAccount({ path: 'expenses:food', kind: 'category' })
+  const line = (from: string, to: string) => ({
+    type: 'transaction' as const,
+    id: randomUUID(),
+    date: daysAgo(0),
+    description: '',
+    postings: [
+      { accountId: from, amount: '-10.00', currency: 'EUR' },
+      { accountId: to, amount: '10.00', currency: 'EUR' },
+    ],
+    deletedAt: null,
+    origin: MANUAL,
+  })
+  ok(applyLocal(opened.value, [purse, food, line(purse.id, food.id), line(food.id, purse.id)], NOW))
+  opened.value.close()
+  return home
+}
 
 /** What each spend's row says it was, in the order the Ledger lists them. */
 const amountsOnTheLedger = (page: Page) =>
@@ -163,7 +199,7 @@ describe('no home currency', () => {
     await goTo(page, 'Settings')
 
     await expect
-      .poll(() => page.locator('option').allTextContents())
+      .poll(() => pickerOn(page).locator('option').allTextContents())
       .toEqual([copy.settings.none, ...CURRENCIES])
   })
 
@@ -256,11 +292,35 @@ describe('no home currency', () => {
     const page = await aWeekWithNoHome()
     await goTo(page, 'Reports')
 
-    const amounts = await spendCells(page.locator(`${BEHIND} [role=option]`)).then((all) =>
-      all.map(([, , amount]) => amount ?? '').sort(),
-    )
+    await expect
+      .poll(() =>
+        spendCells(page.locator(`${BEHIND} [role=option]`)).then((all) =>
+          all.map(([, , amount]) => amount ?? '').sort(),
+        ),
+      )
+      .toEqual(['10.00 EUR', '4.50 CAD'])
+  })
 
-    expect(amounts).toEqual(['10.00 EUR', '4.50 CAD'])
+  test('a figure netting to nothing in every currency reads the dash', async () => {
+    const { page } = await launch(aWeekInNothing())
+    await chooseHome(page, null)
+    await goTo(page, 'Reports')
+
+    await expect.poll(() => reportTree(page)).toEqual(['expenses food | – | – | same'])
+  })
+
+  test('with no home and no account, no other currency is said', async () => {
+    const { page } = await launch(aHome())
+    await chooseHome(page, null)
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await expect
+      .poll(() => page.locator(CURRENCIES_PANEL).getByText(copy.accounts.currencies.noHome).count())
+      .toBe(1)
+
+    await expect
+      .poll(() => page.locator(CURRENCIES_PANEL).getByText(copy.accounts.currencies.none).count())
+      .toBe(0)
   })
 
   test('C with none leaves nothing flipped for a home chosen later', async () => {

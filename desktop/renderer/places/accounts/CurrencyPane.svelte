@@ -74,36 +74,36 @@
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
   {#if homeCurrency.code !== null}
     <div class="lists">
-    <Listbox
-      bind:this={costs}
-      items={answered}
-      idOf={(row) => row.id}
-      {active}
-      label={words.rows}
-      idPrefix="cost"
-      columns="minmax(0, 1fr)"
-      {onkey}
-      onactive={(id) => (chosen = id)}
-      onpick={(id) => {
-        chosen = id
-        showInLedger(id)
-      }}
-    >
-      {#snippet row(cost)}
-        <span
-          ><Day date={cost.date} />{' · '}{#if cost.start}{words.start}{' · '}{/if}<Money
-            of={cost.got}
-            code
-          />{#if cost.worth}{' '}{words.worth}{' '}<Money of={cost.worth} code />{#if cost.worth.from !== null}{' · '}<Guessed
-                >{words.rateOf}{' '}<Day date={cost.worth.from} /></Guessed
-              >{/if}{:else if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<Guessed
-              >{copy.accounts.currencies.unknown}</Guessed
-            >{/if}</span
-        >
-      {/snippet}
-    </Listbox>
-    <DayRates home={homeCurrency.code} {code} {shown} onemptied={() => costs?.focus()} />
-  </div>
+      <Listbox
+        bind:this={costs}
+        items={answered}
+        idOf={(row) => row.id}
+        {active}
+        label={words.rows}
+        idPrefix="cost"
+        columns="minmax(0, 1fr)"
+        {onkey}
+        onactive={(id) => (chosen = id)}
+        onpick={(id) => {
+          chosen = id
+          showInLedger(id)
+        }}
+      >
+        {#snippet row(cost)}
+          <span
+            ><Day date={cost.date} />{' · '}{#if cost.start}{words.start}{' · '}{/if}<Money
+              of={cost.got}
+              code
+            />{#if cost.worth}{' '}{words.worth}{' '}<Money of={cost.worth} code />{#if cost.worth.from !== null}{' · '}<Guessed
+                  >{words.rateOf}{' '}<Day date={cost.worth.from} /></Guessed
+                >{/if}{:else if cost.paid !== null}{' '}{words.for}{' '}<Money of={cost.paid} code />{/if}{#if !cost.costed}{' · '}<Guessed
+                >{copy.accounts.currencies.unknown}</Guessed
+              >{/if}</span
+          >
+        {/snippet}
+      </Listbox>
+      <DayRates home={homeCurrency.code} {code} {shown} onemptied={() => costs?.focus()} />
+    </div>
   {/if}
 </Pane>
 
