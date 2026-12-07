@@ -150,7 +150,7 @@ lightness, light / dark:
 |---|---|---|---|
 | Sidebar | 0.90 | 0.15 | The places |
 | Background | 0.99 | 0.215 | The work: rows, the card, the composer, pickers, the palette |
-| Band | 0.948 | 0.262 | Day bands, the card's foot, chips, a filled part of the composer |
+| Band | 0.948 | 0.262 | Day bands, the card's foot, chips, a text field's ground, the composer's part being typed in |
 | Selected | 0.918 | 0.30 | The selected row, the active option |
 | Rule | 0.895 | 0.312 | The line under each row |
 
@@ -210,7 +210,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Well` | A section set into what holds it, to be taken on by itself: a hard edge, faint top and left, bottom and right halfway to a control's border; no shadow | A `Fold`'s answer, each currency of the guessed rates' popover |
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
-| `Chip` | Rest, hover, focus, changing (it becomes its own editor), just saved (an accent flash, a tick), locked | The card's sentence |
+| `Chip` | Rest (the band over a 2px dotted line, as a `Field`'s text input), hover, focus, changing (it becomes its own editor, as wide as what's in it, its line solid in the accent and heavier), refused (the line red), just saved (an accent flash, a tick), locked (a dashed box, no line) | The card's sentence |
 | `Popover` | Opaque, edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label | The sidebar |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
@@ -219,18 +219,19 @@ screen that needs it, not copied until a third copy forces it out.
 | The ledger's, in `ledger/` | States | Used by |
 |---|---|---|
 | `Postings` | Shown or hidden; a balance check per currency, Copy, the transaction as text with a root per kind | The card |
-| `PathPicker` | Opens on focus at the current level; letters in order anywhere in the path; last used first; a trail you can click at every level; Create last | The composer, chips, Refile, Accounts |
+| `PathPicker` | A text input drawn as a `Field`'s, except in the composer, whose part draws it; opens on focus at the current level; letters in order anywhere in the path; last used first; a trail you can click at every level; Create last | The composer, chips, Refile, Accounts |
 | `FetchRates` | Lookup on: Fetch rates and its globe, Fetching… while a fetch waits; off: a `Fold` saying what a fetch sends and to whom, then Allow this once and Always allow, which turns lookup on first; every button disabled while a write or a fetch waits | The guessed rates' popover, a currency's day rates |
 
-**Focus** is a 2px accent ring outside the control, except a `Field`'s text input, whose own line turns solid in the accent instead. Every control has a hover state.
+**Focus** is a 2px accent ring outside the control, except a text field (a `Field`'s, a chip being changed, the path picker, a composer part), whose own line turns solid in the accent instead. The palette's search keeps neither: the cursor is always in it. Every control has a hover state.
 
 ### Writing and changing
 
 - **The composer** opens with + New or Ctrl+N as a line above the ledger's headings, which name
   the list's columns and not its parts, lifted: an accent ring, a
   New pill, Done with its Esc key. Its parts are in the order you think of them: From, Date,
-  Amount, Description, To. Each shows its word until filled; the next is underlined, dotted, with
-  its Tab key; a refused part is underlined red with two words of why. The first time, the words
+  Amount, Description, To. Each is a text field, dotted underneath, showing its word until filled; the one being typed in
+  sits on the band, its line solid in the accent; the next carries its Tab key, its line darker; a
+  refused part is underlined red with two words of why. The first time, the words
   are examples in the format to type. It knows the ledger, so it sits beside the card in
   `desktop/renderer/`, not among the parts, and its look is in its own file until it is drawn
   from them.

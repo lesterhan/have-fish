@@ -420,14 +420,6 @@
     gap: var(--space-1);
   }
 
-  .money > :global(input) {
-    inline-size: 12ch;
-  }
-
-  .day > :global(input) {
-    inline-size: 10ch;
-  }
-
   .note {
     margin: var(--space-2) 0 0;
   }
