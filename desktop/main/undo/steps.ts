@@ -18,9 +18,9 @@ import { STORED_TYPES } from '../ledger/document-types'
 import { getDocument } from '../ledger/store'
 
 /**
- * One document a step changed: what it was before (null if the step made it) and after, each
- * with the version that state has in the ledger now. Undoing or redoing rewrites a state at a
- * new version, and the version follows it.
+ * One document a step changed: what it was before (null if the step made it, unless its command
+ * names what the ledger read in its place) and after, each with the version that state has in the
+ * ledger now. Undoing or redoing rewrites a state at a new version, and the version follows it.
  */
 export type Change = {
   type: DocumentTypeName

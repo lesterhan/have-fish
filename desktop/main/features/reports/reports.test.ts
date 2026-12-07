@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { RateDoc, TransactionDoc } from '@have-fish/core/documents'
+import { failure } from '@have-fish/core/outcome'
 import { afterAll, describe, expect, test } from 'vitest'
 import type { InputOf } from '../../../shared/commands'
 import { contextFor, type Time } from '../../context'
@@ -93,7 +94,7 @@ function setup() {
   /** A rate document: typed, unless it says it was fetched. */
   const rate = (fields: Partial<RateDoc>) => ok(applyLocal(ledger, [aRate(fields)], NOW))
   /** The home currency the ledger reads, chosen as Settings chooses it. */
-  const home = (currency: string) => ok(chooseHome(ctx, { currency }))
+  const home = (currency: string | null) => ok(chooseHome(ctx, { currency }))
   /** Income of `amount` into `to` on `date`: money I didn't buy. */
   const earn = (amount: string, to: { id: string }, date: string) =>
     ok(
@@ -1502,5 +1503,112 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
     expect(answer.rates.length).toBeGreaterThan(0)
     // Measured on a quiet laptop at about 16 ms with the reading kept. Loose for a slow runner.
     expect(took).toBeLessThan(50)
+  })
+})
+
+describe('with no home currency', () => {
+  test('a week read with no home says so, and nothing else changes', () => {
+    const { account, home, spend, week } = setup()
+    home('EUR')
+    home(null)
+    const purse = account('purse', 'cash', 'EUR')
+    spend('10', 'food', '2026-10-29', purse.id)
+
+    expect(week().currency).toBeNull()
+  })
+
+  test('every spend counts nothing, saying its own money, CAD first by its day', () => {
+    const { account, home, spend, week } = setup()
+    home(null)
+    const wallet = account('wallet', 'cash', 'CAD')
+    const purse = account('purse', 'cash', 'EUR')
+    const cad = spend('4.50', 'food', '2026-10-28', wallet.id)
+    const eur = spend('10', 'food', '2026-10-29', purse.id)
+
+    expect(week().spent).toEqual([
+      {
+        id: cad,
+        category: 'food',
+        amount: '0.00',
+        mark: 'exact',
+        uncounted: { amount: '4.50', currency: 'CAD' },
+      },
+      {
+        id: eur,
+        category: 'food',
+        amount: '0.00',
+        mark: 'exact',
+        uncounted: { amount: '10.00', currency: 'EUR' },
+      },
+    ])
+  })
+
+  test('a rate written for the spend before none was chosen converts nothing', () => {
+    const { ctx, account, home, spend, week } = setup()
+    const purse = account('purse', 'cash', 'EUR')
+    const id = spend('10', 'food', '2026-10-29', purse.id)
+    ok(writeRate(ctx, { date: '2026-10-29', currency: 'EUR', rate: '1.4' }))
+    home(null)
+
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '0.00',
+        mark: 'exact',
+        uncounted: { amount: '10.00', currency: 'EUR' },
+      },
+    ])
+  })
+
+  test('asking twice reads the setting and the week, and no history or rates', () => {
+    const { account, home, spend, week } = setup()
+    home(null)
+    const purse = account('purse', 'cash', 'EUR')
+    spend('10', 'food', '2026-10-29', purse.id)
+    week()
+
+    const ran = recorded(() => week())
+
+    expect(ran).toHaveLength(2)
+    expect(ran[0]?.sql).toContain('settings')
+    expect(ran[1]?.sql).toContain('between')
+  })
+
+  test('an exchange costs nothing', () => {
+    const { account, exchange, home, costs } = setup()
+    home(null)
+    const chequing = account('chequing', 'bank', 'CAD', '1000')
+    const purse = account('cash:eur', 'cash', 'EUR')
+    exchange('2026-10-26', chequing, '200.00', purse, '150.00')
+
+    expect(costs('2026-10-27')).toEqual({ costs: [] })
+  })
+
+  test('an exchange has no cost rows', () => {
+    const { account, exchange, home, costRows } = setup()
+    home(null)
+    const chequing = account('chequing', 'bank', 'CAD', '1000')
+    const purse = account('cash:eur', 'cash', 'EUR')
+    exchange('2026-10-26', chequing, '200.00', purse, '150.00')
+
+    expect(costRows('EUR', '2026-10-27')).toEqual({ rows: [] })
+  })
+
+  test('a rate held for a day is not listed, and the day is not a gap', () => {
+    const { home, dayRates, rate } = setup()
+    rate({ date: '2026-10-29', from: 'EUR', to: 'CAD', rate: '0.7' })
+    home(null)
+
+    expect(dayRates('EUR')).toEqual({ rates: [] })
+  })
+
+  test('a code that is no currency is still refused before the home is read', () => {
+    const { home, ledger } = setup()
+    home(null)
+
+    expect(dayRatesIn(ledger.db, { currency: 'XYZ', date: '2026-12-31' })).toEqual(
+      failure('UNSUPPORTED_CURRENCY', { currency: 'XYZ' }),
+    )
   })
 })

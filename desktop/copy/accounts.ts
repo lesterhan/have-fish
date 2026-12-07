@@ -10,6 +10,8 @@ export const accounts = {
   currencies: {
     label: 'Currencies',
     home: (code: string) => `${code} is your home currency`,
+    /** Under its head while the ledger has no home currency. */
+    noHome: 'No home currency: choose one in Settings to see what each cost',
     held: (code: string, figure: string, count: number) =>
       `${code} · ${figure} across ${count} ${count === 1 ? 'account' : 'accounts'}`,
     owed: (code: string, figure: string, count: number) =>

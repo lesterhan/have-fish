@@ -58,6 +58,7 @@ const codes: { [C in FailureCode]: string } = {
 
   // Only a bug reaches these.
   COMMAND_UNKNOWN: TRY_AGAIN,
+  HOME_NOT_CHOSEN: TRY_AGAIN,
   INPUT_MALFORMED: TRY_AGAIN,
   ORIGIN_CHANGED: TRY_AGAIN,
   RATE_ID_MISMATCH: TRY_AGAIN,

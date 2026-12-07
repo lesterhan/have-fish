@@ -51,8 +51,9 @@ function rateDocOf(
  * write that changes one.
  */
 export function writeRate(ctx: Context, input: InputOf<'rate.write'>): Outcome<{ id: string }> {
-  const now = ctx.now()
   const home = homeCurrencyIn(ctx.ledger.db)
+  if (home === null) return failure('HOME_NOT_CHOSEN')
+  const now = ctx.now()
   const doc = rateDocOf(ctx, input, now, home)
   const { applied, changes } = applyKeeping(ctx, [doc], now, [doc])
   record(ctx, { action: 'writeRate', currency: input.currency, date: input.date }, changes)
@@ -80,8 +81,9 @@ export function writeAllRates(
   ctx: Context,
   input: InputOf<'rate.writeAll'>,
 ): Outcome<{ ids: string[] }> {
-  const now = ctx.now()
   const home = homeCurrencyIn(ctx.ledger.db)
+  if (home === null) return failure('HOME_NOT_CHOSEN')
+  const now = ctx.now()
   const docs = input.rates.map((one) => rateDocOf(ctx, one, now, home))
   const { applied, changes } = applyKeeping(ctx, docs, now, docs)
   record(ctx, { action: 'writeAllRates', count: docs.length }, changes)
@@ -94,6 +96,8 @@ export async function fetchRates(
   input: InputOf<'rate.fetch'>,
 ): Promise<Outcome<{ ids: string[]; fetched: Fetched[]; missed: Missed[] }>> {
   const home = homeCurrencyIn(ctx.ledger.db)
+  // No home to hold a rate against: refused before anything is checked or sent.
+  if (home === null) return failure('HOME_NOT_CHOSEN')
   // Checked before anything is sent: each day and code goes into the request.
   for (const day of input.days) {
     if (!isCalendarDate(day.date)) return failure('DATE_INVALID', { date: day.date })
