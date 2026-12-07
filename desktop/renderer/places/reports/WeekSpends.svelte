@@ -38,8 +38,9 @@
   let list: SpendList
   let card: SpendCard | undefined = $state()
 
+  /** How its amounts read; none with no home, where there is nothing to flip to. */
   const reading = $derived(
-    report === null
+    report === null || report.currency === null
       ? undefined
       : {
           inHome,
@@ -81,7 +82,7 @@
 
   /** C, the heading or the menu: the list's amounts as paid, or in the home currency. */
   export function flipAmounts() {
-    inHome = !inHome
+    if (reading !== undefined) inHome = !inHome
   }
 
   /** P from the menu: the open spend's postings, shown or hidden. */

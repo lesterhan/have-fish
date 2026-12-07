@@ -36,7 +36,8 @@
       Compared,
       'total' | 'before' | 'mark' | 'beforeMark' | 'uncounted' | 'beforeUncounted'
     >
-    currency: string
+    /** The home currency the figures count in; null with none, where nothing is counted. */
+    currency: string | null
     /** This week's headings, or another week's. */
     thisWeek: boolean
     selectedKey: string | null
@@ -154,10 +155,10 @@
   uncounted: readonly Uncounted[],
   at: GuessedFigure
 )}
-  {#if cents === null}
+  {@const parts = cents === null ? null : figureOf(cents, uncounted, currency)}
+  {#if parts === null}
     {copy.reports.tree.dash}
   {:else}
-    {@const parts = figureOf(cents, uncounted, currency)}
     {#snippet amount()}
       {#if parts.counted !== null}<Money of={parts.counted} />{/if}
       {@render under(parts.uncounted)}
@@ -175,8 +176,10 @@
   {@const changeMark = changeMarkOf(mark, beforeMark)}
   {#snippet changeText()}
     {#if moved.counted !== null}
-      {#if moved.counted.cents > 0}<Money of={moneyOf(moved.counted.cents, currency)} />{' '}{copy
-          .reports.tree.change[moved.counted.way]}{:else}{copy.reports.tree.change.same}{/if}
+      {#if moved.counted.cents > 0 && currency !== null}<Money
+          of={moneyOf(moved.counted.cents, currency)}
+        />{' '}{copy.reports.tree.change[moved.counted.way]}{:else}{copy.reports.tree.change
+          .same}{/if}
     {/if}
     {@render under(moved.uncounted)}
   {/snippet}

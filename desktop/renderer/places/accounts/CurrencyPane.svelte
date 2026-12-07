@@ -2,6 +2,7 @@
   // The arrivals the picked currency's cost comes from, beside the list: each with its day, what
   // arrived and what it cost or was worth, marked where that is a guess. A click or Enter on one
   // shows its transaction in the Ledger. Under them, the rates the ledger holds for it, by day.
+  // With no home currency, only its code.
   import { copy } from '../../../copy'
   import type { CostRowWire } from '../../../shared/commands'
   import { todayIn } from '../../format'
@@ -66,12 +67,13 @@
 </script>
 
 <Pane label={words.label} {open} back={words.back} {onback} fill>
-  {#snippet title()}{line.currency}{' · '}<Guessed when={line.borrowed === true}
-      >{costWords(line, homeCurrency.code)}</Guessed
-    >{/snippet}
+  {#snippet title()}{line.currency}{#if homeCurrency.code !== null}{' · '}<Guessed
+          when={line.borrowed === true}>{costWords(line, homeCurrency.code)}</Guessed
+        >{/if}{/snippet}
 
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
-  <div class="lists">
+  {#if homeCurrency.code !== null}
+    <div class="lists">
     <Listbox
       bind:this={costs}
       items={answered}
@@ -100,8 +102,9 @@
         >
       {/snippet}
     </Listbox>
-    <DayRates {code} {shown} onemptied={() => costs?.focus()} />
+    <DayRates home={homeCurrency.code} {code} {shown} onemptied={() => costs?.focus()} />
   </div>
+  {/if}
 </Pane>
 
 <style>

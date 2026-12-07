@@ -48,13 +48,15 @@
     error = null
   }
 
-  /** Sends the pick; a refusal says why in the notice, and puts the select back. */
+  /** Sends the pick, None as null; a refusal says why in the notice, and puts the select back. */
   async function choose(event: Event & { currentTarget: HTMLSelectElement }) {
     const picked = event.currentTarget.value
-    const asked = await window.haveFish.invoke('home.choose', { currency: picked })
+    const asked = await window.haveFish.invoke('home.choose', {
+      currency: picked === '' ? null : picked,
+    })
     if (!asked.ok) {
       error = wordsFor(asked)
-      if (picker !== undefined) picker.value = homeCurrency.code
+      if (picker !== undefined) picker.value = homeCurrency.code ?? ''
       return
     }
     error = null
@@ -82,16 +84,19 @@
     {#if error}<Notice words={error} ondismiss={dismiss} />{/if}
   </div>
   <Field id="settings-home" label={copy.settings.home}>
-    {#snippet note()}{copy.settings.homeNote}{/snippet}
+    {#snippet note()}{homeCurrency.code === null
+        ? copy.settings.noneNote
+        : copy.settings.homeNote}{/snippet}
     {#snippet children(describedby)}
       <select
         id="settings-home"
         name="home"
-        value={homeCurrency.code}
+        value={homeCurrency.code ?? ''}
         onchange={choose}
         aria-describedby={describedby}
         bind:this={picker}
       >
+        <option value="">{copy.settings.none}</option>
         {#each CURRENCIES as code (code)}
           <option value={code}>{code}</option>
         {/each}

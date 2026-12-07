@@ -1,21 +1,34 @@
 // The home currency, chosen in the built app: Settings' list of every currency, Reports totalling
 // in it, and every amount saying a code only when it isn't the ledger's home.
+//
+// With none, every amount says its code, and nothing converts: the week's figures and the header
+// say each currency apart, the spends beside the tree are what I paid, and Currencies says why.
 
+import { CURRENCIES } from '@have-fish/core/currencies'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
   aHome,
+  BEHIND,
+  CURRENCIES_PANEL,
+  CURRENCY_PANE,
+  chooseCurrencies,
   chooseHome,
+  currencyTitle,
   descriptionOf,
   fromWallet,
   goTo,
   launch,
+  listedCurrencies,
   openChip,
   openSpend,
   PANE,
+  REPORT_TREE,
+  reportSums,
   reportTree,
   spendCells,
+  treeRow,
 } from './app'
 
 /** 10 EUR from purse and 4.50 from a CAD wallet, today, the window at 1440 by 900. */
@@ -27,6 +40,19 @@ async function aWeekInTwoCurrencies(): Promise<Page> {
   return page
 }
 
+/** The week in two currencies, with None chosen in Settings, back on the Ledger. */
+async function aWeekWithNoHome(): Promise<Page> {
+  const page = await aWeekInTwoCurrencies()
+  await chooseHome(page, null)
+  return page
+}
+
+/** Ctrl+Z with the Ledger's list holding the cursor. */
+async function undoInTheLedger(page: Page): Promise<void> {
+  await page.locator('ol[aria-label=Ledger]').focus()
+  await page.keyboard.press('Control+z')
+}
+
 /** The Home currency select on Settings. */
 const pickerOn = (page: Page) => page.getByRole('combobox', { name: copy.settings.home })
 
@@ -35,6 +61,9 @@ const amountsOnTheLedger = (page: Page) =>
   spendCells(page.locator('ol[aria-label=Ledger] [role=option]')).then((all) =>
     all.map(([, , amount]) => amount ?? ''),
   )
+
+/** The week's tree with no home: nothing counted, each spend in its own currency. */
+const NO_HOME_TREE = ['Unsorted | 4.50 CAD + 10.00 EUR | – | + 4.50 CAD + 10.00 EUR']
 
 describe('the home currency, chosen in Settings', () => {
   test('a fresh home holds CAD', async () => {
@@ -82,8 +111,7 @@ describe('the home currency, chosen in Settings', () => {
     const page = await aWeekInTwoCurrencies()
     await chooseHome(page, 'EUR')
 
-    await page.locator('ol[aria-label=Ledger]').focus()
-    await page.keyboard.press('Control+z')
+    await undoInTheLedger(page)
     await goTo(page, 'Settings')
 
     await expect.poll(() => pickerOn(page).inputValue()).toBe('CAD')
@@ -92,8 +120,7 @@ describe('the home currency, chosen in Settings', () => {
   test('after the undo, the week counts the CAD spend again', async () => {
     const page = await aWeekInTwoCurrencies()
     await chooseHome(page, 'EUR')
-    await page.locator('ol[aria-label=Ledger]').focus()
-    await page.keyboard.press('Control+z')
+    await undoInTheLedger(page)
 
     await goTo(page, 'Reports')
 
@@ -127,5 +154,172 @@ describe('the home currency, chosen in Settings', () => {
     await page.press(`${PANE} input[name=amount]`, 'Enter')
 
     await expect.poll(() => amountsOnTheLedger(page)).toEqual(['4.50 CAD', '10.00'])
+  })
+})
+
+describe('no home currency', () => {
+  test('None is the first option, above the codes', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Settings')
+
+    await expect
+      .poll(() => page.locator('option').allTextContents())
+      .toEqual([copy.settings.none, ...CURRENCIES])
+  })
+
+  test('Settings holds None after the pick', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => pickerOn(page).inputValue()).toBe('')
+  })
+
+  test('None is in the ledger, and read again after a restart', async () => {
+    const home = aHome()
+    const first = await launch(home)
+    await chooseHome(first.page, null)
+    await first.quit()
+
+    const { page } = await launch(home)
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => pickerOn(page).inputValue()).toBe('')
+  })
+
+  test('Settings says what none does', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => descriptionOf(pickerOn(page))).toBe(copy.settings.noneNote)
+  })
+
+  test('the week counts nothing, each spend in its own currency', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Reports')
+
+    await expect.poll(() => reportTree(page)).toEqual(NO_HOME_TREE)
+  })
+
+  test('the header counts nothing, each spend in its own currency', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Reports')
+
+    await expect
+      .poll(() => reportSums(page))
+      .toBe('Spent 4.50 CAD + 10.00 EUR, against – last week')
+  })
+
+  test('no figure is marked, and none opens a guessed rate', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual(NO_HOME_TREE)
+
+    await expect.poll(() => page.locator('[data-guessed]').count()).toBe(0)
+  })
+
+  test('Ctrl+Z after None puts CAD back in Settings', async () => {
+    const page = await aWeekInTwoCurrencies()
+    await chooseHome(page, null)
+    await undoInTheLedger(page)
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => pickerOn(page).inputValue()).toBe('CAD')
+  })
+
+  test('after undoing None, the week counts the CAD spend again', async () => {
+    const page = await aWeekInTwoCurrencies()
+    await chooseHome(page, null)
+    await undoInTheLedger(page)
+
+    await goTo(page, 'Reports')
+
+    await expect
+      .poll(() => reportTree(page))
+      .toEqual(['Unsorted | 4.50 + 10.00 EUR | – | 4.50 more + 10.00 EUR'])
+  })
+
+  test('the Ledger says every code', async () => {
+    const page = await aWeekWithNoHome()
+
+    await expect.poll(() => amountsOnTheLedger(page)).toEqual(['4.50 CAD', '10.00 EUR'])
+  })
+
+  test('the spends list has no Amount toggle', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Reports')
+    await expect.poll(() => reportTree(page)).toEqual(NO_HOME_TREE)
+
+    await expect.poll(() => page.locator('[data-headings] button').count()).toBe(0)
+  })
+
+  test('the spends beside the tree are what I paid', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Reports')
+
+    const amounts = await spendCells(page.locator(`${BEHIND} [role=option]`)).then((all) =>
+      all.map(([, , amount]) => amount ?? '').sort(),
+    )
+
+    expect(amounts).toEqual(['10.00 EUR', '4.50 CAD'])
+  })
+
+  test('C with none leaves nothing flipped for a home chosen later', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Reports')
+    const row = treeRow(page, 'Unsorted')
+    await row.click()
+    await expect.poll(() => row.getAttribute('aria-selected')).toBe('true')
+    await page.locator(REPORT_TREE).focus()
+    await page.keyboard.press('c')
+    await chooseHome(page, 'CAD')
+    await goTo(page, 'Reports')
+
+    await expect
+      .poll(() => page.getByRole('button', { name: copy.reports.spends.asPaid }).count())
+      .toBe(1)
+  })
+
+  test('Currencies says why under its head', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+
+    await expect
+      .poll(() => page.locator(CURRENCIES_PANEL).getByText(copy.accounts.currencies.noHome).count())
+      .toBe(1)
+  })
+
+  test('each currency I hold has a line, with no cost', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+
+    await expect
+      .poll(() => listedCurrencies(page).allInnerTexts())
+      .toEqual(['CAD · 4.50 owed across 1 account', 'EUR · 10.00 owed across 1 account'])
+  })
+
+  test('a currency’s pane says its code alone', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+
+    await expect.poll(() => currencyTitle(page).innerText()).toBe('CAD')
+  })
+
+  test('a currency’s pane has no day rates', async () => {
+    const page = await aWeekWithNoHome()
+    await goTo(page, 'Accounts')
+    await chooseCurrencies(page)
+    await expect.poll(() => currencyTitle(page).innerText()).toBe('CAD')
+
+    await expect
+      .poll(() =>
+        page
+          .locator(CURRENCY_PANE)
+          .getByText(copy.accounts.currencies.rates.label, { exact: true })
+          .count(),
+      )
+      .toBe(0)
   })
 })

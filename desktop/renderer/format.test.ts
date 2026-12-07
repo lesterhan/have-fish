@@ -28,6 +28,14 @@ describe('money', () => {
     expect(money('4.50', 'CAD')).toBe('4.50')
   })
 
+  test('with no home, an amount says its code', () => {
+    expect(money('4.50', 'CAD', { home: null })).toBe('4.50 CAD')
+  })
+
+  test('with no home, a part says every code', () => {
+    expect(moneyParts('4.50', 'CAD', { home: null }).code).toBe('CAD')
+  })
+
   test('a true minus', () => {
     expect(money('-32.69', 'CAD')).toBe('−32.69')
     expect(money('-1500.00', 'KRW')).toBe('−1,500 KRW')

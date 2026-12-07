@@ -29,10 +29,13 @@ export type CurrencyLine = {
   borrowed?: true
 }
 
-/** Each currency but home my accounts hold, netted across them, by code, with its rate. */
+/**
+ * Each currency but home my accounts hold, netted across them, by code, with its rate; every one
+ * with no home.
+ */
 export function currencyLines(
   accounts: readonly ListedAccount[],
-  home: string,
+  home: string | null,
   costs: readonly HeldCostWire[],
 ): CurrencyLine[] {
   const nets = new Map<string, { cents: number; count: number }>()

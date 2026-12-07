@@ -94,6 +94,19 @@ describe('currencyLines', () => {
     expect(lines).toEqual([])
   })
 
+  test('with no home, every currency held has a line, CAD included', () => {
+    const lines = currencyLines(
+      [account('chequing', 'CAD', '120.00'), account('cash:eur', 'EUR', '130.00')],
+      null,
+      [],
+    )
+
+    expect(lines).toEqual([
+      { currency: 'CAD', cents: 12000, owed: false, count: 1, rate: null },
+      { currency: 'EUR', cents: 13000, owed: false, count: 1, rate: null },
+    ])
+  })
+
   test('lines go by code, whatever order the accounts come in', () => {
     const lines = currencyLines(
       [

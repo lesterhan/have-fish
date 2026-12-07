@@ -519,10 +519,12 @@ export async function fromWallet(
   await expect.poll(() => rows(page)).toHaveLength(before + 1)
 }
 
-/** `code` picked as the home currency in Settings, then back to the Ledger. */
-export async function chooseHome(page: Page, code: string): Promise<void> {
+/** `code` picked as the home currency in Settings, None for null, then back to the Ledger. */
+export async function chooseHome(page: Page, code: string | null): Promise<void> {
   await goTo(page, 'Settings')
-  await page.getByRole('combobox', { name: copy.settings.home }).selectOption(code)
+  await page
+    .getByRole('combobox', { name: copy.settings.home })
+    .selectOption(code === null ? { label: copy.settings.none } : code)
   // Main's own answer, not the select's value: selectOption sets that before it returns.
   await expect.poll(() => keptHome(page)).toBe(code)
   await goTo(page, 'Ledger')
@@ -531,12 +533,12 @@ export async function chooseHome(page: Page, code: string): Promise<void> {
 /** What main answers `home.get` now, asked through the page's bridge as the window asks it. */
 const keptHome = (page: Page) =>
   page.evaluate(async () => {
-    type Answer = { ok: boolean; value?: { currency?: string } }
+    type Answer = { ok: boolean; value?: { currency?: string | null } }
     const { haveFish } = window as unknown as {
       haveFish: { invoke(name: string, input: unknown): Promise<Answer> }
     }
     const asked = await haveFish.invoke('home.get', {})
-    return asked.ok ? (asked.value?.currency ?? '') : ''
+    return asked.ok ? asked.value?.currency : ''
   })
 
 /** A rate typed for `date` through the page's bridge: one of `currency` is `rate` of home. */
