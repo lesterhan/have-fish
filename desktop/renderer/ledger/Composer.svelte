@@ -311,7 +311,6 @@
       <span
         class="part"
         data-part={name}
-        class:filled={values[name].trim() !== ''}
         class:active={active === name}
         class:next={marked === name}
         class:refused={error?.part === name}
