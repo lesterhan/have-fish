@@ -14,6 +14,7 @@ import {
 } from '@have-fish/core/spending'
 import { copy } from '../../../copy'
 import type {
+  Fetched,
   Guess,
   InputOf,
   ListedTransaction,
@@ -158,26 +159,86 @@ export type Fixing = { lines: Guess[]; days: AskedDay[] }
 /** One day and currency a fetch asks for. */
 export type AskedDay = InputOf<'rate.fetch'>['days'][number]
 
-/** What a line's save came to: on its way, saved, or refused and why. */
-export type LineOutcome = 'sending' | 'saved' | { refused: string }
+/** A line a call filled: the rate it wrote, and the note under the field that says how. */
+export type Fill = { rate: string; note: string }
 
-/** The keys of the lines saved here, from each line's outcome. */
+/** The lines a call filled, by key. */
+export type Fills = Readonly<Record<string, Fill>>
+
+/** What a line's save came to: on its way, saved, refused and why, or filled by a call. */
+export type LineOutcome = 'sending' | 'saved' | { refused: string } | Fill
+
+/** Whether an outcome is a call's fill. */
+const isFill = (one: LineOutcome | undefined): one is Fill =>
+  typeof one === 'object' && 'rate' in one
+
+/** A line's refusal, if it was refused; null while it waits, once saved or filled, or untried. */
+export const refusalOf = (one: LineOutcome | undefined): string | null =>
+  typeof one === 'object' && 'refused' in one ? one.refused : null
+
+/** The keys of the lines saved here, typed or filled, from each line's outcome. */
 export const savedKeysOf = (outcomes: Readonly<Record<string, LineOutcome>>): Set<string> =>
-  new Set(Object.keys(outcomes).filter((key) => outcomes[key] === 'saved'))
+  new Set(Object.keys(outcomes).filter((key) => outcomes[key] === 'saved' || isFill(outcomes[key])))
+
+/** The note under a saved line: Saved ✓, or how a call filled it; null for any other line. */
+export function noteOf(one: LineOutcome | undefined): string | null {
+  if (one === 'saved') return copy.reports.guesses.saved
+  return isFill(one) ? one.note : null
+}
+
+/** The rate a call filled a line with, or null where none did. */
+export const filledRate = (one: LineOutcome | undefined): string | null =>
+  isFill(one) ? one.rate : null
+
+/** The note under a fetched line: Fetched ✓, or the day its rate is of; Use it's says saved. */
+function fetchedNote(one: Fetched, how: 'fetch' | 'use', today: string): string {
+  const words = copy.reports.guesses
+  const of = day(one.published, today)
+  if (how === 'use') return words.savedFrom(of)
+  return one.published === one.date ? words.fetched : words.fetchedOf(of)
+}
+
+/** The lines a fetch or Use it filled, by key: each rate as it came, and its note. */
+export function fetchedFills(
+  rates: readonly Fetched[],
+  how: 'fetch' | 'use',
+  today: string,
+): Fills {
+  return Object.fromEntries(
+    rates.map((one) => [guessKey(one), { rate: one.rate, note: fetchedNote(one, how, today) }]),
+  )
+}
+
+/** The borrowed lines Use nearest filled, by key: each at the rate it used, saved from its day. */
+export function nearestFills(lines: readonly Guess[], today: string): Fills {
+  const { savedFrom } = copy.reports.guesses
+  return Object.fromEntries(
+    lines.flatMap((line) =>
+      line.from === null
+        ? []
+        : [[guessKey(line), { rate: line.from.rate, note: savedFrom(day(line.from.date, today)) }]],
+    ),
+  )
+}
 
 /** The lines not saved here: what a fetch or Use nearest may still fill. */
 export const unsavedLines = (lines: readonly Guess[], saved: ReadonlySet<string>): Guess[] =>
   lines.filter((line) => !saved.has(guessKey(line)))
 
-/** The days a guessed line stands for: a missing currency's every day, a borrowed one its own. */
-export function lineDays(line: Guess, days: readonly AskedDay[]): AskedDay[] {
-  if (line.from !== null) return [{ date: line.date, currency: line.currency }]
+/** A popover's line: a guessed one, or a missing currency's day split off as a line alone. */
+export type DayLine = Guess & { alone?: true }
+
+/** The days a line stands for: a missing currency's every day, any other line its own. */
+export function lineDays(line: DayLine, days: readonly AskedDay[]): AskedDay[] {
+  if (line.from !== null || line.alone === true) {
+    return [{ date: line.date, currency: line.currency }]
+  }
   return days.filter((one) => one.currency === line.currency)
 }
 
 /** The missed days one line has, from what a fetch left: none before one has answered. */
 export function missedOn(
-  line: Guess,
+  line: DayLine,
   left: readonly Missed[] | null,
   days: readonly AskedDay[],
 ): Missed[] {
@@ -194,7 +255,7 @@ export function daysToAsk(left: readonly Missed[] | null, days: readonly AskedDa
 export function fetchDays(
   left: readonly Missed[] | null,
   days: readonly AskedDay[],
-  lines: readonly Guess[],
+  lines: readonly DayLine[],
   saved: ReadonlySet<string>,
 ): AskedDay[] {
   const kept = lines.filter((line) => saved.has(guessKey(line)))
@@ -202,16 +263,17 @@ export function fetchDays(
   return daysToAsk(left, days).filter((one) => !done.has(guessKey(one)))
 }
 
-/** The lines shown: every one before a fetch, then those it missed and those saved here. */
-export function askingLines(
+/** The lines shown: each as guessed, but a missing currency a call filled a day of, a day each. */
+export function linesShown(
   lines: readonly Guess[],
-  left: readonly Missed[] | null,
   days: readonly AskedDay[],
-  saved: ReadonlySet<string> = new Set(),
-): Guess[] {
-  return left === null
-    ? [...lines]
-    : lines.filter((one) => saved.has(guessKey(one)) || missedOn(one, left, days).length > 0)
+  filled: ReadonlySet<string>,
+): DayLine[] {
+  return lines.flatMap((line) => {
+    const own = lineDays(line, days)
+    if (line.from !== null || !own.some((one) => filled.has(guessKey(one)))) return [line]
+    return own.map((one): DayLine => ({ ...one, from: null, alone: true }))
+  })
 }
 
 /** The line the cursor goes to after key saved: the next not saved, from the first again. */

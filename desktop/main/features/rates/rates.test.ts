@@ -1055,6 +1055,7 @@ describe('fetching rates', () => {
       ok: true,
       value: {
         ids: [],
+        fetched: [],
         missed: [{ date: '2026-11-05', currency: 'JPY', why: 'none', offer: null }],
       },
     })
@@ -1278,6 +1279,7 @@ describe('a fetch that missed', () => {
       ok: true,
       value: {
         ids: [],
+        fetched: [],
         missed: [
           { date: '2026-11-05', currency: 'GBP', why: 'RATES_NOT_FETCHED', offer: null },
           { date: '2026-11-05', currency: 'JPY', why: 'RATES_NOT_FETCHED', offer: null },
@@ -1655,6 +1657,7 @@ describe('fetching through the edge', () => {
       ok: true,
       value: {
         ids: [rateId({ date: '2026-11-05', from: 'JPY', to: 'CAD', origin: SYSTEM })],
+        fetched: [{ date: '2026-11-05', currency: 'JPY', rate: '0.0091', published: '2026-11-05' }],
         missed: [],
       },
     })
@@ -1685,5 +1688,69 @@ describe('fetching through the edge', () => {
     await runCommand(ctx, 'rate.fetch', { days: [day('2026-11-05')] }, log)
 
     expect(error).toEqual([])
+  })
+})
+
+describe('the rates a fetch answers it wrote', () => {
+  test('a day fetched answers its rate, one of its currency in home, published that day', async () => {
+    const { ctx } = setup({ JPY: [{ date: '2026-11-05', rate: '0.0091' }] })
+
+    const { fetched } = ok(await fetchRates(ctx, { days: [day('2026-11-05')] }))
+
+    expect(fetched).toEqual([
+      { date: '2026-11-05', currency: 'JPY', rate: '0.0091', published: '2026-11-05' },
+    ])
+  })
+
+  test('a Saturday answers the rate published the Friday before, and that Friday', async () => {
+    const { ctx } = setup({ JPY: [{ date: '2026-11-06', rate: '0.0092' }] })
+
+    const { fetched } = ok(await fetchRates(ctx, { days: [day('2026-11-07')] }))
+
+    expect(fetched).toEqual([
+      { date: '2026-11-07', currency: 'JPY', rate: '0.0092', published: '2026-11-06' },
+    ])
+  })
+
+  test('with last, the offer’s day answers the older rate and the day it was published', async () => {
+    const { ctx } = setup({ JPY: [{ date: '2022-02-28', rate: '0.0091' }] }, { JPY: '2022-02-28' })
+
+    const { fetched } = ok(await fetchRates(ctx, { days: [day('2026-11-05')], last: true }))
+
+    expect(fetched).toEqual([
+      { date: '2026-11-05', currency: 'JPY', rate: '0.0091', published: '2022-02-28' },
+    ])
+  })
+
+  test('a day missed is not among them', async () => {
+    const { ctx } = setup({ JPY: [{ date: '2026-11-05', rate: '0.0091' }], GBP: null })
+
+    const { fetched } = ok(
+      await fetchRates(ctx, { days: [day('2026-11-05'), day('2026-11-05', 'GBP')] }),
+    )
+
+    expect(fetched.map((one) => `${one.date} ${one.currency}`)).toEqual(['2026-11-05 JPY'])
+  })
+
+  test('they come in the order the days did, across currencies, as the ids do', async () => {
+    const { ctx } = setup({
+      GBP: [
+        { date: '2026-11-03', rate: '1.71' },
+        { date: '2026-11-05', rate: '1.72' },
+      ],
+      JPY: [{ date: '2026-11-03', rate: '0.0091' }],
+    })
+
+    const { fetched } = ok(
+      await fetchRates(ctx, {
+        days: [day('2026-11-05', 'GBP'), day('2026-11-03'), day('2026-11-03', 'GBP')],
+      }),
+    )
+
+    expect(fetched.map((one) => `${one.date} ${one.currency}`)).toEqual([
+      '2026-11-05 GBP',
+      '2026-11-03 JPY',
+      '2026-11-03 GBP',
+    ])
   })
 })

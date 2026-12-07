@@ -1,9 +1,9 @@
 <script lang="ts">
   // The lines an amount guessed, each a GuessLine in its Well: Enter or leaving a field saves its
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
-  // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved. A
-  // fetch keeps the lines it missed, each with its reason.
-  import { onDestroy, onMount, tick } from 'svelte'
+  // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
+  // fills each line it wrote, and a line it missed keeps its reason.
+  import { onDestroy, tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
@@ -16,10 +16,13 @@
   import { lineSaves } from './lineSaves.svelte'
   import {
     allSaved,
-    askingLines,
     fetchDays,
+    fetchedFills,
+    type Fills,
     guessKey,
     leftAfterOffer,
+    linesShown,
+    nearestFills,
     nearestOf,
     offerOf,
     rateOf,
@@ -44,24 +47,20 @@
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
   let fetcher = $state<FetchRates>()
+  let list = $state<GuessLines>()
   /** Every day a fetch missed, each once, or null before one has answered. */
   let left = $state<Missed[] | null>(null)
-  let layer: HTMLElement | undefined
-  // Set as it goes: a write's answer that comes back now has no popover to close.
+  // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
   const savedKeys = $derived(savedKeysOf(saves.outcomes))
 
-  /** The lines shown: every one before a fetch, then those it missed and those saved here. */
-  const shown = $derived(askingLines(lines, left, days, savedKeys))
+  /** The lines shown: each as guessed, a missing currency a line a day once a call filled one. */
+  const shown = $derived(linesShown(lines, days, saves.filledKeys))
 
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
 
-  // The first field takes the cursor, so Enter writes without a click.
-  onMount(() => {
-    layer?.querySelector<HTMLInputElement>('input')?.focus()
-  })
   onDestroy(() => {
     gone = true
   })
@@ -70,7 +69,7 @@
   async function send<T>(
     key: string,
     call: () => Promise<Wire<T>> | null,
-    rest?: (value: T) => Missed[],
+    took: (value: T) => { fills: Fills; missed: Missed[] | null },
   ): Promise<void> {
     await saves.queued(async () => {
       const asked = call()
@@ -81,33 +80,21 @@
       if (!answered.ok) {
         saving = false
         saves.refuse(key, wordsFor(answered))
-        // Disabled while it waited, Allow lost the cursor: a refusal gives it back, so Esc closes.
-        if (rest !== undefined) {
-          await tick()
-          fetcher?.focus()
-        }
+        // Disabled while it waited, its button lost the cursor: a refusal gives it to Fetch.
+        await tick()
+        fetcher?.focus()
         return
       }
-      saves.clearRefusals()
-      const kept = rest === undefined ? [] : rest(answered.value)
-      if (kept.length === 0) {
-        saving = false
-        close(true)
-        return
-      }
-      left = kept
-      await tick()
-      layer?.querySelector<HTMLInputElement>('input')?.focus()
+      const { fills, missed } = took(answered.value)
+      left = missed ?? left
+      await list?.settle(fills)
       saving = false
     })
   }
 
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
-    for (const line of shown) {
-      const input = document.getElementById(`guess-${guessKey(line)}`)
-      if (input instanceof HTMLInputElement) void saves.save(line, input.value)
-    }
+    for (const line of shown) void saves.save(line, list?.typed(guessKey(line)) ?? '')
     onclose(back)
   }
 
@@ -115,15 +102,21 @@
   async function useNearest(): Promise<void> {
     const [first] = nearest
     if (first === undefined) return
-    await send(guessKey(first), () => {
-      if (nearest.length === 0) return null
-      return window.haveFish.invoke('rate.writeAll', { rates: nearest })
-    })
+    let fills: Fills = {}
+    await send(
+      guessKey(first),
+      () => {
+        if (nearest.length === 0) return null
+        fills = nearestFills(unsavedLines(shown, savedKeys), today)
+        return window.haveFish.invoke('rate.writeAll', { rates: nearest })
+      },
+      () => ({ fills, missed: null }),
+    )
   }
 
   /** Allow this once: the published rate for every guessed day behind the amount, fetched now. */
   async function fetchOnce(): Promise<void> {
-    const [first] = shown
+    const [first] = unsavedLines(shown, savedKeys)
     if (first === undefined) return
     await send(
       guessKey(first),
@@ -131,7 +124,7 @@
         const ask = { days: fetchDays(left, days, shown, savedKeys) }
         return ask.days.length === 0 ? null : window.haveFish.invoke('rate.fetch', ask)
       },
-      (v) => v.missed,
+      (value) => ({ fills: fetchedFills(value.fetched, 'fetch', today), missed: value.missed }),
     )
   }
 
@@ -142,7 +135,10 @@
     await send(
       guessKey(line),
       () => window.haveFish.invoke('rate.fetch', { days: offered, last: true }),
-      (value) => leftAfterOffer(left ?? [], offered, value.missed),
+      (value) => ({
+        fills: fetchedFills(value.fetched, 'use', today),
+        missed: leftAfterOffer(left ?? [], offered, value.missed),
+      }),
     )
   }
 </script>
@@ -152,13 +148,13 @@
   role="dialog"
   aria-label={copy.reports.guesses.label}
   tabindex="-1"
-  bind:this={layer}
   use:floating={anchor}
   use:dismiss={{ waiting: () => saving, onclose: close, oncancel: () => saves.cancel() }}
 >
   <Popover>
     <div class="body">
       <GuessLines
+        bind:this={list}
         {shown}
         saved={savedKeys}
         {left}

@@ -566,13 +566,13 @@ export const descriptionOf = (control: Locator) =>
       .trim()
   })
 
-/** What the stand-in answers for a currency: a failed status, or the last day it published. */
-export type Answers = Record<string, { status?: number; end?: string | null }>
+/** What the stand-in answers for a currency: a failed status, or the days it published. */
+export type Answers = Record<string, { status?: number; start?: string; end?: string | null }>
 
 /**
  * frankfurter.dev's stand-in: `rate` CAD for one of any currency each day asked, or `status`.
- * `by` names, per asked base, a failed `status` or the `end` of what it published; its coverage
- * answers that end, or 422 for none.
+ * `by` names, per asked base, a failed `status`, or the `start` and `end` of what it published;
+ * its coverage answers that end, or 422 for none.
  */
 export async function aRateService(rate = '0.0091', status = 200, by: Answers = {}) {
   let asked = 0
@@ -608,10 +608,12 @@ export async function aRateService(rate = '0.0091', status = 200, by: Answers = 
     askedBases.push(base)
     const from = at.searchParams.get('from') ?? ''
     const to = at.searchParams.get('to') ?? ''
-    // A currency in `by` with an end publishes only days up to it; the rest cover every day asked.
+    // A currency in `by` with a start or an end publishes only the days between; the rest cover
+    // every day asked.
+    const first = one?.start !== undefined && one.start > from ? one.start : from
     const last = end === undefined ? to : end
     const rates = []
-    for (let day = from; last !== null && day <= last; day = addDays(day, 1)) {
+    for (let day = first; last !== null && day <= last; day = addDays(day, 1)) {
       rates.push(`{"date":"${day}","base":"${base}","quote":"${quotes}","rate":${rate}}`)
     }
     response.writeHead(200, { 'content-type': 'application/json' })

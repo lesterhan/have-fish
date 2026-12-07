@@ -12,22 +12,27 @@
     field: { label: string; hint: string }
     /** Why its rate was refused, if it was. */
     error: string | null
-    /** The older rate's words, shown as the note, when there is one. */
-    offer: string | null
-    /** Whether the rate typed here is saved. */
-    saved: boolean
+    /** Under the field: saved or how it was filled, or the older rate's words; null for none. */
+    note: string | null
+    /** The rate a call filled the field with, written into it as it comes; null for none. */
+    filledWith: string | null
     /** Whether a call of the popover's waits: Use it waits with it. */
     busy: boolean
     /** Hands the rate typed here to the popover, when the field is done with it. */
     onsave: (rate: string) => void
-    /** Says the text changed, so a saved note or a refusal goes. */
+    /** Says the text changed, so a saved or filled note, or a refusal, goes. */
     onedit: () => void
     /** Use it, when the line has an older rate to use; null hides it. */
     onuse: (() => void) | null
   }
-  let { key, field, error, offer, saved, busy, onsave, onedit, onuse }: Props = $props()
+  let { key, field, error, note, filledWith, busy, onsave, onedit, onuse }: Props = $props()
 
-  let input: HTMLInputElement | undefined
+  let input = $state<HTMLInputElement>()
+
+  // A fill's rate goes into the field once; what is typed over it after is the person's.
+  $effect(() => {
+    if (filledWith !== null && input !== undefined) input.value = filledWith
+  })
 
   /** The rate as typed, read from the field. */
   function save(): void {
@@ -35,15 +40,14 @@
   }
 </script>
 
-{#snippet savedNote()}{copy.reports.guesses.saved}{/snippet}
-{#snippet offerNote()}{offer}{/snippet}
+{#snippet noteText()}{note}{/snippet}
 
 <Well>
   <Field
     id={`guess-${key}`}
     label={field.label}
     {error}
-    note={saved ? savedNote : offer === null ? undefined : offerNote}
+    note={note === null ? undefined : noteText}
     figures
   >
     {#snippet children(describedby)}

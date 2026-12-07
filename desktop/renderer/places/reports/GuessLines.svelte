@@ -1,26 +1,32 @@
 <script lang="ts">
-  // The popover's guessed lines, each a GuessLine: what a fetch missed, a refused save, and
-  // where the cursor goes once Enter has saved one.
-  import { tick } from 'svelte'
+  // The popover's guessed lines, each a GuessLine: what a fetch missed, a refused save, what a
+  // call filled, and where the cursor goes: the first field at the start, the next line still
+  // asking once Enter has saved one, and the first still asking once a call has filled some.
+  import { onMount, tick } from 'svelte'
   import type { Guess, InputOf, Missed } from '../../../shared/commands'
   import { missedWords } from '../../ledger/fetchRates'
   import { homeCurrency } from '../../home.svelte'
   import GuessLine from './GuessLine.svelte'
   import type { LineSaves } from './lineSaves.svelte'
   import {
+    type DayLine,
+    type Fills,
+    filledRate,
     guessKey,
     guessWords,
     missedOn,
     nextAsking,
+    noteOf,
     offerOf,
     offering,
-    type LineOutcome,
+    refusalOf,
+    unsavedLines,
   } from './report'
 
   type Props = {
     /** The lines shown, in order. */
-    shown: Guess[]
-    /** The keys of the lines saved here. */
+    shown: DayLine[]
+    /** The keys of the lines saved here, typed or filled. */
     saved: ReadonlySet<string>
     /** What the last fetch missed, each once, or null before one has answered. */
     left: Missed[] | null
@@ -39,23 +45,43 @@
 
   let list: HTMLUListElement | undefined
 
-  /** A line's refusal, if it was refused; null while it waits, is saved, or was never tried. */
-  const refused = (one: LineOutcome | undefined): string | null =>
-    one === undefined || typeof one === 'string' ? null : one.refused
+  // The first field takes the cursor, so Enter writes without a click.
+  onMount(() => {
+    list?.querySelector<HTMLInputElement>('input')?.focus()
+  })
+
+  /** The cursor on a line's field, or on Done when there is no line. */
+  function focusOn(key: string | null): void {
+    const at =
+      key === null
+        ? list?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-done]')
+        : document.getElementById(`guess-${key}`)
+    at?.focus()
+  }
+
+  /** What a line's field holds, as typed; '' when it holds nothing or isn't drawn. */
+  export function typed(key: string): string {
+    const input = document.getElementById(`guess-${key}`)
+    return input instanceof HTMLInputElement ? input.value : ''
+  }
+
+  /** A call came through: its fills land, its refusals go, then the first line still asking. */
+  export async function settle(fills: Fills): Promise<void> {
+    saves.fill(fills, (key) => typed(key) === '')
+    saves.clearRefusals()
+    await tick()
+    const [first] = unsavedLines(shown, saved)
+    focusOn(first === undefined ? null : guessKey(first))
+  }
 
   /** A line's rate saved, then, after Enter, the cursor on the next line still asking or Done. */
-  async function saveLine(line: Guess, rate: string): Promise<void> {
+  async function saveLine(line: DayLine, rate: string): Promise<void> {
     const key = guessKey(line)
     if (!(await saves.save(line, rate))) return
     // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
     if (document.activeElement?.id !== `guess-${key}`) return
     await tick()
-    const next = nextAsking(shown, saved, key)
-    const at =
-      next === null
-        ? list?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-done]')
-        : document.getElementById(`guess-${next}`)
-    at?.focus()
+    focusOn(nextAsking(shown, saved, key))
   }
 </script>
 
@@ -67,15 +93,15 @@
     {@const field = guessWords(line, homeCurrency.code, today)}
     {@const savedLine = saved.has(key)}
     <li>
-      <!-- A saved line has no reason and no Use it; an older rate is a note. -->
+      <!-- A saved or filled line has no reason and no Use it; an older rate is a note. -->
       <GuessLine
         {key}
         {field}
         error={savedLine
           ? null
-          : (refused(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
-        offer={savedLine ? null : offering(missed) ? words : null}
-        saved={savedLine}
+          : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
+        note={savedLine ? noteOf(saves.outcomes[key]) : offering(missed) ? words : null}
+        filledWith={filledRate(saves.outcomes[key])}
         {busy}
         onsave={(rate) => saveLine(line, rate)}
         onedit={() => saves.edit(key)}

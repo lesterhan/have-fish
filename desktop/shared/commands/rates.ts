@@ -40,13 +40,16 @@ export type Missed = {
   offer: { date: string; rate: string } | null
 }
 
+/** A day a fetch wrote: its rate, one of its currency in home, and the day it was published. */
+export type Fetched = { date: string; currency: string; rate: string; published: string }
+
 export interface RateValues {
   /** The rate document, new or a new version of the day's. */
   'rate.write': { id: string }
   /** Each rate document, in the order the rates were given. */
   'rate.writeAll': { ids: string[] }
-  /** Each rate fetched, then each day that got none, both in the order the days came. */
-  'rate.fetch': { ids: string[]; missed: Missed[] }
+  /** Each rate fetched, by id and as written, then each day that got none, in the days' order. */
+  'rate.fetch': { ids: string[]; fetched: Fetched[]; missed: Missed[] }
   /** The rate document removed. */
   'rate.remove': { id: string }
 }
