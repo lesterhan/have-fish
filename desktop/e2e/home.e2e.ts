@@ -303,6 +303,7 @@ describe('no home currency', () => {
 
   test('a figure netting to nothing in every currency reads the dash', async () => {
     const { page } = await launch(aWeekInNothing())
+    await page.setViewportSize({ width: 1440, height: 900 })
     await chooseHome(page, null)
     await goTo(page, 'Reports')
 
