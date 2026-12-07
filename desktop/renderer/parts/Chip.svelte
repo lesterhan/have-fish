@@ -73,8 +73,10 @@
     gap: var(--space-2);
     margin: 0;
     padding: var(--space-1) var(--space-2);
-    border: var(--border-width) solid transparent;
-    border-radius: var(--radius-chip);
+    /* A chip you can change reads as a text field: a muted ground over a dotted line, as Field's. */
+    border: none;
+    border-block-end: calc(2 * var(--border-width)) dotted var(--color-border);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
     background: var(--color-band);
     font: inherit;
     color: inherit;
@@ -102,8 +104,8 @@
   }
 
   .locked {
-    border-style: dashed;
-    border-color: var(--color-border);
+    border: var(--border-width) dashed var(--color-border);
+    border-radius: var(--radius-chip);
     background: transparent;
   }
 
@@ -113,29 +115,32 @@
     gap: var(--space-1);
     padding: 0;
     background: none;
-    border-color: transparent;
+    border: none;
   }
 
-  .changing.refused {
-    padding: var(--space-1) var(--space-2);
-    border-color: var(--color-error);
-    background: var(--color-background);
-  }
-
+  /* Open, the field keeps the chip's ground and its line turns solid in the accent, a rule's
+     width heavier inside, in place of a box. */
   .changing :global(input),
   .changing :global(select) {
     min-width: 0;
+    /* As wide as what's in it, so opening a chip doesn't push the sentence along. */
+    field-sizing: content;
+    min-inline-size: 4ch;
     font: inherit;
     padding: var(--space-1) var(--space-2);
-    border: var(--border-width) solid var(--color-accent);
-    border-radius: var(--radius-control);
+    border: none;
+    border-block-end: calc(2 * var(--border-width)) solid var(--color-accent);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-accent);
+    outline: none;
     color: inherit;
-    background: var(--color-background);
+    background: var(--color-band);
   }
 
   .changing.refused :global(input),
   .changing.refused :global(select) {
-    border-color: var(--color-error);
+    border-block-end-color: var(--color-error);
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-error);
   }
 
   .why {

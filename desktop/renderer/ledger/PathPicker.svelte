@@ -327,27 +327,31 @@
     display: grid;
   }
 
+  /* A text field, as Field's: a muted ground over a dotted line, solid in the accent and a rule
+     heavier inside with the cursor in it, in place of a ring. */
   input {
     font: inherit;
     padding: var(--space-2);
-    border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-control);
+    border: none;
+    border-block-end: calc(2 * var(--border-width)) dotted var(--color-border);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
     color: inherit;
-    background: transparent;
-  }
-
-  input[aria-invalid='true'] {
-    border-color: var(--color-error);
+    background: var(--color-band);
   }
 
   input:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
+    outline: none;
+    border-block-end-style: solid;
+    border-block-end-color: var(--color-accent);
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-accent);
   }
 
-  /* In a list cell the row clips an outside ring: keep it inside the field. */
-  input.in-row:focus-visible {
-    outline-offset: -2px;
+  input[aria-invalid='true'] {
+    border-block-end-color: var(--color-error);
+  }
+
+  input[aria-invalid='true']:focus-visible {
+    box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--color-error);
   }
 
   /* A composer part: the part around it draws the chip, the underline or the refusal. */
@@ -361,6 +365,7 @@
 
   input.in-line:focus-visible {
     outline: none;
+    box-shadow: none;
   }
 
   .options {
