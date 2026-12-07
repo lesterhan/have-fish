@@ -4,7 +4,7 @@ import { addDays, isCalendarDate } from '@have-fish/core/calendar-date'
 import { isValidCurrency } from '@have-fish/core/currencies'
 import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
 import { type FailureCode, failure, type Outcome } from '@have-fish/core/outcome'
-import type { InputOf, Missed } from '../../../shared/commands'
+import type { Fetched, InputOf, Missed } from '../../../shared/commands'
 import { idOf, outcomeOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { homeCurrencyIn } from '../../ledger/home-currency'
@@ -92,7 +92,7 @@ export function writeAllRates(
 export async function fetchRates(
   ctx: Context,
   input: InputOf<'rate.fetch'>,
-): Promise<Outcome<{ ids: string[]; missed: Missed[] }>> {
+): Promise<Outcome<{ ids: string[]; fetched: Fetched[]; missed: Missed[] }>> {
   const home = homeCurrencyIn(ctx.ledger.db)
   // Checked before anything is sent: each day and code goes into the request.
   for (const day of input.days) {
@@ -156,12 +156,14 @@ export async function fetchRates(
   // Read and written after the last wait, so another command can't announce half-way.
   const now = ctx.now()
   const docs: RateDoc[] = []
+  const fetched: Fetched[] = []
   const missed: Missed[] = []
   for (const day of input.days) {
     const rate = taken.get(`${day.date} ${day.currency}`)
     if (rate !== undefined) {
       const line = { date: day.date, currency: day.currency, rate: rate.rate }
       docs.push(rateDocOf(ctx, line, now, home, rate.date))
+      fetched.push({ ...line, published: rate.date })
       continue
     }
     const why = refused.get(day.currency)
@@ -174,6 +176,7 @@ export async function fetchRates(
     if (input.last === true && besideEnd && back.offer !== null) {
       const line = { date: day.date, currency: day.currency, rate: back.offer.rate }
       docs.push(rateDocOf(ctx, line, now, home, back.offer.date))
+      fetched.push({ ...line, published: back.offer.date })
       continue
     }
     missed.push({
@@ -183,10 +186,10 @@ export async function fetchRates(
       offer: besideEnd ? back.offer : null,
     })
   }
-  if (docs.length === 0) return { ok: true, value: { ids: [], missed } }
+  if (docs.length === 0) return { ok: true, value: { ids: [], fetched, missed } }
   const { applied, changes } = applyKeeping(ctx, docs, now, docs)
   record(ctx, { action: 'fetchRates', count: docs.length }, changes)
-  return outcomeOf(applied, { ids: docs.map((doc) => doc.id), missed })
+  return outcomeOf(applied, { ids: docs.map((doc) => doc.id), fetched, missed })
 }
 
 /** What a currency with a missed day falls back to: a refusal, or its last day and its rate. */
