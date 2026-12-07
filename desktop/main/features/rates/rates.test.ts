@@ -1657,9 +1657,7 @@ describe('fetching through the edge', () => {
       ok: true,
       value: {
         ids: [rateId({ date: '2026-11-05', from: 'JPY', to: 'CAD', origin: SYSTEM })],
-        fetched: [
-          { date: '2026-11-05', currency: 'JPY', rate: '0.0091', published: '2026-11-05' },
-        ],
+        fetched: [{ date: '2026-11-05', currency: 'JPY', rate: '0.0091', published: '2026-11-05' }],
         missed: [],
       },
     })

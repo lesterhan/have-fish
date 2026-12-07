@@ -199,7 +199,11 @@ function fetchedNote(one: Fetched, how: 'fetch' | 'use', today: string): string 
 }
 
 /** The lines a fetch or Use it filled, by key: each rate as it came, and its note. */
-export function fetchedFills(rates: readonly Fetched[], how: 'fetch' | 'use', today: string): Fills {
+export function fetchedFills(
+  rates: readonly Fetched[],
+  how: 'fetch' | 'use',
+  today: string,
+): Fills {
   return Object.fromEntries(
     rates.map((one) => [guessKey(one), { rate: one.rate, note: fetchedNote(one, how, today) }]),
   )

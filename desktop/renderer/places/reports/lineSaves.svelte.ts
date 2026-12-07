@@ -2,11 +2,12 @@
 
 import type { Guess, Wire } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
-import { guessKey, type LineOutcome } from './report'
+import { type Fills, guessKey, type LineOutcome, refusalOf } from './report'
 
 /** Each line's save, and a queue every call waits in, so none is dropped. */
 export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ id: string }>>) {
   let outcomes = $state<Record<string, LineOutcome>>({})
+  let filledKeys = $state<ReadonlySet<string>>(new Set())
   let queue: Promise<void> = Promise.resolve()
   let cancelled = false
 
@@ -21,8 +22,12 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     get outcomes(): Record<string, LineOutcome> {
       return outcomes
     },
+    /** The keys of every line a call filled here, kept once typed over: its line stays split. */
+    get filledKeys(): ReadonlySet<string> {
+      return filledKeys
+    },
     queued,
-    /** A line's rate saved, unless it is empty, on its way, saved or refused: true once saved. */
+    /** A line's rate saved, unless it is empty or already has an outcome: true once saved. */
     async save(line: Guess, rate: string): Promise<boolean> {
       const key = guessKey(line)
       if (cancelled || rate.trim() === '' || outcomes[key] !== undefined) return false
@@ -39,7 +44,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
       })
       return saved
     },
-    /** A line typed in again: its saved note or its refusal goes while the text changes. */
+    /** A line typed in again: its saved or filled note, or its refusal, goes while it changes. */
     edit(key: string): void {
       const now = outcomes[key]
       if (now === undefined || now === 'sending') return
@@ -52,8 +57,17 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     /** A call came through: every refusal it settles goes. */
     clearRefusals(): void {
       outcomes = Object.fromEntries(
-        Object.entries(outcomes).filter(([, one]) => typeof one !== 'object'),
+        Object.entries(outcomes).filter(([, one]) => refusalOf(one) === null),
       )
+    },
+    /** A call's fills, each into a refused line, or one with no outcome and an empty field. */
+    fill(fills: Fills, empty: (key: string) => boolean): void {
+      const landing = Object.entries(fills).filter(([key]) => {
+        const one = outcomes[key]
+        return one === undefined ? empty(key) : refusalOf(one) !== null
+      })
+      outcomes = { ...outcomes, ...Object.fromEntries(landing) }
+      filledKeys = new Set([...filledKeys, ...landing.map(([key]) => key)])
     },
     /** Escape closed the popover: nothing more is sent. */
     cancel(): void {

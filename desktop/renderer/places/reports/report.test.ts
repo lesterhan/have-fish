@@ -21,8 +21,8 @@ import {
   daysToAsk,
   fetchDays,
   fetchedFills,
-  filledRate,
   figureOf,
+  filledRate,
   fixingFor,
   guessesBehind,
   guessKey,
@@ -980,7 +980,12 @@ describe('fetchDays', () => {
     const alone = (date: string) => ({ date, currency: 'JPY', from: null, alone: true as const })
 
     expect(
-      fetchDays([missed('JPY', '2026-11-03')], askedDays, [alone('2026-11-03'), alone('2026-11-05')], new Set(['2026-11-05-JPY'])),
+      fetchDays(
+        [missed('JPY', '2026-11-03')],
+        askedDays,
+        [alone('2026-11-03'), alone('2026-11-05')],
+        new Set(['2026-11-05-JPY']),
+      ),
     ).toEqual([{ date: '2026-11-03', currency: 'JPY' }])
   })
 })
