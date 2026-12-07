@@ -15,12 +15,13 @@ import { missedWords } from '../../ledger/fetchRates'
 import { type Ask, query } from '../../ledger/query'
 import {
   allSaved,
-  askingLines,
   changeFigureOf,
   changeMarkOf,
   changeOf,
   daysToAsk,
   fetchDays,
+  fetchedFills,
+  filledRate,
   figureOf,
   fixingFor,
   guessesBehind,
@@ -31,12 +32,16 @@ import {
   leftAfterOffer,
   lineDays,
   lineLabel,
+  linesShown,
   missedOn,
+  nearestFills,
   nearestOf,
   nextAsking,
+  noteOf,
   offering,
   offerOf,
   rateOf,
+  refusalOf,
   savedKeysOf,
   spendsBehind,
   spentOf,
@@ -658,6 +663,12 @@ describe('lineDays', () => {
 
     expect(lineDays(borrowed, askedDays)).toEqual([{ date: '2026-11-05', currency: 'JPY' }])
   })
+
+  test('a missing currency’s day split off alone stands for that day alone', () => {
+    const alone = { date: '2026-11-05', currency: 'JPY', from: null, alone: true as const }
+
+    expect(lineDays(alone, askedDays)).toEqual([{ date: '2026-11-05', currency: 'JPY' }])
+  })
 })
 
 describe('missedWords', () => {
@@ -771,6 +782,120 @@ describe('missedOn', () => {
 
     expect(missedOn(line, null, askedDays)).toEqual([])
   })
+
+  test('a day alone takes only its own day’s miss', () => {
+    const alone = { date: '2026-11-05', currency: 'JPY', from: null, alone: true as const }
+
+    expect(missedOn(alone, [missed('JPY', '2026-11-03'), JPY_MISSED], askedDays)).toEqual([
+      JPY_MISSED,
+    ])
+  })
+})
+
+describe('noteOf', () => {
+  test('a line saved here says Saved ✓', () => {
+    expect(noteOf('saved')).toBe(copy.reports.guesses.saved)
+  })
+
+  test('a filled line says how it was filled', () => {
+    expect(noteOf({ rate: '0.0091', note: 'Fetched ✓' })).toBe('Fetched ✓')
+  })
+
+  test.each([
+    ['on its way', 'sending'],
+    ['refused', { refused: 'RATE_INVALID' }],
+    ['never tried', undefined],
+  ] as const)('a line %s says nothing', (_label, one) => {
+    expect(noteOf(one)).toBeNull()
+  })
+})
+
+describe('filledRate', () => {
+  test('a filled line’s rate', () => {
+    expect(filledRate({ rate: '0.0091', note: 'Fetched ✓' })).toBe('0.0091')
+  })
+
+  test('none for a line typed and saved', () => {
+    expect(filledRate('saved')).toBeNull()
+  })
+})
+
+describe('refusalOf', () => {
+  test('a refused line’s words', () => {
+    expect(refusalOf({ refused: 'Not a rate.' })).toBe('Not a rate.')
+  })
+
+  test('none for a filled line', () => {
+    expect(refusalOf({ rate: '0.0091', note: 'Fetched ✓' })).toBeNull()
+  })
+})
+
+describe('fetchedFills', () => {
+  const TODAY = '2026-11-27'
+  const fetched = (date: string, published: string) => ({
+    date,
+    currency: 'JPY',
+    rate: '0.0091',
+    published,
+  })
+
+  test('a rate published on its own day: Fetched ✓, keyed by its day and currency', () => {
+    expect(fetchedFills([fetched('2026-11-05', '2026-11-05')], 'fetch', TODAY)).toEqual({
+      '2026-11-05-JPY': { rate: '0.0091', note: 'Fetched ✓' },
+    })
+  })
+
+  test('a Saturday’s rate published the Friday before says that Friday', () => {
+    expect(fetchedFills([fetched('2026-11-07', '2026-11-06')], 'fetch', TODAY)).toEqual({
+      '2026-11-07-JPY': { rate: '0.0091', note: 'Fetched rate of Fri 6 Nov ✓' },
+    })
+  })
+
+  test('Use it’s older rate is saved from the day it was published', () => {
+    expect(fetchedFills([fetched('2026-11-05', '2022-02-28')], 'use', TODAY)).toEqual({
+      '2026-11-05-JPY': { rate: '0.0091', note: 'Saved rate from Mon 28 Feb 2022 ✓' },
+    })
+  })
+
+  test('Use it says saved even for a rate of its own day', () => {
+    expect(fetchedFills([fetched('2026-11-05', '2026-11-05')], 'use', TODAY)).toEqual({
+      '2026-11-05-JPY': { rate: '0.0091', note: 'Saved rate from Thu 5 Nov ✓' },
+    })
+  })
+})
+
+describe('nearestFills', () => {
+  test('a borrowed line fills at the rate it used, saved from its day; a missing one, not', () => {
+    const lines = [
+      { date: '2026-10-23', currency: 'EUR', from: { date: '2026-10-22', rate: '1.4' } },
+      { date: '2026-10-25', currency: 'NTD', from: null },
+    ]
+
+    expect(nearestFills(lines, '2026-11-27')).toEqual({
+      '2026-10-23-EUR': { rate: '1.4', note: 'Saved rate from Thu 22 Oct ✓' },
+    })
+  })
+})
+
+describe('linesShown', () => {
+  const JPY = { date: '2026-11-03', currency: 'JPY', from: null }
+  const GBP = { date: '2026-11-04', currency: 'GBP', from: { ...OFFER } }
+
+  test('with nothing filled, each line as guessed', () => {
+    expect(linesShown([JPY, GBP], askedDays, new Set())).toEqual([JPY, GBP])
+  })
+
+  test('a missing currency with a day filled is a line a day, alone, in its place', () => {
+    expect(linesShown([JPY, GBP], askedDays, new Set(['2026-11-05-JPY']))).toEqual([
+      { date: '2026-11-03', currency: 'JPY', from: null, alone: true },
+      { date: '2026-11-05', currency: 'JPY', from: null, alone: true },
+      GBP,
+    ])
+  })
+
+  test('a borrowed line filled stays as it was', () => {
+    expect(linesShown([GBP], askedDays, new Set(['2026-11-04-GBP']))).toEqual([GBP])
+  })
 })
 
 describe('daysToAsk', () => {
@@ -788,56 +913,16 @@ describe('daysToAsk', () => {
   })
 })
 
-describe('askingLines', () => {
-  const JPY = { date: '2026-11-03', currency: 'JPY', from: null }
-  const GBP = { date: '2026-11-04', currency: 'GBP', from: { ...OFFER } }
-
-  test('before a fetch, every line', () => {
-    expect(askingLines([JPY, GBP], null, askedDays)).toEqual([JPY, GBP])
-  })
-
-  test('after one, only the lines it missed', () => {
-    expect(askingLines([JPY, GBP], [missed('JPY', '2026-11-03')], askedDays)).toEqual([JPY])
-  })
-
-  test('a saved line stays after a fetch, beside the one it missed', () => {
-    const eur = { date: '2026-11-23', currency: 'EUR', from: { ...OFFER } }
-    const ntd = { date: '2026-11-25', currency: 'NTD', from: null }
-
-    expect(
-      askingLines(
-        [eur, ntd],
-        [missed('NTD', '2026-11-25')],
-        [
-          { date: '2026-11-23', currency: 'EUR' },
-          { date: '2026-11-25', currency: 'NTD' },
-        ],
-        new Set([guessKey(eur)]),
-      ),
-    ).toEqual([eur, ntd])
-  })
-
-  test('the same with nothing saved keeps only the line it missed', () => {
-    const eur = { date: '2026-11-23', currency: 'EUR', from: { ...OFFER } }
-    const ntd = { date: '2026-11-25', currency: 'NTD', from: null }
-
-    expect(
-      askingLines(
-        [eur, ntd],
-        [missed('NTD', '2026-11-25')],
-        [
-          { date: '2026-11-23', currency: 'EUR' },
-          { date: '2026-11-25', currency: 'NTD' },
-        ],
-      ),
-    ).toEqual([ntd])
-  })
-})
-
 describe('savedKeysOf', () => {
   test('the keys saved, and no line on its way or refused', () => {
     expect(savedKeysOf({ a: 'saved', b: 'sending', c: { refused: 'RATE_INVALID' } })).toEqual(
       new Set(['a']),
+    )
+  })
+
+  test('a line a call filled counts as saved', () => {
+    expect(savedKeysOf({ a: 'sending', d: { rate: '0.0091', note: 'Fetched ✓' } })).toEqual(
+      new Set(['d']),
     )
   })
 })
@@ -889,6 +974,14 @@ describe('fetchDays', () => {
         new Set([guessKey(ntd)]),
       ),
     ).toEqual([])
+  })
+
+  test('a day alone saved drops only its own day', () => {
+    const alone = (date: string) => ({ date, currency: 'JPY', from: null, alone: true as const })
+
+    expect(
+      fetchDays([missed('JPY', '2026-11-03')], askedDays, [alone('2026-11-03'), alone('2026-11-05')], new Set(['2026-11-05-JPY'])),
+    ).toEqual([{ date: '2026-11-03', currency: 'JPY' }])
   })
 })
 

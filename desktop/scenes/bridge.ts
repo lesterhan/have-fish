@@ -160,7 +160,7 @@ function fetchAs(
     why: fetch === 'offer' ? ('none' as const) : fetch,
     offer: fetch === 'offer' ? { date: addDays(date, -7), rate: '0.0432' } : null,
   }))
-  return { ok: true, value: { ids: [], missed } }
+  return { ok: true, value: { ids: [], fetched: [], missed } }
 }
 
 /** The nets of the days these rows fall on, in the fixture's order; no other day's. */

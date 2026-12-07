@@ -335,7 +335,7 @@ describe("a scene's rates", () => {
     async (why) => {
       await expect(fetchWith(why)).resolves.toEqual({
         ok: true,
-        value: { ids: [], missed: days.map((day) => ({ ...day, why, offer: null })) },
+        value: { ids: [], fetched: [], missed: days.map((day) => ({ ...day, why, offer: null })) },
       })
     },
   )
@@ -346,6 +346,7 @@ describe("a scene's rates", () => {
       ok: true,
       value: {
         ids: [],
+        fetched: [],
         missed: [
           { ...days[0], why: 'none', offer: { date: '2026-10-16', rate: '0.0432' } },
           { ...days[1], why: 'none', offer: { date: '2026-10-18', rate: '0.0432' } },

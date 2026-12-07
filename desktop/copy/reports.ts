@@ -16,6 +16,12 @@ export const reports = {
     nearest: 'Use nearest rates',
     /** Under a line's field once its rate is saved, in place of what was typed means. */
     saved: 'Saved ✓',
+    /** Under a line's field once a fetch filled it with its own day's rate. */
+    fetched: 'Fetched ✓',
+    /** The same, for a rate published on another day: a weekend's, from the Friday before. */
+    fetchedOf: (day: string) => `Fetched rate of ${day} ✓`,
+    /** Under a line's field once Use nearest rates or Use it filled it: the day the rate is of. */
+    savedFrom: (day: string) => `Saved rate from ${day} ✓`,
     /** The foot's one button once every line is saved. */
     done: 'Done',
   },
