@@ -21,9 +21,9 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
   /** The rate each line saved by typing held, for the fill a redo gives it back as. */
   let rates = $state<Record<string, string>>({})
   /** How many times an undo took each line back: a line's field empties when it rises. */
-  let counted = $state<Record<string, number>>({})
+  let emptied = $state<Record<string, number>>({})
   /** Every day the last fetch missed, each once, or null before one has answered. */
-  let leftNow = $state<Missed[] | null>(null)
+  let left = $state<Missed[] | null>(null)
   let queue: Promise<void> = Promise.resolve()
   let cancelled = false
 
@@ -44,14 +44,14 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     },
     /** How many times an undo took each line back, by key: a line's field empties when it rises. */
     get emptied(): Readonly<Record<string, number>> {
-      return counted
+      return emptied
     },
     /** What the last fetch missed, each once, or null before one has answered. */
     get left(): Missed[] | null {
-      return leftNow
+      return left
     },
     set left(missed: Missed[] | null) {
-      leftNow = missed
+      left = missed
     },
     queued,
     /** A line's rate saved, unless it is empty or already has an outcome: true once saved. */
@@ -72,7 +72,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
       })
       return saved
     },
-    /** A line typed in again: its saved or filled note, or its refusal, goes while it changes. */
+    /** A line typed over: its note or refusal goes, and what an undo kept, so a redo leaves the typing. */
     edit(key: string): void {
       const now = outcomes[key]
       if (now !== undefined && now !== 'sending') {
@@ -111,10 +111,10 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
       filledKeys = now.filled
       kept = now.kept
       if (now.reset.length === 0) return now.reset
-      leftNow = null
-      const counts = { ...counted }
+      left = null
+      const counts = { ...emptied }
       for (const key of now.reset) counts[key] = (counts[key] ?? 0) + 1
-      counted = counts
+      emptied = counts
       return now.reset
     },
     /** Escape closed the popover: nothing more is sent. */

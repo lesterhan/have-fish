@@ -65,13 +65,18 @@
     return input instanceof HTMLInputElement ? input.value : ''
   }
 
+  /** The first line still asking, or Done when every line is saved, takes the cursor. */
+  function focusFirstAsking(): void {
+    const [first] = unsavedLines(shown, saved)
+    focusOn(first === undefined ? null : guessKey(first))
+  }
+
   /** A call came through: its fills land, its refusals go, then the first line still asking. */
   export async function settle(fills: Fills): Promise<void> {
     saves.fill(fills, (key) => typed(key) === '')
     saves.clearRefusals()
     await tick()
-    const [first] = unsavedLines(shown, saved)
-    focusOn(first === undefined ? null : guessKey(first))
+    focusFirstAsking()
   }
 
   /** An undo took lines back: the first still asking takes the cursor, unless the dialog has it. */
@@ -79,8 +84,7 @@
     await tick()
     const dialog = list?.closest('[role="dialog"]')
     if (dialog?.contains(document.activeElement) === true) return
-    const [first] = unsavedLines(shown, saved)
-    focusOn(first === undefined ? null : guessKey(first))
+    focusFirstAsking()
   }
 
   /** A line's rate saved, then, after Enter, the cursor on the next line still asking or Done. */

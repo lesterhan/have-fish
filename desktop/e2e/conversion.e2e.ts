@@ -1511,6 +1511,19 @@ describe('fixing a guessed rate in Reports', () => {
     await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
   })
 
+  test('Ctrl+Z with the cursor in another line leaves it there', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    await writeRate(popover, '0.0091', 'JPY')
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-EUR`)
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(0)
+    await expect.poll(() => dayField(popover, 'JPY', daysAgo(7)).inputValue()).toBe('')
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-EUR`)
+  })
+
   test('a line an undo took back writes nothing when I click away', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
@@ -2400,12 +2413,13 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .toEqual([copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))])
     await expect.poll(() => dayField(popover, 'JPY', daysAgo(7)).inputValue()).toBe('')
     await expect.poll(() => descriptionOf(dayField(popover, 'JPY', daysAgo(7)))).toBe('')
+    // The shown figure is the one only today's rate can clear: last week's stays guessed either way.
     await expect
-      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=change] [data-guessed]').count())
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(1)
     await twoFrames(page)
     expect(
-      await treeRow(page, 'Unsorted').locator('[data-cell=change] [data-guessed]').count(),
+      await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count(),
     ).toBe(1)
   })
 
@@ -2602,6 +2616,25 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await allowButton(popover).click()
 
     await expect.poll(() => service.bases().slice(already)).toEqual(['EUR'])
+  })
+
+  test('an undo forgets what the fetch missed, so a try again asks the undone day too', async () => {
+    const { page, popover, service } = await missedAfterAllow(
+      { EUR: { status: 500 } },
+      aYenAndEuroWeek,
+    )
+    const jpy = dayField(popover, 'JPY', today())
+    await expect.poll(() => jpy.inputValue()).toBe('0.0091')
+    const already = service.bases().length
+
+    await jpy.click()
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => jpy.inputValue()).toBe('')
+
+    service.answer({})
+    await allowButton(popover).click()
+
+    await expect.poll(() => service.bases().slice(already).sort()).toEqual(['EUR', 'JPY'])
   })
 
   test('a try again that fills the last line leaves only Done', async () => {

@@ -32,7 +32,7 @@
 
   let input = $state<HTMLInputElement>()
 
-  // An undo takes a line back in place: its field empties, keeping the cursor, and never blurs.
+  // Runs before the fill's: a redone day's field is emptied here, then filled, and never after.
   $effect(() => {
     if (emptied > 0 && input !== undefined) input.value = ''
   })

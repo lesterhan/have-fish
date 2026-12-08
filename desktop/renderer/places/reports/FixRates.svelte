@@ -58,7 +58,7 @@
   /** The lines shown: each as guessed, a missing currency a line a day once a call filled one. */
   const shown = $derived(linesShown(lines, days, saves.filledKeys))
 
-  // The week's guesses caught up: an undo takes its lines back here, and a redo gives them again.
+  // Track only guessed: follow writes the state it reads, and list lands after this runs.
   $effect(() => {
     const now = guessed
     untrack(() => {
