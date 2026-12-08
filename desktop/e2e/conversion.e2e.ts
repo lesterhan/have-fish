@@ -1834,7 +1834,7 @@ describe('the sure rates in a guessed figure’s popover', () => {
   const listedLine = () =>
     `${copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))} 0.0092 ${copy.reports.used.mine}`
 
-  /** The change's popover, last week's rate typed 0.0092: this week still guesses, last week is sure. */
+  /** The change's popover: last week typed 0.0092, so this week guesses and last week is sure. */
   async function aHalfSureChange(): Promise<Locator> {
     const page = await aYenWeekAndTheOneBefore()
     await writeAndClose(await openFigure(page, 'before'), '0.0092')

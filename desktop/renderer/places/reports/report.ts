@@ -446,7 +446,7 @@ export function usedFor(
   return [...lines.values()].sort(byDay)
 }
 
-/** A figure's popover: its guessed lines and the sure rates beside them, or a sure figure's rates. */
+/** A figure's popover: its guessed lines and the sure rates beside them, or a sure one's rates. */
 export type FigureRates =
   | ({ kind: 'fix'; used: UsedLine[] } & Fixing)
   | { kind: 'used'; lines: UsedLine[] }
