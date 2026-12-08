@@ -45,6 +45,12 @@ export function tempLedger(): Ledger {
   return ledger
 }
 
+/** `ledger` with `chosen` as its home currency, as Settings writes it: CAD unless named. */
+export function withHome(ledger: Ledger, chosen = 'CAD'): Ledger {
+  ok(applyLocal(ledger, [aSetting({ chosen })], NOW))
+  return ledger
+}
+
 /** Unwraps an ok outcome, or fails the test with the refusal. */
 export function ok<T>(outcome: Outcome<T>): T {
   if (!outcome.ok) throw new Error(`refused: ${JSON.stringify(outcome.failure)}`)
@@ -226,9 +232,9 @@ function aTraveller() {
 /**
  * About ten years of ledger at 50,000: `n` spends, fourteen a day ending at `NOW`, from a card and
  * a chequing account into six categories, a pay day every two weeks, and each account's starting
- * balance. Written as one batch, into `ledger`. The traveller's is the worst case for rates: a
- * trip every sixty days in one of five currencies, exchanges from CAD and from USD, and a rate
- * fetched every day.
+ * balance. Written as one batch, into `ledger`. It chose CAD as its home, as the seeds do. The
+ * traveller's is the worst case for rates: a trip every sixty days in one of five currencies,
+ * exchanges from CAD and from USD, and a rate fetched every day.
  */
 export function aLedgerOf(
   n: number,
@@ -245,7 +251,14 @@ export function aLedgerOf(
   const traveller = profile === 'traveller' ? aTraveller() : null
   const day = (i: number) => new Date(NOW - Math.floor(i / 14) * DAY).toISOString().slice(0, 10)
   const oldest = day(n)
-  const docs: (AccountDoc | TransactionDoc | RateDoc)[] = [card, bank, opening, pay, ...categories]
+  const docs: (AccountDoc | TransactionDoc | RateDoc | SettingDoc)[] = [
+    aSetting(),
+    card,
+    bank,
+    opening,
+    pay,
+    ...categories,
+  ]
   if (traveller !== null) {
     docs.push(traveller.us, traveller.usPay, traveller.via, ...Object.values(traveller.wallets))
   }

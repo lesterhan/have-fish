@@ -17,6 +17,7 @@ import {
   recorded,
   SYSTEM,
   tempLedger,
+  withHome,
 } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
 import { addAccount } from '../accounts/accounts'
@@ -26,7 +27,7 @@ import { removeSpend, writeSpend } from '../spends/spends'
 import { dayRatesIn, heldCostRowsIn, heldCostsIn, spendingIn } from './reports'
 
 function setup() {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   let now = NOW
   const clock: Time = { now: () => now, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: () => {}, time: clock })

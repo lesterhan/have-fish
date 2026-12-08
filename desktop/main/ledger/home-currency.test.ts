@@ -5,10 +5,10 @@ import { aSetting, NOW, ok, tempLedger } from './fixtures'
 import { homeCurrencyIn } from './home-currency'
 
 describe('the home currency the ledger chose', () => {
-  test('a ledger that never chose one reads CAD', () => {
+  test('a ledger that never chose one reads none', () => {
     const ledger = tempLedger()
 
-    expect(homeCurrencyIn(ledger.db)).toBe('CAD')
+    expect(homeCurrencyIn(ledger.db)).toBeNull()
   })
 
   test('one chosen as EUR reads EUR', () => {

@@ -18,7 +18,12 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { balancesQuery } from '../../main/features/accounts/accounts'
 import { spendingIn } from '../../main/features/reports/reports'
+import { applyLocal } from '../../main/ledger/apply'
+import { ok } from '../../main/ledger/fixtures'
+import { homeCurrencyIn } from '../../main/ledger/home-currency'
 import { rateId } from '../../main/ledger/rate-id'
+import { settingId } from '../../main/ledger/setting-id'
+import { getDocument } from '../../main/ledger/store'
 import { sumText } from '../../renderer/places/reports/report'
 import { DAY_MS, dayMs, type Shape } from './book'
 import { asksHelp, profileNamed, seedInto, seedsFirst, topUp } from './commands'
@@ -114,6 +119,16 @@ const liveCount = (where: Where) => {
       .prepare('SELECT count(*) FROM transactions WHERE deletedAt IS NULL')
       .pluck()
       .get()
+  } finally {
+    ledger.close()
+  }
+}
+
+/** The home currency the ledger in `where` chose. */
+function homeIn(where: Where): string | null {
+  const ledger = open(where, NOW)
+  try {
+    return homeCurrencyIn(ledger.db)
   } finally {
     ledger.close()
   }
@@ -217,6 +232,13 @@ describe('a seeded year', () => {
       }
     }
   })
+
+  test('a seeded ledger chose CAD', () => {
+    const where = aSandbox()
+    seedInto(where, 'year', at)
+
+    expect(homeIn(where)).toBe('CAD')
+  })
 })
 
 describe('a top-up', () => {
@@ -232,6 +254,21 @@ describe('a top-up', () => {
     expect(liveCount(where)).toBe(live)
     // The guide is written from that full seed.
     expect(guideBalances(where)).toEqual(ledgerBalances(where))
+  })
+
+  test('keeps the home chosen since', () => {
+    const where = aSandbox()
+    seedInto(where, 'year', { ...at, today: '2026-10-08', nowMs: Date.UTC(2026, 9, 9, 3) })
+    const ledger = open(where, NOW)
+    const stored = getDocument(ledger.db, 'setting', settingId('homeCurrency'))
+    if (stored === null) throw new Error('the seed chose no home')
+    // As Settings writes it: the setting it read, with the code chosen now, its origin kept.
+    ok(applyLocal(ledger, [{ ...stored.doc, chosen: 'EUR' }], NOW))
+    ledger.close()
+
+    topUp(where, { today: TODAY, nowMs: NOW })
+
+    expect(homeIn(where)).toBe('EUR')
   })
 
   test('adds nothing when the ledger already reaches today', () => {

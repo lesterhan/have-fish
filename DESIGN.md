@@ -69,7 +69,7 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   (`1,234.50`, `¥1,500` as `1,500`), and a true minus (−).
 - **The home currency goes unsaid where it repeats down a list** (the Ledger, a report): any other
   says its code after the amount, small and quiet (`35.00 EUR`). The home currency is the one the
-  ledger chose in Settings, CAD until it chooses one. With None chosen there is no home: every
+  ledger chose in Settings, none until it chooses one. With None chosen there is no home: every
   amount says its code, Reports count nothing and say each currency apart, and Currencies says
   what I hold with no cost. **A balance says its code, home included** (`1,250.00 CAD`), on
   Accounts' rows and their totals. A transaction's details always say the code.

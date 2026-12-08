@@ -9,10 +9,7 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { openLedger } from '../main/db/ledger'
-import { readOrCreateInstallId } from '../main/install-id'
-import { applyLocal } from '../main/ledger/apply'
-import { anAccount, MANUAL, NOW, ok } from '../main/ledger/fixtures'
+import { anAccount, MANUAL } from '../main/ledger/fixtures'
 import {
   aHome,
   BEHIND,
@@ -26,7 +23,6 @@ import {
   fromWallet,
   goTo,
   launch,
-  ledgerDirIn,
   listedCurrencies,
   openChip,
   openSpend,
@@ -34,14 +30,14 @@ import {
   REPORT_TREE,
   reportSums,
   reportTree,
-  settingsDirIn,
   spendCells,
   treeRow,
+  writeInto,
 } from './app'
 
-/** 10 EUR from purse and 4.50 from a CAD wallet, today, the window at 1440 by 900. */
-async function aWeekInTwoCurrencies(): Promise<Page> {
-  const { page } = await launch(aHome())
+/** 10 EUR from purse and 4.50 CAD from wallet, today, at 1440 by 900, home `chosen`. */
+async function aWeekInTwoCurrencies(chosen: string | null = 'CAD'): Promise<Page> {
+  const { page } = await launch(aHome(chosen))
   await fromWallet(page, 'purse', 'EUR', '10')
   await fromWallet(page, 'wallet', 'CAD', '4.50')
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -67,12 +63,6 @@ const pickerOn = (page: Page) => page.getByRole('combobox', { name: copy.setting
 /** A home whose ledger spent 10.00 EUR to food and took 10.00 EUR back the same day. */
 function aWeekInNothing(): string {
   const home = aHome()
-  const opened = openLedger({
-    dir: ledgerDirIn(home),
-    installId: readOrCreateInstallId(settingsDirIn(home)),
-    now: NOW,
-  })
-  if (!opened.ok) throw new Error('the ledger could not be made')
   const purse = anAccount({ path: 'assets:cash:purse', kind: 'cash', currency: 'EUR' })
   const food = anAccount({ path: 'expenses:food', kind: 'category' })
   const line = (from: string, to: string) => ({
@@ -87,8 +77,7 @@ function aWeekInNothing(): string {
     deletedAt: null,
     origin: MANUAL,
   })
-  ok(applyLocal(opened.value, [purse, food, line(purse.id, food.id), line(food.id, purse.id)], NOW))
-  opened.value.close()
+  writeInto(home, [purse, food, line(purse.id, food.id), line(food.id, purse.id)])
   return home
 }
 
@@ -102,7 +91,7 @@ const amountsOnTheLedger = (page: Page) =>
 const NO_HOME_TREE = ['Unsorted | 4.50 CAD + 10.00 EUR | – | + 4.50 CAD + 10.00 EUR']
 
 describe('the home currency, chosen in Settings', () => {
-  test('a fresh home holds CAD', async () => {
+  test('a home that chose CAD holds it', async () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Settings')
 
@@ -382,5 +371,32 @@ describe('no home currency', () => {
           .count(),
       )
       .toBe(0)
+  })
+})
+
+describe('a ledger that never chose one', () => {
+  test('Settings holds None on a ledger that never chose', async () => {
+    const { page } = await launch(aHome(null))
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => pickerOn(page).inputValue()).toBe('')
+    await expect.poll(() => descriptionOf(pickerOn(page))).toBe(copy.settings.noneNote)
+  })
+
+  test('the week counts nothing on a ledger that never chose', async () => {
+    const page = await aWeekInTwoCurrencies(null)
+    await goTo(page, 'Reports')
+
+    await expect.poll(() => reportTree(page)).toEqual(NO_HOME_TREE)
+  })
+
+  test('Ctrl+Z puts None back after a ledger’s first CAD', async () => {
+    const { page } = await launch(aHome(null))
+    await chooseHome(page, 'CAD')
+
+    await undoInTheLedger(page)
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => pickerOn(page).inputValue()).toBe('')
   })
 })

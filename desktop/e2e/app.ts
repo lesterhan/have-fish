@@ -14,6 +14,10 @@ import electron from 'electron'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { expect, onTestFinished } from 'vitest'
 import { copy } from '../copy'
+import { openLedger } from '../main/db/ledger'
+import { readOrCreateInstallId } from '../main/install-id'
+import { applyLocal } from '../main/ledger/apply'
+import { aSetting, NOW, ok } from '../main/ledger/fixtures'
 import { day, todayIn } from '../renderer/format'
 
 const desktop = join(import.meta.dirname, '..')
@@ -21,13 +25,17 @@ const desktop = join(import.meta.dirname, '..')
 /** A packaged app to test instead of out/: `E2E_APP=dist/linux-unpacked/have-fish`. */
 const packaged = process.env.E2E_APP
 
-/** A folder standing in for the home directory; deleted when the test finishes. */
-export function aHome(): string {
+/**
+ * A folder standing in for the home directory, its ledger with `chosen` as home (none for null);
+ * deleted when the test finishes.
+ */
+export function aHome(chosen: string | null = 'CAD'): string {
   const home = mkdtempSync(join(tmpdir(), 'havefish-e2e-'))
   // Retried: Chromium's helper processes can still be writing as the app exits.
   onTestFinished(() =>
     rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   )
+  if (chosen !== null) writeInto(home, [aSetting({ chosen })])
   return home
 }
 
@@ -39,6 +47,18 @@ export const ledgerDirIn = (home: string) => join(home, 'data', appName)
 
 /** Where the app keeps this machine's settings (`settings.json`), under `home`. */
 export const settingsDirIn = (home: string) => join(home, 'config', appName)
+
+/** Writes `docs` into `home`'s ledger before the app opens it, as another computer would. */
+export function writeInto(home: string, docs: unknown[]): void {
+  const opened = openLedger({
+    dir: ledgerDirIn(home),
+    installId: readOrCreateInstallId(settingsDirIn(home)),
+    now: NOW,
+  })
+  if (!opened.ok) throw new Error('the ledger could not be made')
+  ok(applyLocal(opened.value, docs, NOW))
+  opened.value.close()
+}
 
 /** How to start the app as a person would, for `home`, with any `extra` environment. */
 export function commandFor(home: string, extra: Record<string, string> = {}) {
