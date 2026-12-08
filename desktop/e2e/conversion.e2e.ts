@@ -1709,7 +1709,7 @@ describe('opening the rates a converted figure used', () => {
     const popover = used(page)
     const list = popover.locator('ul')
 
-    // floating.ts places the layer again just after it opens, and that resets the scroll: wait it out.
+    // floating.ts places the layer again just after it opens, resetting the scroll: wait it out.
     await page.waitForTimeout(150)
     await expect.poll(() => list.evaluate((ul) => ul.scrollHeight > ul.clientHeight)).toBe(true)
     await expect
