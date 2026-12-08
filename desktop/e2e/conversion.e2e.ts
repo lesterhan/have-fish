@@ -2,10 +2,12 @@
 // the row reads the yen, the card says the dollars and the rate, and the card owes the dollars,
 // and Reports counts them.
 
+import { randomUUID } from 'node:crypto'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import { anAccount, aRate, MANUAL } from '../main/ledger/fixtures'
 import {
   AMOUNT,
   type Answers,
@@ -48,6 +50,7 @@ import {
   treeRow,
   twoFrames,
   WRITE,
+  writeInto,
 } from './app'
 
 const CHARGED = `${WRITE} input[name=charged]`
@@ -129,6 +132,12 @@ const guesses = (page: Page) => page.getByRole('dialog', { name: copy.reports.gu
 
 /** The popover of the sure rates a converted figure used. */
 const used = (page: Page) => page.getByRole('dialog', { name: copy.reports.used.label })
+
+/** The tree's Unsorted row, its only one here, selected with ↓. */
+async function selectUnsorted(page: Page) {
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+}
 
 /** The Unsorted row's `cell` figure clicked, and the popover it opens. */
 async function openFigure(page: Page, cell: string): Promise<Locator> {
@@ -1506,12 +1515,6 @@ describe('fixing a guessed rate in Reports', () => {
 })
 
 describe('fixing a guessed rate from the keys', () => {
-  /** Unsorted, the tree's only row, selected with ↓. */
-  async function selectUnsorted(page: Page) {
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
-  }
-
   /** Unsorted, the tree's only row, selected with ↓, then G: the popover it opens. */
   async function gOnUnsorted(page: Page): Promise<Locator> {
     await selectUnsorted(page)
@@ -1631,12 +1634,6 @@ describe('fixing a guessed rate from the keys', () => {
 })
 
 describe('opening the rates a converted figure used', () => {
-  /** Unsorted, the tree's only row, selected with ↓. */
-  async function selectUnsorted(page: Page) {
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
-  }
-
   /** The Unsorted row's `cell` converted figure clicked, and the popover it opens. */
   async function openUsed(page: Page, cell: string): Promise<Locator> {
     await treeRow(page, 'Unsorted').locator(`[data-cell=${cell}] [data-converted]`).click()
@@ -1655,12 +1652,81 @@ describe('opening the rates a converted figure used', () => {
     await expect.poll(() => textsOf(popover.getByRole('listitem'))).toEqual([typedLine()])
   })
 
-  test('the change lists the same rate of both weeks', async () => {
-    const { page } = await aTypedWeek()
+  test('the change lists the rate of each week, oldest first', async () => {
+    const page = await aYenWeekAndTheOneBefore()
+
+    await writeAndClose(await openFigure(page, 'before'), '0.0092')
+    await writeAndClose(await openFigure(page, 'shown'), '0.0091')
 
     const popover = await openUsed(page, 'change')
 
-    await expect.poll(() => textsOf(popover.getByRole('listitem'))).toEqual([typedLine()])
+    await expect
+      .poll(() => textsOf(popover.getByRole('listitem')))
+      .toEqual([
+        `${copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))} 0.0092 ${copy.reports.used.mine}`,
+        `${copy.reports.guesses.rate('JPY', 'CAD', shownDay(today()))} 0.0091 ${copy.reports.used.mine}`,
+      ])
+  })
+
+  /** A home whose ledger has a yen and a euro spend on each of seven days, each rate typed. */
+  function aWeekOfRates(): string {
+    const home = aHome()
+    const food = anAccount({ path: 'expenses:food', kind: 'category' })
+    const yen = anAccount({ path: 'assets:cash:yen', kind: 'cash', currency: 'JPY' })
+    const euro = anAccount({ path: 'assets:cash:eur', kind: 'cash', currency: 'EUR' })
+    const spend = (date: string, from: string, amount: string, currency: string) => ({
+      type: 'transaction' as const,
+      id: randomUUID(),
+      date,
+      description: '',
+      postings: [
+        { accountId: from, amount: `-${amount}`, currency },
+        { accountId: food.id, amount, currency },
+      ],
+      deletedAt: null,
+      origin: MANUAL,
+    })
+    const docs: object[] = [food, yen, euro]
+    for (let n = 1; n <= 7; n++) {
+      const on = daysAgo(n)
+      docs.push(
+        aRate({ date: on, from: 'JPY', to: 'CAD', rate: '0.0091' }),
+        aRate({ date: on, from: 'EUR', to: 'CAD', rate: '1.45' }),
+        spend(on, yen.id, '1500.00', 'JPY'),
+        spend(on, euro.id, '10.00', 'EUR'),
+      )
+    }
+    writeInto(home, docs)
+    return home
+  }
+
+  test('the rates scroll inside a popover shorter than them', async () => {
+    const { page } = await launch(aWeekOfRates())
+    await page.setViewportSize({ width: 1440, height: 360 })
+    await goTo(page, 'Reports')
+
+    await treeRow(page, 'expenses food').locator('[data-cell=change] [data-converted]').click()
+    const popover = used(page)
+    const list = popover.locator('ul')
+
+    await expect.poll(() => list.evaluate((ul) => ul.scrollHeight > ul.clientHeight)).toBe(true)
+    await list.evaluate((ul) => {
+      ul.scrollTop = ul.scrollHeight
+    })
+    expect(
+      await popover
+        .getByRole('listitem')
+        .last()
+        .evaluate((line) => {
+          const box = line.getBoundingClientRect()
+          const boxOfList = line.parentElement?.getBoundingClientRect()
+          return (
+            boxOfList !== undefined &&
+            box.top >= boxOfList.top - 1 &&
+            box.bottom <= boxOfList.bottom + 1
+          )
+        }),
+    ).toBe(true)
   })
 
   test('Escape closes it and the tree takes the cursor', async () => {
@@ -1677,6 +1743,9 @@ describe('opening the rates a converted figure used', () => {
   test('G opens nothing on a converted figure', async () => {
     const { page } = await aTypedWeek()
     await selectUnsorted(page)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=change] [data-converted]').count())
+      .toBe(1)
 
     await page.keyboard.press('g')
     await twoFrames(page)

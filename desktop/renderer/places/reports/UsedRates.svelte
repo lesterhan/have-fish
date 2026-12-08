@@ -66,12 +66,15 @@
     max-height: var(--room, none);
   }
 
+  /* Popover is a flex column that clips: the list shrinks and scrolls inside it. */
   ul {
     margin: 0;
     padding: var(--space-2);
     list-style: none;
     display: grid;
     gap: var(--space-2);
+    min-block-size: 0;
+    overflow-y: auto;
   }
 
   .from {

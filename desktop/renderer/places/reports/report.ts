@@ -140,10 +140,8 @@ export const guessKey = (guess: Pick<Guess, 'date' | 'currency'>): string =>
 const lineKey = (guess: Guess): string => (guess.from === null ? guess.currency : guessKey(guess))
 
 /** The order the popover reads its lines in: by day, then by currency within the day. */
-const byDay = (
-  a: Pick<Guess, 'date' | 'currency'>,
-  b: Pick<Guess, 'date' | 'currency'>,
-): number => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency)
+const byDay = (a: Pick<Guess, 'date' | 'currency'>, b: Pick<Guess, 'date' | 'currency'>): number =>
+  a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency)
 
 /** The guessed spends' guesses behind `line` (every spend's for null), by day then currency. */
 function guessesIn(
