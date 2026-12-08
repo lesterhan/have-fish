@@ -47,6 +47,32 @@ describe('a start in another currency, when adding', () => {
     ).toBe('CAD')
   })
 
+  test('with EUR as home, asks what a USD start cost, with EUR beside it', async () => {
+    const { page } = await launch(aHome('EUR'))
+    await goTo(page, 'Accounts')
+    await page.click(ADD_ACCOUNT)
+    await page.selectOption(`${ADDING} select[name=currency]`, 'USD')
+    await askStart(page)
+
+    await expect.poll(() => page.locator(`${ADDING} input[name=cost]`).count()).toBe(1)
+    expect(
+      await page
+        .locator(`${ADDING} input[name=cost]`)
+        .evaluate((el) => el.nextElementSibling?.textContent?.trim()),
+    ).toBe('EUR')
+  })
+
+  test('typed with its code in cash at Any, asks what it cost, as a start kept to it does', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Accounts')
+
+    await addAccountStarting(page, 'cash', 'cash', undefined, '50 EUR', '75')
+
+    await expect
+      .poll(() => page.locator('#account-cost-said').innerText())
+      .toBe('75.00 CAD at 1 CAD = 0.6667 EUR')
+  })
+
   test('a start in the home currency asks nothing for a cost', async () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Accounts')
@@ -95,6 +121,17 @@ describe('a start in another currency, when adding', () => {
     await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '200')
 
     await expect.poll(() => started(page)).toContain('Started with 200.00 EUR')
+    expect(await page.locator('#account-cost-said').count()).toBe(0)
+    await expect.poll(() => page.locator(`${COST_FORM} input[name=cost]`).count()).toBe(1)
+  })
+
+  test('typed with its code in cash at Any, cost left empty: the form asks what it cost', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Accounts')
+
+    await addAccountStarting(page, 'cash', 'cash', undefined, '50 EUR')
+
+    await expect.poll(() => started(page)).toContain('Started with 50.00 EUR')
     expect(await page.locator('#account-cost-said').count()).toBe(0)
     await expect.poll(() => page.locator(`${COST_FORM} input[name=cost]`).count()).toBe(1)
   })

@@ -4,8 +4,9 @@
   import { copy } from '../../../copy'
   import AccountList from './AccountList.svelte'
   import AccountPane from './AccountPane.svelte'
-  import { type AccountField, accountFieldOf, type Adding, lockOf } from './accounts'
+  import { type AccountField, accountFieldOf, type Adding, CHOOSE, lockOf } from './accounts'
   import { accountRows } from './balances'
+  import { homeCurrency } from '../../home.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
   import { NARROW } from '../../narrow'
   import { wordsFor } from '../../ledger/refusals'
@@ -34,7 +35,7 @@
 
   const selected = $derived(accounts.find((a) => a.id === selectedId))
   /** The list as a tree, parents rolled up; and the accounts in it, in the order it shows them. */
-  const rows = $derived(accountRows(accounts))
+  const rows = $derived(accountRows(accounts, homeCurrency.code))
   const ordered = $derived(rows.flatMap((r) => (r.account ? [r.account] : [])))
 
   // Each load: the selection stays where it can.
@@ -75,8 +76,19 @@
     await pane.start()
   }
 
+  /** Says why it was refused, with the cursor in the field that says it. */
+  function refuse(refusal: { field: AccountField; words: string }) {
+    error = refusal
+    if (refusal.field === 'name') pane.focusName()
+    if (refusal.field === 'currency') pane.focusCurrency()
+    if (refusal.field === 'start') void pane.focusStart()
+    if (refusal.field === 'cost') void pane.focusCost()
+  }
+
   async function add(fields: Adding) {
     if (saving) return
+    if (fields.currency === CHOOSE)
+      return refuse({ field: 'currency', words: copy.accounts.pane.notChosen })
     saving = true
     const added = await window.haveFish.invoke('account.add', {
       name: fields.name,
@@ -86,13 +98,7 @@
       cost: fields.cost,
     })
     saving = false
-    if (!added.ok) {
-      error = { field: accountFieldOf(added), words: wordsFor(added) }
-      if (error.field === 'name') pane.focusName()
-      if (error.field === 'start') void pane.focusStart()
-      if (error.field === 'cost') void pane.focusCost()
-      return
-    }
+    if (!added.ok) return refuse({ field: accountFieldOf(added), words: wordsFor(added) })
     adding = false
     error = null
     open = false
@@ -109,12 +115,7 @@
     saving = true
     const started = await window.haveFish.invoke('account.start', { id, amount, cost })
     saving = false
-    if (!started.ok) {
-      error = { field: accountFieldOf(started), words: wordsFor(started) }
-      if (error.field === 'start') void pane.focusStart()
-      if (error.field === 'cost') void pane.focusCost()
-      return
-    }
+    if (!started.ok) return refuse({ field: accountFieldOf(started), words: wordsFor(started) })
     error = null
     forgetTyping()
     await ledger.caughtUp()
@@ -128,11 +129,7 @@
     saving = true
     const costed = await window.haveFish.invoke('account.cost', { id, cost: text })
     saving = false
-    if (!costed.ok) {
-      error = { field: accountFieldOf(costed), words: wordsFor(costed) }
-      if (error.field === 'cost') void pane.focusCost()
-      return
-    }
+    if (!costed.ok) return refuse({ field: accountFieldOf(costed), words: wordsFor(costed) })
     error = null
     forgetTyping()
     await ledger.caughtUp()

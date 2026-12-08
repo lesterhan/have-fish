@@ -2,6 +2,7 @@
 
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
+import { copy } from '../copy'
 import {
   ACCOUNTS_TAB,
   ADD_ACCOUNT,
@@ -10,6 +11,7 @@ import {
   CURRENCIES_TAB,
   chooseCurrencies,
   focusedIn,
+  focusedName,
   focusedTab,
   homeLine,
   launch,
@@ -58,6 +60,15 @@ async function boxOf(page: Page, target: string) {
   const box = await page.locator(target).boundingBox()
   if (box === null) throw new Error(`${target} has no box to measure`)
   return box
+}
+
+/** No home, Accounts, and wise added as a bank on Choose a currency: refused, so it is still open. */
+async function refusedUnchosen(): Promise<Page> {
+  const { page } = await launch(aHome(null))
+  await page.click(`${NAV} button:has-text("Accounts")`)
+  await add(page, 'wise', 'bank')
+  await expect.poll(() => page.locator(`${ADDING} [role=alert]`).count()).toBe(1)
+  return page
 }
 
 describe('the places', () => {
@@ -450,6 +461,64 @@ describe('adding an account', () => {
     const a = await spends?.boundingBox()
     const b = await accountsButton?.boundingBox()
     expect(a?.y).toBe(b?.y)
+  })
+})
+
+describe('a new account’s currency, by the home currency', () => {
+  test('with EUR as home, a bank account starts at EUR', async () => {
+    const { page } = await launch(aHome('EUR'))
+    await page.click(`${NAV} button:has-text("Accounts")`)
+
+    await page.click(ADD_ACCOUNT)
+
+    expect(await page.inputValue(CURRENCY)).toBe('EUR')
+  })
+
+  test('with no home currency, a bank account’s currency reads Choose a currency', async () => {
+    const { page } = await launch(aHome(null))
+    await page.click(`${NAV} button:has-text("Accounts")`)
+
+    await page.click(ADD_ACCOUNT)
+
+    await expect
+      .poll(() => page.locator(`${CURRENCY} option:checked`).textContent())
+      .toBe(copy.accounts.pane.firstChoice)
+  })
+
+  test('saved on Choose a currency, it is refused under the list, and nothing is added', async () => {
+    const page = await refusedUnchosen()
+
+    await expect
+      .poll(() => page.locator(`${ADDING} #account-currency-error`).innerText())
+      .toBe(copy.accounts.pane.notChosen)
+    expect(await page.getAttribute(CURRENCY, 'aria-invalid')).toBe('true')
+    expect(await accounts(page)).toEqual([])
+  })
+
+  test('refused on Choose a currency, the cursor lands on the list', async () => {
+    const page = await refusedUnchosen()
+
+    await expect.poll(() => focusedName(page)).toBe('currency')
+  })
+
+  test('refused, then a code picked: it is added, kept to that code', async () => {
+    const page = await refusedUnchosen()
+
+    await page.selectOption(CURRENCY, 'EUR')
+    await page.locator(NAME).focus()
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => accounts(page)).toEqual(['wise | 0.00 EUR'])
+  })
+
+  test('refused, then Any picked: it is added, holding any currency, with nothing to say', async () => {
+    const page = await refusedUnchosen()
+
+    await page.selectOption(CURRENCY, '')
+    await page.locator(NAME).focus()
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => accounts(page)).toEqual(['wise | '])
   })
 })
 
