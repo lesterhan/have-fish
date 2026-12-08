@@ -4,19 +4,21 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import {
   aHome,
   BATCH,
   chooseHome,
   commandFor,
+  enterLine,
   focusedName,
   launch,
   ledgerDirIn,
   openComposer,
   rows,
   shownDay,
+  WHY,
   WRITE,
   writeDown,
 } from './app'
@@ -34,21 +36,10 @@ const partText = (page: Page, part: string) => page.locator(`[data-part=${part}]
 /** What Amount says where no code is typed, no account holds a currency and there is no home. */
 const NEED_A_CODE = 'Need a currency code (eg. CAD), or choose home currency in Settings'
 
-/** Types `amount`, Tab, Coffee and Enter in a fresh line; hands back where a refusal says why. */
-async function enterLine(page: Page, amount: string): Promise<Locator> {
-  await openComposer(page)
-  await page.locator(AMOUNT).focus()
-  await page.keyboard.type(amount)
-  await page.keyboard.press('Tab')
-  await page.keyboard.type('Coffee')
-  await page.keyboard.press('Enter')
-  return page.locator(`${WRITE} [role=alert]`)
-}
-
 /** How far the line's why runs past the line's right edge, in pixels; unread, Infinity. */
 async function whyOverrun(page: Page): Promise<number> {
   const line = await page.locator(WRITE).boundingBox()
-  const why = await page.locator(`${WRITE} [role=alert]`).boundingBox()
+  const why = await page.locator(WHY).boundingBox()
   if (line === null || why === null) return Number.POSITIVE_INFINITY
   return why.x + why.width - (line.x + line.width)
 }
@@ -215,18 +206,17 @@ describe('the line', () => {
   test('fixing the amount clears the message and saves', async () => {
     const { page } = await launch(aHome())
     await openComposer(page)
+    const alert = page.locator(WHY)
     await page.fill(AMOUNT, '0')
     await page.fill(DESCRIPTION, 'Coffee')
     await page.locator(AMOUNT).press('Enter')
-    await expect
-      .poll(() => page.locator(`${WRITE} [role=alert]`).textContent())
-      .toBe('not positive')
+    await expect.poll(() => alert.textContent()).toBe('not positive')
 
     await page.fill(AMOUNT, '4.50')
     await page.press(AMOUNT, 'Enter')
 
     await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50`])
-    expect(await page.locator(`${WRITE} [role=alert]`).count()).toBe(0)
+    expect(await alert.count()).toBe(0)
   })
 
   test('with EUR as home, a bare amount is written in EUR', async () => {
@@ -253,7 +243,7 @@ describe('the line', () => {
     await page.press(AMOUNT, 'Enter')
 
     await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50 EUR`])
-    expect(await page.locator(`${WRITE} [role=alert]`).count()).toBe(0)
+    expect(await error.count()).toBe(0)
   })
 
   test('at the narrowest window, the words stay inside the line', async () => {
@@ -263,6 +253,10 @@ describe('the line', () => {
 
     await page.setViewportSize({ width: 360, height: 700 })
     await expect.poll(() => whyOverrun(page)).toBeLessThanOrEqual(0)
+    // A why clipped inside the line is inside it still: the words must wrap, not be cut.
+    await expect
+      .poll(() => error.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBeLessThanOrEqual(0)
   })
 
   test('Ctrl+N with the list scrolled brings today in, and the line stays through a scroll', async () => {
