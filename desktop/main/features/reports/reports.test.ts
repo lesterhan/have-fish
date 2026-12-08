@@ -1473,8 +1473,9 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
     return performance.now() - began
   }
   const today = new Date(NOW).toISOString().slice(0, 10)
-  /** The day rates of `currency`, asked on NOW's day. */
-  const ratesOf = (currency: string) => ok(dayRatesIn(ledger.db, { currency, date: today }))
+  /** Asks the day rates of `currency` on NOW's day, and checks that call answered some. */
+  const hasRates = (currency: string) =>
+    expect(ok(dayRatesIn(ledger.db, { currency, date: today })).rates.length).toBeGreaterThan(0)
 
   test('both weeks after a write take under 2,000 ms', () => {
     both()
@@ -1496,19 +1497,17 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
 
   test('the day rates after a write take under 2,000 ms', () => {
     ok(applyLocal(ledger, [aRate()], NOW))
-    const read = msOf(() => ratesOf('USD'))
+    const read = msOf(() => hasRates('USD'))
 
-    expect(ratesOf('USD').rates.length).toBeGreaterThan(0)
     // Measured on a quiet laptop at about 210 ms after a write. Loose for a slow runner.
     expect(read).toBeLessThan(2_000)
   })
 
   test('the day rates with the reading kept take under half the read that made it', () => {
     ok(applyLocal(ledger, [aRate()], NOW))
-    const read = msOf(() => ratesOf('USD'))
-    const reused = msOf(() => ratesOf('EUR'))
+    const read = msOf(() => hasRates('USD'))
+    const reused = msOf(() => hasRates('EUR'))
 
-    expect(ratesOf('EUR').rates.length).toBeGreaterThan(0)
     // About 13 ms against 180 on a quiet laptop, 62 against 600 on CI's runner: the share holds.
     expect(reused).toBeLessThan(read / 2)
   })
