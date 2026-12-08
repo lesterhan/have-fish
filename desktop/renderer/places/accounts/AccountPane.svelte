@@ -11,9 +11,12 @@
     type AccountField,
     ANY,
     type Adding,
+    CHOOSE,
     costAsked,
     costSaid,
     owes,
+    refusalOn,
+    sentOf,
     startCurrency,
     startingCurrency,
   } from './accounts'
@@ -25,7 +28,7 @@
   import Money from '../../parts/Money.svelte'
   import Pane from '../../parts/Pane.svelte'
   import Path from '../../parts/Path.svelte'
-  import { HOME_CURRENCY } from '../../../shared/currency'
+  import { homeCurrency } from '../../home.svelte'
   import { rateText } from '../../format'
 
   type Props = {
@@ -51,7 +54,7 @@
 
   let name = $state('')
   let kind = $state<AddableKind>(FIRST_KIND)
-  let currency = $state(startingCurrency(FIRST_KIND))
+  let currency = $state(startingCurrency(FIRST_KIND, homeCurrency.code))
   /** Once I pick a currency, changing the kind leaves it alone. */
   let picked = false
   let nameInput: HTMLInputElement | undefined = $state()
@@ -63,10 +66,6 @@
   let costText = $state('')
   let costInput: HTMLInputElement | undefined = $state()
   let fold: Fold | undefined = $state()
-
-  /** Why it was refused, if it was about `field`; a refusal of the whole form shows on `whole`. */
-  const refused = (field: AccountField, whole = false) =>
-    error?.field === field || (whole && error?.field === 'form') ? error.words : null
 
   // Another account showing starts with the question folded and empty. By its id: a refresh
   // brings the same account back as a new object, and that mustn't clear what I'm typing.
@@ -82,7 +81,7 @@
   export async function start() {
     name = ''
     kind = FIRST_KIND
-    currency = startingCurrency(FIRST_KIND)
+    currency = startingCurrency(FIRST_KIND, homeCurrency.code)
     picked = false
     startOpen = false
     startText = ''
@@ -93,6 +92,10 @@
 
   export function focusName() {
     nameInput?.focus()
+  }
+
+  export function focusCurrency() {
+    document.getElementById('account-currency')?.focus()
   }
 
   /** Opens the question, with the cursor in it: where a refused starting balance is fixed. */
@@ -116,27 +119,22 @@
   }
 
   function kindChanged() {
-    if (!picked) currency = startingCurrency(kind)
+    if (!picked) currency = startingCurrency(kind, homeCurrency.code)
   }
 
   function onsubmit(event: SubmitEvent) {
     event.preventDefault()
     // Folded away, what's in the field isn't said: closing the question is skipping it.
     const asked = fold?.opened() ?? startOpen
-    if (!saving)
-      onadd({
-        name,
-        kind,
-        currency,
-        start: asked ? startText : '',
-        cost: asked ? costSaid(currency, startText, costText) : '',
-      })
+    const typed = { name, kind, currency, start: startText, cost: costText }
+    if (!saving) onadd(sentOf(typed, asked, homeCurrency.code))
   }
 
   function onstartsubmit(event: SubmitEvent) {
     event.preventDefault()
     if (account === undefined) return
-    if (!saving) onstart(startText, costSaid(account.currency, startText, costText))
+    const cost = costSaid(account.currency, startText, costText, homeCurrency.code)
+    if (!saving) onstart(startText, cost)
   }
 
   function oncostsubmit(event: SubmitEvent) {
@@ -162,7 +160,7 @@
     <!-- Escape bubbles up from the fields inside; the form itself never takes focus. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <form class="fields" aria-label={words.adding} {onsubmit} {onkeydown} novalidate>
-      <Field id="account-name" label={words.name} error={refused('name', true)}>
+      <Field id="account-name" label={words.name} error={refusalOn(error, 'name', true)}>
         {#snippet children(describedby)}
           <input
             bind:this={nameInput}
@@ -194,16 +192,22 @@
         {/snippet}
       </Field>
 
-      <Field id="account-currency" label={words.currency}>
-        {#snippet note()}{currency === ANY ? words.holdsAny : words.holdsOnly(currency)}{/snippet}
+      <Field id="account-currency" label={words.currency} error={refusalOn(error, 'currency')}>
+        {#snippet note()}{currency === ANY
+            ? words.holdsAny
+            : currency === CHOOSE
+              ? ''
+              : words.holdsOnly(currency)}{/snippet}
         {#snippet children(describedby)}
           <select
             id="account-currency"
             name="currency"
             bind:value={currency}
             onchange={() => (picked = true)}
+            aria-invalid={error?.field === 'currency'}
             aria-describedby={describedby}
           >
+            {#if currency === CHOOSE}<option value={CHOOSE}>{words.firstChoice}</option>{/if}
             <option value={ANY}>{copy.accounts.anyCurrency}</option>
             {#each CURRENCIES as c (c)}
               <option value={c}>{c}</option>
@@ -212,7 +216,7 @@
         {/snippet}
       </Field>
 
-      {@render question(owes(kind), startCurrency(currency))}
+      {@render question(owes(kind), startCurrency(currency, startText, homeCurrency.code))}
 
       <span class="buttons">
         <!-- aria-disabled, not disabled: a disabled button would drop the focus it holds. -->
@@ -252,7 +256,7 @@
                 ><Money of={cost} code /> {words.costAt(rateText(cost, start))}</output
               >{/snippet}
           </Field>
-        {:else if costAsked(account.currency)}
+        {:else if costAsked(start.currency, homeCurrency.code)}
           <form class="fields" onsubmit={oncostsubmit} novalidate aria-label={words.costForm}>
             {@render costField(true)}
             <span class="buttons">
@@ -263,7 +267,10 @@
         {/if}
       {:else}
         <form class="fields" onsubmit={onstartsubmit} novalidate>
-          {@render question(owes(account.kind), startCurrency(account.currency))}
+          {@render question(
+            owes(account.kind),
+            startCurrency(account.currency, startText, homeCurrency.code),
+          )}
           {#if startOpen}
             <!-- aria-disabled, not disabled: a disabled button would drop the focus it holds. -->
             <span class="buttons">
@@ -277,14 +284,19 @@
 </Pane>
 
 <!-- The question, folded: what's in it today, or what I owe on a card or a loan. -->
-{#snippet question(owed: boolean, currency: string)}
+{#snippet question(owed: boolean, currency: string | null)}
   <Fold
     bind:this={fold}
     bind:open={startOpen}
     summary={owed ? words.start.owe : words.start.have}
     ontoggle={toggled}
   >
-    <Field id="account-start" label={words.amount} error={refused('start', !adding)} figures>
+    <Field
+      id="account-start"
+      label={words.amount}
+      error={refusalOn(error, 'start', !adding)}
+      figures
+    >
       {#snippet children(describedby)}
         <span class="money">
           <input
@@ -298,17 +310,17 @@
             aria-invalid={error?.field === 'start'}
             aria-describedby={describedby}
           />
-          <span>{currency}</span>
+          {#if currency !== null}<span>{currency}</span>{/if}
         </span>
       {/snippet}
     </Field>
-    {#if costAsked(currency)}{@render costField(false)}{/if}
+    {#if costAsked(currency, homeCurrency.code)}{@render costField(false)}{/if}
   </Fold>
 {/snippet}
 
 <!-- What the start cost, in the home currency: the Amount's twin, under it. -->
 {#snippet costField(whole: boolean)}
-  <Field id="account-cost" label={words.cost} error={refused('cost', whole)}>
+  <Field id="account-cost" label={words.cost} error={refusalOn(error, 'cost', whole)}>
     {#snippet children(describedby)}
       <span class="money">
         <input
@@ -322,7 +334,7 @@
           aria-invalid={error?.field === 'cost'}
           aria-describedby={describedby}
         />
-        <span>{HOME_CURRENCY}</span>
+        <span>{homeCurrency.code}</span>
       </span>
     {/snippet}
   </Field>

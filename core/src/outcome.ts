@@ -74,7 +74,7 @@ export interface FailureDetails {
   ACCOUNT_NAME_TAKEN: { name: string }
   /** A starting balance for an account that already has one. */
   ACCOUNT_ALREADY_STARTED: { accountId: string }
-  /** A cost for a start with none to say: no start, one in the home currency, or one costed. */
+  /** A cost with none to say: no start, no home currency, a start in the home one, or costed. */
   START_NOT_COSTABLE: { accountId: string }
   /** Money moved from an account to itself. */
   TRANSFER_TO_ITSELF: { accountId: string }

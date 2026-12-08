@@ -4,6 +4,7 @@
   // for its children's total, never selected.
   import { copy } from '../../../copy'
   import { accountColumnsOf, type AccountRow, accountGroups } from './balances'
+  import { homeCurrency } from '../../home.svelte'
   import Band from '../../parts/Band.svelte'
   import Headings from '../../parts/Headings.svelte'
   import Listbox from '../../parts/Listbox.svelte'
@@ -22,7 +23,7 @@
 
   let listbox: ReturnType<typeof Listbox<AccountRow>>
 
-  const groups = $derived(accountGroups(rows))
+  const groups = $derived(accountGroups(rows, homeCurrency.code))
   const names = copy.accounts.list.columns
   // The list's width, not the window's: beside the pane it runs out first, and Kind goes before a
   // name does.

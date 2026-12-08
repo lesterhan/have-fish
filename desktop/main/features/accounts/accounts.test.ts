@@ -17,6 +17,7 @@ import {
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { undoItems } from '../../undo/menu'
 import { redoLast, undoLast } from '../../undo/steps'
+import { chooseHome } from '../home/home'
 import { editSpend, removeSpend, writeSpend } from '../spends/spends'
 import { listTransactions } from '../spends/transactions'
 import {
@@ -28,8 +29,7 @@ import {
   startAccount,
 } from './accounts'
 
-function setup() {
-  const ledger = withHome(tempLedger())
+function setup(ledger = withHome(tempLedger())) {
   const announced: Changed[][] = []
   const clock: Time = { now: () => NOW, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: (changed) => announced.push(changed), time: clock })
@@ -1020,6 +1020,202 @@ describe('a cost said after the start', () => {
     expect(refusal(costStart(ctx, { id: unsorted, cost: '300' }))).toEqual({
       code: 'ACCOUNT_NOT_FOUND',
       details: { accountId: unsorted },
+    })
+  })
+})
+
+describe('a starting balance with no home currency, or a code typed with it', () => {
+  /** A cash account that holds any, added with `start`, and `cost` if one is said. */
+  const cashWith = (start: string, cost = '') =>
+    ({ name: 'cash', kind: 'cash', currency: null, start, cost }) as const
+
+  test('one that holds any starts in the home currency the ledger chose', () => {
+    const { ctx, ledger } = setup(withHome(tempLedger(), 'EUR'))
+
+    ok(addAccount(ctx, { name: 'wise', kind: 'bank', currency: null, start: '5' }))
+
+    expect(listAccounts(ledger.db)[0]?.start?.currency).toBe('EUR')
+  })
+
+  test('with no home currency, a bare start on one that holds any is refused, and nothing is added', () => {
+    const { ctx, ledger, names } = setup(tempLedger())
+
+    expect(refusal(addAccount(ctx, cashWith('50')))).toEqual({
+      code: 'CURRENCY_MISSING',
+      details: undefined,
+    })
+    expect(names()).toEqual([])
+    expect(count(ledger, 'accounts')).toBe(0)
+    expect(ctx.history.nextUndo()).toBeUndefined()
+  })
+
+  test('with no home currency, a start typed with its code is in it', () => {
+    const { ctx, ledger } = setup(tempLedger())
+
+    const { id } = ok(addAccount(ctx, cashWith('50 EUR')))
+    const [start] = listTransactions(ledger.db)
+
+    expect(storedPostings(ledger, start?.id ?? '')).toEqual([
+      { accountId: id, amount: '50.00', currency: 'EUR' },
+      {
+        accountId: liveAccountAt(ledger.db, 'equity:opening') ?? '',
+        amount: '-50.00',
+        currency: 'EUR',
+      },
+    ])
+  })
+
+  test('with no home currency, one kept to a currency starts in it', () => {
+    const { ctx, ledger } = setup(tempLedger())
+
+    ok(addAccount(ctx, { name: 'wise:eur', kind: 'bank', currency: 'EUR', start: '200' }))
+
+    expect(listAccounts(ledger.db)[0]?.start?.currency).toBe('EUR')
+  })
+
+  test('with a home currency too, a code typed is read: 50 EUR on one that holds any is EUR', () => {
+    const { ctx, ledger } = setup()
+
+    ok(addAccount(ctx, cashWith('50 eur')))
+
+    expect(listAccounts(ledger.db)[0]?.start?.currency).toBe('EUR')
+  })
+
+  test('and its cost is in the home currency, through the conversion account', () => {
+    const { ctx, ledger } = setup()
+
+    const { id } = ok(addAccount(ctx, cashWith('50 EUR', '75')))
+    const conversion = liveAccountAt(ledger.db, 'equity:conversion') ?? ''
+    const opening = liveAccountAt(ledger.db, 'equity:opening') ?? ''
+    const [start] = listTransactions(ledger.db)
+
+    expect(storedPostings(ledger, start?.id ?? '')).toEqual([
+      { accountId: id, amount: '50.00', currency: 'EUR' },
+      { accountId: conversion, amount: '-50.00', currency: 'EUR' },
+      { accountId: conversion, amount: '75.00', currency: 'CAD' },
+      { accountId: opening, amount: '-75.00', currency: 'CAD' },
+    ])
+  })
+
+  test('a code the account is kept to is its own', () => {
+    const { ctx, ledger } = setup()
+
+    ok(addAccount(ctx, { name: 'usd', kind: 'bank', currency: 'USD', start: '50 USD' }))
+
+    expect(listAccounts(ledger.db)[0]?.start?.currency).toBe('USD')
+  })
+
+  test('a code the account isn’t kept to is refused, and nothing is added', () => {
+    const { ctx, names } = setup()
+
+    expect(
+      refusal(addAccount(ctx, { name: 'usd', kind: 'bank', currency: 'USD', start: '50 EUR' })),
+    ).toEqual({
+      code: 'ACCOUNT_CURRENCY_LOCKED',
+      details: { accountId: expect.any(String), currency: 'EUR', locked: 'USD' },
+    })
+    expect(names()).toEqual([])
+  })
+
+  test('a code have-fish doesn’t know is refused before its cost is read', () => {
+    const { ctx, names } = setup()
+
+    expect(refusal(addAccount(ctx, cashWith('50 euro', 'lots')))).toEqual({
+      code: 'UNSUPPORTED_CURRENCY',
+      details: { currency: 'EURO' },
+    })
+    expect(names()).toEqual([])
+  })
+
+  test('a home chosen after a refusal is read at the next add', () => {
+    const { ctx, ledger } = setup(tempLedger())
+
+    expect(refusal(addAccount(ctx, cashWith('50')))).toMatchObject({ code: 'CURRENCY_MISSING' })
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+    ok(addAccount(ctx, cashWith('50')))
+
+    expect(listAccounts(ledger.db)[0]?.start?.currency).toBe('EUR')
+  })
+
+  test('with no home currency, a start given later on one that holds any is refused', () => {
+    const { ctx, ledger } = setup(tempLedger())
+
+    const { id } = ok(addAccount(ctx, cashWith('')))
+
+    expect(refusal(startAccount(ctx, { id, amount: '20' }))).toEqual({
+      code: 'CURRENCY_MISSING',
+      details: undefined,
+    })
+    expect(listTransactions(ledger.db)).toEqual([])
+  })
+
+  test('with no home currency, a start given later with its code is in it', () => {
+    const { ctx, ledger } = setup(tempLedger())
+
+    const { id } = ok(addAccount(ctx, cashWith('')))
+    ok(startAccount(ctx, { id, amount: '20 EUR' }))
+
+    expect(listAccounts(ledger.db)[0]?.start?.currency).toBe('EUR')
+  })
+
+  test('with no home currency, a cost is refused: there is none to say it in', () => {
+    const { ctx, names } = setup(tempLedger())
+
+    expect(
+      refusal(
+        addAccount(ctx, {
+          name: 'wise:eur',
+          kind: 'bank',
+          currency: 'EUR',
+          start: '200',
+          cost: '300',
+        }),
+      ),
+    ).toEqual({ code: 'START_NOT_COSTABLE', details: { accountId: expect.any(String) } })
+    expect(names()).toEqual([])
+  })
+
+  test('with no home currency, a cost said after the start is refused', () => {
+    const { ctx, ledger } = setup(tempLedger())
+
+    const { id } = ok(
+      addAccount(ctx, { name: 'wise:eur', kind: 'bank', currency: 'EUR', start: '200' }),
+    )
+
+    expect(refusal(costStart(ctx, { id, cost: '300' }))).toEqual({
+      code: 'START_NOT_COSTABLE',
+      details: { accountId: id },
+    })
+    const [start] = listTransactions(ledger.db)
+    expect(storedPostings(ledger, start?.id ?? '')).toHaveLength(2)
+  })
+
+  test('under EUR, a USD start’s cost is in EUR', () => {
+    const { ctx, ledger } = setup(withHome(tempLedger(), 'EUR'))
+
+    ok(addAccount(ctx, { name: 'usd', kind: 'bank', currency: 'USD', start: '200', cost: '300' }))
+
+    expect(listAccounts(ledger.db)[0]?.start?.cost).toEqual({ amount: '300.00', currency: 'EUR' })
+  })
+
+  test('under EUR, a cost on an EUR start is refused: it is in the home currency', () => {
+    const { ctx } = setup(withHome(tempLedger(), 'EUR'))
+
+    expect(
+      refusal(
+        addAccount(ctx, { name: 'eur', kind: 'bank', currency: 'EUR', start: '200', cost: '300' }),
+      ),
+    ).toMatchObject({ code: 'START_NOT_COSTABLE' })
+  })
+
+  test('under EUR, a cost said after an EUR start is refused', () => {
+    const { ctx } = setup(withHome(tempLedger(), 'EUR'))
+
+    const { id } = ok(addAccount(ctx, { name: 'eur', kind: 'bank', currency: 'EUR', start: '200' }))
+
+    expect(refusal(costStart(ctx, { id, cost: '300' }))).toEqual({
+      code: 'START_NOT_COSTABLE',
+      details: { accountId: id },
     })
   })
 })

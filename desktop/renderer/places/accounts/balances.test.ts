@@ -71,10 +71,19 @@ describe('balanceOf', () => {
 
 describe('accountRows', () => {
   test('each account in the list, as the tree has it, with what it shows', () => {
-    const rows = accountRows([
-      account({ id: 'v', name: 'visa', kind: 'card', currency: 'CAD', balance: [cad('-30.00')] }),
-      account({ id: 'c', name: 'cash', balance: [cad('12.00')] }),
-    ])
+    const rows = accountRows(
+      [
+        account({
+          id: 'v',
+          name: 'visa',
+          kind: 'card',
+          currency: 'CAD',
+          balance: [cad('-30.00')],
+        }),
+        account({ id: 'c', name: 'cash', balance: [cad('12.00')] }),
+      ],
+      'CAD',
+    )
 
     expect(rows.map((r) => [r.label, r.depth, said(r.balance)])).toEqual([
       ['cash', 0, '12.00'],
@@ -84,22 +93,25 @@ describe('accountRows', () => {
   })
 
   test('a parent nobody added has no account, and its children’s money', () => {
-    const rows = accountRows([
-      account({
-        id: 'c',
-        name: 'wise:cad',
-        kind: 'bank',
-        currency: 'CAD',
-        balance: [cad('100.00')],
-      }),
-      account({
-        id: 'e',
-        name: 'wise:eur',
-        kind: 'bank',
-        currency: 'EUR',
-        balance: [{ amount: '50.00', currency: 'EUR' }],
-      }),
-    ])
+    const rows = accountRows(
+      [
+        account({
+          id: 'c',
+          name: 'wise:cad',
+          kind: 'bank',
+          currency: 'CAD',
+          balance: [cad('100.00')],
+        }),
+        account({
+          id: 'e',
+          name: 'wise:eur',
+          kind: 'bank',
+          currency: 'EUR',
+          balance: [{ amount: '50.00', currency: 'EUR' }],
+        }),
+      ],
+      'CAD',
+    )
 
     expect(rows.map((r) => [r.label, r.depth, r.account?.id ?? null, said(r.balance)])).toEqual([
       ['wise', 0, null, '100.00 · 50.00 EUR'],
@@ -109,11 +121,37 @@ describe('accountRows', () => {
   })
 
   test('an account at zero shows zero in its own currency, or the home one if it holds any', () => {
-    const rows = accountRows([
-      account({ id: 'u', name: 'savings', kind: 'bank', currency: 'USD' }),
-      account({ id: 'c', name: 'cash' }),
-    ])
+    const rows = accountRows(
+      [
+        account({ id: 'u', name: 'savings', kind: 'bank', currency: 'USD' }),
+        account({ id: 'c', name: 'cash' }),
+      ],
+      'CAD',
+    )
     expect(rows.map((r) => said(r.balance))).toEqual(['0.00', '0.00 USD'])
+  })
+
+  test('one that holds any and has nothing in it is zero in the home currency the ledger chose', () => {
+    const rows = accountRows([account({ id: 'c', name: 'cash' })], 'EUR')
+
+    expect(rows.map((r) => r.balance)).toEqual([
+      [{ money: { amount: '0.00', currency: 'EUR' }, owed: false }],
+    ])
+  })
+
+  test('with no home currency, one that holds any and has nothing in it shows nothing', () => {
+    const rows = accountRows([account({ id: 'c', name: 'cash' })], null)
+
+    expect(rows.map((r) => r.balance)).toEqual([[]])
+  })
+
+  test('with no home currency, one kept to a currency is still zero in it', () => {
+    const rows = accountRows(
+      [account({ id: 'u', name: 'savings', kind: 'bank', currency: 'USD' })],
+      null,
+    )
+
+    expect(rows.map((r) => said(r.balance))).toEqual(['0.00 USD'])
   })
 })
 
@@ -135,10 +173,13 @@ describe('what waits on an account', () => {
   const waiting = [{ amount: '-8400.00', currency: 'JPY' }]
 
   test('a row says what waits on the account itself, never on a parent', () => {
-    const rows = accountRows([
-      account({ id: 'v', name: 'visa', kind: 'card', awaiting: waiting }),
-      account({ id: 'l', name: 'car:loan', kind: 'loan', balance: [cad('-9390.00')] }),
-    ])
+    const rows = accountRows(
+      [
+        account({ id: 'v', name: 'visa', kind: 'card', awaiting: waiting }),
+        account({ id: 'l', name: 'car:loan', kind: 'loan', balance: [cad('-9390.00')] }),
+      ],
+      'CAD',
+    )
 
     expect(rows.map((r) => [r.key, r.awaiting])).toEqual([
       ['liabilities:car', []],
@@ -162,8 +203,8 @@ describe('what waits on an account', () => {
       balance: [cad('-9390.00')],
     })
 
-    const [withWaiting] = accountGroups(accountRows([card, loan]))
-    const [held] = accountGroups(accountRows([{ ...card, awaiting: [] }, loan]))
+    const [withWaiting] = accountGroups(accountRows([card, loan], 'CAD'), 'CAD')
+    const [held] = accountGroups(accountRows([{ ...card, awaiting: [] }, loan], 'CAD'), 'CAD')
 
     expect(said(withWaiting?.total ?? [])).toBe('owed 10,608.00')
     expect(said(withWaiting?.total ?? [])).toBe(said(held?.total ?? []))
@@ -180,7 +221,7 @@ describe('accounts under their roots', () => {
   ]
 
   test('what I have comes first, then what I owe, each account under its parent', () => {
-    expect(accountRows(home).map((r) => [r.root, r.label, r.depth])).toEqual([
+    expect(accountRows(home, 'CAD').map((r) => [r.root, r.label, r.depth])).toEqual([
       ['assets', 'tangerine', 0],
       ['assets', 'chequing', 1],
       ['assets', 'savings', 1],
@@ -191,21 +232,39 @@ describe('accounts under their roots', () => {
   })
 
   test('each root is a group, with how many rows it has and what it comes to', () => {
-    const groups = accountGroups(accountRows(home))
+    const groups = accountGroups(accountRows(home, 'CAD'), 'CAD')
     expect(groups.map((g) => [g.root, g.count, said(g.total)])).toEqual([
       ['assets', 4, '12,276.65'],
       ['liabilities', 2, 'owed 10,608.00'],
     ])
   })
 
+  test('a root with nothing in it is zero in the home currency', () => {
+    const groups = accountGroups(accountRows([account({ id: 'c', name: 'cash' })], 'EUR'), 'EUR')
+
+    expect(groups.map((g) => g.total)).toEqual([
+      [{ money: { amount: '0.00', currency: 'EUR' }, owed: false }],
+    ])
+  })
+
+  test('with no home currency, a root with nothing in it comes to nothing', () => {
+    const groups = accountGroups(accountRows([account({ id: 'c', name: 'cash' })], null), null)
+
+    expect(groups.map((g) => g.total)).toEqual([[]])
+  })
+
   test('a root in more than one currency says each; none is no groups', () => {
     const groups = accountGroups(
-      accountRows([
-        account({ id: 'c', name: 'cash', balance: [cad('10.00')] }),
-        account({ id: 'e', name: 'euros', balance: [{ amount: '5.00', currency: 'EUR' }] }),
-      ]),
+      accountRows(
+        [
+          account({ id: 'c', name: 'cash', balance: [cad('10.00')] }),
+          account({ id: 'e', name: 'euros', balance: [{ amount: '5.00', currency: 'EUR' }] }),
+        ],
+        'CAD',
+      ),
+      'CAD',
     )
     expect(groups.map((g) => said(g.total))).toEqual(['10.00 · 5.00 EUR'])
-    expect(accountGroups([])).toEqual([])
+    expect(accountGroups([], 'CAD')).toEqual([])
   })
 })

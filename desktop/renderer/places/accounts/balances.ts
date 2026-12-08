@@ -4,7 +4,6 @@ import { pathFor } from '@have-fish/core/account-path'
 import { balanceRows, type Total } from '@have-fish/core/balances'
 import { cents, format } from '@have-fish/core/money'
 import type { ListedAccount, Money } from '../../../shared/commands'
-import { HOME_CURRENCY } from '../../../shared/currency'
 
 /** One row of the list: an account I added, or a parent its name implies (no account). */
 export type AccountRow = {
@@ -57,9 +56,9 @@ export type Balance = { money: Money; owed: boolean }
 
 /**
  * The accounts as a tree under their roots, assets first: each parent above its children, with
- * their money rolled into it.
+ * their money rolled into it. One that holds any and has nothing in it is zero in `home`.
  */
-export function accountRows(accounts: readonly ListedAccount[]): AccountRow[] {
+export function accountRows(accounts: readonly ListedAccount[], home: string | null): AccountRow[] {
   const byId = new Map(accounts.map((a) => [a.id, a]))
   const held = accounts.map((a) => ({
     id: a.id,
@@ -74,7 +73,7 @@ export function accountRows(accounts: readonly ListedAccount[]): AccountRow[] {
       root: row.root,
       label: row.label,
       depth: row.depth,
-      balance: balanceOf(row.totals, row.root, account?.currency ?? HOME_CURRENCY),
+      balance: balanceOf(row.totals, row.root, account?.currency ?? home),
       awaiting: account?.awaiting ?? [],
       totals: row.totals,
     }
@@ -86,7 +85,7 @@ export function accountRows(accounts: readonly ListedAccount[]): AccountRow[] {
 }
 
 /** The bands over `rows`, one per root, in their order: each root's rows and their sum. */
-export function accountGroups(rows: readonly AccountRow[]): AccountGroup[] {
+export function accountGroups(rows: readonly AccountRow[], home: string | null): AccountGroup[] {
   const groups: (AccountGroup & { sums: Map<string, number> })[] = []
   for (const row of rows) {
     let group = groups.at(-1)
@@ -108,17 +107,22 @@ export function accountGroups(rows: readonly AccountRow[]): AccountGroup[] {
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([currency, cents]) => ({ currency, cents })),
       group.root,
-      HOME_CURRENCY,
+      home,
     ),
   }))
 }
 
 /**
  * What's in it, by currency. Under `liabilities`, below zero is what I owe, shown above zero and
- * said so. Nothing in it is zero in `currency`.
+ * said so. Nothing in it is zero in `currency`, or nothing at all with no currency to be zero in.
  */
-export function balanceOf(totals: readonly Total[], root: string, currency: string): Balance[] {
-  if (totals.length === 0) return [{ money: { amount: format(0), currency }, owed: false }]
+export function balanceOf(
+  totals: readonly Total[],
+  root: string,
+  currency: string | null,
+): Balance[] {
+  if (totals.length === 0)
+    return currency === null ? [] : [{ money: { amount: format(0), currency }, owed: false }]
   return totals.map(({ currency, cents }) => {
     const owed = root === 'liabilities' && cents < 0
     return { money: { amount: format(owed ? -cents : cents), currency }, owed }

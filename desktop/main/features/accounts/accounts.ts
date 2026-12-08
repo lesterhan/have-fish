@@ -10,9 +10,9 @@ import {
 } from '@have-fish/core/account-kind'
 import { nameOf, pathFor } from '@have-fish/core/account-path'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
-import { fitsCurrency } from '@have-fish/core/currencies'
+import { fitsCurrency, isValidCurrency } from '@have-fish/core/currencies'
 import type { AccountDoc, LedgerDocument, TransactionDoc } from '@have-fish/core/documents'
-import { format, parseTyped } from '@have-fish/core/money'
+import { format, parseTyped, splitCode } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, OPENING } from '@have-fish/core/own-accounts'
 import { legsOf, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
@@ -22,11 +22,11 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { copy } from '../../../copy'
 import type { InputOf, ListedAccount, Money } from '../../../shared/commands'
-import { HOME_CURRENCY } from '../../../shared/currency'
 import { accountFor, idOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
 import { accounts, postings, transactions } from '../../db/schema'
+import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, record } from '../../undo/steps'
 
@@ -115,6 +115,7 @@ export function startAccount(
  * The transaction that says what was in an account today, against the opening account, with that
  * account if the app hasn't made it yet. Null when nothing was typed, or zero: there's nothing
  * to say. What I owe on a card or a loan goes on as a negative, which is what owing is.
+ * It's in the code typed with it, else the account's, else the home currency; with none, refused.
  * Given its cost, in another currency than the home one, it goes through the conversion account.
  */
 function startOf(
@@ -125,25 +126,30 @@ function startOf(
   made: Made,
 ): Outcome<{ docs: LedgerDocument[]; kept: TransactionDoc[] } | null> {
   const empty = typed.trim() === ''
-  const cents = empty ? null : parseTyped(typed)
+  const { amount, currency: code } = splitCode(typed)
+  const cents = empty ? null : parseTyped(amount)
   const asked = typedCost.trim() !== ''
-  const currency = account.currency ?? HOME_CURRENCY
   if (asked && (empty || cents === 0))
-    return failure('START_NOT_COSTABLE', { accountId: account.id })
-  if (asked && currency === HOME_CURRENCY)
     return failure('START_NOT_COSTABLE', { accountId: account.id })
   if (empty) return { ok: true, value: null }
   if (cents === null) return failure('AMOUNT_INVALID', { amount: typed })
   if (cents === 0) return { ok: true, value: null }
+  if (code !== undefined && !isValidCurrency(code))
+    return failure('UNSUPPORTED_CURRENCY', { currency: code })
+  const home = homeCurrencyIn(ctx.ledger.db)
+  const currency = code ?? account.currency ?? home
+  if (currency === null) return failure('CURRENCY_MISSING')
 
   const signed = classOf(account.kind) === 'liability' ? -cents : cents
   if (!fitsCurrency(cents, currency))
     return failure('AMOUNT_TOO_PRECISE', { amount: typed, currency })
-  let cost: number | null = null
+  let cost: { cents: number; currency: string } | null = null
   if (asked) {
+    if (home === null || currency === home)
+      return failure('START_NOT_COSTABLE', { accountId: account.id })
     const read = costOf(typedCost)
     if (!read.ok) return read
-    cost = read.value
+    cost = { cents: read.value, currency: home }
   }
   const { legs, made: accounts } = startLegs(
     ctx.ledger.db,
@@ -165,12 +171,13 @@ function startOf(
 
 /**
  * The legs of a start, and the accounts the app makes for it: the opening account, and the
- * conversion account when it cost something. `cost` null: nothing said, so two postings.
+ * conversion account when it cost something, in the home currency. `cost` null: nothing said, so
+ * two postings.
  */
 function startLegs(
   db: Database.Database,
   account: ShapeLeg,
-  cost: number | null,
+  cost: { cents: number; currency: string } | null,
   made: Made,
 ): { legs: ShapeLeg[]; made: AccountDoc[] } {
   const opening = accountFor(db, OPENING, made)
@@ -179,8 +186,8 @@ function startLegs(
   const via = accountFor(db, CONVERSION, made)
   const paid = {
     accountId: opening.id,
-    cents: account.cents < 0 ? cost : -cost,
-    currency: HOME_CURRENCY,
+    cents: account.cents < 0 ? cost.cents : -cost.cents,
+    currency: cost.currency,
   }
   return {
     legs: legsOf({ account, opening: paid, via: via.id }),
@@ -406,9 +413,11 @@ export function costStart(ctx: Context, input: InputOf<'account.cost'>): Outcome
   if (!live.ok) return live
   const account = live.value
   const start = startsOf(db).get(id)
+  const home = homeCurrencyIn(db)
   if (
     start === undefined ||
-    start.currency === HOME_CURRENCY ||
+    home === null ||
+    start.currency === home ||
     start.opening.currency !== start.currency
   ) {
     return failure('START_NOT_COSTABLE', { accountId: id })
@@ -422,7 +431,7 @@ export function costStart(ctx: Context, input: InputOf<'account.cost'>): Outcome
   const { legs, made } = startLegs(
     db,
     { accountId: id, cents: start.cents, currency: start.currency },
-    cost.value,
+    { cents: cost.value, currency: home },
     { createdAt: now, deviceId: ctx.ledger.meta.deviceId },
   )
   const edited: TransactionDoc = { ...stored.doc, postings: postingsOf(legs) }

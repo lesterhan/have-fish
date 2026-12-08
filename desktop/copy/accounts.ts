@@ -68,6 +68,10 @@ export const accounts = {
     name: 'Name',
     kind: 'Kind',
     currency: 'Currency',
+    /** The currency list's first choice while there is no home currency: not one it can hold. */
+    firstChoice: 'Choose a currency',
+    /** Under the currency list, saved on that first choice. */
+    notChosen: 'Choose its currency',
     /** Under Kind, saying what the kind means for my money. */
     hints: {
       cash: 'Notes and coins: money you have.',

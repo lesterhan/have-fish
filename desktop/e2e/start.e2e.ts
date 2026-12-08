@@ -215,6 +215,41 @@ describe('a starting balance, said when adding', () => {
   })
 })
 
+describe('a starting balance with no home currency', () => {
+  test('50 in cash at Any: nothing is added, and the start says where to choose one', async () => {
+    const { page } = await launch(aHome(null))
+    await toAccounts(page)
+
+    await add(page, 'cash', 'cash', '50')
+
+    await expect
+      .poll(() => page.locator(`${ACCOUNT} #account-start-error`).innerText())
+      .toBe(copy.errors.codes.CURRENCY_MISSING)
+    expect(await page.locator(`${LIST} li`).count()).toBe(0)
+  })
+
+  test('50 EUR in cash at Any: it is added, started in EUR', async () => {
+    const { page } = await launch(aHome(null))
+    await toAccounts(page)
+
+    await add(page, 'cash', 'cash', '50 EUR')
+
+    await expect.poll(() => started(page)).toContain(`Started with 50.00 EUR ${shownDay(today())}`)
+  })
+
+  test('50 EUR typed in cash at Any asks nothing of what it cost', async () => {
+    const { page } = await launch(aHome(null))
+    await toAccounts(page)
+    await page.click(ADD_ACCOUNT)
+    await page.selectOption(`${ADDING} select[name=kind]`, 'cash')
+    await ask(page)
+    await page.keyboard.type('50 EUR')
+
+    expect(await page.inputValue(START)).toBe('50 EUR')
+    expect(await page.locator(`${ADDING} input[name=cost]`).count()).toBe(0)
+  })
+})
+
 describe('a starting balance for an account I already have', () => {
   test('the wallet the app made can be given one', async () => {
     const { page } = await launch(aHome())
@@ -246,5 +281,40 @@ describe('a starting balance for an account I already have', () => {
       .poll(() => page.locator(`${ACCOUNT} #account-start-error`).innerText())
       .toBe("That isn't an amount. Type a number, like 4.50.")
     expect(await started(page)).not.toContain('Started with')
+  })
+
+  test('a cash account at Any given 20 EUR later asks what it cost', async () => {
+    const { page } = await launch(aHome())
+    await toAccounts(page)
+    await add(page, 'cash', 'cash')
+
+    await ask(page)
+    await page.keyboard.type('20 EUR')
+
+    await expect.poll(() => page.locator(`${ACCOUNT} input[name=cost]`).count()).toBe(1)
+    expect(
+      await page
+        .locator(`${ACCOUNT} input[name=cost]`)
+        .evaluate((el) => el.nextElementSibling?.textContent?.trim()),
+    ).toBe('CAD')
+    expect(
+      await page.locator(START).evaluate((el) => el.nextElementSibling?.textContent?.trim()),
+    ).toBe('EUR')
+  })
+
+  test('with no home, a bare later start is refused under it', async () => {
+    const { page } = await launch(aHome(null))
+    await toAccounts(page)
+    await add(page, 'cash', 'cash')
+
+    await ask(page)
+    await page.keyboard.type('20')
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() => page.locator(`${ACCOUNT} #account-start-error`).innerText())
+      .toBe(copy.errors.codes.CURRENCY_MISSING)
+    expect(await page.locator('#account-started').count()).toBe(0)
+    await expect.poll(() => page.isVisible(QUESTION)).toBe(true)
   })
 })
