@@ -17,7 +17,7 @@
   const look = $derived(lookOf(cell.mark))
 </script>
 
-<span data-look={look} class:guessed={look === 'guessed'} class:fetched={look === 'fetched'}
+<span data-look={look} class:guessed={look === 'guessed'} class:converted={look === 'converted'}
   ><Money of={cell.of} way={wayOf(t.shape)} column /></span
 >
 
@@ -26,7 +26,7 @@
     text-decoration: underline wavy var(--color-error);
   }
 
-  .fetched {
-    text-decoration: underline dashed var(--color-muted);
+  .converted {
+    text-decoration: underline dotted var(--color-muted);
   }
 </style>

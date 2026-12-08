@@ -25,6 +25,14 @@ export const reports = {
     /** The foot's one button once every line is saved. */
     done: 'Done',
   },
+  /** The popover of a converted figure's sure rates, and where each came from. */
+  used: {
+    label: 'The rates this amount used',
+    mine: 'I typed it',
+    estimate: 'Fetched',
+    /** Where a rate from what I paid came from. */
+    cost: (currency: string) => `What my ${currency} cost me`,
+  },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {
     open: 'Fetch rates',

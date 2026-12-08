@@ -77,8 +77,9 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   colour, a transfer has ⇄ before it.
 - **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or none
   at all, has a wavy line in the error's colour, and opens the days behind it, on a click or, for a
-  selected row's change, with G. One from a fetched rate has a dashed line, muted. One from an
-  exact, cost or typed rate has none. A row or total takes the least sure of its spends, and a
+  selected row's change, with G. One from a sure rate, fetched, typed or what I paid, has a dotted
+  line, muted, and opens the rates it used, each with where it came from. One in the home currency,
+  or at the card's own charge, has none. A row or total takes the least sure of its spends, and a
   change the less sure of its two weeks. A spend's line in Reports' list, read in the home currency,
   is marked the same way, and is never a button: the days open from the tree. Money of unknown cost
   in a currency's pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it
@@ -213,7 +214,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest (the band over a 2px dotted line, as a `Field`'s text input), hover, focus, changing (it becomes its own editor, as wide as what's in it, its line solid in the accent and heavier), refused (the line red), just saved (an accent flash, a tick), locked (a dashed box, no line) | The card's sentence |
-| `Popover` | Opaque, edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover |
+| `Popover` | Opaque, edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label | The sidebar |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Empty` | Shows what to do rather than saying it: an example, a drop target, the composer open. Where something is still to come, the app's one line for it, `copy.app.underConstruction` | Every list, the palette, a tab still to come |

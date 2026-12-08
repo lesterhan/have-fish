@@ -8,9 +8,9 @@
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import {
-    type Fixing,
-    type GuessedFigure,
-    fixingFor,
+    type FigureRates,
+    type FigureAt,
+    ratesFor,
     spendsBehind,
     spentOf,
     sumText,
@@ -25,6 +25,7 @@
   import Notice from '../../parts/Notice.svelte'
   import FixRates from './FixRates.svelte'
   import SpendingTree from './SpendingTree.svelte'
+  import UsedRates from './UsedRates.svelte'
   import WeekSpends from './WeekSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
 
@@ -67,8 +68,8 @@
     if (error !== null) error = null
     else dismissed = unloaded
   }
-  /** A guessed figure's popover, or null; raw, so its days cross to main as plain objects. */
-  let fixing = $state.raw<(Fixing & { anchor: HTMLElement }) | null>(null)
+  /** A figure's rates popover, or null; raw, so its days cross to main as plain objects. */
+  let rates = $state.raw<(FigureRates & { anchor: HTMLElement }) | null>(null)
 
   let tree: SpendingTree
   let list: WeekSpends
@@ -112,9 +113,9 @@
     list.postings()
   }
 
-  /** G from the menu: the selected row's guessed rates, unless their popover is open. */
+  /** G from the menu: the selected row's guessed rates, unless a figure's rates are open. */
   export function fixGuesses() {
-    if (fixing === null) tree.fixSelected()
+    if (rates === null) tree.fixSelected()
   }
 
   /** C from the menu or the palette: the list's amounts flip. */
@@ -150,14 +151,14 @@
     opened = next
   }
 
-  /** A guessed figure clicked: the lines behind its row and week, for the popover. */
-  function openGuesses(anchor: HTMLElement, at: GuessedFigure) {
-    fixing = { anchor, ...fixingFor(at, report?.spent ?? [], earlier?.spent ?? [], rows) }
+  /** A guessed or converted figure clicked: its rates, for the popover. */
+  function openFigure(anchor: HTMLElement, at: FigureAt) {
+    rates = { anchor, ...ratesFor(at, report?.spent ?? [], earlier?.spent ?? [], rows) }
   }
 
   /** The popover closed, written or not: the tree takes the cursor back only when `back`. */
-  async function closeGuesses(back: boolean) {
-    fixing = null
+  async function closeFigure(back: boolean) {
+    rates = null
     if (!back) return
     await tick()
     tree.focus()
@@ -209,16 +210,23 @@
       onpick={pick}
       onselect={(key) => (selectedKey = key)}
       ontoggle={toggle}
-      onguess={openGuesses}
+      onfigure={openFigure}
       onflip={flipAmounts}
     />
-    {#if fixing !== null}
+    {#if rates?.kind === 'fix'}
       <FixRates
-        anchor={fixing.anchor}
-        lines={fixing.lines}
-        days={fixing.days}
+        anchor={rates.anchor}
+        lines={rates.lines}
+        days={rates.days}
         today={todayIn()}
-        onclose={closeGuesses}
+        onclose={closeFigure}
+      />
+    {:else if rates?.kind === 'used'}
+      <UsedRates
+        anchor={rates.anchor}
+        lines={rates.lines}
+        today={todayIn()}
+        onclose={closeFigure}
       />
     {/if}
   </div>

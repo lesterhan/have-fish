@@ -27,7 +27,7 @@ import { convert, invert, readRate, significant } from '@have-fish/core/rates'
 import { type Shape, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import { and, between, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
-import type { Guess, InputOf, Values } from '../../../shared/commands'
+import type { Guess, InputOf, Used, Values } from '../../../shared/commands'
 import type { Money } from '../../../shared/currency'
 import { perConnection } from '../../db/prepared'
 import { accounts, postings, rates, transactions } from '../../db/schema'
@@ -109,6 +109,8 @@ type Amount = {
   mark: Mark
   /** Why the rate is a guess: for a borrowed or missing one, and no other. */
   guess?: Guess
+  /** The sure rate it took: for cost, mine or estimate, and no other. */
+  used?: Used
   /** Its own amount, for a missing one or any with no home, and no other. */
   uncounted?: Money
 }
@@ -186,7 +188,11 @@ export function spendingIn(
     }
     const amount = format(convert(leg.cents, rate.rate))
     if (rate.mark === 'borrowed') return { amount, mark: rate.mark, guess: guessOf(leg, rate) }
-    return { amount, mark: rate.mark }
+    return {
+      amount,
+      mark: rate.mark,
+      used: { date: leg.date, currency: leg.currency, rate: significant(rate.rate, 4) },
+    }
   }
 
   const byTransaction = Map.groupBy(statements(db).postingsIn.all({ start, end }), (p) => p.id)

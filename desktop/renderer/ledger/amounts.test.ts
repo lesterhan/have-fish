@@ -85,11 +85,11 @@ describe('guessed', () => {
 })
 
 describe('lookOf', () => {
-  test('a guess if borrowed or missing, fetched if an estimate, plain for the rest', () => {
+  test('a guess if borrowed or missing, converted if a sure rate made it, plain for the rest', () => {
     expect(lookOf('exact')).toBe('plain')
-    expect(lookOf('cost')).toBe('plain')
-    expect(lookOf('mine')).toBe('plain')
-    expect(lookOf('estimate')).toBe('fetched')
+    expect(lookOf('cost')).toBe('converted')
+    expect(lookOf('mine')).toBe('converted')
+    expect(lookOf('estimate')).toBe('converted')
     expect(lookOf('borrowed')).toBe('guessed')
     expect(lookOf('missing')).toBe('guessed')
     expect(lookOf(null)).toBe('plain')

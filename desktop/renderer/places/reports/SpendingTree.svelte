@@ -12,7 +12,7 @@
     changeOf,
     type Figure,
     figureOf,
-    type GuessedFigure,
+    type FigureAt,
     lineLabel,
     moneyOf,
     treeColumnsOf,
@@ -47,8 +47,8 @@
     onselect: (key: string) => void
     /** The keys opened or closed a category. */
     ontoggle: (category: string) => void
-    /** A guessed figure clicked: its element, and which row and week it sums. */
-    onguess: (anchor: HTMLElement, figure: GuessedFigure) => void
+    /** A guessed or converted figure clicked: its element, and which row and week it sums. */
+    onfigure: (anchor: HTMLElement, figure: FigureAt) => void
     /** C: the list beside the tree flips how its amounts read. */
     onflip: () => void
   }
@@ -61,7 +61,7 @@
     onpick,
     onselect,
     ontoggle,
-    onguess,
+    onfigure,
     onflip,
   }: Props = $props()
 
@@ -119,15 +119,18 @@
     row?.querySelector<HTMLElement>('[data-cell=change] [data-guessed]')?.click()
   }
 
-  /** A guessed figure clicked: the popover opens from it, and the click goes no further. */
-  function openFix(event: MouseEvent & { currentTarget: HTMLButtonElement }, at: GuessedFigure) {
+  /** A guessed or converted figure clicked: the popover opens from it, and the click stops. */
+  function openFigure(
+    event: MouseEvent & { currentTarget: HTMLButtonElement },
+    at: FigureAt,
+  ) {
     event.stopPropagation()
-    onguess(event.currentTarget, at)
+    onfigure(event.currentTarget, at)
   }
 </script>
 
-<!-- A figure, marked by how sure it is: a guess is the button that opens its days. -->
-{#snippet atFigure(at: GuessedFigure, mark: Mark | null, content: Snippet)}
+<!-- A figure, marked by how sure it is: a guessed or converted one opens its rates. -->
+{#snippet atFigure(at: FigureAt, mark: Mark | null, content: Snippet)}
   {@const look = lookOf(mark)}
   {#if look === 'guessed'}<button
       type="button"
@@ -135,9 +138,17 @@
       class="guessed"
       data-guessed
       data-look={look}
-      onclick={(event) => openFix(event, at)}
+      onclick={(event) => openFigure(event, at)}
     >{@render content()}</button
-    >{:else}<span class:fetched={look === 'fetched'} data-look={look}>{@render content()}</span>{/if}
+    >{:else if look === 'converted'}<button
+      type="button"
+      tabindex="-1"
+      class="converted"
+      data-converted
+      data-look={look}
+      onclick={(event) => openFigure(event, at)}
+    >{@render content()}</button
+    >{:else}<span data-look={look}>{@render content()}</span>{/if}
 {/snippet}
 
 <!-- What a figure couldn't count, a line each under it, small and quiet. -->
@@ -153,7 +164,7 @@
   cents: number | null,
   mark: Mark | null,
   uncounted: readonly Uncounted[],
-  at: GuessedFigure
+  at: FigureAt
 )}
   {@const parts = cents === null ? null : figureOf(cents, uncounted, currency)}
   {#if parts === null}
@@ -171,7 +182,7 @@
   moved: ChangeFigure,
   mark: Mark | null,
   beforeMark: Mark | null,
-  at: GuessedFigure
+  at: FigureAt
 )}
   {@const changeMark = changeMarkOf(mark, beforeMark)}
   {#snippet changeText()}
@@ -288,8 +299,8 @@
     color: var(--color-muted);
   }
 
-  .guessed {
-    text-decoration: underline wavy var(--color-error);
+  .guessed,
+  .converted {
     padding: 0;
     border: 0;
     background: none;
@@ -299,8 +310,12 @@
     text-align: inherit;
   }
 
-  .fetched {
-    text-decoration: underline dashed var(--color-muted);
+  .guessed {
+    text-decoration: underline wavy var(--color-error);
+  }
+
+  .converted {
+    text-decoration: underline dotted var(--color-muted);
   }
 
   .uncounted {

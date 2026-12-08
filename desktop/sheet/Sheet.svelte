@@ -305,7 +305,7 @@
   </section>
 
   <section aria-label="SpendingTree">
-    <h2>SpendingTree: a week beside the one before; food open, a dash, and more, less and same, a guess wavy, a fetched rate dashed, and yen it couldn't count under its figure</h2>
+    <h2>SpendingTree: a week beside the one before; food open, a dash, and more, less and same, a guess wavy, a converted rate dotted, and yen it couldn't count under its figure</h2>
     <div class="frame"><SpendingTree
         rows={TREE_ROWS}
         sums={TREE_SUMS}
@@ -315,7 +315,7 @@
         onpick={() => {}}
         onselect={() => {}}
         ontoggle={() => {}}
-        onguess={() => {}}
+        onfigure={() => {}}
         onflip={() => {}}
       /></div>
   </section>
