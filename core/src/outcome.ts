@@ -32,6 +32,8 @@ export interface FailureDetails {
   COST_INVALID: { cost: string }
   /** An amount with cents in a currency that has none: ¥1,500.50. */
   AMOUNT_TOO_PRECISE: { amount: string; currency: string }
+  /** A spend with no code typed, no account kept to one, and no home currency to be in. */
+  CURRENCY_MISSING: undefined
   /** A rate that isn't a positive decimal, or has a part past what a rate can hold. */
   RATE_INVALID: { rate: string }
   /** A rate from a currency to itself. */

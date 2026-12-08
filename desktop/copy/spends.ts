@@ -39,7 +39,7 @@ export const spends = {
       code === null ? 'arrived, with its code' : `arrived, in ${code}`,
     /** What the date list is called, read out. */
     dateList: 'Days it can read',
-    /** Two words of why a part was refused; the input is underlined red beside them. */
+    /** Why a part was refused, two words where they say it; underlined red beside the input. */
     refused: {
       amount: 'not an amount',
       positive: 'not positive',
@@ -51,6 +51,8 @@ export const spends = {
       locked: 'currency locked',
       precise: 'too precise',
       currency: 'not a currency',
+      /** No code, neither account kept to one, and no home: the words say where to choose one. */
+      code: 'Need a currency code (eg. CAD), or choose home currency in Settings',
       form: 'not saved',
     },
   },
