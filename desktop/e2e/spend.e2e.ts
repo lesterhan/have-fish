@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest'
 import {
   aHome,
   BATCH,
+  chooseHome,
   commandFor,
   focusedName,
   launch,
@@ -108,8 +109,10 @@ describe('the line', () => {
   })
 
   test('quit and reopen: they are all still there, newest first', async () => {
-    const home = aHome()
+    const home = aHome(null)
     const first = await launch(home)
+    // CAD, so the amounts read bare; the app made this ledger, so the file below is its own.
+    await chooseHome(first.page, 'CAD')
     for (const [amount, description] of [
       ['1', 'One'],
       ['2', 'Two'],

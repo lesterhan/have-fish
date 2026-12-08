@@ -182,14 +182,10 @@ describe('the home currency, none chosen', () => {
     choose(null)
     expect(choose(null)).toEqual({ ok: true, value: { currency: null } })
     runCommand(ctx, 'ledger.undo', {}, log)
-
-    expect(steps()).toEqual({
-      ok: true,
-      value: { undo: { action: 'chooseHome' }, redo: { action: 'chooseHome' } },
-    })
     runCommand(ctx, 'ledger.undo', {}, log)
 
     expect(home()).toEqual({ ok: true, value: { currency: null } })
+    expect(steps()).toEqual({ ok: true, value: { undo: null, redo: { action: 'chooseHome' } } })
   })
 
   test('choosing none is one step', () => {

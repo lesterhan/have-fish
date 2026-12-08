@@ -35,10 +35,7 @@ import {
   writeInto,
 } from './app'
 
-/**
- * 10 EUR from purse and 4.50 from a CAD wallet, today, in a home that chose `chosen`, at 1440 by
- * 900.
- */
+/** 10 EUR from purse and 4.50 CAD from wallet, today, at 1440 by 900, home `chosen`. */
 async function aWeekInTwoCurrencies(chosen: string | null = 'CAD'): Promise<Page> {
   const { page } = await launch(aHome(chosen))
   await fromWallet(page, 'purse', 'EUR', '10')

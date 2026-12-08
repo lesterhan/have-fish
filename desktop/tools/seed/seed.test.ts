@@ -124,6 +124,16 @@ const liveCount = (where: Where) => {
   }
 }
 
+/** The home currency the ledger in `where` chose. */
+function homeIn(where: Where): string | null {
+  const ledger = open(where, NOW)
+  try {
+    return homeCurrencyIn(ledger.db)
+  } finally {
+    ledger.close()
+  }
+}
+
 describe('a seeded year', () => {
   test('the same seed and today give the same ledger, and another seed a different one', () => {
     const docs = (seed: string) =>
@@ -222,15 +232,12 @@ describe('a seeded year', () => {
       }
     }
   })
+
   test('a seeded ledger chose CAD', () => {
     const where = aSandbox()
     seedInto(where, 'year', at)
-    const ledger = open(where, NOW)
-    try {
-      expect(homeCurrencyIn(ledger.db)).toBe('CAD')
-    } finally {
-      ledger.close()
-    }
+
+    expect(homeIn(where)).toBe('CAD')
   })
 })
 
@@ -261,12 +268,7 @@ describe('a top-up', () => {
 
     topUp(where, { today: TODAY, nowMs: NOW })
 
-    const after = open(where, NOW)
-    try {
-      expect(homeCurrencyIn(after.db)).toBe('EUR')
-    } finally {
-      after.close()
-    }
+    expect(homeIn(where)).toBe('EUR')
   })
 
   test('adds nothing when the ledger already reaches today', () => {
