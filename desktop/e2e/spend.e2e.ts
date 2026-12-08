@@ -31,7 +31,7 @@ const LEDGER = 'ol[aria-label=Ledger]'
 /** What a part of the line reads, its Tab mark among it while that shows. */
 const partText = (page: Page, part: string) => page.locator(`[data-part=${part}]`).innerText()
 
-/** What Amount says where no code is typed, neither account holds a currency and there is no home. */
+/** What Amount says where no code is typed, no account holds a currency and there is no home. */
 const NEED_A_CODE = 'Need a currency code (eg. CAD), or choose home currency in Settings'
 
 /** Types `amount`, Tab, Coffee and Enter in a fresh line; hands back where a refusal says why. */
