@@ -347,7 +347,11 @@ function placeLastWeek(book: Book, lastWeek: string) {
       currency: 'MXN',
       shape: 'spend',
     },
-    { week, state: 'mine: 0.0742, typed for that day', look: '178.08, with no line under it' },
+    {
+      week,
+      state: 'mine: 0.0742, typed for that day',
+      look: '178.08, with a dotted line, muted; clicked, the rate I typed',
+    },
   )
   placeSpend(
     book,
@@ -359,7 +363,11 @@ function placeLastWeek(book: Book, lastWeek: string) {
       cents: 1_250,
       currency: 'EUR',
     },
-    { week, state: 'cost: what the euros cost', look: 'No line under it' },
+    {
+      week,
+      state: 'cost: what the euros cost',
+      look: 'A dotted line, muted; clicked, what the euros cost',
+    },
   )
   placeSpend(
     book,
