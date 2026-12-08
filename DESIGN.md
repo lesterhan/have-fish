@@ -77,8 +77,9 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   colour, a transfer has ⇄ before it.
 - **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or none
   at all, has a wavy line in the error's colour, and opens the days behind it, on a click or, for a
-  selected row's change, with G. One from a fetched rate has a dashed line, muted. One from an
-  exact, cost or typed rate has none. A row or total takes the least sure of its spends, and a
+  selected row's change, with G. One from a sure rate, fetched, typed or what I paid, has a dotted
+  line, muted, and opens the rates it used, each with where it came from. One in the home currency,
+  or at the card's own charge, has none. A row or total takes the least sure of its spends, and a
   change the less sure of its two weeks. A spend's line in Reports' list, read in the home currency,
   is marked the same way, and is never a button: the days open from the tree. Money of unknown cost
   in a currency's pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it

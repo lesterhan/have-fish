@@ -127,6 +127,9 @@ async function yenFromCash(page: Page, on = '', addWallet = true) {
 /** The popover of the guessed rates behind a figure. */
 const guesses = (page: Page) => page.getByRole('dialog', { name: copy.reports.guesses.label })
 
+/** The popover of the sure rates a converted figure used. */
+const used = (page: Page) => page.getByRole('dialog', { name: copy.reports.used.label })
+
 /** The Unsorted row's `cell` figure clicked, and the popover it opens. */
 async function openFigure(page: Page, cell: string): Promise<Locator> {
   await treeRow(page, 'Unsorted').locator(`[data-cell=${cell}] [data-guessed]`).click()
@@ -232,12 +235,12 @@ async function expectNoLine(figure: Locator) {
   await expect.poll(async () => (await underlineOf(figure)).line).toBe('none')
 }
 
-/** `figure` underlined dashed, in the muted colour: an estimate. */
-async function expectDashed(page: Page, figure: Locator) {
+/** `figure` underlined dotted, in the muted colour: a rate converted it. */
+async function expectDotted(page: Page, figure: Locator) {
   const muted = await paintOf(page, '--color-muted')
   await expect
     .poll(() => underlineOf(figure))
-    .toEqual({ line: 'underline', style: 'dashed', colour: muted })
+    .toEqual({ line: 'underline', style: 'dotted', colour: muted })
 }
 
 /** The nth row's amount cell in the list beside Reports' tree. */
@@ -957,13 +960,14 @@ describe('a spend’s line as paid or in the home currency', () => {
     await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
   })
 
-  test('a rate I typed is marked with no line', async () => {
+  test('a rate I typed is dotted', async () => {
     const { page } = await aTypedWeek()
 
     await flip(page)
 
     await expect.poll(() => textsOf(amountLine(page))).toEqual(['13.65'])
-    await expectNoLine(amountLine(page).locator('[data-look]'))
+    await expectDotted(page, amountLine(page).locator('[data-look]'))
+    expect(await amountLine(page).locator('button').count()).toBe(0)
   })
 
   test('a borrowed rate is a guess, wavy in the error’s colour', async () => {
@@ -1155,7 +1159,7 @@ describe('fixing a guessed rate in Reports', () => {
       .toBe(0)
   })
 
-  test('a rate I typed: the figure has no line', async () => {
+  test('a rate I typed: the figure is dotted', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
 
@@ -1164,7 +1168,7 @@ describe('fixing a guessed rate in Reports', () => {
     await expect
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(0)
-    await expectNoLine(treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
+    await expectDotted(page, treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
   })
 
   test('a rate written for last week is borrowed by this week', async () => {
@@ -1626,6 +1630,63 @@ describe('fixing a guessed rate from the keys', () => {
   })
 })
 
+describe('opening the rates a converted figure used', () => {
+  /** Unsorted, the tree's only row, selected with ↓. */
+  async function selectUnsorted(page: Page) {
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('true')
+  }
+
+  /** The Unsorted row's `cell` converted figure clicked, and the popover it opens. */
+  async function openUsed(page: Page, cell: string): Promise<Locator> {
+    await treeRow(page, 'Unsorted').locator(`[data-cell=${cell}] [data-converted]`).click()
+    return used(page)
+  }
+
+  /** The one line a typed yen spend shows: its label, its rate, and where the rate came from. */
+  const typedLine = () =>
+    `${copy.reports.guesses.rate('JPY', 'CAD', shownDay(today()))} 0.0091 ${copy.reports.used.mine}`
+
+  test('a rate I typed is listed with where it came from', async () => {
+    const { page } = await aTypedWeek()
+
+    const popover = await openUsed(page, 'shown')
+
+    await expect.poll(() => textsOf(popover.getByRole('listitem'))).toEqual([typedLine()])
+  })
+
+  test('the change lists the same rate of both weeks', async () => {
+    const { page } = await aTypedWeek()
+
+    const popover = await openUsed(page, 'change')
+
+    await expect.poll(() => textsOf(popover.getByRole('listitem'))).toEqual([typedLine()])
+  })
+
+  test('Escape closes it and the tree takes the cursor', async () => {
+    const { page } = await aTypedWeek()
+    const popover = await openUsed(page, 'shown')
+    await expect.poll(() => popover.count()).toBe(1)
+
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+  })
+
+  test('G opens nothing on a converted figure', async () => {
+    const { page } = await aTypedWeek()
+    await selectUnsorted(page)
+
+    await page.keyboard.press('g')
+    await twoFrames(page)
+
+    expect(await used(page).count()).toBe(0)
+    expect(await guesses(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+  })
+})
+
 describe('using the nearest rates in Reports', () => {
   /** The button that writes every borrowed line at the figures the popover showed. */
   const nearestButton = (popover: Locator) =>
@@ -1938,7 +1999,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await allowOnce(await openFigure(page, 'shown'))
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
 
-    await expectDashed(page, treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
+    await expectDotted(page, treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
   })
 
   test('and the total that holds it', async () => {
@@ -1949,10 +2010,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
 
     const foot = page.locator("p:has-text('All spending')")
-    await expectDashed(page, foot.locator('[data-look]').first())
+    await expectDotted(page, foot.locator('[data-look]').first())
   })
 
-  test('and the list beside reads it dashed in the muted colour', async () => {
+  test('and the list beside reads it dotted in the muted colour', async () => {
     const service = await aRateService()
     const page = await aYenWeek(service.env)
 
@@ -1960,7 +2021,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
     await flip(page)
 
-    await expectDashed(page, amountLine(page).locator('[data-look]'))
+    await expectDotted(page, amountLine(page).locator('[data-look]'))
   })
 
   test('a borrowed figure is written too', async () => {
@@ -2419,7 +2480,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     expect(await popover.getByRole('button', { name: copy.reports.fetch.use }).count()).toBe(0)
   })
 
-  test('the figure Use it wrote is dashed', async () => {
+  test('the figure Use it wrote is dotted', async () => {
     const { page, popover } = await missedAfterAllow({ JPY: { end: '2022-02-28' } })
     await expect
       .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
@@ -2428,7 +2489,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await popover.getByRole('button', { name: copy.reports.fetch.use }).click()
 
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
-    await expectDashed(page, treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
+    await expectDotted(page, treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look]'))
   })
 
   test('Use it on a line of several days fills a line a day', async () => {
