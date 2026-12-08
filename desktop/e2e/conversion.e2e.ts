@@ -2413,7 +2413,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .toEqual([copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))])
     await expect.poll(() => dayField(popover, 'JPY', daysAgo(7)).inputValue()).toBe('')
     await expect.poll(() => descriptionOf(dayField(popover, 'JPY', daysAgo(7)))).toBe('')
-    // The shown figure is the one only today's rate can clear: last week's stays guessed either way.
+    // Only today's rate clears the shown figure: last week's stays guessed either way.
     await expect
       .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
       .toBe(1)

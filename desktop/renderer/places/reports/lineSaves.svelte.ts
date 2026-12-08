@@ -72,7 +72,10 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
       })
       return saved
     },
-    /** A line typed over: its note or refusal goes, and what an undo kept, so a redo leaves the typing. */
+    /**
+     * A line typed over: its note or refusal goes while it changes, and what an undo kept, so a
+     * redo leaves the typing.
+     */
     edit(key: string): void {
       const now = outcomes[key]
       if (now !== undefined && now !== 'sending') {

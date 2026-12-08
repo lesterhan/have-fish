@@ -86,7 +86,10 @@
 
   /** The week's guesses, once the report has caught up: what an undo took back, a redo gives. */
   let guessedNow = $state.raw<ReadonlySet<string>>(new Set())
-  /** A runner: it runs the latest call's then once the week has caught up, never an older load's. */
+  /**
+   * A runner: it runs the latest call's then once the week has caught up, so a load begun before
+   * a save never sets the guesses.
+   */
   const afterLoads = lastAfter(() => spending.caughtUp())
   $effect(() => {
     const bothWeeks = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
