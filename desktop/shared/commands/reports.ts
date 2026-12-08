@@ -28,6 +28,9 @@ export type Guess = {
   from: { date: string; rate: string } | null
 }
 
+/** The sure rate a spend took: its day, its currency, and one of it in home, to four figures. */
+export type Used = { date: string; currency: string; rate: string }
+
 /** One spend's money in one category, as a report sums it. */
 export type ReportedSpend = {
   /** The transaction's id. */
@@ -41,6 +44,8 @@ export type ReportedSpend = {
   mark: Mark
   /** Its day and currency when `mark` is borrowed or missing, and never else. */
   guess?: Guess
+  /** Its day, currency and rate when `mark` is cost, mine or estimate, and never else. */
+  used?: Used
   /**
    * Its own amount when `mark` is missing, or with no home, which `amount` couldn't count; never
    * else.
