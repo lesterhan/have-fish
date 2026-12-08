@@ -62,7 +62,7 @@ async function boxOf(page: Page, target: string) {
   return box
 }
 
-/** No home, Accounts, and wise added as a bank on Choose a currency: refused, so it is still open. */
+/** No home, Accounts, and wise added as a bank on Choose a currency: refused, so it stays open. */
 async function refusedUnchosen(): Promise<Page> {
   const { page } = await launch(aHome(null))
   await page.click(`${NAV} button:has-text("Accounts")`)
