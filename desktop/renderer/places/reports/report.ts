@@ -179,6 +179,10 @@ export type Fixing = { lines: Guess[]; days: AskedDay[] }
 /** One day and currency a fetch asks for. */
 export type AskedDay = InputOf<'rate.fetch'>['days'][number]
 
+/** The keys of every guessed day and currency behind `spent`, each once. */
+export const guessedKeysOf = (spent: readonly ReportedSpend[]): Set<string> =>
+  new Set(guessesIn(spent, null).map(guessKey))
+
 /** A sure rate's line in the popover that lists the rates a figure used. */
 export type UsedLine = Used & { mark: 'cost' | 'mine' | 'estimate' }
 
@@ -212,6 +216,58 @@ export function noteOf(one: LineOutcome | undefined): string | null {
 /** The rate a call filled a line with, or null where none did. */
 export const filledRate = (one: LineOutcome | undefined): string | null =>
   isFill(one) ? one.rate : null
+
+/** A line an undo took back: the rate and note it showed, and whether a call filled it. */
+export type Kept = { fill: Fill; filled: boolean }
+
+/** lineSaves' state, as `followGuessed` reads it: what each line came to, and what to give back. */
+export type LinesNow = {
+  outcomes: Readonly<Record<string, LineOutcome>>
+  filled: ReadonlySet<string>
+  kept: Readonly<Record<string, Kept>>
+  rates: Readonly<Record<string, string>>
+}
+
+/** The lines after an undo or redo, and the keys an undo took back, in outcomes' order. */
+export type Followed = {
+  outcomes: Record<string, LineOutcome>
+  filled: ReadonlySet<string>
+  kept: Record<string, Kept>
+  reset: string[]
+}
+
+/**
+ * A line saved or filled here that the week guesses again is undone, and kept as it showed; a
+ * kept line the week guesses no longer is redone; one typed again is not. A line on its way or
+ * refused stays.
+ */
+export function followGuessed(now: LinesNow, guessed: ReadonlySet<string>): Followed {
+  const outcomes: Record<string, LineOutcome> = {}
+  const filled = new Set(now.filled)
+  const kept: Record<string, Kept> = {}
+  const reset: string[] = []
+  for (const [key, one] of Object.entries(now.outcomes)) {
+    if (!guessed.has(key) || one === 'sending' || refusalOf(one) !== null) {
+      outcomes[key] = one
+      continue
+    }
+    reset.push(key)
+    kept[key] = {
+      fill: isFill(one) ? one : { rate: now.rates[key] ?? '', note: copy.reports.guesses.saved },
+      filled: filled.has(key),
+    }
+    filled.delete(key)
+  }
+  for (const [key, one] of Object.entries(now.kept)) {
+    if (outcomes[key] !== undefined || kept[key] !== undefined) continue
+    if (guessed.has(key)) kept[key] = one
+    else {
+      outcomes[key] = one.fill
+      if (one.filled) filled.add(key)
+    }
+  }
+  return { outcomes, filled, kept, reset }
+}
 
 /** The note under a fetched line: Fetched ✓, or the day its rate is of; Use it's says saved. */
 function fetchedNote(one: Fetched, how: 'fetch' | 'use', today: string): string {
@@ -595,4 +651,17 @@ export async function weekSpending(
     ids.length === 0 ? { ok: true, value: [] } : await ask('transaction.get', { ids })
   if (!spends.ok) return spends
   return { ok: true, value: { report: report.value, earlier: earlier.value, spends: spends.value } }
+}
+
+/**
+ * A runner that waits for `caughtUp` before its `then`, and runs it only while no later call was
+ * made: a week's guesses, read once the report has caught up with every change.
+ */
+export function lastAfter(caughtUp: () => Promise<void>): (then: () => void) => Promise<void> {
+  let latest = 0
+  return async (then: () => void): Promise<void> => {
+    const mine = ++latest
+    await caughtUp()
+    if (mine === latest) then()
+  }
 }

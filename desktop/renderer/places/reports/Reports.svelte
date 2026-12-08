@@ -8,8 +8,10 @@
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import {
-    type FigureRates,
     type FigureAt,
+    type FigureRates,
+    guessedKeysOf,
+    lastAfter,
     ratesFor,
     spendsBehind,
     spentOf,
@@ -81,6 +83,15 @@
   const sums = $derived(comparedAt(spent, beforeSpent, ''))
   const picked = $derived(rows.find((r) => r.key === selectedKey))
   const shown = $derived(spendsBehind(transactions, spent, picked))
+
+  /** The week's guesses, once the report has caught up: what an undo took back, a redo gives. */
+  let guessedNow = $state.raw<ReadonlySet<string>>(new Set())
+  /** The report as it stands once every change main announced has landed. */
+  const afterLoads = lastAfter(() => spending.caughtUp())
+  $effect(() => {
+    const spent = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
+    void afterLoads(() => (guessedNow = guessedKeysOf(spent)))
+  })
 
   // A row the tree no longer shows, as when the week moves: nothing is selected.
   $effect(() => {
@@ -219,6 +230,7 @@
         lines={rates.lines}
         days={rates.days}
         today={todayIn()}
+        guessed={guessedNow}
         onclose={closeFigure}
       />
     {:else if rates?.kind === 'used'}

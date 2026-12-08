@@ -1,13 +1,29 @@
-// A guessed rates popover's line saves, and the one queue every call of it waits in.
+// A guessed rates popover's line saves, the one queue every call of it waits in, and what the
+// last fetch missed.
 
-import type { Guess, Wire } from '../../../shared/commands'
+import type { Guess, Missed, Wire } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
-import { type Fills, guessKey, type LineOutcome, refusalOf } from './report'
+import {
+  type Fills,
+  followGuessed,
+  guessKey,
+  type Kept,
+  type LineOutcome,
+  refusalOf,
+} from './report'
 
 /** Each line's save, and a queue every call waits in, so none is dropped. */
 export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ id: string }>>) {
   let outcomes = $state<Record<string, LineOutcome>>({})
   let filledKeys = $state<ReadonlySet<string>>(new Set())
+  /** What each line showed when an undo took it back, so a redo can give it again. */
+  let kept = $state<Record<string, Kept>>({})
+  /** The rate each line saved by typing held, for the fill a redo gives it back as. */
+  let rates = $state<Record<string, string>>({})
+  /** How many times an undo took each line back: a line's field empties when it rises. */
+  let counted = $state<Record<string, number>>({})
+  /** Every day the last fetch missed, each once, or null before one has answered. */
+  let leftNow = $state<Missed[] | null>(null)
   let queue: Promise<void> = Promise.resolve()
   let cancelled = false
 
@@ -26,6 +42,17 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     get filledKeys(): ReadonlySet<string> {
       return filledKeys
     },
+    /** How many times an undo took each line back, by key: a line's field empties when it rises. */
+    get emptied(): Readonly<Record<string, number>> {
+      return counted
+    },
+    /** What the last fetch missed, each once, or null before one has answered. */
+    get left(): Missed[] | null {
+      return leftNow
+    },
+    set left(missed: Missed[] | null) {
+      leftNow = missed
+    },
     queued,
     /** A line's rate saved, unless it is empty or already has an outcome: true once saved. */
     async save(line: Guess, rate: string): Promise<boolean> {
@@ -40,6 +67,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
           return
         }
         outcomes = { ...outcomes, [key]: 'saved' }
+        rates = { ...rates, [key]: rate.trim() }
         saved = true
       })
       return saved
@@ -47,8 +75,12 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     /** A line typed in again: its saved or filled note, or its refusal, goes while it changes. */
     edit(key: string): void {
       const now = outcomes[key]
-      if (now === undefined || now === 'sending') return
-      outcomes = Object.fromEntries(Object.entries(outcomes).filter(([at]) => at !== key))
+      if (now !== undefined && now !== 'sending') {
+        outcomes = Object.fromEntries(Object.entries(outcomes).filter(([at]) => at !== key))
+      }
+      if (kept[key] !== undefined) {
+        kept = Object.fromEntries(Object.entries(kept).filter(([at]) => at !== key))
+      }
     },
     /** A call's refusal, said under the line it was about. */
     refuse(key: string, words: string): void {
@@ -68,6 +100,22 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
       })
       outcomes = { ...outcomes, ...Object.fromEntries(landing) }
       filledKeys = new Set([...filledKeys, ...landing.map(([key]) => key)])
+    },
+    /**
+     * The week's caught-up guesses: a line an undo took back goes, and one a redo gives back
+     * comes again. Returns the keys it took back.
+     */
+    follow(guessed: ReadonlySet<string>): string[] {
+      const now = followGuessed({ outcomes, filled: filledKeys, kept, rates }, guessed)
+      outcomes = now.outcomes
+      filledKeys = now.filled
+      kept = now.kept
+      if (now.reset.length === 0) return now.reset
+      leftNow = null
+      const counts = { ...counted }
+      for (const key of now.reset) counts[key] = (counts[key] ?? 0) + 1
+      counted = counts
+      return now.reset
     },
     /** Escape closed the popover: nothing more is sent. */
     cancel(): void {

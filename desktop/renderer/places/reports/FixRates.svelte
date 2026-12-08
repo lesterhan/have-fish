@@ -3,7 +3,7 @@
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
   // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
   // fills each line it wrote, and a line it missed keeps its reason.
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
@@ -39,17 +39,17 @@
     anchor: HTMLElement
     /** Today, so a day of another year says its year. */
     today: string
+    /** The week's caught-up guesses: a line an undo took back empties, and a redo fills it again. */
+    guessed: ReadonlySet<string>
     /** Closed, written or not; `back` when the cursor goes back to the tree. */
     onclose: (back: boolean) => void
   }
-  let { lines, days, anchor, today, onclose }: Props = $props()
+  let { lines, days, anchor, today, guessed, onclose }: Props = $props()
 
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
   let fetcher = $state<FetchRates>()
   let list = $state<GuessLines>()
-  /** Every day a fetch missed, each once, or null before one has answered. */
-  let left = $state<Missed[] | null>(null)
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
@@ -57,6 +57,14 @@
 
   /** The lines shown: each as guessed, a missing currency a line a day once a call filled one. */
   const shown = $derived(linesShown(lines, days, saves.filledKeys))
+
+  // The week's guesses caught up: an undo takes its lines back here, and a redo gives them again.
+  $effect(() => {
+    const now = guessed
+    untrack(() => {
+      if (saves.follow(now).length > 0) void list?.followed()
+    })
+  })
 
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
@@ -86,7 +94,7 @@
         return
       }
       const { fills, missed } = took(answered.value)
-      left = missed ?? left
+      saves.left = missed ?? saves.left
       await list?.settle(fills)
       saving = false
     })
@@ -121,7 +129,7 @@
     await send(
       guessKey(first),
       () => {
-        const ask = { days: fetchDays(left, days, shown, savedKeys) }
+        const ask = { days: fetchDays(saves.left, days, shown, savedKeys) }
         return ask.days.length === 0 ? null : window.haveFish.invoke('rate.fetch', ask)
       },
       (value) => ({ fills: fetchedFills(value.fetched, 'fetch', today), missed: value.missed }),
@@ -137,7 +145,7 @@
       () => window.haveFish.invoke('rate.fetch', { days: offered, last: true }),
       (value) => ({
         fills: fetchedFills(value.fetched, 'use', today),
-        missed: leftAfterOffer(left ?? [], offered, value.missed),
+        missed: leftAfterOffer(saves.left ?? [], offered, value.missed),
       }),
     )
   }
@@ -157,7 +165,7 @@
         bind:this={list}
         {shown}
         saved={savedKeys}
-        {left}
+        left={saves.left}
         {days}
         {today}
         {saves}

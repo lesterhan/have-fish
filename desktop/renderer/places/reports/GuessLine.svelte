@@ -16,6 +16,8 @@
     note: string | null
     /** The rate a call filled the field with, written into it as it comes; null for none. */
     filledWith: string | null
+    /** How many times an undo took this line back: the field empties as it rises, in place. */
+    emptied: number
     /** Whether a call of the popover's waits: Use it waits with it. */
     busy: boolean
     /** Hands the rate typed here to the popover, when the field is done with it. */
@@ -25,9 +27,15 @@
     /** Use it, when the line has an older rate to use; null hides it. */
     onuse: (() => void) | null
   }
-  let { key, field, error, note, filledWith, busy, onsave, onedit, onuse }: Props = $props()
+  let { key, field, error, note, filledWith, emptied, busy, onsave, onedit, onuse }: Props =
+    $props()
 
   let input = $state<HTMLInputElement>()
+
+  // An undo takes a line back in place: its field empties, keeping the cursor, and never blurs.
+  $effect(() => {
+    if (emptied > 0 && input !== undefined) input.value = ''
+  })
 
   // A fill's rate goes into the field once; what is typed over it after is the person's.
   $effect(() => {
