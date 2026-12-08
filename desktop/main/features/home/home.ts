@@ -11,7 +11,7 @@ import { settingId } from '../../ledger/setting-id'
 import { getDocument } from '../../ledger/store'
 import { applyKeeping, record } from '../../undo/steps'
 
-/** The home currency the ledger chose: CAD where it never chose one, null where it chose none. */
+/** The home currency the ledger chose: null where it never chose one, or chose none. */
 export function getHome(ctx: Context): Outcome<{ currency: string | null }> {
   return { ok: true, value: { currency: homeCurrencyIn(ctx.ledger.db) } }
 }
@@ -41,10 +41,6 @@ export function chooseHome(
     origin: stored?.origin ?? made,
   }
   const { applied, changes } = applyKeeping(ctx, [doc], now, [doc])
-  // A ledger that never chose reads CAD, so undoing its first choice writes CAD back, not a
-  // tombstone, which reads as none.
-  const cad = { doc: { ...doc, chosen: HOME_CURRENCY, deletedAt: null }, version: null }
-  const steps = stored === null ? changes.map((change) => ({ ...change, before: cad })) : changes
-  record(ctx, { action: 'chooseHome' }, steps)
+  record(ctx, { action: 'chooseHome' }, changes)
   return outcomeOf(applied, { currency: input.currency })
 }

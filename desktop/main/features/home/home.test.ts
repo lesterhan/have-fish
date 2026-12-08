@@ -33,10 +33,11 @@ function setup() {
 }
 
 describe('the home currency, chosen', () => {
-  test('a fresh ledger never chose one, and reads CAD', () => {
-    const { home } = setup()
+  test('a fresh ledger never chose one, and reads none', () => {
+    const { home, stored } = setup()
 
-    expect(home()).toEqual({ ok: true, value: { currency: 'CAD' } })
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
+    expect(stored()).toBeNull()
   })
 
   test('choosing EUR answers EUR, and home.get then answers EUR', () => {
@@ -57,23 +58,25 @@ describe('the home currency, chosen', () => {
   })
 
   test('choosing the home it already reads writes nothing, and records no step', () => {
-    const { choose, steps, rows } = setup()
-
-    expect(choose('CAD')).toEqual({ ok: true, value: { currency: 'CAD' } })
-
-    expect(rows()).toBe(0)
-    expect(steps()).toEqual({ ok: true, value: { undo: null, redo: null } })
-  })
-
-  test('choosing CAD after EUR writes CAD, as choosing CAD first never does', () => {
-    const { home, choose, stored } = setup()
+    const { ctx, choose, steps, rows } = setup()
 
     choose('EUR')
-    const answer = choose('CAD')
+    expect(choose('EUR')).toEqual({ ok: true, value: { currency: 'EUR' } })
+    expect(rows()).toBe(1)
 
-    expect(answer).toEqual({ ok: true, value: { currency: 'CAD' } })
+    runCommand(ctx, 'ledger.undo', {}, log)
+
+    expect(steps()).toEqual({ ok: true, value: { undo: null, redo: { action: 'chooseHome' } } })
+  })
+
+  test('choosing CAD on a ledger that never chose writes it', () => {
+    const { home, choose, stored, steps } = setup()
+
+    expect(choose('CAD')).toEqual({ ok: true, value: { currency: 'CAD' } })
     expect(home()).toEqual({ ok: true, value: { currency: 'CAD' } })
     expect(stored()).toMatchObject({ chosen: 'CAD', deletedAt: null })
+    expect(stored()?.origin.createdAt).toBe(NOW)
+    expect(steps()).toEqual({ ok: true, value: { undo: { action: 'chooseHome' }, redo: null } })
   })
 
   test('a code the app does not know is refused', () => {
@@ -91,17 +94,18 @@ describe('the home currency, chosen', () => {
 
     choose('XYZ')
 
-    expect(home()).toEqual({ ok: true, value: { currency: 'CAD' } })
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
     expect(steps()).toEqual({ ok: true, value: { undo: null, redo: null } })
   })
 
-  test('undo takes the choice back to CAD', () => {
-    const { ctx, home, choose } = setup()
+  test('undo of a first choice goes back to none', () => {
+    const { ctx, home, choose, stored } = setup()
     choose('EUR')
 
     runCommand(ctx, 'ledger.undo', {}, log)
 
-    expect(home()).toEqual({ ok: true, value: { currency: 'CAD' } })
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
+    expect(stored()).toMatchObject({ chosen: 'EUR', deletedAt: NOW })
   })
 
   test('redo puts the choice back', () => {
@@ -114,7 +118,7 @@ describe('the home currency, chosen', () => {
     expect(home()).toEqual({ ok: true, value: { currency: 'EUR' } })
   })
 
-  test('undo after a second choice goes back to the first, not to CAD', () => {
+  test('undo after a second choice goes back to the first', () => {
     const { ctx, home, choose } = setup()
     choose('EUR')
     choose('GBP')
@@ -147,6 +151,7 @@ describe('the home currency, none chosen', () => {
   test('choosing none answers none, and home.get then answers none', () => {
     const { home, choose } = setup()
 
+    choose('CAD')
     expect(choose(null)).toEqual({ ok: true, value: { currency: null } })
     expect(home()).toEqual({ ok: true, value: { currency: null } })
   })
@@ -161,35 +166,33 @@ describe('the home currency, none chosen', () => {
     expect(stored()?.origin.createdAt).toBe(NOW)
   })
 
-  test('a fresh ledger’s none keeps CAD', () => {
-    const { choose, stored } = setup()
+  test('none on a ledger that never chose writes nothing, and records no step', () => {
+    const { choose, steps, rows } = setup()
 
-    choose(null)
+    expect(choose(null)).toEqual({ ok: true, value: { currency: null } })
 
-    expect(stored()).toMatchObject({ chosen: 'CAD', deletedAt: NOW })
+    expect(rows()).toBe(0)
+    expect(steps()).toEqual({ ok: true, value: { undo: null, redo: null } })
   })
 
   test('choosing none twice writes once', () => {
     const { ctx, choose, steps } = setup()
 
+    choose('CAD')
     choose(null)
     expect(choose(null)).toEqual({ ok: true, value: { currency: null } })
     runCommand(ctx, 'ledger.undo', {}, log)
 
-    expect(steps()).toEqual({ ok: true, value: { undo: null, redo: { action: 'chooseHome' } } })
+    expect(steps()).toEqual({
+      ok: true,
+      value: { undo: { action: 'chooseHome' }, redo: { action: 'chooseHome' } },
+    })
   })
 
   test('choosing none is one step', () => {
-    const { choose, steps } = setup()
-
-    choose(null)
-
-    expect(steps()).toEqual({ ok: true, value: { undo: { action: 'chooseHome' }, redo: null } })
-  })
-
-  test('undo of a fresh ledger’s none goes back to CAD', () => {
     const { ctx, home, choose, stored } = setup()
 
+    choose('CAD')
     choose(null)
     runCommand(ctx, 'ledger.undo', {}, log)
 
@@ -200,6 +203,7 @@ describe('the home currency, none chosen', () => {
   test('redo takes the choice back to none', () => {
     const { ctx, home, choose } = setup()
 
+    choose('CAD')
     choose(null)
     runCommand(ctx, 'ledger.undo', {}, log)
     runCommand(ctx, 'ledger.redo', {}, log)
@@ -220,6 +224,7 @@ describe('the home currency, none chosen', () => {
   test('undo of EUR chosen over none goes back to none', () => {
     const { ctx, home, choose } = setup()
 
+    choose('CAD')
     choose(null)
     choose('EUR')
     runCommand(ctx, 'ledger.undo', {}, log)
