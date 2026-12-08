@@ -5,12 +5,14 @@ import type { AccountKind } from '@have-fish/core/account-kind'
 import type {
   AccountDoc,
   RateDoc,
+  SettingDoc,
   TransactionDoc,
   TransactionOrigin,
 } from '@have-fish/core/documents'
 import { cents as centsOf, format } from '@have-fish/core/money'
 import { CONVERSION, OPENING } from '@have-fish/core/own-accounts'
 import { rateId } from '../../main/ledger/rate-id'
+import { settingId } from '../../main/ledger/setting-id'
 import { HOME_CURRENCY } from '../../shared/currency'
 import { type Rng, rngFrom, uuidFrom } from './random'
 
@@ -209,6 +211,22 @@ export class Book {
     const doc: RateDoc = { ...fields, id: rateId(fields) }
     this.rates.push(doc)
     return doc
+  }
+
+  /** The home currency a seeded ledger chose: CAD, as the seeds count in it. */
+  get home(): SettingDoc {
+    return {
+      type: 'setting',
+      id: settingId('homeCurrency'),
+      name: 'homeCurrency',
+      chosen: HOME_CURRENCY,
+      deletedAt: null,
+      origin: {
+        source: 'manual',
+        createdAt: this.options.nowMs,
+        deviceId: this.options.deviceId,
+      },
+    }
   }
 
   /**

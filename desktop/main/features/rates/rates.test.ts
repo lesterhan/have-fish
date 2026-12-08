@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { rateInputs } from '../../../shared/commands'
 import { type Log, runCommand } from '../../commands/run'
 import { type Context, contextFor, type Time } from '../../context'
-import { MANUAL, NOW, ok, SYSTEM, tempLedger } from '../../ledger/fixtures'
+import { MANUAL, NOW, ok, SYSTEM, tempLedger, withHome } from '../../ledger/fixtures'
 import { rateId } from '../../ledger/rate-id'
 import { getDocument } from '../../ledger/store'
 import type { PublishedRate, RateAsk, RatePair, RateSource } from '../../rate-source'
@@ -32,7 +32,7 @@ function setup(
   book: Record<string, readonly PublishedRate[] | null | 'unread'> = {},
   ends: Record<string, string | null | 'refused'> = {},
 ) {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   let now = NOW
   const clock: Time = { now: () => now, timeZone: () => 'UTC' }
   const asks: RateAsk[] = []

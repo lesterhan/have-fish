@@ -22,7 +22,9 @@ import {
   SYSTEM,
   tempLedger,
   tombstoneOf,
+  withHome,
 } from './fixtures'
+import { homeCurrencyIn } from './home-currency'
 import { getDocument } from './store'
 
 test('the builders make documents readDocument accepts unchanged', () => {
@@ -36,6 +38,11 @@ test('the builders make documents readDocument accepts unchanged', () => {
   for (const doc of [cash, food, spend, tombstoneOf(spend), aRate(), fetched]) {
     expect(ok(readDocument(doc))).toEqual(doc)
   }
+})
+
+test('withHome writes CAD unless named', () => {
+  expect(homeCurrencyIn(withHome(tempLedger()).db)).toBe('CAD')
+  expect(homeCurrencyIn(withHome(tempLedger(), 'EUR').db)).toBe('EUR')
 })
 
 describe('aLedgerOf', () => {
@@ -76,6 +83,10 @@ describe('aLedgerOf', () => {
       ),
     )
   }
+
+  test('a ledger of n chose CAD', () => {
+    expect(homeCurrencyIn(aLedgerOf(10).db)).toBe('CAD')
+  })
 
   test('a traveller profile writes a trip, an exchange from CAD and from USD, and a rate each day', () => {
     const ledger = tempLedger()

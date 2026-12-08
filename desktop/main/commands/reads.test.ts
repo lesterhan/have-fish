@@ -5,7 +5,7 @@ import { type Changed, type CommandName, type InputOf, inputs } from '../../shar
 import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
-import { anAccount, aRate, aSpend, NOW, ok, tempLedger } from '../ledger/fixtures'
+import { anAccount, aRate, aSpend, NOW, ok, tempLedger, withHome } from '../ledger/fixtures'
 import { type Log, runCommand } from './run'
 
 /** An input for each command whose `reads` leaves a kind out, and for no other. */
@@ -33,7 +33,7 @@ const log: Log = { info: () => {}, error: () => {} }
 
 /** A ledger with the wallet, a card, a category and one spend from the wallet to it. */
 function setup() {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   const wallet = anAccount({ path: WALLET.path, kind: WALLET.kind })
   const card = anAccount({ path: 'liabilities:visa', kind: 'card' })
   const category = anAccount({ path: 'expenses:food', kind: 'category' })

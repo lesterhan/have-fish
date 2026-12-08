@@ -146,7 +146,10 @@ export function write(ledger: Ledger, book: Book, after = '', progress?: (done: 
     (a) => getDocument(ledger.db, 'account', a.id) === null,
   )
   const entries = book.entries.filter((e) => e.doc.date > after)
+  // A top-up keeps the home a person chose since; a new ledger chose CAD.
+  const chosen = getDocument(ledger.db, 'setting', book.home.id) === null ? [book.home] : []
   const first = [
+    ...chosen,
     ...accounts,
     ...book.rates.filter((r) => r.date > after),
     ...entries.map((e) => e.doc),
