@@ -1466,44 +1466,50 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
       expect(week(start, end).spent.some((s) => s.mark !== 'exact')).toBe(true)
     }
   }
+  /** How long `run` takes in ms, all of it: recorded() would time only its SQL. */
+  const msOf = (run: () => unknown) => {
+    const began = performance.now()
+    run()
+    return performance.now() - began
+  }
+  const today = new Date(NOW).toISOString().slice(0, 10)
+  /** Asks the day rates of `currency` on NOW's day, and checks that call answered some. */
+  const hasRates = (currency: string) =>
+    expect(ok(dayRatesIn(ledger.db, { currency, date: today })).rates.length).toBeGreaterThan(0)
 
-  test('both weeks after a write take under 2,000 ms, and with none under 50 ms', () => {
+  test('both weeks after a write take under 2,000 ms', () => {
     both()
     ok(applyLocal(ledger, [aRate()], NOW))
-    const opened = performance.now()
-    both()
-    const read = performance.now() - opened
-    const again = performance.now()
-    both()
-    const reused = performance.now() - again
+    const read = msOf(both)
 
-    // Measured on a quiet laptop at about 180 ms after a write, and 1 ms with the reading kept.
+    // Measured on a quiet laptop at about 180 ms after a write. Loose for a slow runner.
     expect(read).toBeLessThan(2_000)
-    expect(reused).toBeLessThan(50)
+  })
+
+  test('both weeks with the reading kept take under half the read that made it', () => {
+    ok(applyLocal(ledger, [aRate()], NOW))
+    const read = msOf(both)
+    const reused = msOf(both)
+
+    // About 1 ms against 170 on a quiet laptop. Half the read, so a slow runner slows both sides.
+    expect(reused).toBeLessThan(read / 2)
   })
 
   test('the day rates after a write take under 2,000 ms', () => {
     ok(applyLocal(ledger, [aRate()], NOW))
-    const today = new Date(NOW).toISOString().slice(0, 10)
-    const opened = performance.now()
-    const answer = ok(dayRatesIn(ledger.db, { currency: 'USD', date: today }))
-    const took = performance.now() - opened
+    const read = msOf(() => hasRates('USD'))
 
-    expect(answer.rates.length).toBeGreaterThan(0)
     // Measured on a quiet laptop at about 210 ms after a write. Loose for a slow runner.
-    expect(took).toBeLessThan(2_000)
+    expect(read).toBeLessThan(2_000)
   })
 
-  test('the day rates with the reading kept take under 50 ms', () => {
-    const today = new Date(NOW).toISOString().slice(0, 10)
-    ok(dayRatesIn(ledger.db, { currency: 'USD', date: today }))
-    const again = performance.now()
-    const answer = ok(dayRatesIn(ledger.db, { currency: 'EUR', date: today }))
-    const took = performance.now() - again
+  test('the day rates with the reading kept take under half the read that made it', () => {
+    ok(applyLocal(ledger, [aRate()], NOW))
+    const read = msOf(() => hasRates('USD'))
+    const reused = msOf(() => hasRates('EUR'))
 
-    expect(answer.rates.length).toBeGreaterThan(0)
-    // Measured on a quiet laptop at about 16 ms with the reading kept. Loose for a slow runner.
-    expect(took).toBeLessThan(50)
+    // About 13 ms against 180 on a quiet laptop, 62 against 600 on CI's runner: the share holds.
+    expect(reused).toBeLessThan(read / 2)
   })
 })
 
