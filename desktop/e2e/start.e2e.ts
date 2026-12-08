@@ -298,9 +298,7 @@ describe('a starting balance for an account I already have', () => {
         .evaluate((el) => el.nextElementSibling?.textContent?.trim()),
     ).toBe('CAD')
     expect(
-      await page
-        .locator(START)
-        .evaluate((el) => el.nextElementSibling?.textContent?.trim()),
+      await page.locator(START).evaluate((el) => el.nextElementSibling?.textContent?.trim()),
     ).toBe('EUR')
   })
 
