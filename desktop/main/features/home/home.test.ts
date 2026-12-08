@@ -176,7 +176,7 @@ describe('the home currency, none chosen', () => {
   })
 
   test('choosing none twice writes once', () => {
-    const { ctx, choose, steps } = setup()
+    const { ctx, home, choose, steps } = setup()
 
     choose('CAD')
     choose(null)
@@ -187,6 +187,9 @@ describe('the home currency, none chosen', () => {
       ok: true,
       value: { undo: { action: 'chooseHome' }, redo: { action: 'chooseHome' } },
     })
+    runCommand(ctx, 'ledger.undo', {}, log)
+
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
   })
 
   test('choosing none is one step', () => {
