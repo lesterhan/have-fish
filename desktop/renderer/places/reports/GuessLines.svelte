@@ -65,18 +65,33 @@
     return input instanceof HTMLInputElement ? input.value : ''
   }
 
+  /** The first line still asking, or Done when every line is saved, takes the cursor. */
+  function focusFirstAsking(): void {
+    const [first] = unsavedLines(shown, saved)
+    focusOn(first === undefined ? null : guessKey(first))
+  }
+
   /** A call came through: its fills land, its refusals go, then the first line still asking. */
   export async function settle(fills: Fills): Promise<void> {
     saves.fill(fills, (key) => typed(key) === '')
     saves.clearRefusals()
     await tick()
-    const [first] = unsavedLines(shown, saved)
-    focusOn(first === undefined ? null : guessKey(first))
+    focusFirstAsking()
+  }
+
+  /** An undo took lines back: the first still asking takes the cursor, unless the dialog has it. */
+  export async function followed(): Promise<void> {
+    await tick()
+    const dialog = list?.closest('[role="dialog"]')
+    if (dialog?.contains(document.activeElement) === true) return
+    focusFirstAsking()
   }
 
   /** A line's rate saved, then, after Enter, the cursor on the next line still asking or Done. */
   async function saveLine(line: DayLine, rate: string): Promise<void> {
     const key = guessKey(line)
+    // A line a split merged away may blur on its way out: it is gone, so nothing is sent for it.
+    if (!shown.some((one) => guessKey(one) === key)) return
     if (!(await saves.save(line, rate))) return
     // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
     if (document.activeElement?.id !== `guess-${key}`) return
@@ -104,6 +119,7 @@
             : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
           note={savedLine ? noteOf(saves.outcomes[key]) : offering(missed) ? words : null}
           filledWith={filledRate(saves.outcomes[key])}
+          emptied={saves.emptied[key] ?? 0}
           {busy}
           onsave={(rate) => saveLine(line, rate)}
           onedit={() => saves.edit(key)}

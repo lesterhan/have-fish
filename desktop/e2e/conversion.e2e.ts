@@ -1477,6 +1477,84 @@ describe('fixing a guessed rate in Reports', () => {
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
   })
 
+  test('Ctrl+Z with the popover open takes the rate back, and its line opens as it was', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    const field = popover.getByRole('textbox')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+    await expect.poll(() => field.inputValue()).toBe('')
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(1)
+    await expect.poll(() => fetchSummary(popover).count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.guesses.done }).count())
+      .toBe(0)
+  })
+
+  test('Ctrl+Z after Done took the cursor gives it to the line asking again', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} BUTTON`)
+
+    await page.keyboard.press('Control+z')
+
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.guesses.done }).count())
+      .toBe(0)
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
+  })
+
+  test('Ctrl+Z with the cursor in another line leaves it there', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    await writeRate(popover, '0.0091', 'JPY')
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-EUR`)
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(0)
+    await expect.poll(() => dayField(popover, 'JPY', daysAgo(7)).inputValue()).toBe('')
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-EUR`)
+  })
+
+  test('a line an undo took back writes nothing when I click away', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+
+    await page.getByText(copy.reports.tree.total, { exact: true }).click()
+
+    await expect.poll(() => popover.count()).toBe(0)
+    await twoFrames(page)
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(1)
+  })
+
+  test('Control+Shift+Z gives the line its rate and Saved ✓ again', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    const field = popover.getByRole('textbox')
+    await writeRate(popover, '0.0091')
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+
+    await page.keyboard.press('Control+Shift+z')
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+    await expect.poll(() => field.inputValue()).toBe('0.0091')
+  })
+
   test('the popover stays where it opened once its figure stops being a guess', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
@@ -1918,6 +1996,26 @@ describe('using the nearest rates in Reports', () => {
         expect.stringContaining('(borrowed from '),
       ])
   })
+
+  test('one undo takes back the rates the button filled, and the button is offered again', async () => {
+    const page = await aBorrowedWeek('0.0091', [daysAgo(7), today()])
+    const lastWeek = await openFigure(page, 'before')
+    await writeAndClose(lastWeek, '1.5', 'EUR')
+
+    const popover = await openFigure(page, 'shown')
+    await nearestButton(popover).click()
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(0)
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => descriptionOf(dayField(popover, 'JPY', today()))).toBe('')
+    await expect.poll(() => descriptionOf(dayField(popover, 'EUR', today()))).toBe('')
+    await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('')
+    await expect.poll(() => dayField(popover, 'EUR', today()).inputValue()).toBe('')
+    await expect.poll(() => nearestButton(popover).count()).toBe(1)
+  })
 })
 
 // A packaged build always asks frankfurter.dev, whatever HAVE_FISH_RATES_URL says.
@@ -2298,6 +2396,53 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     expect((await labelsOf(popover)).length).toBe(2)
   })
 
+  test('an undo on a split fetch merges the days, and the line away writes nothing', async () => {
+    const { page, popover } = await fetchedOverTwoDays()
+    await expect
+      .poll(async () => [
+        await descriptionOf(dayField(popover, 'JPY', daysAgo(7))),
+        await descriptionOf(dayField(popover, 'JPY', today())),
+      ])
+      .toEqual([copy.reports.guesses.fetched, copy.reports.guesses.fetched])
+
+    await dayField(popover, 'JPY', today()).click()
+    await page.keyboard.press('Control+z')
+
+    await expect
+      .poll(() => labelsOf(popover))
+      .toEqual([copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))])
+    await expect.poll(() => dayField(popover, 'JPY', daysAgo(7)).inputValue()).toBe('')
+    await expect.poll(() => descriptionOf(dayField(popover, 'JPY', daysAgo(7)))).toBe('')
+    // Only today's rate clears the shown figure: last week's stays guessed either way.
+    await expect
+      .poll(() => treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count())
+      .toBe(1)
+    await twoFrames(page)
+    expect(
+      await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').count(),
+    ).toBe(1)
+  })
+
+  test('Control+Shift+Z after that gives back both days, each with its Fetched ✓', async () => {
+    const { page, popover } = await fetchedOverTwoDays()
+    await dayField(popover, 'JPY', today()).click()
+    await page.keyboard.press('Control+z')
+    await expect
+      .poll(() => labelsOf(popover))
+      .toEqual([copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))])
+
+    await page.keyboard.press('Control+Shift+z')
+
+    await expect
+      .poll(async () => [
+        await descriptionOf(dayField(popover, 'JPY', daysAgo(7))),
+        await descriptionOf(dayField(popover, 'JPY', today())),
+      ])
+      .toEqual([copy.reports.guesses.fetched, copy.reports.guesses.fetched])
+    await expect.poll(() => dayField(popover, 'JPY', daysAgo(7)).inputValue()).toBe('0.0091')
+    await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
+  })
+
   test('a new popover asks again: once is once', async () => {
     const service = await aRateService()
     const page = await aYenWeekAndTheOneBefore(service.env)
@@ -2471,6 +2616,25 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await allowButton(popover).click()
 
     await expect.poll(() => service.bases().slice(already)).toEqual(['EUR'])
+  })
+
+  test('an undo forgets what the fetch missed, so a try again asks the undone day too', async () => {
+    const { page, popover, service } = await missedAfterAllow(
+      { EUR: { status: 500 } },
+      aYenAndEuroWeek,
+    )
+    const jpy = dayField(popover, 'JPY', today())
+    await expect.poll(() => jpy.inputValue()).toBe('0.0091')
+    const already = service.bases().length
+
+    await jpy.click()
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => jpy.inputValue()).toBe('')
+
+    service.answer({})
+    await allowButton(popover).click()
+
+    await expect.poll(() => service.bases().slice(already).sort()).toEqual(['EUR', 'JPY'])
   })
 
   test('a try again that fills the last line leaves only Done', async () => {

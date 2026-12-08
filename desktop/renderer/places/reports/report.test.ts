@@ -24,11 +24,15 @@ import {
   figureOf,
   filledRate,
   fixingFor,
+  followGuessed,
+  guessedKeysOf,
   guessesBehind,
   guessKey,
   guessWords,
   homeFiguresOf,
   idsWanted,
+  type LinesNow,
+  lastAfter,
   leftAfterOffer,
   lineDays,
   lineLabel,
@@ -469,6 +473,21 @@ describe('guessesBehind', () => {
     ]
 
     expect(guessesBehind(spends, null).map(guessKey)).toEqual(['2026-11-05-JPY', '2026-11-06-GBP'])
+  })
+})
+
+describe('guessedKeysOf', () => {
+  test('every guessed day and currency behind the week, each once', () => {
+    const spends = [
+      reported('food', '2026-11-26', 'JPY', { date: '2026-11-19', rate: '0.0091' }),
+      reported('fun', '2026-11-24', 'EUR'),
+      reported('food', '2026-11-25', 'EUR'),
+    ]
+
+    expect(guessedKeysOf(spends)).toEqual(
+      new Set(['2026-11-26-JPY', '2026-11-24-EUR', '2026-11-25-EUR']),
+    )
+    expect(guessedKeysOf([sure('food', '2026-11-26', 'CAD', 'mine', '1')])).toEqual(new Set())
   })
 })
 
@@ -1069,6 +1088,157 @@ describe('savedKeysOf', () => {
   })
 })
 
+describe('followGuessed', () => {
+  const K = '2026-11-05-JPY'
+  const J = '2026-11-06-EUR'
+  const SAVED = { rate: '0.0091', note: copy.reports.guesses.saved }
+  const FILL = { rate: '0.0091', note: copy.reports.guesses.fetched }
+
+  test('a rate I typed, guessed again, is kept as I typed it', () => {
+    const now: LinesNow = {
+      outcomes: { [K]: 'saved' },
+      filled: new Set(),
+      kept: {},
+      rates: { [K]: '0.0091' },
+    }
+
+    expect(followGuessed(now, new Set([K]))).toEqual({
+      outcomes: {},
+      filled: new Set(),
+      kept: { [K]: { fill: SAVED, filled: false } },
+      reset: [K],
+    })
+  })
+
+  test('a line a fetch filled is kept as it was filled', () => {
+    const now: LinesNow = {
+      outcomes: { [K]: FILL },
+      filled: new Set([K]),
+      kept: {},
+      rates: {},
+    }
+
+    expect(followGuessed(now, new Set([K]))).toEqual({
+      outcomes: {},
+      filled: new Set(),
+      kept: { [K]: { fill: FILL, filled: true } },
+      reset: [K],
+    })
+  })
+
+  test('a line another day’s guess leaves is not taken back', () => {
+    const now: LinesNow = {
+      outcomes: { [K]: 'saved' },
+      filled: new Set(),
+      kept: {},
+      rates: { [K]: '0.0091' },
+    }
+
+    expect(followGuessed(now, new Set([J]))).toEqual({
+      outcomes: { [K]: 'saved' },
+      filled: new Set(),
+      kept: {},
+      reset: [],
+    })
+  })
+
+  test('a line on its way is never taken back', () => {
+    const now: LinesNow = {
+      outcomes: { [K]: 'sending' },
+      filled: new Set(),
+      kept: {},
+      rates: {},
+    }
+
+    expect(followGuessed(now, new Set([K]))).toEqual({
+      outcomes: { [K]: 'sending' },
+      filled: new Set(),
+      kept: {},
+      reset: [],
+    })
+  })
+
+  test('a refused line is never taken back', () => {
+    const now: LinesNow = {
+      outcomes: { [K]: { refused: copy.errors.codes.RATE_INVALID } },
+      filled: new Set(),
+      kept: {},
+      rates: {},
+    }
+
+    expect(followGuessed(now, new Set([K]))).toEqual({
+      outcomes: { [K]: { refused: copy.errors.codes.RATE_INVALID } },
+      filled: new Set(),
+      kept: {},
+      reset: [],
+    })
+  })
+
+  test('a kept line the week no longer guesses comes back', () => {
+    const now: LinesNow = {
+      outcomes: {},
+      filled: new Set(),
+      kept: { [K]: { fill: SAVED, filled: false } },
+      rates: {},
+    }
+
+    expect(followGuessed(now, new Set())).toEqual({
+      outcomes: { [K]: SAVED },
+      filled: new Set(),
+      kept: {},
+      reset: [],
+    })
+  })
+
+  test('a kept line a call filled comes back filled', () => {
+    const now: LinesNow = {
+      outcomes: {},
+      filled: new Set(),
+      kept: { [K]: { fill: FILL, filled: true } },
+      rates: {},
+    }
+
+    expect(followGuessed(now, new Set())).toEqual({
+      outcomes: { [K]: FILL },
+      filled: new Set([K]),
+      kept: {},
+      reset: [],
+    })
+  })
+
+  test('a kept line the week still guesses stays as it is', () => {
+    const now: LinesNow = {
+      outcomes: {},
+      filled: new Set(),
+      kept: { [K]: { fill: SAVED, filled: false } },
+      rates: {},
+    }
+
+    expect(followGuessed(now, new Set([K]))).toEqual({
+      outcomes: {},
+      filled: new Set(),
+      kept: { [K]: { fill: SAVED, filled: false } },
+      reset: [],
+    })
+  })
+
+  test('a kept line typed again is not the kept fill', () => {
+    const now: LinesNow = {
+      outcomes: { [K]: 'saved' },
+      filled: new Set(),
+      kept: { [K]: { fill: FILL, filled: true } },
+      rates: { [K]: '0.0100' },
+    }
+
+    expect(followGuessed(now, new Set())).toEqual({
+      outcomes: { [K]: 'saved' },
+      filled: new Set(),
+      kept: {},
+      reset: [],
+    })
+  })
+})
+
 describe('unsavedLines', () => {
   test('the lines not saved here, in their order', () => {
     const eur = { date: '2026-11-23', currency: 'EUR', from: null }
@@ -1588,5 +1758,45 @@ describe('weekSpending', () => {
     spending.show(true)
     await spending.caughtUp()
     expect(asked).toHaveLength(3)
+  })
+})
+
+describe('lastAfter', () => {
+  /** A promise the test lets go when it says. */
+  function held() {
+    let letGo = (): void => {}
+    const promise = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    return { promise, letGo }
+  }
+
+  test('of two calls waiting on one load, only the later runs', async () => {
+    const gate = held()
+    const afterLoad = lastAfter(() => gate.promise)
+    const ran: string[] = []
+
+    const first = afterLoad(() => ran.push('A'))
+    const second = afterLoad(() => ran.push('B'))
+    gate.letGo()
+    await Promise.all([first, second])
+
+    expect(ran).toEqual(['B'])
+  })
+
+  test('one call waits for the load, then runs once', async () => {
+    const gate = held()
+    const afterLoad = lastAfter(() => gate.promise)
+    let runs = 0
+
+    const wait = afterLoad(() => {
+      runs += 1
+    })
+    await Promise.resolve()
+    expect(runs).toBe(0)
+
+    gate.letGo()
+    await wait
+    expect(runs).toBe(1)
   })
 })

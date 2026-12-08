@@ -4,6 +4,7 @@
   // shows; the scene's steps take it from there.
   import type { Guess } from '../shared/commands'
   import FixRates from '../renderer/places/reports/FixRates.svelte'
+  import { guessKey } from '../renderer/places/reports/report'
   import { SCENE_TODAY } from './fixture'
 
   const lines: Guess[] = [
@@ -18,7 +19,14 @@
 <div class="stand">
   <span class="figure" bind:this={anchor}>10,000.00 NTD</span>
   {#if anchor !== undefined}
-    <FixRates {lines} {days} {anchor} today={SCENE_TODAY} onclose={() => {}} />
+    <FixRates
+      {lines}
+      {days}
+      {anchor}
+      today={SCENE_TODAY}
+      guessed={new Set(days.map(guessKey))}
+      onclose={() => {}}
+    />
   {/if}
 </div>
 
