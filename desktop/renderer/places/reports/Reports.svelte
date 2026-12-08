@@ -8,9 +8,9 @@
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import {
-    type Fixing,
+    type FigureRates,
     type GuessedFigure,
-    fixingFor,
+    ratesFor,
     spendsBehind,
     spentOf,
     sumText,
@@ -25,6 +25,7 @@
   import Notice from '../../parts/Notice.svelte'
   import FixRates from './FixRates.svelte'
   import SpendingTree from './SpendingTree.svelte'
+  import UsedRates from './UsedRates.svelte'
   import WeekSpends from './WeekSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
 
@@ -67,8 +68,8 @@
     if (error !== null) error = null
     else dismissed = unloaded
   }
-  /** A guessed figure's popover, or null; raw, so its days cross to main as plain objects. */
-  let fixing = $state.raw<(Fixing & { anchor: HTMLElement }) | null>(null)
+  /** A figure's rates popover, or null; raw, so its days cross to main as plain objects. */
+  let fixing = $state.raw<(FigureRates & { anchor: HTMLElement }) | null>(null)
 
   let tree: SpendingTree
   let list: WeekSpends
@@ -150,13 +151,13 @@
     opened = next
   }
 
-  /** A guessed figure clicked: the lines behind its row and week, for the popover. */
-  function openGuesses(anchor: HTMLElement, at: GuessedFigure) {
-    fixing = { anchor, ...fixingFor(at, report?.spent ?? [], earlier?.spent ?? [], rows) }
+  /** A guessed or converted figure clicked: its rates, for the popover. */
+  function openFigure(anchor: HTMLElement, at: GuessedFigure) {
+    fixing = { anchor, ...ratesFor(at, report?.spent ?? [], earlier?.spent ?? [], rows) }
   }
 
   /** The popover closed, written or not: the tree takes the cursor back only when `back`. */
-  async function closeGuesses(back: boolean) {
+  async function closeFigure(back: boolean) {
     fixing = null
     if (!back) return
     await tick()
@@ -209,16 +210,23 @@
       onpick={pick}
       onselect={(key) => (selectedKey = key)}
       ontoggle={toggle}
-      onguess={openGuesses}
+      onfigure={openFigure}
       onflip={flipAmounts}
     />
-    {#if fixing !== null}
+    {#if fixing?.kind === 'fix'}
       <FixRates
         anchor={fixing.anchor}
         lines={fixing.lines}
         days={fixing.days}
         today={todayIn()}
-        onclose={closeGuesses}
+        onclose={closeFigure}
+      />
+    {:else if fixing?.kind === 'used'}
+      <UsedRates
+        anchor={fixing.anchor}
+        lines={fixing.lines}
+        today={todayIn()}
+        onclose={closeFigure}
       />
     {/if}
   </div>
