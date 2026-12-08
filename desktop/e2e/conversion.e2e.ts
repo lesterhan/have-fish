@@ -1874,7 +1874,22 @@ describe('the sure rates in a guessed figure’s popover', () => {
     await writeRate(popover, '0.0091')
 
     await expect.poll(() => savedUnder(popover).count()).toBe(1)
+    // Saved shows as the write answers, before the report reads it: wait for it to catch up.
+    await expect
+      .poll(() =>
+        treeRow(popover.page(), 'Unsorted').locator('[data-cell=change] [data-guessed]').count(),
+      )
+      .toBe(0)
     expect(await textsOf(popover.locator('[data-used]'))).toEqual([listedLine()])
+  })
+
+  test('a figure with only guesses draws no sure list', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await expect.poll(() => popover.getByRole('textbox').count()).toBe(1)
+    expect(await popover.locator('[data-used]').count()).toBe(0)
+    expect(await popover.getByRole('list').count()).toBe(1)
   })
 })
 

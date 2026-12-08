@@ -37,17 +37,17 @@ export type Send = <T>(
 export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
   /** The rates used here as typed rates, in one go: what the field holds isn't read. */
   async function useNearest(): Promise<void> {
-    const lines = () => unsavedLines(now.shown(), now.saved())
-    const [first] = nearestOf(lines())
+    const unsaved = () => unsavedLines(now.shown(), now.saved())
+    const [first] = nearestOf(unsaved())
     if (first === undefined) return
     let fills: Fills = {}
     await now.send(
       guessKey(first),
       () => {
         // Read again once the saves before it have landed: a rate typed and not entered is one.
-        const rates = nearestOf(lines())
+        const rates = nearestOf(unsaved())
         if (rates.length === 0) return null
-        fills = nearestFills(lines(), now.today())
+        fills = nearestFills(unsaved(), now.today())
         return bridge.invoke('rate.writeAll', { rates })
       },
       () => ({ fills, missed: null }),

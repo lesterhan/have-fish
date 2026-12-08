@@ -25,7 +25,7 @@
 </ul>
 
 <style>
-  /* Popover is a flex column that clips: the list shrinks and scrolls inside it. */
+  /* In the read-only popover the list scrolls itself; in FixRates, .body scrolls it. */
   ul {
     margin: 0;
     padding: var(--space-2);

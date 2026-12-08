@@ -3,7 +3,7 @@
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
   // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
   // fills each line it wrote, and a line it missed keeps its reason. The sure rates the figure
-  // used follow them, as a plain list.
+  // used follow the guessed lines, as a plain list.
   import { onDestroy, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
