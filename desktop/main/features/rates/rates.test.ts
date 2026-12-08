@@ -192,7 +192,15 @@ describe('writing a rate', () => {
 
     ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.72' }))
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '7.22', mark: 'mine', used: { date: '2026-11-05', currency: 'GBP', rate: '1.72' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '7.22',
+        mark: 'mine',
+        used: { date: '2026-11-05', currency: 'GBP', rate: '1.72' },
+      },
+    ])
   })
 })
 
@@ -263,7 +271,15 @@ describe('writing a rate from home', () => {
 
     ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '0.5', fromHome: true }))
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '8.40', mark: 'mine', used: { date: '2026-11-05', currency: 'GBP', rate: '2' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '8.40',
+        mark: 'mine',
+        used: { date: '2026-11-05', currency: 'GBP', rate: '2' },
+      },
+    ])
   })
 
   test('writes from the home the ledger chose', () => {
@@ -515,11 +531,27 @@ describe('removing a rate', () => {
     ok(await fetchRates(ctx, { days: [day('2026-11-05', 'GBP')] }))
     const typed = typedGbp(ctx, stored)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '7.22', mark: 'mine', used: { date: '2026-11-05', currency: 'GBP', rate: '1.72' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '7.22',
+        mark: 'mine',
+        used: { date: '2026-11-05', currency: 'GBP', rate: '1.72' },
+      },
+    ])
 
     ok(removeRate(ctx, { id: typed.id }))
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '7.56', mark: 'estimate', used: { date: '2026-11-05', currency: 'GBP', rate: '1.8' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '7.56',
+        mark: 'estimate',
+        used: { date: '2026-11-05', currency: 'GBP', rate: '1.8' },
+      },
+    ])
   })
 
   test('a spend borrows the nearest day’s rate when the day’s own goes', () => {
@@ -838,7 +870,15 @@ describe('writing several rates', () => {
 
     ok(writeAllRates(ctx, ratesOn('2026-11-05', [{ currency: 'GBP', rate: '1.71' }])))
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '7.18', mark: 'mine', used: { date: '2026-11-05', currency: 'GBP', rate: '1.71' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '7.18',
+        mark: 'mine',
+        used: { date: '2026-11-05', currency: 'GBP', rate: '1.71' },
+      },
+    ])
   })
 
   test('refuses a batch that writes one day and currency twice', () => {

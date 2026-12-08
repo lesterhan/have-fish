@@ -407,7 +407,8 @@ export function ratesFor(
   return { kind: 'used', lines: usedFor(at, shown, before, rows) }
 }
 
-/** A sure rate's line as the popover words it: what one of it is in home, and where it came from. */
+/** A sure rate's line as the popover words it: what one of it is in home, and where it came
+ *  from. */
 export function usedWords(
   line: UsedLine,
   home: string,

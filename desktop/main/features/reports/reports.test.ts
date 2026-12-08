@@ -271,7 +271,13 @@ describe("money I didn't buy", () => {
     made.rate({ date: '2026-11-06', from: 'EUR', to: 'CAD', rate: '1.50' })
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.45' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '72.50',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.45' },
+    })
   })
 
   test('removing the arrival’s day’s rate makes its worth borrow the next day’s', () => {
@@ -328,7 +334,13 @@ describe("money I didn't buy", () => {
     })
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '70.00', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.4' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '70.00',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.4' },
+    })
   })
 
   test('a typed rate beats the fetched one on the arrival’s day', () => {
@@ -346,7 +358,13 @@ describe("money I didn't buy", () => {
     made.rate({ date: '2026-11-02', from: 'EUR', to: 'CAD', rate: '1.45' })
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.45' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '72.50',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.45' },
+    })
   })
 
   test('a purchase weighs the average beside income, by what each holds', () => {
@@ -358,7 +376,13 @@ describe("money I didn't buy", () => {
     made.exchange('2026-11-03', chequing, '200.00', purse, '150.00')
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '69.00', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.38' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '69.00',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.38' },
+    })
   })
 
   test('an arrival with no rate borrows the nearest, and the spend names its day', () => {
@@ -389,7 +413,13 @@ describe("money I didn't buy", () => {
       }),
     )
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '75.00', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.5' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '75.00',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.5' },
+    })
   })
 
   test('a bought arrival blends in, and the average stays borrowed', () => {
@@ -420,7 +450,13 @@ describe("money I didn't buy", () => {
     made.exchange('2026-11-04', chequing, '200.00', purse, '150.00')
     const id = made.spend('15', 'food', '2026-11-06', purse.id)
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '20.00', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.333' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '20.00',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.333' },
+    })
   })
 
   test('with no rate on any day the spend is missing, as before', () => {
@@ -445,11 +481,23 @@ describe("money I didn't buy", () => {
     ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '1.45' }))
     made.earn('100', purse, '2026-11-02')
     const id = made.spend('50', 'food', '2026-11-06', purse.id)
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '72.50', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.45' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '72.50',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.45' },
+    })
 
     ok(writeRate(made.ctx, { date: '2026-11-02', currency: 'EUR', rate: '0.8', fromHome: true }))
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '62.50', mark: 'cost', used: { date: '2026-11-06', currency: 'EUR', rate: '1.25' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '62.50',
+      mark: 'cost',
+      used: { date: '2026-11-06', currency: 'EUR', rate: '1.25' },
+    })
   })
 
   test('yen bought with borrowed euros name the euros’ day in the guess', () => {
@@ -512,7 +560,13 @@ describe("money I didn't buy", () => {
     made.rate({ date: '2026-11-06', from: 'GBP', to: 'CAD', rate: '1.80' })
     const id = made.spend('50', 'food', '2026-11-06', card.id)
 
-    expect(spentById(made, id)).toEqual({ id, category: 'food', amount: '90.00', mark: 'mine', used: { date: '2026-11-06', currency: 'GBP', rate: '1.8' } })
+    expect(spentById(made, id)).toEqual({
+      id,
+      category: 'food',
+      amount: '90.00',
+      mark: 'mine',
+      used: { date: '2026-11-06', currency: 'GBP', rate: '1.8' },
+    })
   })
 })
 
@@ -554,7 +608,15 @@ describe('in the home currency the ledger chose', () => {
     const id = spend('4.50', 'food', '2026-10-29', wallet.id)
     ok(writeRate(ctx, { date: '2026-10-29', currency: 'CAD', rate: '0.68' }))
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '3.06', mark: 'mine', used: { date: '2026-10-29', currency: 'CAD', rate: '0.68' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '3.06',
+        mark: 'mine',
+        used: { date: '2026-10-29', currency: 'CAD', rate: '0.68' },
+      },
+    ])
   })
 
   test('with CAD as the home, a EUR spend with no rate counts nothing', () => {
@@ -582,7 +644,15 @@ describe('in the home currency the ledger chose', () => {
     exchange('2026-10-26', purse, '100.00', yen, '15000.00')
     const id = spend('1500', 'food', '2026-10-29', yen.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '10.00', mark: 'cost', used: { date: '2026-10-29', currency: 'JPY', rate: '0.006667' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '10.00',
+        mark: 'cost',
+        used: { date: '2026-10-29', currency: 'JPY', rate: '0.006667' },
+      },
+    ])
   })
 
   test('a history that spent all of one purchase prices the next spend at the second', () => {
@@ -595,7 +665,15 @@ describe('in the home currency the ledger chose', () => {
     exchange('2026-10-26', purse, '60.00', wallet, '100.00')
     const id = spend('10', 'food', '2026-10-29', wallet.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '6.00', mark: 'cost', used: { date: '2026-10-29', currency: 'CAD', rate: '0.6' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '6.00',
+        mark: 'cost',
+        used: { date: '2026-10-29', currency: 'CAD', rate: '0.6' },
+      },
+    ])
   })
 
   test('a week read under CAD is read again under EUR, not from the reading it kept', () => {
@@ -646,7 +724,15 @@ describe('a yen dinner my card was charged for', () => {
     })
     const id = dinner('food')
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '37.26', mark: 'estimate', used: { date: '2026-10-28', currency: 'USD', rate: '1.38' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '37.26',
+        mark: 'estimate',
+        used: { date: '2026-10-28', currency: 'USD', rate: '1.38' },
+      },
+    ])
   })
 
   test('the week before counts it at its charge too', () => {
@@ -664,7 +750,15 @@ describe('a spend waiting for its charge', () => {
     const id = dinner('food', '2026-10-29')
     rate({ date: '2026-10-29', from: 'CAD', to: 'JPY', rate: '110' })
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '76.36', mark: 'mine', used: { date: '2026-10-29', currency: 'JPY', rate: '0.009091' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '76.36',
+        mark: 'mine',
+        used: { date: '2026-10-29', currency: 'JPY', rate: '0.009091' },
+      },
+    ])
   })
 
   test('with no rate on any day: 0.00, marked missing, never 0.00 exact', () => {
@@ -692,7 +786,15 @@ describe('a spend in another currency', () => {
     exchange('2026-10-26', chequing, '200.00', wallet, '150.00')
     const id = spend('15', 'food', '2026-10-27', wallet.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '20.00', mark: 'cost', used: { date: '2026-10-27', currency: 'EUR', rate: '1.333' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '20.00',
+        mark: 'cost',
+        used: { date: '2026-10-27', currency: 'EUR', rate: '1.333' },
+      },
+    ])
   })
 
   test('an exchange before the week prices it too: 150.00 EUR from January still costs 20.00', () => {
@@ -701,7 +803,15 @@ describe('a spend in another currency', () => {
     exchange('2026-01-05', account('chequing', 'bank', 'CAD', '1000'), '200.00', wallet, '150.00')
     const id = spend('15', 'food', '2026-10-27', wallet.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '20.00', mark: 'cost', used: { date: '2026-10-27', currency: 'EUR', rate: '1.333' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '20.00',
+        mark: 'cost',
+        used: { date: '2026-10-27', currency: 'EUR', rate: '1.333' },
+      },
+    ])
   })
 
   test('a typed rate on its day: 10.00 EUR at 1.45 is 14.50, marked mine', () => {
@@ -710,7 +820,15 @@ describe('a spend in another currency', () => {
     rate({ date: '2026-10-27', from: 'EUR', to: 'CAD', rate: '1.45' })
     const id = spend('10', 'food', '2026-10-27', wallet.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '14.50', mark: 'mine', used: { date: '2026-10-27', currency: 'EUR', rate: '1.45' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '14.50',
+        mark: 'mine',
+        used: { date: '2026-10-27', currency: 'EUR', rate: '1.45' },
+      },
+    ])
   })
 
   test('a fetched rate on its day: 10.00 EUR at 1.46 is 14.60, marked estimate', () => {
@@ -726,7 +844,15 @@ describe('a spend in another currency', () => {
     })
     const id = spend('10', 'food', '2026-10-27', wallet.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '14.60', mark: 'estimate', used: { date: '2026-10-27', currency: 'EUR', rate: '1.46' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '14.60',
+        mark: 'estimate',
+        used: { date: '2026-10-27', currency: 'EUR', rate: '1.46' },
+      },
+    ])
   })
 
   test('a rate from another day is borrowed: 10.00 EUR at 1.40 is 14.00, marked borrowed', () => {
@@ -788,7 +914,15 @@ describe('a spend in another currency', () => {
     exchange('2026-10-20', dollars, '100.00', wallet, '92.00')
     const id = spend('46', 'food', '2026-10-27', wallet.id)
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '66.67', mark: 'cost', used: { date: '2026-10-27', currency: 'EUR', rate: '1.449' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '66.67',
+        mark: 'cost',
+        used: { date: '2026-10-27', currency: 'EUR', rate: '1.449' },
+      },
+    ])
   })
 
   test('a spend with no rate: the answer holds its currency and its spends, and nothing else', () => {
@@ -833,7 +967,15 @@ describe('a spend in another currency', () => {
 
     exchange('2026-10-26', chequing, '200.00', wallet, '150.00')
 
-    expect(week().spent).toEqual([{ id, category: 'food', amount: '20.00', mark: 'cost', used: { date: '2026-10-27', currency: 'EUR', rate: '1.333' } }])
+    expect(week().spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '20.00',
+        mark: 'cost',
+        used: { date: '2026-10-27', currency: 'EUR', rate: '1.333' },
+      },
+    ])
   })
 })
 

@@ -9,7 +9,8 @@ export const guessed = (mark: Mark | null): boolean => mark === 'borrowed' || ma
 
 export type Look = 'guessed' | 'converted' | 'plain'
 
-/** How sure a figure looks: guessed if borrowed or missing, converted by a sure rate, else plain. */
+/** How sure a figure looks: guessed if borrowed or missing, converted by a sure rate, else
+ *  plain. */
 export const lookOf = (mark: Mark | null): Look =>
   guessed(mark) ? 'guessed' : mark === null || mark === 'exact' ? 'plain' : 'converted'
 
