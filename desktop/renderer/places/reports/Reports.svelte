@@ -228,6 +228,7 @@
       <FixRates
         anchor={rates.anchor}
         lines={rates.lines}
+        used={rates.used}
         days={rates.days}
         today={todayIn()}
         guessed={guessedNow}

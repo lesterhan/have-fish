@@ -3,11 +3,11 @@
   // one of it is in home and where the rate came from.
   import { onMount } from 'svelte'
   import { copy } from '../../../copy'
-  import { homeCurrency } from '../../home.svelte'
   import Popover from '../../parts/Popover.svelte'
   import { floating } from '../../parts/floating'
   import { dismiss } from './dismiss'
-  import { guessKey, type UsedLine, usedWords } from './report'
+  import type { UsedLine } from './report'
+  import UsedList from './UsedList.svelte'
 
   type Props = {
     /** The sure rates the figure used: a day and currency once, oldest first. */
@@ -39,16 +39,7 @@
   use:dismiss={{ waiting: () => false, onclose }}
 >
   <Popover>
-    <ul>
-      {#if homeCurrency.code !== null}
-        {#each lines as line (guessKey(line))}
-          {@const words = usedWords(line, homeCurrency.code, today)}
-          <li data-used>
-            {words.label} {line.rate} <span class="from">{words.from}</span>
-          </li>
-        {/each}
-      {/if}
-    </ul>
+    <UsedList {lines} {today} />
   </Popover>
 </div>
 
@@ -64,20 +55,5 @@
     /* One width, as the guessed rates' popover: its words wrap rather than widen it. */
     inline-size: min(20rem, 90vw);
     max-height: var(--room, none);
-  }
-
-  /* Popover is a flex column that clips: the list shrinks and scrolls inside it. */
-  ul {
-    margin: 0;
-    padding: var(--space-2);
-    list-style: none;
-    display: grid;
-    gap: var(--space-2);
-    min-block-size: 0;
-    overflow-y: auto;
-  }
-
-  .from {
-    color: var(--color-muted);
   }
 </style>

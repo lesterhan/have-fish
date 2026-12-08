@@ -655,10 +655,34 @@ describe('ratesFor', () => {
     expect(ratesFor({ key: null, week: 'shown' }, withGuess, [], ROWS)).toEqual({
       kind: 'fix',
       ...fixingFor({ key: null, week: 'shown' }, withGuess, [], ROWS),
+      used: [{ date: '2026-11-01', currency: 'JPY', rate: '0.0091', mark: 'mine' }],
     })
     expect(ratesFor({ key: null, week: 'shown' }, typed, [], ROWS)).toEqual({
       kind: 'used',
       lines: usedFor({ key: null, week: 'shown' }, typed, [], ROWS),
+    })
+  })
+
+  test('a figure with only a guess lists no sure rates', () => {
+    const borrowed = [reported('fun', '2026-11-02', 'GBP', { date: '2026-10-30', rate: '1.7' })]
+
+    expect(ratesFor({ key: null, week: 'shown' }, borrowed, [], ROWS)).toEqual({
+      kind: 'fix',
+      ...fixingFor({ key: null, week: 'shown' }, borrowed, [], ROWS),
+      used: [],
+    })
+  })
+
+  test('a row’s figure leaves out the sure rates of another row', () => {
+    const spends = [
+      reported('fun', '2026-11-02', 'GBP', { date: '2026-10-30', rate: '1.7' }),
+      sure('food', '2026-11-01', 'JPY', 'mine', '0.0091'),
+    ]
+
+    expect(ratesFor({ key: 'category:fun', week: 'shown' }, spends, [], ROWS)).toEqual({
+      kind: 'fix',
+      ...fixingFor({ key: 'category:fun', week: 'shown' }, spends, [], ROWS),
+      used: [],
     })
   })
 })

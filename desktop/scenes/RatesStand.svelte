@@ -22,6 +22,7 @@
     <FixRates
       {lines}
       {days}
+      used={[]}
       {anchor}
       today={SCENE_TODAY}
       guessed={new Set(days.map(guessKey))}

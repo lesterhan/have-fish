@@ -2,10 +2,11 @@
   // The lines an amount guessed, each a GuessLine in its Well: Enter or leaving a field saves its
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
   // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
-  // fills each line it wrote, and a line it missed keeps its reason.
+  // fills each line it wrote, and a line it missed keeps its reason. The sure rates the figure
+  // used follow them, as a plain list.
   import { onDestroy, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
-  import type { Guess, InputOf, Missed, Wire } from '../../../shared/commands'
+  import type { Guess, InputOf } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
   import FetchRates from '../../ledger/FetchRates.svelte'
   import Button from '../../parts/Button.svelte'
@@ -14,25 +15,24 @@
   import { dismiss } from './dismiss'
   import GuessLines from './GuessLines.svelte'
   import { lineSaves } from './lineSaves.svelte'
+  import { rateCalls, type Send } from './rateCalls'
   import {
     allSaved,
-    fetchDays,
-    fetchedFills,
-    type Fills,
     guessKey,
-    leftAfterOffer,
     linesShown,
-    nearestFills,
     nearestOf,
-    offerOf,
     rateOf,
     savedKeysOf,
+    type UsedLine,
     unsavedLines,
   } from './report'
+  import UsedList from './UsedList.svelte'
 
   type Props = {
     /** The lines the amount guessed: a borrowed day and currency once, a missing currency once. */
     lines: Guess[]
+    /** The sure rates the figure used: a day and currency once, oldest first. */
+    used: UsedLine[]
     /** Every guessed day and currency behind the amount, each once: what a fetch asks for. */
     days: InputOf<'rate.fetch'>['days']
     /** The figure clicked, which the popover hangs from. */
@@ -44,7 +44,7 @@
     /** Closed, written or not; `back` when the cursor goes back to the tree. */
     onclose: (back: boolean) => void
   }
-  let { lines, days, anchor, today, guessed, onclose }: Props = $props()
+  let { lines, used, days, anchor, today, guessed, onclose }: Props = $props()
 
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
@@ -74,11 +74,7 @@
   })
 
   /** Sends one call after the saves before it, and nothing at all when `call` answers null. */
-  async function send<T>(
-    key: string,
-    call: () => Promise<Wire<T>> | null,
-    took: (value: T) => { fills: Fills; missed: Missed[] | null },
-  ): Promise<void> {
+  const send: Send = async (key, call, took) => {
     await saves.queued(async () => {
       const asked = call()
       if (asked === null) return
@@ -100,54 +96,19 @@
     })
   }
 
+  const calls = rateCalls(window.haveFish, {
+    shown: () => shown,
+    saved: () => savedKeys,
+    days: () => days,
+    today: () => today,
+    saves,
+    send,
+  })
+
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
     for (const line of shown) void saves.save(line, list?.typed(guessKey(line)) ?? '')
     onclose(back)
-  }
-
-  /** The rates used here as typed rates, in one go: what the field holds isn't read. */
-  async function useNearest(): Promise<void> {
-    const [first] = nearest
-    if (first === undefined) return
-    let fills: Fills = {}
-    await send(
-      guessKey(first),
-      () => {
-        if (nearest.length === 0) return null
-        fills = nearestFills(unsavedLines(shown, savedKeys), today)
-        return window.haveFish.invoke('rate.writeAll', { rates: nearest })
-      },
-      () => ({ fills, missed: null }),
-    )
-  }
-
-  /** Allow this once: the published rate for every guessed day behind the amount, fetched now. */
-  async function fetchOnce(): Promise<void> {
-    const [first] = unsavedLines(shown, savedKeys)
-    if (first === undefined) return
-    await send(
-      guessKey(first),
-      () => {
-        const ask = { days: fetchDays(saves.left, days, shown, savedKeys) }
-        return ask.days.length === 0 ? null : window.haveFish.invoke('rate.fetch', ask)
-      },
-      (value) => ({ fills: fetchedFills(value.fetched, 'fetch', today), missed: value.missed }),
-    )
-  }
-
-  /** Use it under a line: the last rate before its days, fetched as the service published it. */
-  async function useOffer(line: Guess, missed: readonly Missed[]): Promise<void> {
-    const offered = offerOf(missed)
-    if (offered.length === 0) return
-    await send(
-      guessKey(line),
-      () => window.haveFish.invoke('rate.fetch', { days: offered, last: true }),
-      (value) => ({
-        fills: fetchedFills(value.fetched, 'use', today),
-        missed: leftAfterOffer(saves.left ?? [], offered, value.missed),
-      }),
-    )
   }
 </script>
 
@@ -170,15 +131,18 @@
         {today}
         {saves}
         busy={saving}
-        onuse={useOffer}
+        onuse={calls.useOffer}
       />
+      {#if used.length > 0}
+        <UsedList lines={used} {today} />
+      {/if}
       <div class="foot">
         {#if allSaved(shown, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
         {:else}
-          <FetchRates bind:this={fetcher} busy={saving} onfetch={fetchOnce} />
+          <FetchRates bind:this={fetcher} busy={saving} onfetch={calls.fetchOnce} />
           {#if nearest.length > 0}
-            <Button onclick={useNearest} disabled={saving} data-nearest
+            <Button onclick={calls.useNearest} disabled={saving} data-nearest
               >{copy.reports.guesses.nearest}</Button
             >
           {/if}
