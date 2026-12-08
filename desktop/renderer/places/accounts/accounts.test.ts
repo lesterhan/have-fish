@@ -184,9 +184,9 @@ describe('accountFieldOf', () => {
     expect(
       accountFieldOf({ ok: false, error: 'UNSUPPORTED_CURRENCY', detail: { currency: 'EURO' } }),
     ).toBe('start')
-    expect(
-      accountFieldOf({ ok: false, error: 'ACCOUNT_CURRENCY_LOCKED', detail: locked }),
-    ).toBe('start')
+    expect(accountFieldOf({ ok: false, error: 'ACCOUNT_CURRENCY_LOCKED', detail: locked })).toBe(
+      'start',
+    )
   })
 })
 

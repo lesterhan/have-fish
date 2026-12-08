@@ -58,10 +58,7 @@ export type Balance = { money: Money; owed: boolean }
  * The accounts as a tree under their roots, assets first: each parent above its children, with
  * their money rolled into it. One that holds any and has nothing in it is zero in `home`.
  */
-export function accountRows(
-  accounts: readonly ListedAccount[],
-  home: string | null,
-): AccountRow[] {
+export function accountRows(accounts: readonly ListedAccount[], home: string | null): AccountRow[] {
   const byId = new Map(accounts.map((a) => [a.id, a]))
   const held = accounts.map((a) => ({
     id: a.id,

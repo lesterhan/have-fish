@@ -234,9 +234,7 @@ describe('a starting balance with no home currency', () => {
 
     await add(page, 'cash', 'cash', '50 EUR')
 
-    await expect
-      .poll(() => started(page))
-      .toContain(`Started with 50.00 EUR ${shownDay(today())}`)
+    await expect.poll(() => started(page)).toContain(`Started with 50.00 EUR ${shownDay(today())}`)
   })
 
   test('50 EUR typed in cash at Any asks nothing of what it cost', async () => {

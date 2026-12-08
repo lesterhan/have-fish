@@ -1211,9 +1211,7 @@ describe('a starting balance with no home currency, or a code typed with it', ()
   test('under EUR, a cost said after an EUR start is refused', () => {
     const { ctx } = setup(withHome(tempLedger(), 'EUR'))
 
-    const { id } = ok(
-      addAccount(ctx, { name: 'eur', kind: 'bank', currency: 'EUR', start: '200' }),
-    )
+    const { id } = ok(addAccount(ctx, { name: 'eur', kind: 'bank', currency: 'EUR', start: '200' }))
 
     expect(refusal(costStart(ctx, { id, cost: '300' }))).toEqual({
       code: 'START_NOT_COSTABLE',

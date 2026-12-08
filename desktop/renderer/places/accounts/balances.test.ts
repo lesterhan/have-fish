@@ -240,10 +240,7 @@ describe('accounts under their roots', () => {
   })
 
   test('a root with nothing in it is zero in the home currency', () => {
-    const groups = accountGroups(
-      accountRows([account({ id: 'c', name: 'cash' })], 'EUR'),
-      'EUR',
-    )
+    const groups = accountGroups(accountRows([account({ id: 'c', name: 'cash' })], 'EUR'), 'EUR')
 
     expect(groups.map((g) => g.total)).toEqual([
       [{ money: { amount: '0.00', currency: 'EUR' }, owed: false }],
