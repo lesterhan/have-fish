@@ -1829,6 +1829,70 @@ describe('opening the rates a converted figure used', () => {
   })
 })
 
+describe('the sure rates in a guessed figure’s popover', () => {
+  /** The line last week's typed rate shows: what its rate is, the rate, and where it came from. */
+  const listedLine = () =>
+    `${copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))} 0.0092 ${copy.reports.used.mine}`
+
+  /** The change's popover: last week typed 0.0092, so this week guesses and last week is sure. */
+  async function aHalfSureChange(): Promise<Locator> {
+    const page = await aYenWeekAndTheOneBefore()
+    await writeAndClose(await openFigure(page, 'before'), '0.0092')
+    return openFigure(page, 'change')
+  }
+
+  test('the change lists last week’s typed rate under this week’s field', async () => {
+    const popover = await aHalfSureChange()
+
+    await expect
+      .poll(() => labelsOf(popover))
+      .toEqual([copy.reports.guesses.rate('JPY', 'CAD', shownDay(today()))])
+    await expect.poll(() => textsOf(popover.locator('[data-used]'))).toEqual([listedLine()])
+  })
+
+  test('the sure lines follow the field, and Fetch rates follows them', async () => {
+    const popover = await aHalfSureChange()
+
+    const order = await fetchSummary(popover).evaluate((summary) => {
+      const dialog = summary.closest('[role="dialog"]')
+      if (dialog === null) throw new Error('the Fetch rates summary is outside the popover')
+      const line = dialog.querySelector('[data-used]')
+      const fields = dialog.querySelectorAll('input')
+      const last = fields[fields.length - 1]
+      if (line === null || last === undefined) throw new Error('the sure line or its field is gone')
+      const follows = (one: Node, other: Node) =>
+        (other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      return { lineAfterField: follows(line, last), fetchAfterLine: follows(summary, line) }
+    })
+
+    expect(order).toEqual({ lineAfterField: true, fetchAfterLine: true })
+  })
+
+  test('a rate typed in the field is saved, and the sure lines stay as at the click', async () => {
+    const popover = await aHalfSureChange()
+
+    await writeRate(popover, '0.0091')
+
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+    // Saved shows as the write answers, before the report reads it: wait for it to catch up.
+    await expect
+      .poll(() =>
+        treeRow(popover.page(), 'Unsorted').locator('[data-cell=change] [data-guessed]').count(),
+      )
+      .toBe(0)
+    expect(await textsOf(popover.locator('[data-used]'))).toEqual([listedLine()])
+  })
+
+  test('a figure with only guesses draws no sure list', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await expect.poll(() => popover.getByRole('textbox').count()).toBe(1)
+    expect(await popover.locator('[data-used]').count()).toBe(0)
+    expect(await popover.getByRole('list').count()).toBe(1)
+  })
+})
+
 describe('using the nearest rates in Reports', () => {
   /** The button that writes every borrowed line at the figures the popover showed. */
   const nearestButton = (popover: Locator) =>

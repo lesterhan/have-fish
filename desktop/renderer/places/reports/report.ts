@@ -446,10 +446,15 @@ export function usedFor(
   return [...lines.values()].sort(byDay)
 }
 
-/** A figure's popover: its guessed lines, or the rates a sure figure used. */
-export type FigureRates = ({ kind: 'fix' } & Fixing) | { kind: 'used'; lines: UsedLine[] }
+/** A figure's popover: its guessed lines and the sure rates beside them, or a sure one's rates. */
+export type FigureRates =
+  | ({ kind: 'fix'; used: UsedLine[] } & Fixing)
+  | { kind: 'used'; lines: UsedLine[] }
 
-/** The popover a figure opens: its guesses while it looks guessed, else the rates it used. */
+/**
+ * The popover a figure opens: its guesses and sure rates while it looks guessed, else the rates
+ * it used.
+ */
 export function ratesFor(
   at: FigureAt,
   shown: readonly ReportedSpend[],
@@ -457,7 +462,9 @@ export function ratesFor(
   rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
 ): FigureRates {
   const fixing = fixingFor(at, shown, before, rows)
-  if (fixing.lines.length > 0) return { kind: 'fix', ...fixing }
+  if (fixing.lines.length > 0) {
+    return { kind: 'fix', ...fixing, used: usedFor(at, shown, before, rows) }
+  }
   return { kind: 'used', lines: usedFor(at, shown, before, rows) }
 }
 
