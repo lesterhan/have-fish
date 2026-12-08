@@ -329,7 +329,7 @@ function placeLastWeek(book: Book, lastWeek: string) {
       currency: 'MXN',
       shape: 'spend',
     },
-    { week, state: 'estimate: the rate fetched that day', look: 'A dashed line, muted' },
+    { week, state: 'estimate: the rate fetched that day', look: 'A dotted line, muted, and a click opens the rates it used' },
   )
   book.addRate(day(3), 'MXN', '0.0742', 'manual')
   placeSpend(
