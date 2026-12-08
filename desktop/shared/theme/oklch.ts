@@ -91,6 +91,17 @@ export function oklchToHex(colour: Oklch): string {
   return `#${channels.join('')}`
 }
 
+/** `top`, a `#rrggbbaa`, laid over the solid `under`, blended in sRGB as the page blends it. */
+export function composite(top: string, under: string): string {
+  const match = /^#([0-9a-f]{6})([0-9a-f]{2})$/i.exec(top.trim())
+  if (!match) throw new Error(`expected an 8-digit hex colour, got "${top}"`)
+  const alpha = Number.parseInt(match[2] as string, 16) / 255
+  const over = parseHex(`#${match[1]}`)
+  const base = parseHex(under)
+  const channels = over.map((c, i) => Math.round(c * alpha + (base[i] as number) * (1 - alpha)))
+  return `#${channels.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
+
 /** WCAG relative luminance: the input to a contrast ratio, not a perceptual measure. */
 export function luminance(hex: string): number {
   const [r, g, b] = parseHex(hex).map(toLinear) as [number, number, number]

@@ -170,8 +170,8 @@ describe('the built-ins keep the contract', () => {
   })
 })
 
-test('the contract checks 58 pairs and 4 steps in each scheme', () => {
-  expect([INK.length, STEPS.length]).toEqual([58, 4])
+test('the contract checks 108 pairs and 4 steps in each scheme', () => {
+  expect([INK.length, STEPS.length]).toEqual([108, 4])
 })
 
 describe('backgroundFor', () => {

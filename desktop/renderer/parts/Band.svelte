@@ -41,4 +41,10 @@
     background: var(--color-band);
     border-block-end: var(--border-width) solid var(--color-rule);
   }
+
+  /* On glass, a darker tint, and the rows that scroll under it blurred. */
+  :global([data-glass]) .band {
+    background: var(--color-glass-band);
+    backdrop-filter: var(--glass-filter);
+  }
 </style>

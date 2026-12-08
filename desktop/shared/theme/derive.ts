@@ -30,6 +30,12 @@ type Fixed = { hue: number; chroma: number; l: readonly [number, number] }
 
 const ROOT = { chroma: 0.13, l: [0.48, 0.78] } as const
 
+/** How much of the background a glass surface keeps; the blur behind it does the rest. */
+export const GLASS_OPACITY = 0.35
+
+/** A band's tint on glass: the sidebar, the darkest neutral in both schemes, at half. */
+export const GLASS_BAND_OPACITY = 0.5
+
 /** Money and the kinds of account aren't themed. A spend has no colour, so money out has none. */
 export const FIXED = {
   in: { hue: 145, chroma: 0.12, l: [0.47, 0.77] },
@@ -82,9 +88,18 @@ export function deriveTokens(theme: Theme): Palette {
   const shown = hexToOklch(oklchToHex(colours.accent as Oklch))
   colours['accent-cap'] = mix(colours.background as Oklch, shown, capShare)
 
-  return Object.fromEntries(
+  const tokens: Record<string, string> = Object.fromEntries(
     Object.entries(colours).map(([name, colour]) => [`--color-${name}`, oklchToHex(colour)]),
   )
+  // Glass: the background, see-through, for a layer that floats over the window; and a band's
+  // darker tint on it.
+  const alpha = (opacity: number) =>
+    Math.round(opacity * 255)
+      .toString(16)
+      .padStart(2, '0')
+  tokens['--color-glass'] = `${tokens['--color-background']}${alpha(GLASS_OPACITY)}`
+  tokens['--color-glass-band'] = `${tokens['--color-sidebar']}${alpha(GLASS_BAND_OPACITY)}`
+  return tokens
 }
 
 /** `t` of the way from `a` to `b`, in OKLab: the even way to lay one colour over another. */
