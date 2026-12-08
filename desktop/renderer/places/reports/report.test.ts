@@ -41,6 +41,7 @@ import {
   offering,
   offerOf,
   rateOf,
+  ratesFor,
   refusalOf,
   savedKeysOf,
   spendsBehind,
@@ -51,6 +52,8 @@ import {
   treeKey,
   treeRows,
   unsavedLines,
+  usedFor,
+  usedWords,
   weekAfter,
   weekSpending,
 } from './report'
@@ -335,6 +338,21 @@ const reported = (
   guess: { date, currency, from },
 })
 
+/** A reported spend a sure rate converted: its day, currency, rate and mark. */
+const sure = (
+  category: string,
+  date: string,
+  currency: string,
+  mark: 'cost' | 'mine' | 'estimate',
+  rate: string,
+): ReportedSpend => ({
+  id: `u${++n}`,
+  category,
+  amount: '0.00',
+  mark,
+  used: { date, currency, rate },
+})
+
 describe('guessesBehind', () => {
   const FOOD = { holds: 'category', category: 'food' } as const
   const UNSORTED = { holds: 'unsorted', category: '' } as const
@@ -557,6 +575,90 @@ describe('fixingFor', () => {
     ]
 
     expect(fixingFor({ key: null, week: 'shown' }, trusted, [], ROWS).days).toEqual([])
+  })
+})
+
+describe('usedFor', () => {
+  const ROWS = [
+    { key: 'category:food', holds: 'category', category: 'food' },
+    { key: 'category:fun', holds: 'category', category: 'fun' },
+  ] as const
+
+  test('the sure rates on the total, a day and currency once, and none for a guess', () => {
+    const spends = [
+      sure('food', '2026-11-01', 'JPY', 'mine', '0.0091'),
+      sure('fun', '2026-11-01', 'JPY', 'mine', '0.0091'),
+      sure('food', '2026-11-02', 'JPY', 'estimate', '0.0092'),
+      sure('fun', '2026-11-02', 'EUR', 'cost', '1.33'),
+      reported('food', '2026-11-02', 'GBP', { date: '2026-10-30', rate: '1.7' }),
+    ]
+
+    expect(usedFor({ key: null, week: 'shown' }, spends, [], ROWS)).toEqual([
+      { date: '2026-11-01', currency: 'JPY', rate: '0.0091', mark: 'mine' },
+      { date: '2026-11-02', currency: 'EUR', rate: '1.33', mark: 'cost' },
+      { date: '2026-11-02', currency: 'JPY', rate: '0.0092', mark: 'estimate' },
+    ])
+  })
+
+  test('a row’s figure takes its own row and its own week, and the change both', () => {
+    const shown = [
+      sure('food:coffee', '2026-11-01', 'JPY', 'mine', '0.0091'),
+      sure('fun', '2026-11-02', 'EUR', 'cost', '1.33'),
+    ]
+    const before = [sure('food', '2026-10-26', 'JPY', 'estimate', '0.0092')]
+
+    expect(usedFor({ key: 'category:food', week: 'shown' }, shown, before, ROWS)).toEqual([
+      { date: '2026-11-01', currency: 'JPY', rate: '0.0091', mark: 'mine' },
+    ])
+    expect(usedFor({ key: 'category:food', week: 'before' }, shown, before, ROWS)).toEqual([
+      { date: '2026-10-26', currency: 'JPY', rate: '0.0092', mark: 'estimate' },
+    ])
+    expect(usedFor({ key: 'category:food', week: 'both' }, shown, before, ROWS)).toEqual([
+      { date: '2026-10-26', currency: 'JPY', rate: '0.0092', mark: 'estimate' },
+      { date: '2026-11-01', currency: 'JPY', rate: '0.0091', mark: 'mine' },
+    ])
+  })
+})
+
+describe('ratesFor', () => {
+  const ROWS = [
+    { key: 'category:food', holds: 'category', category: 'food' },
+    { key: 'category:fun', holds: 'category', category: 'fun' },
+  ] as const
+
+  test('a figure opens its guesses while it looks guessed, else the rates it used', () => {
+    const typed = [sure('food', '2026-11-01', 'JPY', 'mine', '0.0091')]
+    const withGuess = [
+      ...typed,
+      reported('fun', '2026-11-02', 'GBP', { date: '2026-10-30', rate: '1.7' }),
+    ]
+
+    expect(ratesFor({ key: null, week: 'shown' }, withGuess, [], ROWS)).toEqual({
+      kind: 'fix',
+      ...fixingFor({ key: null, week: 'shown' }, withGuess, [], ROWS),
+    })
+    expect(ratesFor({ key: null, week: 'shown' }, typed, [], ROWS)).toEqual({
+      kind: 'used',
+      lines: usedFor({ key: null, week: 'shown' }, typed, [], ROWS),
+    })
+  })
+})
+
+describe('usedWords', () => {
+  const line = (mark: 'cost' | 'mine' | 'estimate') => ({
+    date: '2026-11-05',
+    currency: 'JPY',
+    rate: '0.0091',
+    mark,
+  })
+
+  test('a line says what its rate is, and where it came from', () => {
+    expect(usedWords(line('cost'), 'CAD', '2026-11-25')).toEqual({
+      label: 'Rate of 1 JPY in CAD, on Thu 5 Nov:',
+      from: 'What my JPY cost me',
+    })
+    expect(usedWords(line('mine'), 'CAD', '2026-11-25').from).toBe('I typed it')
+    expect(usedWords(line('estimate'), 'CAD', '2026-11-25').from).toBe('Fetched')
   })
 })
 

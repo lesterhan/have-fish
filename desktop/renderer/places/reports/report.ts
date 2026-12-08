@@ -21,6 +21,7 @@ import type {
   Missed,
   Money,
   ReportedSpend,
+  Used,
   Values,
   Wire,
 } from '../../../shared/commands'
@@ -173,6 +174,13 @@ export type Fixing = { lines: Guess[]; days: AskedDay[] }
 
 /** One day and currency a fetch asks for. */
 export type AskedDay = InputOf<'rate.fetch'>['days'][number]
+
+/** A sure rate's line in the popover that lists the rates a figure used. */
+export type UsedLine = Used & { mark: 'cost' | 'mine' | 'estimate' }
+
+/** Whether a mark is a sure rate's: the ones whose spend carries a `used`. */
+const sureMark = (mark: Mark): mark is UsedLine['mark'] =>
+  mark === 'cost' || mark === 'mine' || mark === 'estimate'
 
 /** A line a call filled: the rate it wrote, and the note under the field that says how. */
 export type Fill = { rate: string; note: string }
@@ -331,6 +339,21 @@ export const offering = (missed: readonly Missed[]): boolean =>
 export const offerOf = (missed: readonly Missed[]): AskedDay[] =>
   missed.flatMap((one) => (one.offer === null ? [] : [{ date: one.date, currency: one.currency }]))
 
+/** The row the figure sums (null for the total) and the spends of the week or weeks behind it. */
+function spentAt(
+  at: GuessedFigure,
+  shown: readonly ReportedSpend[],
+  before: readonly ReportedSpend[],
+  rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
+): {
+  row: Pick<TreeRow, 'key' | 'holds' | 'category'> | null
+  spent: readonly ReportedSpend[]
+} {
+  const row = at.key === null ? null : (rows.find((r) => r.key === at.key) ?? null)
+  const spent = at.week === 'before' ? before : at.week === 'both' ? [...shown, ...before] : shown
+  return { row, spent }
+}
+
 /** The lines behind a guessed figure, and every day and currency it guessed, each once. */
 export function fixingFor(
   at: GuessedFigure,
@@ -338,14 +361,62 @@ export function fixingFor(
   before: readonly ReportedSpend[],
   rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
 ): Fixing {
-  const row = at.key === null ? null : (rows.find((r) => r.key === at.key) ?? null)
-  const spent = at.week === 'before' ? before : at.week === 'both' ? [...shown, ...before] : shown
+  const { row, spent } = spentAt(at, shown, before, rows)
   const days = new Map<string, AskedDay>()
   for (const guess of guessesIn(spent, row)) {
     const one = { date: guess.date, currency: guess.currency }
     if (!days.has(guessKey(one))) days.set(guessKey(one), one)
   }
   return { lines: guessesBehind(spent, row), days: [...days.values()] }
+}
+
+/**
+ * The sure rates behind a figure, a day and currency once, in the order guessesIn sorts: each
+ * with the mark of the spend that used it.
+ */
+export function usedFor(
+  at: GuessedFigure,
+  shown: readonly ReportedSpend[],
+  before: readonly ReportedSpend[],
+  rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
+): UsedLine[] {
+  const { row, spent } = spentAt(at, shown, before, rows)
+  const lines = new Map<string, UsedLine>()
+  for (const s of spent) {
+    if (s.used === undefined || !sureMark(s.mark) || (row !== null && !isIn(s, row))) continue
+    const key = guessKey(s.used)
+    if (!lines.has(key)) lines.set(key, { ...s.used, mark: s.mark })
+  }
+  return [...lines.values()].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency),
+  )
+}
+
+/** A figure's popover: its guessed lines, or the rates a sure figure used. */
+export type FigureRates = ({ kind: 'fix' } & Fixing) | { kind: 'used'; lines: UsedLine[] }
+
+/** The popover a figure opens: its guesses while it looks guessed, else the rates it used. */
+export function ratesFor(
+  at: GuessedFigure,
+  shown: readonly ReportedSpend[],
+  before: readonly ReportedSpend[],
+  rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
+): FigureRates {
+  const fixing = fixingFor(at, shown, before, rows)
+  if (fixing.lines.length > 0) return { kind: 'fix', ...fixing }
+  return { kind: 'used', lines: usedFor(at, shown, before, rows) }
+}
+
+/** A sure rate's line as the popover words it: what one of it is in home, and where it came from. */
+export function usedWords(
+  line: UsedLine,
+  home: string,
+  today: string,
+): { label: string; from: string } {
+  const label = copy.reports.guesses.rate(line.currency, home, day(line.date, today))
+  const from =
+    line.mark === 'cost' ? copy.reports.used.cost(line.currency) : copy.reports.used[line.mark]
+  return { label, from }
 }
 
 /** A guessed line's label, and what its field holds until a rate is typed. */
