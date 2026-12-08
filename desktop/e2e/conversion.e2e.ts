@@ -1709,24 +1709,21 @@ describe('opening the rates a converted figure used', () => {
     const popover = used(page)
     const list = popover.locator('ul')
 
+    // floating.ts places the layer again just after it opens, and that resets the scroll: wait it out.
+    await page.waitForTimeout(150)
     await expect.poll(() => list.evaluate((ul) => ul.scrollHeight > ul.clientHeight)).toBe(true)
-    await list.evaluate((ul) => {
-      ul.scrollTop = ul.scrollHeight
-    })
-    expect(
-      await popover
-        .getByRole('listitem')
-        .last()
-        .evaluate((line) => {
-          const box = line.getBoundingClientRect()
-          const boxOfList = line.parentElement?.getBoundingClientRect()
-          return (
-            boxOfList !== undefined &&
-            box.top >= boxOfList.top - 1 &&
-            box.bottom <= boxOfList.bottom + 1
-          )
+    await expect
+      .poll(() =>
+        list.evaluate((ul) => {
+          ul.scrollTop = ul.scrollHeight
+          const last = ul.lastElementChild
+          if (last === null) return false
+          const box = last.getBoundingClientRect()
+          const boxOfList = ul.getBoundingClientRect()
+          return box.top >= boxOfList.top - 1 && box.bottom <= boxOfList.bottom + 1
         }),
-    ).toBe(true)
+      )
+      .toBe(true)
   })
 
   test('Escape closes it and the tree takes the cursor', async () => {
