@@ -11,6 +11,7 @@ import { contextFor } from '../../main/context'
 import type { Ledger } from '../../main/db/ledger'
 import { type Fixture, noonOf, SCENE_TODAY } from '../../scenes/fixture'
 import type { CommandName, DayNet, InputOf, ListedTransaction, Values } from '../../shared/commands'
+import { HOME_CURRENCY } from '../../shared/currency'
 import { profileNamed, seedInto } from './commands'
 import { open, sandbox } from './sandbox'
 
@@ -52,7 +53,8 @@ export function recordFrom(
   for (let back = 12; back >= 0; back--) {
     const start = addDays(thisWeek.start, -7 * back)
     const report = ask('report.spending', { start, end: addDays(start, 6) })
-    if (back === 0) currency = report.currency
+    // A seed never chooses none, so its report is in CAD; the fixture names the home it read.
+    if (back === 0) currency = report.currency ?? HOME_CURRENCY
     reports[start] = report
   }
   const after = addDays(thisWeek.start, 7)

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The Currencies tab: the home currency's line, a line for each currency I hold, and the
-  // arrivals the picked line's cost comes from.
+  // The Currencies tab: the home currency's line, or why there is none, a line for each currency I
+  // hold, and the arrivals the picked line's cost comes from.
   import { onMount, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import { todayIn } from '../../format'
@@ -87,8 +87,10 @@
 {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
 <div class="tab">
   <div class="head">
-    <p>{copy.accounts.currencies.home(homeCurrency.code)}</p>
-    {#if answered !== null && lines.length === 0}
+    <p>{homeCurrency.code === null
+        ? copy.accounts.currencies.noHome
+        : copy.accounts.currencies.home(homeCurrency.code)}</p>
+    {#if answered !== null && lines.length === 0 && homeCurrency.code !== null}
       <Empty>{copy.accounts.currencies.none}</Empty>
     {/if}
   </div>
@@ -110,9 +112,9 @@
         }}
       >
         {#snippet row(one)}<span
-            >{heldWords(one)}{' · '}<Guessed when={one.borrowed === true}
-              >{costWords(one, homeCurrency.code)}</Guessed
-            ></span
+            >{heldWords(one)}{#if homeCurrency.code !== null}{' · '}<Guessed
+                when={one.borrowed === true}>{costWords(one, homeCurrency.code)}</Guessed
+              >{/if}</span
           >{/snippet}
       </Listbox>
     </div>

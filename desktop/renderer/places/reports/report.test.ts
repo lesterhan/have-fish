@@ -144,6 +144,29 @@ describe('figureOf', () => {
     })
   })
 
+  test('with no home, each currency its own line, the first alone', () => {
+    expect(
+      figureOf(
+        0,
+        [
+          { currency: 'CAD', cents: 3620 },
+          { currency: 'JPY', cents: 150000 },
+        ],
+        null,
+      ),
+    ).toEqual({
+      counted: null,
+      uncounted: [
+        { money: { amount: '36.20', currency: 'CAD' }, sign: null },
+        { money: { amount: '1500.00', currency: 'JPY' }, sign: 'plus' },
+      ],
+    })
+  })
+
+  test('with no home and nothing in any currency, no figure', () => {
+    expect(figureOf(0, [], null)).toBeNull()
+  })
+
   test('nothing counted and two currencies: a plus before the second', () => {
     expect(
       figureOf(
@@ -254,6 +277,23 @@ describe('sumText', () => {
 
   test('all counted: the sum as the header has always said it', () => {
     expect(sumText(123450, [], 'CAD')).toBe('1234.50')
+  })
+
+  test('with no home, what it couldn’t count, each with its code', () => {
+    expect(
+      sumText(
+        0,
+        [
+          { currency: 'CAD', cents: 3620 },
+          { currency: 'JPY', cents: 150000 },
+        ],
+        null,
+      ),
+    ).toBe('36.20 CAD + 1,500 JPY')
+  })
+
+  test('with no home and nothing in any currency, the dash', () => {
+    expect(sumText(0, [], null)).toBe('–')
   })
 
   test('a refund it couldn’t count reads after a minus', () => {

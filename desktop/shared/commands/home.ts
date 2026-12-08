@@ -3,17 +3,17 @@
 import { z } from 'zod'
 
 export const homeInputs = {
-  /** The home currency this ledger chose, CAD where it chose none. */
+  /** This ledger's home currency: CAD where it never chose one, null where it chose none. */
   'home.get': z.strictObject({}),
-  /** The currency reports total in: a code core knows, or one it refuses. */
-  'home.choose': z.strictObject({ currency: z.string() }),
+  /** The currency reports total in, or null for none: a code core knows, or one it refuses. */
+  'home.choose': z.strictObject({ currency: z.string().nullable() }),
 }
 
 export interface HomeValues {
-  /** The ledger's home currency, CAD where none was chosen. */
-  'home.get': { currency: string }
-  /** The currency the ledger now reads as its home. */
-  'home.choose': { currency: string }
+  /** The ledger's home currency: CAD where it never chose one, null where it chose none. */
+  'home.get': { currency: string | null }
+  /** The currency the ledger now reads as its home, or null for none. */
+  'home.choose': { currency: string | null }
 }
 
 /** What an undo step of choosing a home currency is called. */

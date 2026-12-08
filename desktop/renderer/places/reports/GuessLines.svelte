@@ -86,29 +86,32 @@
 </script>
 
 <ul bind:this={list}>
-  {#each shown as line (guessKey(line))}
-    {@const key = guessKey(line)}
-    {@const missed = missedOn(line, left, days)}
-    {@const words = missed.length === 0 ? null : missedWords(missed, today)}
-    {@const field = guessWords(line, homeCurrency.code, today)}
-    {@const savedLine = saved.has(key)}
-    <li>
-      <!-- A saved or filled line has no reason and no Use it; an older rate is a note. -->
-      <GuessLine
-        {key}
-        {field}
-        error={savedLine
-          ? null
-          : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
-        note={savedLine ? noteOf(saves.outcomes[key]) : offering(missed) ? words : null}
-        filledWith={filledRate(saves.outcomes[key])}
-        {busy}
-        onsave={(rate) => saveLine(line, rate)}
-        onedit={() => saves.edit(key)}
-        onuse={savedLine || offerOf(missed).length === 0 ? null : () => onuse(line, missed)}
-      />
-    </li>
-  {/each}
+  {#if homeCurrency.code !== null}
+    <!-- A guessed line is a rate into the home: with none, there is none to ask. -->
+    {#each shown as line (guessKey(line))}
+      {@const key = guessKey(line)}
+      {@const missed = missedOn(line, left, days)}
+      {@const words = missed.length === 0 ? null : missedWords(missed, today)}
+      {@const field = guessWords(line, homeCurrency.code, today)}
+      {@const savedLine = saved.has(key)}
+      <li>
+        <!-- A saved or filled line has no reason and no Use it; an older rate is a note. -->
+        <GuessLine
+          {key}
+          {field}
+          error={savedLine
+            ? null
+            : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
+          note={savedLine ? noteOf(saves.outcomes[key]) : offering(missed) ? words : null}
+          filledWith={filledRate(saves.outcomes[key])}
+          {busy}
+          onsave={(rate) => saveLine(line, rate)}
+          onedit={() => saves.edit(key)}
+          onuse={savedLine || offerOf(missed).length === 0 ? null : () => onuse(line, missed)}
+        />
+      </li>
+    {/each}
+  {/if}
 </ul>
 
 <style>

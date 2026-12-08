@@ -1634,6 +1634,14 @@ describe('a fetch refused before anything is sent', () => {
 
     expect(asks).toEqual([])
   })
+
+  test('with no home, a fetch is refused before anything is sent', async () => {
+    const { ctx, asks } = setup()
+    ok(chooseHome(ctx, { currency: null }))
+
+    expect(await fetchRates(ctx, { days: [day('2026-11-05')] })).toEqual(failure('HOME_NOT_CHOSEN'))
+    expect(asks).toEqual([])
+  })
 })
 
 describe('fetching through the edge', () => {
@@ -1752,5 +1760,44 @@ describe('the rates a fetch answers it wrote', () => {
       '2026-11-03 JPY',
       '2026-11-03 GBP',
     ])
+  })
+})
+
+describe('with no home currency', () => {
+  test('writing a rate is refused, and writes nothing', () => {
+    const { ctx, count } = setup()
+    ok(chooseHome(ctx, { currency: null }))
+
+    expect(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.72' })).toEqual(
+      failure('HOME_NOT_CHOSEN'),
+    )
+    expect(count('rates')).toBe(0)
+  })
+
+  test('a refused write adds no step', () => {
+    const { ctx } = setup()
+    ok(chooseHome(ctx, { currency: null }))
+    writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '1.72' })
+    const { log } = aLog()
+
+    expect(runCommand(ctx, 'ledger.steps', {}, log)).toEqual({
+      ok: true,
+      value: { undo: { action: 'chooseHome' }, redo: null },
+    })
+  })
+
+  test('writing several rates at once is refused, and writes nothing', () => {
+    const { ctx, count } = setup()
+    ok(chooseHome(ctx, { currency: null }))
+
+    expect(
+      writeAllRates(ctx, {
+        rates: [
+          { date: '2026-11-05', currency: 'GBP', rate: '1.72' },
+          { date: '2026-11-06', currency: 'GBP', rate: '1.73' },
+        ],
+      }),
+    ).toEqual(failure('HOME_NOT_CHOSEN'))
+    expect(count('rates')).toBe(0)
   })
 })

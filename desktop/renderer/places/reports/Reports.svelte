@@ -203,7 +203,7 @@
       bind:this={tree}
       {rows}
       {sums}
-      currency={report?.currency ?? ''}
+      currency={report?.currency ?? null}
       thisWeek={isThisWeek}
       {selectedKey}
       onpick={pick}

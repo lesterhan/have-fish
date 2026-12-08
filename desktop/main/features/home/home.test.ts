@@ -16,8 +16,8 @@ function setup() {
   const ctx = contextFor({ ledger, announce: () => {}, time: clock })
   /** The home main reads now. */
   const home = () => runCommand(ctx, 'home.get', {}, log)
-  /** `currency` chosen, as the window chooses it. */
-  const choose = (currency: string) => runCommand(ctx, 'home.choose', { currency }, log)
+  /** `currency` chosen, as the window chooses it; null for none. */
+  const choose = (currency: string | null) => runCommand(ctx, 'home.choose', { currency }, log)
   /** What Undo and Redo would take back or put back now. */
   const steps = () => runCommand(ctx, 'ledger.steps', {}, log)
   /** The setting the ledger holds, as it holds it, or null. */
@@ -33,7 +33,7 @@ function setup() {
 }
 
 describe('the home currency, chosen', () => {
-  test('a fresh ledger chose none, and reads CAD', () => {
+  test('a fresh ledger never chose one, and reads CAD', () => {
     const { home } = setup()
 
     expect(home()).toEqual({ ok: true, value: { currency: 'CAD' } })
@@ -140,5 +140,100 @@ describe('the home currency, chosen', () => {
 
     expect(choose('GBP')).toEqual({ ok: true, value: { currency: 'GBP' } })
     expect(stored()?.origin.createdAt).toBe(NOW)
+  })
+})
+
+describe('the home currency, none chosen', () => {
+  test('choosing none answers none, and home.get then answers none', () => {
+    const { home, choose } = setup()
+
+    expect(choose(null)).toEqual({ ok: true, value: { currency: null } })
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
+  })
+
+  test('none keeps the code it held, as a tombstone', () => {
+    const { choose, stored } = setup()
+
+    choose('EUR')
+    choose(null)
+
+    expect(stored()).toMatchObject({ chosen: 'EUR', deletedAt: NOW })
+    expect(stored()?.origin.createdAt).toBe(NOW)
+  })
+
+  test('a fresh ledger’s none keeps CAD', () => {
+    const { choose, stored } = setup()
+
+    choose(null)
+
+    expect(stored()).toMatchObject({ chosen: 'CAD', deletedAt: NOW })
+  })
+
+  test('choosing none twice writes once', () => {
+    const { ctx, choose, steps } = setup()
+
+    choose(null)
+    expect(choose(null)).toEqual({ ok: true, value: { currency: null } })
+    runCommand(ctx, 'ledger.undo', {}, log)
+
+    expect(steps()).toEqual({ ok: true, value: { undo: null, redo: { action: 'chooseHome' } } })
+  })
+
+  test('choosing none is one step', () => {
+    const { choose, steps } = setup()
+
+    choose(null)
+
+    expect(steps()).toEqual({ ok: true, value: { undo: { action: 'chooseHome' }, redo: null } })
+  })
+
+  test('undo of a fresh ledger’s none goes back to CAD', () => {
+    const { ctx, home, choose, stored } = setup()
+
+    choose(null)
+    runCommand(ctx, 'ledger.undo', {}, log)
+
+    expect(home()).toEqual({ ok: true, value: { currency: 'CAD' } })
+    expect(stored()).toMatchObject({ chosen: 'CAD', deletedAt: null })
+  })
+
+  test('redo takes the choice back to none', () => {
+    const { ctx, home, choose } = setup()
+
+    choose(null)
+    runCommand(ctx, 'ledger.undo', {}, log)
+    runCommand(ctx, 'ledger.redo', {}, log)
+
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
+  })
+
+  test('undo of none chosen over EUR goes back to EUR', () => {
+    const { ctx, home, choose } = setup()
+
+    choose('EUR')
+    choose(null)
+    runCommand(ctx, 'ledger.undo', {}, log)
+
+    expect(home()).toEqual({ ok: true, value: { currency: 'EUR' } })
+  })
+
+  test('undo of EUR chosen over none goes back to none', () => {
+    const { ctx, home, choose } = setup()
+
+    choose(null)
+    choose('EUR')
+    runCommand(ctx, 'ledger.undo', {}, log)
+
+    expect(home()).toEqual({ ok: true, value: { currency: null } })
+  })
+
+  test('an empty code is no None', () => {
+    const { choose } = setup()
+
+    expect(choose('')).toEqual({
+      ok: false,
+      error: 'UNSUPPORTED_CURRENCY',
+      detail: { currency: '' },
+    })
   })
 })

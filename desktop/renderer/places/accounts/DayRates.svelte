@@ -6,7 +6,6 @@
   // puts it back. Fetch asks for each day that has none.
   import { copy } from '../../../copy'
   import type { DayGapWire, DayRateWire } from '../../../shared/commands'
-  import { homeCurrency } from '../../home.svelte'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import { kept } from '../../ledger/selection'
@@ -31,12 +30,14 @@
   type Props = {
     /** The currency picked in the list. */
     code: string
+    /** The home each rate is one of: the pane draws none without one. */
+    home: string
     /** Its tab is chosen, and Accounts showing. */
     shown: boolean
     /** The last rate was removed, and the list with it: the cursor goes where the pane says. */
     onemptied: () => void
   }
-  let { code, shown, onemptied }: Props = $props()
+  let { code, home, shown, onemptied }: Props = $props()
 
   const words = copy.accounts.currencies.rates
   const rates = query(window.haveFish, ['report.dayRates'], loadDayRates)
@@ -185,14 +186,14 @@
         <span
           ><Day date={entry.date} />{' · '}{#if 'from' in entry}<Guessed
               >{#if entry.from === null}{words.missing}{:else}{@render rateOf(entry.from)}{/if}</Guessed
-            >{:else}{dayRateWords(entry, homeCurrency.code, code)}{/if}</span
+            >{:else}{dayRateWords(entry, home, code)}{/if}</span
         >
       {/snippet}
       {#snippet details(entry)}
         <Field id="day-rate" label={words.field} error={refused}>
           {#snippet children(describedby)}
             <span class="rate">
-              <span>{words.one(homeCurrency.code)}</span>
+              <span>{words.one(home)}</span>
               <input
                 bind:this={field}
                 id="day-rate"

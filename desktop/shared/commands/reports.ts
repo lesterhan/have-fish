@@ -35,11 +35,16 @@ export type ReportedSpend = {
   /** Its name without the root (`food:coffee`); `''` for unsorted. */
   category: string
   amount: string
-  /** How good the rate it was converted at is: `exact` when it was in `currency`. */
+  /**
+   * How good the rate it was converted at is: `exact` when it was in `currency`, or with no home.
+   */
   mark: Mark
   /** Its day and currency when `mark` is borrowed or missing, and never else. */
   guess?: Guess
-  /** Its own amount when `mark` is missing, which `amount` couldn't count, and never else. */
+  /**
+   * Its own amount when `mark` is missing, or with no home, which `amount` couldn't count; never
+   * else.
+   */
   uncounted?: Money
 }
 
@@ -95,9 +100,9 @@ export interface ReportValues {
   /**
    * In the home currency, `currency`, oldest day first: each spend in another currency at the best
    * rate there is, with its mark; one with none counts 0.00, marked `missing`, and says its own
-   * amount.
+   * amount. With no home, `currency` is null and every spend counts 0.00, exact, saying its own.
    */
-  'report.spending': { currency: string; spent: ReportedSpend[] }
+  'report.spending': { currency: string | null; spent: ReportedSpend[] }
   /** What each currency I hold cost me on `date`, as how much of it one of home bought. */
   'report.costs': { costs: HeldCostWire[] }
   /** The arrivals `currency`'s cost on `date` comes from, oldest first. */

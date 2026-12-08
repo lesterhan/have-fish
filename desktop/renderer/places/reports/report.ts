@@ -83,9 +83,18 @@ export type Figure = {
   uncounted: { money: Money; sign: 'plus' | 'minus' | null }[]
 }
 
-/** A figure from its sum and what it couldn't count: no `0.00` when nothing was counted. */
-export function figureOf(cents: number, uncounted: readonly Uncounted[], currency: string): Figure {
-  const counted = cents === 0 && uncounted.length > 0 ? null : moneyOf(cents, currency)
+/**
+ * A figure from its sum and what it couldn't count: no `0.00` when nothing was counted. With no
+ * home nothing is, and a figure with nothing left uncounted either is null: the dash says it.
+ */
+export function figureOf(
+  cents: number,
+  uncounted: readonly Uncounted[],
+  currency: string | null,
+): Figure | null {
+  if (currency === null && uncounted.length === 0) return null
+  const counted =
+    currency === null || (cents === 0 && uncounted.length > 0) ? null : moneyOf(cents, currency)
   return {
     counted,
     uncounted: uncounted.map((one, i) => {
@@ -100,8 +109,14 @@ export function figureOf(cents: number, uncounted: readonly Uncounted[], currenc
 }
 
 /** A week's sum as the header says it, on one line: `36.20 + 1,500 JPY`. */
-export function sumText(cents: number, uncounted: readonly Uncounted[], currency: string): string {
-  const { counted, uncounted: lines } = figureOf(cents, uncounted, currency)
+export function sumText(
+  cents: number,
+  uncounted: readonly Uncounted[],
+  currency: string | null,
+): string {
+  const figure = figureOf(cents, uncounted, currency)
+  if (figure === null) return copy.reports.tree.dash
+  const { counted, uncounted: lines } = figure
   const parts = lines.map(({ money: one, sign }) => {
     const said = money(one.amount, one.currency, { home: currency })
     return sign === null ? said : [copy.reports.tree[sign], said].join(' ')

@@ -18,13 +18,13 @@ const AMOUNT = new Map(
 
 /**
  * An amount as it reads: `1,234.50`, `1,500 JPY`, `−32.69`. The home currency goes unsaid unless
- * `code` asks for it, as a transaction's details do. Formatted from the decimal string, which
- * `Intl` reads exactly, so the amount is never a float.
+ * `code` asks for it, as a transaction's details do; with no home, every code is said. Formatted
+ * from the decimal string, which `Intl` reads exactly, so the amount is never a float.
  */
 export function money(
   amount: string,
   currency: string,
-  { code = false, home = HOME_CURRENCY } = {},
+  { code = false, home = HOME_CURRENCY }: { code?: boolean; home?: string | null } = {},
 ): string {
   const parts = moneyParts(amount, currency, { code, home })
   return parts.code === null ? parts.figure : `${parts.figure} ${parts.code}`
@@ -43,7 +43,11 @@ const SIGN = { out: null, in: '+', between: '⇄' } as const
 export function moneyParts(
   amount: string,
   currency: string,
-  { code = false, way = 'out' as Way, home = HOME_CURRENCY } = {},
+  {
+    code = false,
+    way = 'out' as Way,
+    home = HOME_CURRENCY,
+  }: { code?: boolean; way?: Way; home?: string | null } = {},
 ): { sign: '+' | '⇄' | null; figure: string; code: string | null; whole: boolean } {
   const format = AMOUNT.get(minorUnits(currency)) as Intl.NumberFormat
   const figure = format.format(amount as Intl.StringNumericLiteral).replace('-', '−')

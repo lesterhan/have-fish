@@ -69,9 +69,10 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   (`1,234.50`, `¥1,500` as `1,500`), and a true minus (−).
 - **The home currency goes unsaid where it repeats down a list** (the Ledger, a report): any other
   says its code after the amount, small and quiet (`35.00 EUR`). The home currency is the one the
-  ledger chose in Settings, CAD until it chooses one. **A balance says its code, home included**
-  (`1,250.00 CAD`), on Accounts' rows and their totals. A transaction's details always say the
-  code.
+  ledger chose in Settings, CAD until it chooses one. With None chosen there is no home: every
+  amount says its code, Reports count nothing and say each currency apart, and Currencies says
+  what I hold with no cost. **A balance says its code, home included** (`1,250.00 CAD`), on
+  Accounts' rows and their totals. A transaction's details always say the code.
 - **A row's sign reads without colour**: a spend has none, money in has `+` and the money-in
   colour, a transfer has ⇄ before it.
 - **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or none
@@ -87,8 +88,9 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   `no rate`, or on `rate of` and the day it borrowed; `Guessed` draws each.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
-  `0.00`. The change nets each currency between the weeks and signs it: `13.65 more`, then
-  `− 1,500 JPY` for yen only last week; with nothing counted moved, the signed line alone.
+  `0.00`. With no home, one with nothing in any currency reads `–`. The change nets each currency
+  between the weeks and signs it: `13.65 more`, then `− 1,500 JPY` for yen only last week; with
+  nothing counted moved, the signed line alone.
 - **A day** reads `Thu 5 Nov`, with the year when it isn't this one (`Thu 5 Nov 2025`). A day band
   puts `Today ·` or `Yesterday ·` before it. A moment reads `Thu 5 Nov 2026, 12:40`.
 

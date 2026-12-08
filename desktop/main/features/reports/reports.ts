@@ -109,12 +109,18 @@ type Amount = {
   mark: Mark
   /** Why the rate is a guess: for a borrowed or missing one, and no other. */
   guess?: Guess
-  /** Its own amount, for a missing one, and no other. */
+  /** Its own amount, for a missing one or any with no home, and no other. */
   uncounted?: Money
 }
 
 /** The reading in hand for a connection, and the write count it was made at. */
 const kept = new WeakMap<Database.Database, { changes: number; reading: Reading }>()
+
+/** A leg's own money, as a figure that couldn't count it says it. */
+const ownOf = (leg: { cents: number; currency: string }): Money => ({
+  amount: format(leg.cents),
+  currency: leg.currency,
+})
 
 /** The legs a spend counts: a converted one's charge, in what it paid, else each category's. */
 function countedOf<L extends ShapeLeg>(
@@ -145,7 +151,8 @@ function guessOf(
  * Each spend's money in a category from `start` to `end`, both days in it, in the home currency.
  * Transfers between my accounts, income and starting balances go to no category, so they are not
  * spending. A spend in another currency counts what it cost me, at the best rate there is, and
- * says how good that rate is; one with none counts nothing, marked `missing`.
+ * says how good that rate is; one with none counts nothing, marked `missing`. With no home,
+ * nothing converts: each counts 0.00, unmarked, and says its own money.
  */
 export function spendingIn(
   db: Database.Database,
@@ -162,6 +169,8 @@ export function spendingIn(
   let reading: Reading | null = null
   /** A leg's money in the home currency, and how good the rate it took there is. */
   const amountOf = (leg: { cents: number; currency: string; date: string }): Amount => {
+    // With no home nothing converts: each spend is its own money, uncounted, with no mark to fix.
+    if (home === null) return { amount: format(0), mark: 'exact', uncounted: ownOf(leg) }
     if (leg.currency === home) return { amount: format(leg.cents), mark: 'exact' }
     reading ??= readingIn(db, home)
     const { pools, book } = reading
@@ -172,7 +181,7 @@ export function spendingIn(
         amount: format(0),
         mark: rate.mark,
         guess: guessOf(leg, rate),
-        uncounted: { amount: format(leg.cents), currency: leg.currency },
+        uncounted: ownOf(leg),
       }
     }
     const amount = format(convert(leg.cents, rate.rate))
@@ -201,6 +210,8 @@ export function heldCostsIn(
 ): Outcome<Values['report.costs']> {
   if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
   const home = homeCurrencyIn(db)
+  // No home, nothing to cost in: the pools are empty, and nothing is read.
+  if (home === null) return { ok: true, value: { costs: [] } }
   const { pools } = readingIn(db, home)
   // The pool holds every currency but home.
   const costs: Values['report.costs']['costs'] = [...pools.keys()]
@@ -223,6 +234,7 @@ export function heldCostRowsIn(
   if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
   if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
   const home = homeCurrencyIn(db)
+  if (home === null) return { ok: true, value: { rows: [] } }
   const { transactions, kindOf, book } = readingIn(db, home)
   const found = costRowsOf(transactions, kindOf, home, worthFrom(book), currency, date)
   const rows = found.map((row) => ({
@@ -280,6 +292,7 @@ export function dayRatesIn(
   if (!isCalendarDate(date)) return failure('DATE_INVALID', { date })
   if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
   const home = homeCurrencyIn(db)
+  if (home === null) return { ok: true, value: { rates: [] } }
   const reading = readingIn(db, home)
   const rates: Values['report.dayRates']['rates'] = []
   for (const doc of reading.rates) {
