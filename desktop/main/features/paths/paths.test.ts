@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { contextFor } from '../../context'
 import type { Ledger } from '../../db/ledger'
-import { aLedgerOf, ok, recorded, tempLedger } from '../../ledger/fixtures'
+import { aLedgerOf, ok, recorded, tempLedger, withHome } from '../../ledger/fixtures'
 import { addAccount } from '../accounts/accounts'
 import { removeSpend, writeSpend } from '../spends/spends'
 import { listPaths } from './paths'
@@ -9,7 +9,7 @@ import { listPaths } from './paths'
 const LATE = Date.UTC(2026, 9, 29, 12)
 
 function setup() {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   const clock = { at: LATE, now: () => clock.at, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: () => {}, time: clock })
   return { ledger, ctx, clock }

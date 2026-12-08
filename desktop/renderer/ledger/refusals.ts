@@ -30,6 +30,7 @@ export function fieldOf(failure: WireFailure, to?: To): Field {
     case 'AMOUNT_NOT_POSITIVE':
     case 'AMOUNT_TOO_PRECISE':
     case 'UNSUPPORTED_CURRENCY':
+    case 'CURRENCY_MISSING':
       return 'amount'
     case 'CHARGED_INVALID':
       return 'charged'
@@ -74,7 +75,7 @@ export function spendWordsFor(failure: WireFailure): string {
   return isIncome(failure.detail.path) ? copy.spends.write.badIncome : copy.spends.write.badCategory
 }
 
-/** Two words of why, for the composer's refused part: short enough to sit inside the line. */
+/** Why the composer's part was refused: two words where they say it, else a sentence. */
 export function composerWordsFor(failure: WireFailure): string {
   const refused = copy.spends.composer.refused
   switch (failure.error) {
@@ -88,6 +89,8 @@ export function composerWordsFor(failure: WireFailure): string {
       return refused.precise
     case 'UNSUPPORTED_CURRENCY':
       return refused.currency
+    case 'CURRENCY_MISSING':
+      return refused.code
     case 'DATE_INVALID':
       return refused.date
     case 'PATH_INVALID':

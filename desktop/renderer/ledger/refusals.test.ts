@@ -144,6 +144,18 @@ describe('the composer’s two words', () => {
   })
 })
 
+describe('no currency to write it in', () => {
+  test('is the amount field’s', () => {
+    expect(fieldOf(refused('CURRENCY_MISSING', undefined))).toBe('amount')
+  })
+
+  test('says where to choose one, in a sentence', () => {
+    expect(composerWordsFor(refused('CURRENCY_MISSING', undefined))).toBe(
+      'Need a currency code (eg. CAD), or choose home currency in Settings',
+    )
+  })
+})
+
 describe('wordsFor', () => {
   test('says what an amount looks like', () => {
     expect(wordsFor(refused('AMOUNT_INVALID', { amount: 'abc' }))).toMatch(/4\.50/)

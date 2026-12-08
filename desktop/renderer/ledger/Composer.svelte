@@ -2,7 +2,7 @@
   // The line that writes a spend, in the ledger: From, Date, Amount, Description, To, in the order
   // you think of them, with Charged after the amount when From can't hold the amount's currency.
   // Every part shows its word until filled, the next one carries its Tab key, and a part it can't
-  // read is underlined red with two words of why. Enter writes it, the line stays open for the
+  // read is underlined red, with why beside it. Enter writes it, the line stays open for the
   // next one, and Esc or Done closes it. While it's open, the ledger steps back.
   import { type Snippet, tick, untrack } from 'svelte'
   import { copy } from '../../copy'
@@ -609,7 +609,6 @@
     border-radius: var(--radius-chip);
     font-size: var(--text-small);
     color: var(--color-error);
-    white-space: nowrap;
   }
 
   .composer > :global(button) {

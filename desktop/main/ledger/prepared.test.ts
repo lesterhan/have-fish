@@ -9,7 +9,7 @@ import { editSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
 import { applyLocal, applyReceived } from './apply'
 import { countTransactionsUsing, currenciesPostedTo } from './document-types'
-import { anAccount, aSpend, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
+import { anAccount, aSpend, NOW, ok, tempLedger, tombstoneOf, withHome } from './fixtures'
 import { acknowledge, enqueue, queued, supersede } from './outbox'
 import { getDocument, liveAccountAt, pendingReferences, putDocument } from './store'
 
@@ -94,7 +94,7 @@ describe('a warmed ledger prepares no SQL', () => {
   })
 
   test('in writing down a spend, editing it, and listing them', () => {
-    const ledger = tempLedger()
+    const ledger = withHome(tempLedger())
     const ctx = contextFor({
       ledger,
       announce: () => {},

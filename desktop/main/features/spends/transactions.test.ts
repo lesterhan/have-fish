@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { contextFor } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { aLedgerOf, anAccount, aSpend, NOW, ok, tempLedger } from '../../ledger/fixtures'
+import { aLedgerOf, anAccount, aSpend, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { liveAccountAt } from '../../ledger/store'
 import { addAccount } from '../accounts/accounts'
 import { removeSpend, writeSpend } from './spends'
@@ -15,7 +15,7 @@ import {
 } from './transactions'
 
 function setup() {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   const clock = { at: NOW, now: () => clock.at, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: () => {}, time: clock })
   /** A spend on `date`, written a minute after the last. */

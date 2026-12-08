@@ -1,6 +1,7 @@
 import type { AccountKind } from '@have-fish/core/account-kind'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
 import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
+import { failure } from '@have-fish/core/outcome'
 import { describe, expect, test } from 'vitest'
 import type { Changed } from '../../../shared/commands'
 import { HOME_CURRENCY } from '../../../shared/currency'
@@ -8,10 +9,19 @@ import { type Context, contextFor, type Time } from '../../context'
 import { loadClock } from '../../db/clock'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, aSpend, NOW, ok, tempLedger, tombstoneOf } from '../../ledger/fixtures'
+import {
+  anAccount,
+  aSpend,
+  NOW,
+  ok,
+  tempLedger,
+  tombstoneOf,
+  withHome,
+} from '../../ledger/fixtures'
 import { getDocument } from '../../ledger/store'
 import { redoLast, undoLast } from '../../undo/steps'
 import { addAccount, listAccounts } from '../accounts/accounts'
+import { chooseHome } from '../home/home'
 import { listPaths } from '../paths/paths'
 import { spendingIn } from '../reports/reports'
 import { assumedFrom, editSpend, removeSpend, writeSpend } from './spends'
@@ -21,7 +31,7 @@ import { listTransactions } from './transactions'
 const LATE = Date.UTC(2026, 9, 30, 3)
 const ZONE = 'America/Vancouver'
 
-function setup(ledger = tempLedger()) {
+function setup(ledger = withHome(tempLedger())) {
   const announced: Changed[][] = []
   const clock: Time & { at: number } = { at: LATE, now: () => clock.at, timeZone: () => ZONE }
   const ctx = contextFor({ ledger, announce: (changed) => announced.push(changed), time: clock })
@@ -105,7 +115,7 @@ describe('writeSpend', () => {
   })
 
   test('an account already at the path is used, whoever made it', () => {
-    const ledger = tempLedger()
+    const ledger = withHome(tempLedger())
     const wallet = anAccount()
     ok(applyLocal(ledger, [wallet], NOW))
     const { ctx } = setup(ledger)
@@ -116,7 +126,7 @@ describe('writeSpend', () => {
   })
 
   test('a deleted wallet is never posted to: the spend gets a new one', () => {
-    const ledger = tempLedger()
+    const ledger = withHome(tempLedger())
     const old = anAccount()
     ok(applyLocal(ledger, [old], NOW))
     ok(applyLocal(ledger, [{ ...old, deletedAt: NOW }], NOW))
@@ -156,7 +166,7 @@ describe('writeSpend', () => {
   test.each(['abc', '', '  ', '4.50 CAD', '$4.50', '4,50', '1e12'])(
     '%j is not an amount: nothing is saved or announced',
     (amount) => {
-      const { ledger, ctx, announced } = setup()
+      const { ledger, ctx, announced } = setup(tempLedger())
 
       const outcome = writeSpend(ctx, { amount, description: 'Coffee' })
 
@@ -2712,5 +2722,123 @@ describe('a starting balance that cost me', () => {
     ok(editSpend(ctx, { id, amount: '200', description: '', to: { account: chequing } }))
 
     expect(spendOf(ledger, id).postings).toEqual(postings)
+  })
+})
+
+describe('a spend with no code typed', () => {
+  test('a bare amount is in the home currency the ledger chose', () => {
+    const { ledger, ctx } = setup(withHome(tempLedger(), 'EUR'))
+
+    const { id } = ok(writeSpend(ctx, { amount: '4.50', description: 'Coffee' }))
+
+    expect(spendOf(ledger, id).postings.map((p) => p.currency)).toEqual(['EUR', 'EUR'])
+  })
+
+  test('with no home currency, a bare amount is refused, and nothing is written', () => {
+    const { ledger, ctx, announced } = setup(tempLedger())
+
+    expect(writeSpend(ctx, { amount: '4.50', description: 'Coffee' })).toEqual(
+      failure('CURRENCY_MISSING'),
+    )
+    expect(count(ledger, 'transactions')).toBe(0)
+    expect(count(ledger, 'accounts')).toBe(0)
+    expect(loadClock(ledger.db)).toEqual({ wallMs: 0, counter: 0 })
+    ctx.flush()
+    expect(announced).toEqual([])
+    expect(ctx.history.nextUndo()).toBeUndefined()
+  })
+
+  test('from a cash account at Any with no home, refused, and nothing remembered', () => {
+    const { ctx } = setup(tempLedger())
+    const cash = ok(addAccount(ctx, { name: 'cash', kind: 'cash', currency: null }))
+
+    expect(writeSpend(ctx, { amount: '4.50', description: 'Coffee', from: cash.id })).toEqual(
+      failure('CURRENCY_MISSING'),
+    )
+    expect(ctx.machine.lastFrom()).toBeNull()
+  })
+
+  test('income into an account at Any with no home, refused, and no source made', () => {
+    const { ledger, ctx } = setup(tempLedger())
+    const wise = ok(addAccount(ctx, { name: 'wise', kind: 'bank', currency: null }))
+
+    expect(
+      writeSpend(ctx, {
+        amount: '2000',
+        description: 'Pay',
+        from: { income: 'salary' },
+        to: { account: wise.id },
+      }),
+    ).toEqual(failure('CURRENCY_MISSING'))
+    expect(count(ledger, "accounts WHERE kind = 'income'")).toBe(0)
+  })
+
+  test('between two accounts at Any with no home, refused', () => {
+    const { ctx } = setup(tempLedger())
+    const chequing = ok(addAccount(ctx, { name: 'chequing', kind: 'bank', currency: null }))
+    const wallet = ok(addAccount(ctx, { name: 'wallet', kind: 'cash', currency: null }))
+
+    expect(
+      writeSpend(ctx, {
+        amount: '100',
+        description: 'Cash out',
+        from: chequing.id,
+        to: { account: wallet.id },
+      }),
+    ).toEqual(failure('CURRENCY_MISSING'))
+  })
+
+  test('with no home, a code typed is written in it', () => {
+    const { ledger, ctx } = setup(tempLedger())
+
+    const { id } = ok(writeSpend(ctx, { amount: '1500', currency: 'JPY', description: 'Ramen' }))
+
+    expect(spendOf(ledger, id).postings.map((p) => p.currency)).toEqual(['JPY', 'JPY'])
+  })
+
+  test('with no home, an account kept to USD pays in USD', () => {
+    const { ledger, ctx } = setup(tempLedger())
+    const usd = ok(addAccount(ctx, { name: 'usd', kind: 'card', currency: 'USD' }))
+
+    const { id } = ok(writeSpend(ctx, { amount: '5', description: 'Gum', from: usd.id }))
+
+    expect(spendOf(ledger, id).postings.map((p) => p.currency)).toEqual(['USD', 'USD'])
+  })
+
+  test('with no home, money into an account kept to USD from one at Any moves USD', () => {
+    const { ledger, ctx } = setup(tempLedger())
+    const chequing = ok(addAccount(ctx, { name: 'chequing', kind: 'bank', currency: null }))
+    const usd = ok(addAccount(ctx, { name: 'usd', kind: 'bank', currency: 'USD' }))
+
+    const { id } = ok(
+      writeSpend(ctx, {
+        amount: '20',
+        description: 'Top up',
+        from: chequing.id,
+        to: { account: usd.id },
+      }),
+    )
+
+    expect(spendOf(ledger, id).postings.map((p) => p.currency)).toEqual(['USD', 'USD'])
+  })
+
+  test('a home chosen after a refusal is read at the next write', () => {
+    const { ledger, ctx } = setup(tempLedger())
+    const bare = { amount: '4.50', description: 'Coffee' }
+
+    expect(writeSpend(ctx, bare)).toEqual(failure('CURRENCY_MISSING'))
+    ok(chooseHome(ctx, { currency: 'EUR' }))
+
+    const { id } = ok(writeSpend(ctx, bare))
+    expect(spendOf(ledger, id).postings.map((p) => p.currency)).toEqual(['EUR', 'EUR'])
+  })
+
+  test('None chosen refuses a bare amount, as a ledger that never chose one', () => {
+    const { ctx } = setup()
+    ok(chooseHome(ctx, { currency: null }))
+
+    expect(writeSpend(ctx, { amount: '4.50', description: 'Tea' })).toEqual(
+      failure('CURRENCY_MISSING'),
+    )
   })
 })

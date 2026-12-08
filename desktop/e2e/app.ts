@@ -254,6 +254,24 @@ export async function openComposer(page: Page): Promise<void> {
   )
 }
 
+/**
+ * Types `amount`, Tab, `description` and Enter in a fresh line; hands back where a refusal says
+ * why.
+ */
+export async function enterLine(
+  page: Page,
+  amount: string,
+  description = 'Coffee',
+): Promise<Locator> {
+  await openComposer(page)
+  await page.locator(AMOUNT).focus()
+  await page.keyboard.type(amount)
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(description)
+  await page.keyboard.press('Enter')
+  return page.locator(WHY)
+}
+
 /** Two animation frames: past the tick that would draw a layer. */
 export const twoFrames = (page: Page) =>
   page.evaluate(
@@ -400,12 +418,7 @@ export async function openSelected(page: Page, list = 'ol[aria-label=Ledger]', c
  * to join the batch first, and returns once the line is gone.
  */
 export async function writeDown(page: Page, amount: string, description: string): Promise<void> {
-  await openComposer(page)
-  await page.locator(`${WRITE} input[name=amount]`).focus()
-  await page.keyboard.type(amount)
-  await page.keyboard.press('Tab')
-  await page.keyboard.type(description)
-  await page.keyboard.press('Enter')
+  await enterLine(page, amount, description)
   await page.keyboard.press('Escape')
   await page.waitForSelector(WRITE, { state: 'detached' })
 }
@@ -512,6 +525,9 @@ export const headingsOver = (page: Page, list: string) =>
 
 /** The composer's amount: the field a spend is typed into. */
 export const AMOUNT = `${WRITE} input[name=amount]`
+
+/** Where the line says why a part was refused. */
+export const WHY = `${WRITE} [role=alert]`
 
 /**
  * `amount` from a cash wallet kept to `currency`, no rate anywhere. `on` is its day, today when

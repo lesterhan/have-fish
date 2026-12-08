@@ -5,7 +5,15 @@ import type { Changed } from '../../../shared/commands'
 import { type Context, contextFor, type Time } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, aSpend, NOW, ok, tempLedger, tombstoneOf } from '../../ledger/fixtures'
+import {
+  anAccount,
+  aSpend,
+  NOW,
+  ok,
+  tempLedger,
+  tombstoneOf,
+  withHome,
+} from '../../ledger/fixtures'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { undoItems } from '../../undo/menu'
 import { redoLast, undoLast } from '../../undo/steps'
@@ -21,7 +29,7 @@ import {
 } from './accounts'
 
 function setup() {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   const announced: Changed[][] = []
   const clock: Time = { now: () => NOW, timeZone: () => 'UTC' }
   const ctx = contextFor({ ledger, announce: (changed) => announced.push(changed), time: clock })

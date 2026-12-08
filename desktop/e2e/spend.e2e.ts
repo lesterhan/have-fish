@@ -11,12 +11,14 @@ import {
   BATCH,
   chooseHome,
   commandFor,
+  enterLine,
   focusedName,
   launch,
   ledgerDirIn,
   openComposer,
   rows,
   shownDay,
+  WHY,
   WRITE,
   writeDown,
 } from './app'
@@ -30,6 +32,17 @@ const LEDGER = 'ol[aria-label=Ledger]'
 
 /** What a part of the line reads, its Tab mark among it while that shows. */
 const partText = (page: Page, part: string) => page.locator(`[data-part=${part}]`).innerText()
+
+/** What Amount says where no code is typed, no account holds a currency and there is no home. */
+const NEED_A_CODE = 'Need a currency code (eg. CAD), or choose home currency in Settings'
+
+/** How far the line's why runs past the line's right edge, in pixels; unread, Infinity. */
+async function whyOverrun(page: Page): Promise<number> {
+  const line = await page.locator(WRITE).boundingBox()
+  const why = await page.locator(WHY).boundingBox()
+  if (line === null || why === null) return Number.POSITIVE_INFINITY
+  return why.x + why.width - (line.x + line.width)
+}
 
 const today = () => calendarDateAt(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
 
@@ -180,15 +193,8 @@ describe('the line', () => {
 
   test('something that is not an amount: nothing is saved, and the part says why', async () => {
     const { page } = await launch(aHome())
-    await openComposer(page)
+    const error = await enterLine(page, 'abc')
 
-    await page.locator(AMOUNT).focus()
-    await page.keyboard.type('abc')
-    await page.keyboard.press('Tab')
-    await page.keyboard.type('Coffee')
-    await page.keyboard.press('Enter')
-
-    const error = page.locator(`${WRITE} [role=alert]`)
     await expect.poll(() => error.textContent()).toBe('not an amount')
     expect(await page.getAttribute(AMOUNT, 'aria-invalid')).toBe('true')
     expect(await rows(page)).toEqual([])
@@ -200,18 +206,57 @@ describe('the line', () => {
   test('fixing the amount clears the message and saves', async () => {
     const { page } = await launch(aHome())
     await openComposer(page)
+    const alert = page.locator(WHY)
     await page.fill(AMOUNT, '0')
     await page.fill(DESCRIPTION, 'Coffee')
     await page.locator(AMOUNT).press('Enter')
-    await expect
-      .poll(() => page.locator(`${WRITE} [role=alert]`).textContent())
-      .toBe('not positive')
+    await expect.poll(() => alert.textContent()).toBe('not positive')
 
     await page.fill(AMOUNT, '4.50')
     await page.press(AMOUNT, 'Enter')
 
     await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50`])
-    expect(await page.locator(`${WRITE} [role=alert]`).count()).toBe(0)
+    expect(await alert.count()).toBe(0)
+  })
+
+  test('with EUR as home, a bare amount is written in EUR', async () => {
+    const { page } = await launch(aHome('EUR'))
+    await writeDown(page, '4.50', 'Coffee')
+
+    await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50`])
+  })
+
+  test('with no home currency, a bare amount is refused, and Amount says where to choose one', async () => {
+    const { page } = await launch(aHome(null))
+    const error = await enterLine(page, '4.50')
+
+    await expect.poll(() => error.textContent()).toBe(NEED_A_CODE)
+    expect(await page.getAttribute(AMOUNT, 'aria-invalid')).toBe('true')
+  })
+
+  test('with no home currency, the amount typed again with its code saves', async () => {
+    const { page } = await launch(aHome(null))
+    const error = await enterLine(page, '4.50')
+    await expect.poll(() => error.textContent()).toBe(NEED_A_CODE)
+
+    await page.fill(AMOUNT, '4.50 EUR')
+    await page.press(AMOUNT, 'Enter')
+
+    await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50 EUR`])
+    expect(await error.count()).toBe(0)
+  })
+
+  test('at the narrowest window, the words stay inside the line', async () => {
+    const { page } = await launch(aHome(null))
+    const error = await enterLine(page, '4.50')
+    await expect.poll(() => error.textContent()).toBe(NEED_A_CODE)
+
+    await page.setViewportSize({ width: 360, height: 700 })
+    await expect.poll(() => whyOverrun(page)).toBeLessThanOrEqual(0)
+    // A why clipped inside the line is inside it still: the words must wrap, not be cut.
+    await expect
+      .poll(() => error.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBeLessThanOrEqual(0)
   })
 
   test('Ctrl+N with the list scrolled brings today in, and the line stays through a scroll', async () => {

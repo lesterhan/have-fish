@@ -20,6 +20,7 @@ const codes: { [C in FailureCode]: string } = {
   RATE_INVALID: "Can't read this rate. Use a decimal number.",
   RATE_SAME_CURRENCY: "Can't have a rate between the same currency.",
   UNSUPPORTED_CURRENCY: "have-fish doesn't support this currency.",
+  CURRENCY_MISSING: 'Need a currency code (eg. CAD), or choose home currency in Settings.',
 
   // A transaction.
   POSTINGS_DO_NOT_BALANCE: "The money in and the money out don't add up to the same amount.",
