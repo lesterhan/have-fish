@@ -282,4 +282,41 @@ describe('a starting balance for an account I already have', () => {
       .toBe("That isn't an amount. Type a number, like 4.50.")
     expect(await started(page)).not.toContain('Started with')
   })
+
+  test('a cash account at Any given 20 EUR later asks what it cost', async () => {
+    const { page } = await launch(aHome())
+    await toAccounts(page)
+    await add(page, 'cash', 'cash')
+
+    await ask(page)
+    await page.keyboard.type('20 EUR')
+
+    await expect.poll(() => page.locator(`${ACCOUNT} input[name=cost]`).count()).toBe(1)
+    expect(
+      await page
+        .locator(`${ACCOUNT} input[name=cost]`)
+        .evaluate((el) => el.nextElementSibling?.textContent?.trim()),
+    ).toBe('CAD')
+    expect(
+      await page
+        .locator(START)
+        .evaluate((el) => el.nextElementSibling?.textContent?.trim()),
+    ).toBe('EUR')
+  })
+
+  test('with no home, a bare later start is refused under it', async () => {
+    const { page } = await launch(aHome(null))
+    await toAccounts(page)
+    await add(page, 'cash', 'cash')
+
+    await ask(page)
+    await page.keyboard.type('20')
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() => page.locator(`${ACCOUNT} #account-start-error`).innerText())
+      .toBe(copy.errors.codes.CURRENCY_MISSING)
+    expect(await page.locator('#account-started').count()).toBe(0)
+    await expect.poll(() => page.isVisible(QUESTION)).toBe(true)
+  })
 })

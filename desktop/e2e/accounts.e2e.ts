@@ -505,6 +505,7 @@ describe('a new account’s currency, by the home currency', () => {
     const page = await refusedUnchosen()
 
     await page.selectOption(CURRENCY, 'EUR')
+    await expect.poll(() => page.locator(`${CURRENCY} option[value="?"]`).count()).toBe(0)
     await page.locator(NAME).focus()
     await page.keyboard.press('Enter')
 
