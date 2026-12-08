@@ -74,7 +74,7 @@
     focusOn(first === undefined ? null : guessKey(first))
   }
 
-  /** An undo took lines back: the first still asking takes the cursor, unless the popover has it. */
+  /** An undo took lines back: the first still asking takes the cursor, unless the dialog has it. */
   export async function followed(): Promise<void> {
     await tick()
     const dialog = list?.closest('[role="dialog"]')

@@ -39,7 +39,7 @@
     anchor: HTMLElement
     /** Today, so a day of another year says its year. */
     today: string
-    /** The week's caught-up guesses: a line an undo took back empties, and a redo fills it again. */
+    /** The week's caught-up guesses: a line an undo took back empties, a redo fills it. */
     guessed: ReadonlySet<string>
     /** Closed, written or not; `back` when the cursor goes back to the tree. */
     onclose: (back: boolean) => void
