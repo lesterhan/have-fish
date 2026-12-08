@@ -12,9 +12,9 @@ import { CONVERSION, INCOME, UNSORTED, WALLET } from '@have-fish/core/own-accoun
 import { amountOf, legsOf, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import type { InputOf, To } from '../../../shared/commands'
-import { HOME_CURRENCY } from '../../../shared/currency'
 import { accountFor, idOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
+import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, type Change, record } from '../../undo/steps'
 
@@ -27,6 +27,7 @@ import { applyKeeping, type Change, record } from '../../undo/steps'
  * what the account was charged, or at zero while the charge is left empty.
  * Into an account of mine kept to another currency, or within one account that holds any, it
  * exchanges through the conversion account, from what arrived.
+ * With no code, no account kept to one and no home currency, it is refused.
  */
 export function writeSpend(ctx: Context, input: InputOf<'spend.write'>): Outcome<{ id: string }> {
   const amount = spendAmount(input.amount)
@@ -65,7 +66,8 @@ export function writeSpend(ctx: Context, input: InputOf<'spend.write'>): Outcome
     ? { ok: true, value: { id: from.value.id, currency: from.value.currency, made: [] } }
     : destination(ctx.ledger.db, goesTo, from.value.id, made)
   if (!to.ok) return to
-  const currency = code ?? from.value.currency ?? to.value.currency ?? HOME_CURRENCY
+  const currency = code ?? from.value.currency ?? to.value.currency ?? homeCurrencyIn(ctx.ledger.db)
+  if (currency === null) return failure('CURRENCY_MISSING')
   if (!fitsCurrency(cents, currency)) {
     return failure('AMOUNT_TOO_PRECISE', { amount: input.amount, currency })
   }

@@ -5,7 +5,6 @@ import { addDays } from '@have-fish/core/calendar-date'
 import { splitCode } from '@have-fish/core/money'
 import { dateFrom } from '@have-fish/core/typed-date'
 import type { From, ListedAccount, To } from '../../shared/commands'
-import { HOME_CURRENCY } from '../../shared/currency'
 
 /** The parts, in the order you think of them. */
 export const PARTS = ['from', 'date', 'amount', 'charged', 'description', 'to', 'arrived'] as const
@@ -86,7 +85,7 @@ export function arrivedIn(
   const paying = accounts.find((a) => a.id === from)
   const getting = accounts.find((a) => a.id === to.account)
   const typed = splitCode(amount).currency
-  const currency = typed ?? paying?.currency ?? getting?.currency ?? HOME_CURRENCY
+  const currency = typed ?? paying?.currency ?? getting?.currency
   if (to.account === from) {
     return paying?.currency === null && typed !== undefined ? { code: null } : null
   }

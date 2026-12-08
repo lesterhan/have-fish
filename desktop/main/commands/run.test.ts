@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import type { Changed } from '../../shared/commands'
 import { contextFor } from '../context'
-import { NOW, tempLedger } from '../ledger/fixtures'
+import { NOW, tempLedger, withHome } from '../ledger/fixtures'
 import { type Log, runCommand } from './run'
 
 function setup(copied: string[] = []) {
-  const ledger = tempLedger()
+  const ledger = withHome(tempLedger())
   const announced: Changed[][] = []
   const ctx = contextFor({
     ledger,

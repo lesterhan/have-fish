@@ -6,15 +6,14 @@ import { editSpend, removeSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
 import { applyReceived } from '../ledger/apply'
 import { STORED_TYPES } from '../ledger/document-types'
-import { anAccount, aRate, aSetting, aSpend, ok, tempLedger } from '../ledger/fixtures'
+import { anAccount, aRate, aSetting, aSpend, ok, tempLedger, withHome } from '../ledger/fixtures'
 import { queued } from '../ledger/outbox'
 import { getDocument } from '../ledger/store'
 import { applyKeeping, nextSteps, record, redoLast, undoLast } from './steps'
 
 const START = Date.UTC(2026, 9, 29, 12)
 
-function setup() {
-  const ledger = tempLedger()
+function setup(ledger = withHome(tempLedger())) {
   const clock: Time & { at: number } = {
     at: START,
     now: () => clock.at,
@@ -67,7 +66,7 @@ describe('undo and redo', () => {
   })
 
   test('an undo step over a setting moves no list', () => {
-    const { ledger, ctx } = setup()
+    const { ledger, ctx } = setup(tempLedger())
     const setting = aSetting()
     const { changes } = applyKeeping(ctx, [setting], ctx.now(), [setting])
     record(ctx, { action: 'write', description: 'Home currency' }, changes)

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { Changed } from '../../shared/commands'
 import { contextFor } from '../context'
-import { NOW, tempLedger } from '../ledger/fixtures'
+import { NOW, tempLedger, withHome } from '../ledger/fixtures'
 import { type Log, runCommand } from './run'
 
 // No command's entry is false, so this one is made to say it writes nothing.
@@ -16,7 +16,7 @@ vi.mock('../../shared/traits', async (original) => {
 function setup() {
   const announced: Changed[][] = []
   const ctx = contextFor({
-    ledger: tempLedger(),
+    ledger: withHome(tempLedger()),
     announce: (changed) => announced.push(changed),
     time: { now: () => NOW, timeZone: () => 'UTC' },
   })
