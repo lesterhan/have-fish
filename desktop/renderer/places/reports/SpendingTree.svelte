@@ -12,7 +12,7 @@
     changeOf,
     type Figure,
     figureOf,
-    type GuessedFigure,
+    type FigureAt,
     lineLabel,
     moneyOf,
     treeColumnsOf,
@@ -48,7 +48,7 @@
     /** The keys opened or closed a category. */
     ontoggle: (category: string) => void
     /** A guessed or converted figure clicked: its element, and which row and week it sums. */
-    onfigure: (anchor: HTMLElement, figure: GuessedFigure) => void
+    onfigure: (anchor: HTMLElement, figure: FigureAt) => void
     /** C: the list beside the tree flips how its amounts read. */
     onflip: () => void
   }
@@ -119,11 +119,10 @@
     row?.querySelector<HTMLElement>('[data-cell=change] [data-guessed]')?.click()
   }
 
-  /** A guessed or converted figure clicked: the popover opens from it, and the click goes no
-   *  further. */
+  /** A guessed or converted figure clicked: the popover opens from it, and the click stops. */
   function openFigure(
     event: MouseEvent & { currentTarget: HTMLButtonElement },
-    at: GuessedFigure,
+    at: FigureAt,
   ) {
     event.stopPropagation()
     onfigure(event.currentTarget, at)
@@ -131,7 +130,7 @@
 </script>
 
 <!-- A figure, marked by how sure it is: a guessed or converted one opens its rates. -->
-{#snippet atFigure(at: GuessedFigure, mark: Mark | null, content: Snippet)}
+{#snippet atFigure(at: FigureAt, mark: Mark | null, content: Snippet)}
   {@const look = lookOf(mark)}
   {#if look === 'guessed'}<button
       type="button"
@@ -165,7 +164,7 @@
   cents: number | null,
   mark: Mark | null,
   uncounted: readonly Uncounted[],
-  at: GuessedFigure
+  at: FigureAt
 )}
   {@const parts = cents === null ? null : figureOf(cents, uncounted, currency)}
   {#if parts === null}
@@ -183,7 +182,7 @@
   moved: ChangeFigure,
   mark: Mark | null,
   beforeMark: Mark | null,
-  at: GuessedFigure
+  at: FigureAt
 )}
   {@const changeMark = changeMarkOf(mark, beforeMark)}
   {#snippet changeText()}

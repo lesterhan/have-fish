@@ -9,7 +9,7 @@
   import { wordsFor } from '../../ledger/refusals'
   import {
     type FigureRates,
-    type GuessedFigure,
+    type FigureAt,
     ratesFor,
     spendsBehind,
     spentOf,
@@ -69,7 +69,7 @@
     else dismissed = unloaded
   }
   /** A figure's rates popover, or null; raw, so its days cross to main as plain objects. */
-  let fixing = $state.raw<(FigureRates & { anchor: HTMLElement }) | null>(null)
+  let rates = $state.raw<(FigureRates & { anchor: HTMLElement }) | null>(null)
 
   let tree: SpendingTree
   let list: WeekSpends
@@ -113,9 +113,9 @@
     list.postings()
   }
 
-  /** G from the menu: the selected row's guessed rates, unless their popover is open. */
+  /** G from the menu: the selected row's guessed rates, unless a figure's rates are open. */
   export function fixGuesses() {
-    if (fixing === null) tree.fixSelected()
+    if (rates === null) tree.fixSelected()
   }
 
   /** C from the menu or the palette: the list's amounts flip. */
@@ -152,13 +152,13 @@
   }
 
   /** A guessed or converted figure clicked: its rates, for the popover. */
-  function openFigure(anchor: HTMLElement, at: GuessedFigure) {
-    fixing = { anchor, ...ratesFor(at, report?.spent ?? [], earlier?.spent ?? [], rows) }
+  function openFigure(anchor: HTMLElement, at: FigureAt) {
+    rates = { anchor, ...ratesFor(at, report?.spent ?? [], earlier?.spent ?? [], rows) }
   }
 
   /** The popover closed, written or not: the tree takes the cursor back only when `back`. */
   async function closeFigure(back: boolean) {
-    fixing = null
+    rates = null
     if (!back) return
     await tick()
     tree.focus()
@@ -213,18 +213,18 @@
       onfigure={openFigure}
       onflip={flipAmounts}
     />
-    {#if fixing?.kind === 'fix'}
+    {#if rates?.kind === 'fix'}
       <FixRates
-        anchor={fixing.anchor}
-        lines={fixing.lines}
-        days={fixing.days}
+        anchor={rates.anchor}
+        lines={rates.lines}
+        days={rates.days}
         today={todayIn()}
         onclose={closeFigure}
       />
-    {:else if fixing?.kind === 'used'}
+    {:else if rates?.kind === 'used'}
       <UsedRates
-        anchor={fixing.anchor}
-        lines={fixing.lines}
+        anchor={rates.anchor}
+        lines={rates.lines}
         today={todayIn()}
         onclose={closeFigure}
       />

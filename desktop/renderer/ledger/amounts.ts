@@ -7,12 +7,15 @@ import type { ListedTransaction, Money } from '../../shared/commands'
 /** Whether an amount's rate was a guess: borrowed or missing. */
 export const guessed = (mark: Mark | null): boolean => mark === 'borrowed' || mark === 'missing'
 
+/** Whether an amount's rate was a sure one: cost, mine or estimate. */
+export const sure = (mark: Mark | null): mark is 'cost' | 'mine' | 'estimate' =>
+  mark === 'cost' || mark === 'mine' || mark === 'estimate'
+
 export type Look = 'guessed' | 'converted' | 'plain'
 
-/** How sure a figure looks: guessed if borrowed or missing, converted by a sure rate, else
- *  plain. */
+/** How sure a figure looks: guessed if borrowed or missing, converted by a sure rate, or plain. */
 export const lookOf = (mark: Mark | null): Look =>
-  guessed(mark) ? 'guessed' : mark === null || mark === 'exact' ? 'plain' : 'converted'
+  guessed(mark) ? 'guessed' : sure(mark) ? 'converted' : 'plain'
 
 /** A spend in the home currency: its parts summed, and the weakest of their marks. */
 export type HomeFigure = { money: Money; mark: Mark }

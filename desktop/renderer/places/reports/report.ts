@@ -26,7 +26,7 @@ import type {
   Wire,
 } from '../../../shared/commands'
 import { day, money } from '../../format'
-import type { HomeFigure } from '../../ledger/amounts'
+import { type HomeFigure, sure } from '../../ledger/amounts'
 import type { Ask } from '../../ledger/query'
 import type { TreeSpot } from '../../parts/listbox'
 
@@ -130,7 +130,7 @@ export const changeMarkOf = (mark: Mark | null, beforeMark: Mark | null): Mark |
   mark === null ? beforeMark : beforeMark === null ? mark : weaker(mark, beforeMark)
 
 /** A figure's place: its row by key (null for the total) and the week it sums. */
-export type GuessedFigure = { key: string | null; week: 'shown' | 'before' | 'both' }
+export type FigureAt = { key: string | null; week: 'shown' | 'before' | 'both' }
 
 /** A guessed day's name among the popover's lines: its day and currency. */
 export const guessKey = (guess: Pick<Guess, 'date' | 'currency'>): string =>
@@ -138,6 +138,12 @@ export const guessKey = (guess: Pick<Guess, 'date' | 'currency'>): string =>
 
 // A missing currency is one line, at its first day; a borrowed day and currency is one each.
 const lineKey = (guess: Guess): string => (guess.from === null ? guess.currency : guessKey(guess))
+
+/** The order the popover reads its lines in: by day, then by currency within the day. */
+const byDay = (
+  a: Pick<Guess, 'date' | 'currency'>,
+  b: Pick<Guess, 'date' | 'currency'>,
+): number => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency)
 
 /** The guessed spends' guesses behind `line` (every spend's for null), by day then currency. */
 function guessesIn(
@@ -149,7 +155,7 @@ function guessesIn(
     if (s.guess === undefined || (line !== null && !isIn(s, line))) continue
     guesses.push(s.guess)
   }
-  guesses.sort((a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency))
+  guesses.sort(byDay)
   return guesses
 }
 
@@ -177,10 +183,6 @@ export type AskedDay = InputOf<'rate.fetch'>['days'][number]
 
 /** A sure rate's line in the popover that lists the rates a figure used. */
 export type UsedLine = Used & { mark: 'cost' | 'mine' | 'estimate' }
-
-/** Whether a mark is a sure rate's: the ones whose spend carries a `used`. */
-const sureMark = (mark: Mark): mark is UsedLine['mark'] =>
-  mark === 'cost' || mark === 'mine' || mark === 'estimate'
 
 /** A line a call filled: the rate it wrote, and the note under the field that says how. */
 export type Fill = { rate: string; note: string }
@@ -341,7 +343,7 @@ export const offerOf = (missed: readonly Missed[]): AskedDay[] =>
 
 /** The row the figure sums (null for the total) and the spends of the week or weeks behind it. */
 function spentAt(
-  at: GuessedFigure,
+  at: FigureAt,
   shown: readonly ReportedSpend[],
   before: readonly ReportedSpend[],
   rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
@@ -356,7 +358,7 @@ function spentAt(
 
 /** The lines behind a guessed figure, and every day and currency it guessed, each once. */
 export function fixingFor(
-  at: GuessedFigure,
+  at: FigureAt,
   shown: readonly ReportedSpend[],
   before: readonly ReportedSpend[],
   rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
@@ -375,7 +377,7 @@ export function fixingFor(
  * with the mark of the spend that used it.
  */
 export function usedFor(
-  at: GuessedFigure,
+  at: FigureAt,
   shown: readonly ReportedSpend[],
   before: readonly ReportedSpend[],
   rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
@@ -383,13 +385,11 @@ export function usedFor(
   const { row, spent } = spentAt(at, shown, before, rows)
   const lines = new Map<string, UsedLine>()
   for (const s of spent) {
-    if (s.used === undefined || !sureMark(s.mark) || (row !== null && !isIn(s, row))) continue
+    if (s.used === undefined || !sure(s.mark) || (row !== null && !isIn(s, row))) continue
     const key = guessKey(s.used)
     if (!lines.has(key)) lines.set(key, { ...s.used, mark: s.mark })
   }
-  return [...lines.values()].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency),
-  )
+  return [...lines.values()].sort(byDay)
 }
 
 /** A figure's popover: its guessed lines, or the rates a sure figure used. */
@@ -397,7 +397,7 @@ export type FigureRates = ({ kind: 'fix' } & Fixing) | { kind: 'used'; lines: Us
 
 /** The popover a figure opens: its guesses while it looks guessed, else the rates it used. */
 export function ratesFor(
-  at: GuessedFigure,
+  at: FigureAt,
   shown: readonly ReportedSpend[],
   before: readonly ReportedSpend[],
   rows: readonly Pick<TreeRow, 'key' | 'holds' | 'category'>[],
@@ -407,8 +407,7 @@ export function ratesFor(
   return { kind: 'used', lines: usedFor(at, shown, before, rows) }
 }
 
-/** A sure rate's line as the popover words it: what one of it is in home, and where it came
- *  from. */
+/** A sure rate's line as the popover words it: what one of it is in home, and its source. */
 export function usedWords(
   line: UsedLine,
   home: string,
