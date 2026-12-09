@@ -281,6 +281,21 @@ describe('the rate for one amount', () => {
     })
   })
 
+  it('names the day money I didn’t buy came, when no day has its rate', () => {
+    const days = poolOf('JPY', {
+      date: '2025-12-09',
+      rate: null,
+      known: 0,
+      unknown: 1000000,
+      unpriced: '2025-12-09',
+    })
+
+    expect(rateFor(amount('JPY', '2026-12-08'), days, rateBookOf([], 'CAD'), 'CAD')).toEqual({
+      mark: 'missing',
+      arrived: '2025-12-09',
+    })
+  })
+
   it('the book puts the days in order whatever order the documents come in', () => {
     const book = rateBookOf(
       [

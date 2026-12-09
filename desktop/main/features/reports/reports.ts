@@ -142,11 +142,20 @@ function guessOf(
   leg: { currency: string; date: string },
   rate: Extract<MarkedRate, { mark: 'borrowed' | 'missing' }>,
 ): Guess {
-  if (rate.mark === 'missing') return { date: leg.date, currency: leg.currency, from: null }
+  if (rate.mark === 'missing') {
+    return rate.arrived === undefined
+      ? { date: leg.date, currency: leg.currency, from: null }
+      : { date: rate.arrived, currency: leg.currency, from: null, came: true }
+  }
   // Money that came at another day's rate is fixed on the day it came, in its currency.
   const wanted = rate.arrival ?? { currency: leg.currency, arrived: leg.date, rate: rate.rate }
   const from = { date: rate.day, rate: significant(wanted.rate, 4) }
-  return { date: wanted.arrived, currency: wanted.currency, from }
+  return {
+    date: wanted.arrived,
+    currency: wanted.currency,
+    from,
+    ...(rate.arrival === undefined ? {} : { came: true }),
+  }
 }
 
 /**

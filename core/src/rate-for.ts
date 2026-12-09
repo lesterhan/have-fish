@@ -24,7 +24,11 @@ export type MarkedRate =
       /** The pool's: money in its average worth that day's rate, fixed on the day it came. */
       readonly arrival?: BorrowedWorth
     }
-  | { readonly mark: 'missing' }
+  | {
+      readonly mark: 'missing'
+      /** The day money I didn't buy came, with no rate on any day: a rate for it prices it. */
+      readonly arrived?: string
+    }
 
 /** One day of a currency's rate documents into `into`: the one I typed, the one fetched. */
 export type BookDay = {
@@ -81,7 +85,11 @@ export function rateFor(
     return { mark: 'borrowed', rate: found.rate, day: borrowed.from, arrival: borrowed }
   }
 
-  return fromBook(book, amount.currency, amount.date)
+  const read = fromBook(book, amount.currency, amount.date)
+  if (read.mark === 'missing' && found?.unpriced !== undefined) {
+    return { mark: 'missing', arrived: found.unpriced }
+  }
+  return read
 }
 
 /** The book's rate for `currency` on `date`: mine, fetched, the nearest day's, or missing. */

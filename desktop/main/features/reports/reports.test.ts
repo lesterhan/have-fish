@@ -290,7 +290,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '75.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 
@@ -397,7 +402,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '75.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 
@@ -436,7 +446,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '70.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 
@@ -470,8 +485,60 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '0.00',
       mark: 'missing',
-      guess: { date: '2026-11-06', currency: 'EUR', from: null },
+      guess: { date: '2026-11-02', currency: 'EUR', from: null, came: true },
       uncounted: { amount: '50.00', currency: 'EUR' },
+    })
+  })
+
+  test('money I didn’t buy with no day’s rate asks for the day it came', () => {
+    const made = setup()
+    const suica = made.account('suica', 'cash', 'JPY')
+    made.earn('10000', suica, '2025-12-09')
+    const id = made.spend('1500', 'food', '2026-12-08', suica.id)
+
+    expect(made.week('2026-12-07', '2026-12-13').spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '0.00',
+        mark: 'missing',
+        guess: { date: '2025-12-09', currency: 'JPY', from: null, came: true },
+        uncounted: { amount: '1500.00', currency: 'JPY' },
+      },
+    ])
+  })
+
+  test('a rate typed after the money came is borrowed by it, and the line says which day', () => {
+    const made = setup()
+    const suica = made.account('suica', 'cash', 'JPY')
+    made.earn('10000', suica, '2025-12-09')
+    made.rate({ date: '2026-12-08', from: 'JPY', to: 'CAD', rate: '0.0091' })
+    const id = made.spend('1500', 'food', '2026-12-08', suica.id)
+
+    expect(made.week('2026-12-07', '2026-12-13').spent).toEqual([
+      {
+        id,
+        category: 'food',
+        amount: '13.65',
+        mark: 'borrowed',
+        guess: {
+          date: '2025-12-09',
+          currency: 'JPY',
+          from: { date: '2026-12-08', rate: '0.0091' },
+          came: true,
+        },
+      },
+    ])
+  })
+
+  test('the day rates show one gap, on the day the money came', () => {
+    const made = setup()
+    const suica = made.account('suica', 'cash', 'JPY')
+    made.earn('10000', suica, '2025-12-09')
+    made.spend('1500', 'food', '2026-12-08', suica.id)
+
+    expect(made.dayRates('JPY', '2026-12-08')).toEqual({
+      rates: [{ id: 'gap-2025-12-09', date: '2025-12-09', from: null }],
     })
   })
 
@@ -514,7 +581,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '15.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 

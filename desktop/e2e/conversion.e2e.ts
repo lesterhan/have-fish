@@ -3061,3 +3061,72 @@ describe('a rate into the home currency I chose', () => {
       .toBe('9.30')
   })
 })
+
+describe('free yen, whose rate must be the day it came', () => {
+  /** The picker of From's paths, as income.e2e opens it. */
+  const OFFERED = `${WRITE} [role=listbox][aria-label="Your accounts and income"]`
+
+  /** A week whose yen came free thirty days back, and 1,500 of it spent today. */
+  async function aFreeYenWeek(): Promise<Page> {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'suica', 'cash', 'JPY')
+    await openComposer(page)
+    await page.fill(AMOUNT, '10000 jpy')
+    await page.fill(`${WRITE} input[name=description]`, 'Gift')
+    await pickPath(page, `${WRITE} input[name=to]`, 'suica')
+    await page.fill(`${WRITE} input[name=date]`, daysAgo(30))
+    const from = page.locator(`${WRITE} input[name=from]`)
+    await from.focus()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    if (!(await page.isVisible(OFFERED))) await from.press('ArrowDown')
+    await page.keyboard.type('gifts')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WRITE, { state: 'detached' })
+    await expect.poll(() => rows(page)).toHaveLength(1)
+
+    await yenFromCash(page, today(), false)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+    return page
+  }
+
+  test('the first ask names the day the money came', async () => {
+    const page = await aFreeYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await expect.poll(() => popover.getByRole('textbox').count()).toBe(1)
+    await expect
+      .poll(() =>
+        popover
+          .getByRole('textbox', {
+            name: copy.reports.guesses.came('JPY', 'CAD', shownDay(daysAgo(30))),
+            exact: true,
+          })
+          .count(),
+      )
+      .toBe(1)
+  })
+
+  test('one rate typed there makes the figure what my yen cost me', async () => {
+    const page = await aFreeYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await writeRate(popover, '0.0091')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => popover.count()).toBe(0)
+
+    const shown = treeRow(page, 'Unsorted').locator('[data-cell=shown]')
+    await expect.poll(() => shown.locator('[data-guessed]').count()).toBe(0)
+    await expect.poll(() => shown.locator('[data-converted]').count()).toBe(1)
+
+    await shown.locator('[data-converted]').click()
+    const line = used(page).locator('[data-used]')
+    await expect.poll(() => line.count()).toBe(1)
+    await expect
+      .poll(async () => (await line.innerText()).trim().endsWith(copy.reports.used.cost('JPY')))
+      .toBe(true)
+  })
+})

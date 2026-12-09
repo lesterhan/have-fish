@@ -486,9 +486,10 @@ export function guessWords(
   home: string,
   today: string,
 ): { label: string; hint: string } {
-  const { date, currency, from } = guess
-  const { rate, borrowed, missing } = copy.reports.guesses
-  const label = rate(currency, home, day(date, today))
+  const { date, currency, from, came } = guess
+  const { rate, came: cameLine, borrowed, missing } = copy.reports.guesses
+  const words = came === true ? cameLine : rate
+  const label = words(currency, home, day(date, today))
   if (from === null) return { label, hint: missing(currency, home) }
   return { label, hint: borrowed(from.rate, day(from.date, today)) }
 }
