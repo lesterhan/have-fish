@@ -233,11 +233,11 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'reports/rates-offer',
-    about: "A fetch that missed every day, each line offering the service's last rate",
+    about: "A fetch that missed every day: a card's page offering the service's last rate",
     fixture: 'empty',
     stand: 'rates',
     rates: { on: true, fetch: 'offer' },
-    steps: [{ click: FETCH }],
+    steps: [{ click: FETCH }, { click: `${LAYER} [data-card="2026-10-23-EUR"] button` }],
   },
   {
     name: 'reports/rates-typed-refused',
@@ -245,15 +245,23 @@ export const SCENES: readonly Scene[] = [
     fixture: 'empty',
     stand: 'rates',
     rates: { typed: 'invalid' },
-    steps: [{ fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: 'abc' }, { key: 'Enter' }],
+    steps: [
+      { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
+      { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: 'abc' },
+      { key: 'Enter' },
+    ],
   },
   {
     name: 'reports/rates-saved',
-    about: 'A typed rate saved: the popover stays open, the cursor on the next line',
+    about: 'A typed rate saved: its page stays, Saved ✓ under its field',
     fixture: 'empty',
     stand: 'rates',
     rates: { typed: 'saved' },
-    steps: [{ fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' }, { key: 'Enter' }],
+    steps: [
+      { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
+      { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' },
+      { key: 'Enter' },
+    ],
   },
   {
     name: 'reports/rates-done',
@@ -262,10 +270,14 @@ export const SCENES: readonly Scene[] = [
     stand: 'rates',
     rates: { typed: 'saved' },
     steps: [
+      { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
       { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' },
       { key: 'Enter' },
+      { click: `${LAYER} [data-back]` },
+      { click: `${LAYER} [data-card="2026-10-25-NTD"] button` },
       { fill: `${LAYER} [data-line="2026-10-25-NTD"] input`, text: '0.0432' },
       { key: 'Enter' },
+      { click: `${LAYER} [data-back]` },
     ],
   },
 ]
