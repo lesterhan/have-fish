@@ -34,9 +34,7 @@ import {
   type LinesNow,
   lastAfter,
   leftAfterOffer,
-  lineDays,
   lineLabel,
-  linesShown,
   missedOn,
   nearestFills,
   nearestOf,
@@ -428,19 +426,21 @@ describe('guessesBehind', () => {
     expect(guessesBehind([trusted], null)).toEqual([])
   })
 
-  test('a currency with no rate is one line, at its first day', () => {
+  test('a currency with no rate is a line a day', () => {
     const spends = [reported('food', '2026-11-05', 'JPY'), reported('fun', '2026-11-07', 'JPY')]
 
     expect(guessesBehind(spends, null)).toEqual([
       { date: '2026-11-05', currency: 'JPY', from: null },
+      { date: '2026-11-07', currency: 'JPY', from: null },
     ])
   })
 
-  test('the missing line takes the first day, whatever the order given', () => {
+  test('a missing currency’s days go by day, whatever the order given', () => {
     const spends = [reported('fun', '2026-11-07', 'JPY'), reported('food', '2026-11-05', 'JPY')]
 
     expect(guessesBehind(spends, null)).toEqual([
       { date: '2026-11-05', currency: 'JPY', from: null },
+      { date: '2026-11-07', currency: 'JPY', from: null },
     ])
   })
 
@@ -465,14 +465,18 @@ describe('guessesBehind', () => {
     ])
   })
 
-  test('the missing line sits at its first day among the others', () => {
+  test('a missing currency’s days sit among the others by day', () => {
     const spends = [
       reported('food', '2026-11-06', 'GBP', GBP),
       reported('food', '2026-11-05', 'JPY'),
       reported('fun', '2026-11-07', 'JPY'),
     ]
 
-    expect(guessesBehind(spends, null).map(guessKey)).toEqual(['2026-11-05-JPY', '2026-11-06-GBP'])
+    expect(guessesBehind(spends, null).map(guessKey)).toEqual([
+      '2026-11-05-JPY',
+      '2026-11-06-GBP',
+      '2026-11-07-JPY',
+    ])
   })
 })
 
@@ -540,7 +544,7 @@ describe('fixingFor', () => {
     ])
   })
 
-  test('a missing currency is every day it was missing on, where the lines show one', () => {
+  test('a missing currency is a line for each day it was missing on', () => {
     const spent = [reported('fun', '2026-11-05', 'JPY'), reported('fun', '2026-11-07', 'JPY')]
 
     const fixing = fixingFor({ key: null, week: 'shown' }, spent, [], ROWS)
@@ -549,7 +553,10 @@ describe('fixingFor', () => {
       { date: '2026-11-05', currency: 'JPY' },
       { date: '2026-11-07', currency: 'JPY' },
     ])
-    expect(fixing.lines).toEqual([{ date: '2026-11-05', currency: 'JPY', from: null }])
+    expect(fixing.lines).toEqual([
+      { date: '2026-11-05', currency: 'JPY', from: null },
+      { date: '2026-11-07', currency: 'JPY', from: null },
+    ])
   })
 
   test('a borrowed day and currency twice is asked once', () => {
@@ -857,27 +864,6 @@ const askedDays = [
   { date: '2026-11-05', currency: 'JPY' },
 ]
 
-describe('lineDays', () => {
-  test('a missing currency stands for every day of it', () => {
-    expect(lineDays({ date: '2026-11-05', currency: 'JPY', from: null }, askedDays)).toEqual([
-      { date: '2026-11-03', currency: 'JPY' },
-      { date: '2026-11-05', currency: 'JPY' },
-    ])
-  })
-
-  test('a borrowed line stands for its own day', () => {
-    const borrowed = { date: '2026-11-05', currency: 'JPY', from: { ...OFFER } }
-
-    expect(lineDays(borrowed, askedDays)).toEqual([{ date: '2026-11-05', currency: 'JPY' }])
-  })
-
-  test('a missing currency’s day split off alone stands for that day alone', () => {
-    const alone = { date: '2026-11-05', currency: 'JPY', from: null, alone: true as const }
-
-    expect(lineDays(alone, askedDays)).toEqual([{ date: '2026-11-05', currency: 'JPY' }])
-  })
-})
-
 describe('missedWords', () => {
   const TODAY = '2026-11-27'
 
@@ -975,27 +961,25 @@ describe('missedOn', () => {
   test('a line takes only its own currency’s days', () => {
     const line = { date: '2026-11-05', currency: 'JPY', from: null }
 
-    expect(missedOn(line, [JPY_MISSED, EUR_MISSED], askedDays)).toEqual([JPY_MISSED])
+    expect(missedOn(line, [JPY_MISSED, EUR_MISSED])).toEqual([JPY_MISSED])
+  })
+
+  test('a missing line takes only its own day’s miss', () => {
+    const line = { date: '2026-11-05', currency: 'JPY', from: null }
+
+    expect(missedOn(line, [missed('JPY', '2026-11-03'), JPY_MISSED])).toEqual([JPY_MISSED])
   })
 
   test('a borrowed line takes its own day, with nothing missed elsewhere', () => {
     const line = { date: '2026-11-05', currency: 'JPY', from: { ...OFFER } }
 
-    expect(missedOn(line, [EUR_MISSED], askedDays)).toEqual([])
+    expect(missedOn(line, [EUR_MISSED])).toEqual([])
   })
 
   test('before a fetch it takes nothing', () => {
     const line = { date: '2026-11-05', currency: 'JPY', from: null }
 
-    expect(missedOn(line, null, askedDays)).toEqual([])
-  })
-
-  test('a day alone takes only its own day’s miss', () => {
-    const alone = { date: '2026-11-05', currency: 'JPY', from: null, alone: true as const }
-
-    expect(missedOn(alone, [missed('JPY', '2026-11-03'), JPY_MISSED], askedDays)).toEqual([
-      JPY_MISSED,
-    ])
+    expect(missedOn(line, null)).toEqual([])
   })
 })
 
@@ -1084,27 +1068,6 @@ describe('nearestFills', () => {
   })
 })
 
-describe('linesShown', () => {
-  const JPY = { date: '2026-11-03', currency: 'JPY', from: null }
-  const GBP = { date: '2026-11-04', currency: 'GBP', from: { ...OFFER } }
-
-  test('with nothing filled, each line as guessed', () => {
-    expect(linesShown([JPY, GBP], askedDays, new Set())).toEqual([JPY, GBP])
-  })
-
-  test('a missing currency with a day filled is a line a day, alone, in its place', () => {
-    expect(linesShown([JPY, GBP], askedDays, new Set(['2026-11-05-JPY']))).toEqual([
-      { date: '2026-11-03', currency: 'JPY', from: null, alone: true },
-      { date: '2026-11-05', currency: 'JPY', from: null, alone: true },
-      GBP,
-    ])
-  })
-
-  test('a borrowed line filled stays as it was', () => {
-    expect(linesShown([GBP], askedDays, new Set(['2026-11-04-GBP']))).toEqual([GBP])
-  })
-})
-
 describe('daysToAsk', () => {
   test('before a fetch, every day behind the figure', () => {
     expect(daysToAsk(null, askedDays)).toEqual(askedDays)
@@ -1143,15 +1106,13 @@ describe('followGuessed', () => {
   test('a rate I typed, guessed again, is kept as I typed it', () => {
     const now: LinesNow = {
       outcomes: { [K]: 'saved' },
-      filled: new Set(),
       kept: {},
       rates: { [K]: '0.0091' },
     }
 
     expect(followGuessed(now, new Set([K]))).toEqual({
       outcomes: {},
-      filled: new Set(),
-      kept: { [K]: { fill: SAVED, filled: false } },
+      kept: { [K]: SAVED },
       reset: [K],
     })
   })
@@ -1159,15 +1120,13 @@ describe('followGuessed', () => {
   test('a line a fetch filled is kept as it was filled', () => {
     const now: LinesNow = {
       outcomes: { [K]: FILL },
-      filled: new Set([K]),
       kept: {},
       rates: {},
     }
 
     expect(followGuessed(now, new Set([K]))).toEqual({
       outcomes: {},
-      filled: new Set(),
-      kept: { [K]: { fill: FILL, filled: true } },
+      kept: { [K]: FILL },
       reset: [K],
     })
   })
@@ -1175,14 +1134,12 @@ describe('followGuessed', () => {
   test('a line another day’s guess leaves is not taken back', () => {
     const now: LinesNow = {
       outcomes: { [K]: 'saved' },
-      filled: new Set(),
       kept: {},
       rates: { [K]: '0.0091' },
     }
 
     expect(followGuessed(now, new Set([J]))).toEqual({
       outcomes: { [K]: 'saved' },
-      filled: new Set(),
       kept: {},
       reset: [],
     })
@@ -1191,14 +1148,12 @@ describe('followGuessed', () => {
   test('a line on its way is never taken back', () => {
     const now: LinesNow = {
       outcomes: { [K]: 'sending' },
-      filled: new Set(),
       kept: {},
       rates: {},
     }
 
     expect(followGuessed(now, new Set([K]))).toEqual({
       outcomes: { [K]: 'sending' },
-      filled: new Set(),
       kept: {},
       reset: [],
     })
@@ -1207,14 +1162,12 @@ describe('followGuessed', () => {
   test('a refused line is never taken back', () => {
     const now: LinesNow = {
       outcomes: { [K]: { refused: copy.errors.codes.RATE_INVALID } },
-      filled: new Set(),
       kept: {},
       rates: {},
     }
 
     expect(followGuessed(now, new Set([K]))).toEqual({
       outcomes: { [K]: { refused: copy.errors.codes.RATE_INVALID } },
-      filled: new Set(),
       kept: {},
       reset: [],
     })
@@ -1223,14 +1176,12 @@ describe('followGuessed', () => {
   test('a kept line the week no longer guesses comes back', () => {
     const now: LinesNow = {
       outcomes: {},
-      filled: new Set(),
-      kept: { [K]: { fill: SAVED, filled: false } },
+      kept: { [K]: SAVED },
       rates: {},
     }
 
     expect(followGuessed(now, new Set())).toEqual({
       outcomes: { [K]: SAVED },
-      filled: new Set(),
       kept: {},
       reset: [],
     })
@@ -1239,14 +1190,12 @@ describe('followGuessed', () => {
   test('a kept line a call filled comes back filled', () => {
     const now: LinesNow = {
       outcomes: {},
-      filled: new Set(),
-      kept: { [K]: { fill: FILL, filled: true } },
+      kept: { [K]: FILL },
       rates: {},
     }
 
     expect(followGuessed(now, new Set())).toEqual({
       outcomes: { [K]: FILL },
-      filled: new Set([K]),
       kept: {},
       reset: [],
     })
@@ -1255,15 +1204,13 @@ describe('followGuessed', () => {
   test('a kept line the week still guesses stays as it is', () => {
     const now: LinesNow = {
       outcomes: {},
-      filled: new Set(),
-      kept: { [K]: { fill: SAVED, filled: false } },
+      kept: { [K]: SAVED },
       rates: {},
     }
 
     expect(followGuessed(now, new Set([K]))).toEqual({
       outcomes: {},
-      filled: new Set(),
-      kept: { [K]: { fill: SAVED, filled: false } },
+      kept: { [K]: SAVED },
       reset: [],
     })
   })
@@ -1271,14 +1218,12 @@ describe('followGuessed', () => {
   test('a kept line typed again is not the kept fill', () => {
     const now: LinesNow = {
       outcomes: { [K]: 'saved' },
-      filled: new Set(),
-      kept: { [K]: { fill: FILL, filled: true } },
+      kept: { [K]: FILL },
       rates: { [K]: '0.0100' },
     }
 
     expect(followGuessed(now, new Set())).toEqual({
       outcomes: { [K]: 'saved' },
-      filled: new Set(),
       kept: {},
       reset: [],
     })
@@ -1311,15 +1256,16 @@ describe('fetchDays', () => {
   const [eur, ntd] = WEEK.lines as [(typeof WEEK.lines)[number], (typeof WEEK.lines)[number]]
 
   test('before a fetch: every day but a saved line’s', () => {
-    expect(fetchDays(null, WEEK.days, WEEK.lines, new Set([guessKey(eur)]))).toEqual([
+    expect(fetchDays(null, WEEK.days, new Set([guessKey(eur)]))).toEqual([
       { date: '2026-11-25', currency: 'NTD' },
       { date: '2026-11-27', currency: 'NTD' },
     ])
   })
 
-  test('a saved missing currency drops every one of its days', () => {
-    expect(fetchDays(null, WEEK.days, WEEK.lines, new Set([guessKey(ntd)]))).toEqual([
+  test('a saved missing day drops only its own day', () => {
+    expect(fetchDays(null, WEEK.days, new Set(['2026-11-25-NTD']))).toEqual([
       { date: '2026-11-23', currency: 'EUR' },
+      { date: '2026-11-27', currency: 'NTD' },
     ])
   })
 
@@ -1328,23 +1274,9 @@ describe('fetchDays', () => {
       fetchDays(
         [missed('NTD', '2026-11-25'), missed('NTD', '2026-11-27')],
         WEEK.days,
-        WEEK.lines,
         new Set([guessKey(ntd)]),
       ),
-    ).toEqual([])
-  })
-
-  test('a day alone saved drops only its own day', () => {
-    const alone = (date: string) => ({ date, currency: 'JPY', from: null, alone: true as const })
-
-    expect(
-      fetchDays(
-        [missed('JPY', '2026-11-03')],
-        askedDays,
-        [alone('2026-11-03'), alone('2026-11-05')],
-        new Set(['2026-11-05-JPY']),
-      ),
-    ).toEqual([{ date: '2026-11-03', currency: 'JPY' }])
+    ).toEqual([{ date: '2026-11-27', currency: 'NTD' }])
   })
 })
 
