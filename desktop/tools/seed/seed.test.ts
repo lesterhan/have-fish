@@ -414,6 +414,26 @@ describe("a traveller's placed spends", () => {
     for (const { description, mark } of lines) expect(mark, description).not.toBe('borrowed')
   })
 
+  test('the week before last asks an HRK rate for each of its two days', () => {
+    const seeded = seededTraveller()
+    const spent = placedLines(seeded)
+    const dayOf = (name: string) =>
+      seeded.book.placed.find(({ entry }) => entry?.final.description === name)?.entry?.final.date
+    const asks = ['Ferry paid in kuna', 'Bakery paid in kuna'].map((name) => [
+      spent.get(name)?.guess?.date,
+      dayOf(name),
+    ])
+
+    for (const [asked, day] of asks) expect(asked).toBe(day)
+    expect(asks[0]?.[0]).not.toBe(asks[1]?.[0])
+  })
+
+  test('this week’s kuna market asks the day its cash came, last Monday', () => {
+    const guess = spendsAt(TODAY).get('Market paid in kuna')?.guess
+
+    expect(guess).toMatchObject({ date: weekOf(addDays(TODAY, -7)).start, came: true })
+  })
+
   test('the hotel counts 2,400.00 MXN at the typed 0.0742', () => {
     expect(spendsAt(TODAY).get('Hotel in Roma Norte')?.amount).toBe('178.08')
   })
