@@ -208,6 +208,7 @@ const TOUCH_DOM = [
   'renderer/main.ts',
   'renderer/parts/floating.ts',
   'renderer/places/reports/dismiss.ts',
+  'renderer/places/reports/lineField.ts',
 ]
 
 describe('the boundaries', () => {

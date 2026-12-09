@@ -4,10 +4,10 @@
 import type { Guess, Missed, Wire } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
 import {
+  type Fill,
   type Fills,
   followGuessed,
   guessKey,
-  type Kept,
   type LineOutcome,
   refusalOf,
 } from './report'
@@ -15,9 +15,8 @@ import {
 /** Each line's save, and a queue every call waits in, so none is dropped. */
 export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ id: string }>>) {
   let outcomes = $state<Record<string, LineOutcome>>({})
-  let filledKeys = $state<ReadonlySet<string>>(new Set())
   /** What each line showed when an undo took it back, so a redo can give it again. */
-  let kept = $state<Record<string, Kept>>({})
+  let kept = $state<Record<string, Fill>>({})
   /** The rate each line saved by typing held, for the fill a redo gives it back as. */
   let rates = $state<Record<string, string>>({})
   /** How many times an undo took each line back: a line's field empties when it rises. */
@@ -37,10 +36,6 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     /** What each line's save came to, by key: read here, never set here. */
     get outcomes(): Record<string, LineOutcome> {
       return outcomes
-    },
-    /** The keys of every line a call filled here, kept once typed over: its line stays split. */
-    get filledKeys(): ReadonlySet<string> {
-      return filledKeys
     },
     /** How many times an undo took each line back, by key: a line's field empties when it rises. */
     get emptied(): Readonly<Record<string, number>> {
@@ -99,16 +94,14 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
         return one === undefined ? empty(key) : refusalOf(one) !== null
       })
       outcomes = { ...outcomes, ...Object.fromEntries(landing) }
-      filledKeys = new Set([...filledKeys, ...landing.map(([key]) => key)])
     },
     /**
      * The week's caught-up guesses: a line an undo took back goes, and one a redo gives back
      * comes again. Returns the keys it took back.
      */
     follow(guessed: ReadonlySet<string>): string[] {
-      const now = followGuessed({ outcomes, filled: filledKeys, kept, rates }, guessed)
+      const now = followGuessed({ outcomes, kept, rates }, guessed)
       outcomes = now.outcomes
-      filledKeys = now.filled
       kept = now.kept
       if (now.reset.length === 0) return now.reset
       left = null

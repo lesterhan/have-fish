@@ -245,7 +245,7 @@ export const SCENES: readonly Scene[] = [
     fixture: 'empty',
     stand: 'rates',
     rates: { typed: 'invalid' },
-    steps: [{ fill: `${LAYER} input`, text: 'abc' }, { key: 'Enter' }],
+    steps: [{ fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: 'abc' }, { key: 'Enter' }],
   },
   {
     name: 'reports/rates-saved',
@@ -253,7 +253,7 @@ export const SCENES: readonly Scene[] = [
     fixture: 'empty',
     stand: 'rates',
     rates: { typed: 'saved' },
-    steps: [{ fill: `${LAYER} input`, text: '1.5' }, { key: 'Enter' }],
+    steps: [{ fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' }, { key: 'Enter' }],
   },
   {
     name: 'reports/rates-done',
@@ -262,9 +262,9 @@ export const SCENES: readonly Scene[] = [
     stand: 'rates',
     rates: { typed: 'saved' },
     steps: [
-      { fill: `${LAYER} input`, text: '1.5' },
+      { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' },
       { key: 'Enter' },
-      { fill: '#guess-2026-10-25-NTD', text: '0.0432' },
+      { fill: `${LAYER} [data-line="2026-10-25-NTD"] input`, text: '0.0432' },
       { key: 'Enter' },
     ],
   },

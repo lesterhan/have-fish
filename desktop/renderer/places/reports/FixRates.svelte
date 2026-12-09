@@ -14,13 +14,15 @@
   import Popover from '../../parts/Popover.svelte'
   import { dismiss } from './dismiss'
   import GuessLines from './GuessLines.svelte'
+  import { focusLine, typedIn } from './lineField'
   import { lineSaves } from './lineSaves.svelte'
   import { rateCalls, type Send } from './rateCalls'
   import {
     allSaved,
+    type Fills,
     guessKey,
-    linesShown,
     nearestOf,
+    nextAsking,
     rateOf,
     savedKeysOf,
     type UsedLine,
@@ -29,7 +31,7 @@
   import UsedList from './UsedList.svelte'
 
   type Props = {
-    /** The lines the amount guessed: a borrowed day and currency once, a missing currency once. */
+    /** The lines the amount guessed: a day and currency once each. */
     lines: Guess[]
     /** The sure rates the figure used: a day and currency once, oldest first. */
     used: UsedLine[]
@@ -49,55 +51,73 @@
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
   let fetcher = $state<FetchRates>()
-  let list = $state<GuessLines>()
+  let layer: HTMLDivElement | undefined
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
   const savedKeys = $derived(savedKeysOf(saves.outcomes))
 
-  /** The lines shown: each as guessed, a missing currency a line a day once a call filled one. */
-  const shown = $derived(linesShown(lines, days, saves.filledKeys))
-
-  // Track only guessed: follow writes the state it reads, and list lands after this runs.
+  // Track only guessed: follow writes the state it reads, and the layer lands after this runs.
   $effect(() => {
     const now = guessed
     untrack(() => {
-      if (saves.follow(now).length > 0) void list?.followed()
+      if (saves.follow(now).length > 0) void followed()
     })
   })
 
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
-  const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
+  const nearest = $derived(nearestOf(unsavedLines(lines, savedKeys)))
 
-  onDestroy(() => {
-    gone = true
-  })
-
-  /** Sends one call after the saves before it, and nothing at all when `call` answers null. */
-  const send: Send = async (key, call, took) => {
-    await saves.queued(async () => {
-      const asked = call()
-      if (asked === null) return
-      saving = true
-      const answered = await asked
-      if (gone) return
-      if (!answered.ok) {
-        saving = false
-        saves.refuse(key, wordsFor(answered))
-        // Disabled while it waited, its button lost the cursor: a refusal gives it to Fetch.
-        await tick()
-        fetcher?.focus()
-        return
-      }
-      const { fills, missed } = took(answered.value)
-      saves.left = missed ?? saves.left
-      await list?.settle(fills)
-      saving = false
-    })
+  /** The first line still asking, or Done when every line is saved, takes the cursor. */
+  function focusFirstAsking(): void {
+    const [first] = unsavedLines(lines, savedKeys)
+    focusLine(layer, first === undefined ? null : guessKey(first))
   }
 
+  /** A call came through: its fills land, its refusals go, then the first line still asking. */
+  async function settle(fills: Fills): Promise<void> {
+    saves.fill(fills, (key) => typedIn(key) === '')
+    saves.clearRefusals()
+    await tick()
+    focusFirstAsking()
+  }
+
+  /** An undo took lines back: the first still asking takes the cursor, unless the dialog has it. */
+  async function followed(): Promise<void> {
+    await tick()
+    if (layer?.contains(document.activeElement) === true) return
+    focusFirstAsking()
+  }
+
+  /** A Send whose refusals land where `refused` puts them, the Fetch then taking the cursor. */
+  function sender(refused: (key: string, words: string) => void): Send {
+    return async (key, call, took) => {
+      await saves.queued(async () => {
+        const asked = call()
+        if (asked === null) return
+        saving = true
+        const answered = await asked
+        if (gone) return
+        if (!answered.ok) {
+          saving = false
+          refused(key, wordsFor(answered))
+          // Disabled while it waited, its button lost the cursor: a refusal gives it to Fetch.
+          await tick()
+          fetcher?.focus()
+          return
+        }
+        const { fills, missed } = took(answered.value)
+        saves.left = missed ?? saves.left
+        await settle(fills)
+        saving = false
+      })
+    }
+  }
+
+  const send = sender((key, words) => saves.refuse(key, words))
+
   const calls = rateCalls(window.haveFish, {
-    shown: () => shown,
+    shown: () => lines,
     saved: () => savedKeys,
     days: () => days,
     today: () => today,
@@ -105,9 +125,13 @@
     send,
   })
 
+  onDestroy(() => {
+    gone = true
+  })
+
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
-    for (const line of shown) void saves.save(line, list?.typed(guessKey(line)) ?? '')
+    for (const line of lines) void saves.save(line, typedIn(guessKey(line)))
     onclose(back)
   }
 </script>
@@ -117,27 +141,30 @@
   role="dialog"
   aria-label={copy.reports.guesses.label}
   tabindex="-1"
+  bind:this={layer}
   use:floating={anchor}
   use:dismiss={{ waiting: () => saving, onclose: close, oncancel: () => saves.cancel() }}
 >
   <Popover>
     <div class="body">
       <GuessLines
-        bind:this={list}
-        {shown}
+        shown={lines}
         saved={savedKeys}
         left={saves.left}
-        {days}
         {today}
         {saves}
         busy={saving}
+        onentered={async (key) => {
+          await tick()
+          focusLine(layer, nextAsking(lines, savedKeys, key))
+        }}
         onuse={calls.useOffer}
       />
       {#if used.length > 0}
         <UsedList lines={used} {today} />
       {/if}
       <div class="foot">
-        {#if allSaved(shown, savedKeys)}
+        {#if allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
         {:else}
           <FetchRates bind:this={fetcher} busy={saving} onfetch={calls.fetchOnce} />

@@ -136,9 +136,6 @@ export type FigureAt = { key: string | null; week: 'shown' | 'before' | 'both' }
 export const guessKey = (guess: Pick<Guess, 'date' | 'currency'>): string =>
   `${guess.date}-${guess.currency}`
 
-// A missing currency is one line, at its first day; a borrowed day and currency is one each.
-const lineKey = (guess: Guess): string => (guess.from === null ? guess.currency : guessKey(guess))
-
 /** The order the popover reads its lines in: by day, then by currency within the day. */
 const byDay = (a: Pick<Guess, 'date' | 'currency'>, b: Pick<Guess, 'date' | 'currency'>): number =>
   a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency)
@@ -158,8 +155,8 @@ function guessesIn(
 }
 
 /**
- * The guessed lines behind `line` (every spend's for null), by day then currency: a borrowed
- * day and currency once each, and a currency with no rate once, at its first day.
+ * The guessed lines behind `line` (every spend's for null), a day and currency once each, by day
+ * then currency.
  */
 export function guessesBehind(
   spent: readonly ReportedSpend[],
@@ -167,7 +164,7 @@ export function guessesBehind(
 ): Guess[] {
   const lines = new Map<string, Guess>()
   for (const guess of guessesIn(spent, line)) {
-    const key = lineKey(guess)
+    const key = guessKey(guess)
     if (!lines.has(key)) lines.set(key, guess)
   }
   return [...lines.values()]
@@ -217,22 +214,17 @@ export function noteOf(one: LineOutcome | undefined): string | null {
 export const filledRate = (one: LineOutcome | undefined): string | null =>
   isFill(one) ? one.rate : null
 
-/** A line an undo took back: the rate and note it showed, and whether a call filled it. */
-export type Kept = { fill: Fill; filled: boolean }
-
 /** lineSaves' state, as `followGuessed` reads it: what each line came to, and what to give back. */
 export type LinesNow = {
   outcomes: Readonly<Record<string, LineOutcome>>
-  filled: ReadonlySet<string>
-  kept: Readonly<Record<string, Kept>>
+  kept: Readonly<Record<string, Fill>>
   rates: Readonly<Record<string, string>>
 }
 
 /** The lines after an undo or redo, and the keys an undo took back, in outcomes' order. */
 export type Followed = {
   outcomes: Record<string, LineOutcome>
-  filled: ReadonlySet<string>
-  kept: Record<string, Kept>
+  kept: Record<string, Fill>
   reset: string[]
 }
 
@@ -243,8 +235,7 @@ export type Followed = {
  */
 export function followGuessed(now: LinesNow, guessed: ReadonlySet<string>): Followed {
   const outcomes: Record<string, LineOutcome> = {}
-  const filled = new Set(now.filled)
-  const kept: Record<string, Kept> = {}
+  const kept: Record<string, Fill> = {}
   const reset: string[] = []
   for (const [key, one] of Object.entries(now.outcomes)) {
     if (!guessed.has(key) || one === 'sending' || refusalOf(one) !== null) {
@@ -252,21 +243,14 @@ export function followGuessed(now: LinesNow, guessed: ReadonlySet<string>): Foll
       continue
     }
     reset.push(key)
-    kept[key] = {
-      fill: isFill(one) ? one : { rate: now.rates[key] ?? '', note: copy.reports.guesses.saved },
-      filled: filled.has(key),
-    }
-    filled.delete(key)
+    kept[key] = isFill(one) ? one : { rate: now.rates[key] ?? '', note: copy.reports.guesses.saved }
   }
   for (const [key, one] of Object.entries(now.kept)) {
     if (outcomes[key] !== undefined || kept[key] !== undefined) continue
     if (guessed.has(key)) kept[key] = one
-    else {
-      outcomes[key] = one.fill
-      if (one.filled) filled.add(key)
-    }
+    else outcomes[key] = one
   }
-  return { outcomes, filled, kept, reset }
+  return { outcomes, kept, reset }
 }
 
 /** The note under a fetched line: Fetched ✓, or the day its rate is of; Use it's says saved. */
@@ -304,25 +288,10 @@ export function nearestFills(lines: readonly Guess[], today: string): Fills {
 export const unsavedLines = (lines: readonly Guess[], saved: ReadonlySet<string>): Guess[] =>
   lines.filter((line) => !saved.has(guessKey(line)))
 
-/** A popover's line: a guessed one, or a missing currency's day split off as a line alone. */
-export type DayLine = Guess & { alone?: true }
-
-/** The days a line stands for: a missing currency's every day, any other line its own. */
-export function lineDays(line: DayLine, days: readonly AskedDay[]): AskedDay[] {
-  if (line.from !== null || line.alone === true) {
-    return [{ date: line.date, currency: line.currency }]
-  }
-  return days.filter((one) => one.currency === line.currency)
-}
-
-/** The missed days one line has, from what a fetch left: none before one has answered. */
-export function missedOn(
-  line: DayLine,
-  left: readonly Missed[] | null,
-  days: readonly AskedDay[],
-): Missed[] {
-  const mine = lineDays(line, days).map(guessKey)
-  return (left ?? []).filter((one) => mine.includes(guessKey(one)))
+/** The missed day of one line, from what a fetch left: none before one has answered. */
+export function missedOn(line: Guess, left: readonly Missed[] | null): Missed[] {
+  const key = guessKey(line)
+  return (left ?? []).filter((one) => guessKey(one) === key)
 }
 
 /** The days a try again asks: every guessed day at first, then only what missed. */
@@ -330,29 +299,13 @@ export function daysToAsk(left: readonly Missed[] | null, days: readonly AskedDa
   return left === null ? [...days] : left.map((one) => ({ date: one.date, currency: one.currency }))
 }
 
-/** What a fetch asks: daysToAsk's days, less every day of a line saved here. */
+/** What a fetch asks: daysToAsk's days, less each line saved here. */
 export function fetchDays(
   left: readonly Missed[] | null,
   days: readonly AskedDay[],
-  lines: readonly DayLine[],
   saved: ReadonlySet<string>,
 ): AskedDay[] {
-  const kept = lines.filter((line) => saved.has(guessKey(line)))
-  const done = new Set(kept.flatMap((line) => lineDays(line, days)).map(guessKey))
-  return daysToAsk(left, days).filter((one) => !done.has(guessKey(one)))
-}
-
-/** The lines shown: each as guessed, but a missing currency a call filled a day of, a day each. */
-export function linesShown(
-  lines: readonly Guess[],
-  days: readonly AskedDay[],
-  filled: ReadonlySet<string>,
-): DayLine[] {
-  return lines.flatMap((line) => {
-    const own = lineDays(line, days)
-    if (line.from !== null || !own.some((one) => filled.has(guessKey(one)))) return [line]
-    return own.map((one): DayLine => ({ ...one, from: null, alone: true }))
-  })
+  return daysToAsk(left, days).filter((one) => !saved.has(guessKey(one)))
 }
 
 /** The line the cursor goes to after key saved: the next not saved, from the first again. */

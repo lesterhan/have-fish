@@ -5,7 +5,6 @@ import type { Bridge, Guess, Missed, Wire } from '../../../shared/commands'
 import type { LineSaves } from './lineSaves.svelte'
 import {
   type AskedDay,
-  type DayLine,
   type Fills,
   fetchDays,
   fetchedFills,
@@ -19,7 +18,7 @@ import {
 
 /** What the calls read from the popover, as it stands when each is sent. */
 export type RatesNow = {
-  shown: () => DayLine[]
+  shown: () => Guess[]
   saved: () => ReadonlySet<string>
   days: () => AskedDay[]
   today: () => string
@@ -61,7 +60,7 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     await now.send(
       guessKey(first),
       () => {
-        const ask = { days: fetchDays(now.saves.left, now.days(), now.shown(), now.saved()) }
+        const ask = { days: fetchDays(now.saves.left, now.days(), now.saved()) }
         return ask.days.length === 0 ? null : bridge.invoke('rate.fetch', ask)
       },
       (value) => ({
@@ -71,7 +70,7 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     )
   }
 
-  /** Use it under a line: the last rate before its days, fetched as the service published it. */
+  /** Use it under a line: the last rate before its day, fetched as the service published it. */
   async function useOffer(line: Guess, missed: readonly Missed[]): Promise<void> {
     const offered = offerOf(missed)
     if (offered.length === 0) return
