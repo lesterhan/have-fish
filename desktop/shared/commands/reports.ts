@@ -26,6 +26,8 @@ export type Guess = {
   currency: string
   /** The day borrowed from and its rate to four figures; null when there was none. */
   from: { date: string; rate: string } | null
+  /** Its day is the one the money came: money I didn't buy takes that day's rate. */
+  came?: true
 }
 
 /** The sure rate a spend took: its day, its currency, and one of it in home, to four figures. */

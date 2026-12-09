@@ -290,7 +290,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '75.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 
@@ -397,7 +402,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '75.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 
@@ -436,7 +446,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '70.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 
@@ -459,7 +474,7 @@ describe("money I didn't buy", () => {
     })
   })
 
-  test('with no rate on any day the spend is missing, as before', () => {
+  test('with no rate on any day the spend is missing, and names the day the money came', () => {
     const made = setup()
     const purse = made.account('purse', 'cash', 'EUR')
     made.earn('100', purse, '2026-11-02')
@@ -470,8 +485,19 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '0.00',
       mark: 'missing',
-      guess: { date: '2026-11-06', currency: 'EUR', from: null },
+      guess: { date: '2026-11-02', currency: 'EUR', from: null, came: true },
       uncounted: { amount: '50.00', currency: 'EUR' },
+    })
+  })
+
+  test('the day rates show one gap, on the day the money came', () => {
+    const made = setup()
+    const suica = made.account('suica', 'cash', 'JPY')
+    made.earn('10000', suica, '2025-12-09')
+    made.spend('1500', 'food', '2026-12-08', suica.id)
+
+    expect(made.dayRates('JPY', '2026-12-08')).toEqual({
+      rates: [{ id: 'gap-2025-12-09', date: '2025-12-09', from: null }],
     })
   })
 
@@ -514,7 +540,12 @@ describe("money I didn't buy", () => {
       category: 'food',
       amount: '15.00',
       mark: 'borrowed',
-      guess: { date: '2026-11-02', currency: 'EUR', from: { date: '2026-11-03', rate: '1.5' } },
+      guess: {
+        date: '2026-11-02',
+        currency: 'EUR',
+        from: { date: '2026-11-03', rate: '1.5' },
+        came: true,
+      },
     })
   })
 

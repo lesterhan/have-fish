@@ -39,6 +39,8 @@ export type PoolDay = {
   readonly unknown: number
   /** The first money in the average worth another day's rate; absent when there is none. */
   readonly borrowed?: BorrowedWorth
+  /** The day the first money I didn't buy still held came, while no day has its rate. */
+  readonly unpriced?: string
   /** Its rate is of worth no longer held, so the next move out clears it; absent otherwise. */
   readonly lapsed?: true
 }
@@ -76,6 +78,8 @@ type Running = {
   known: number
   unknown: number
   borrowed: BorrowedWorth | null
+  /** The day the first money I didn't buy came, of what is held with no worth; null when none. */
+  unpriced: string | null
   /** Whether the average holds money I bought, or a debt's typed cost: either keeps its rate
    * once spent. */
   bought: boolean
@@ -143,6 +147,9 @@ export function poolsOf(
           known: figures.known,
           unknown: figures.unknown,
           ...(figures.borrowed === null ? {} : { borrowed: figures.borrowed }),
+          ...(figures.rate === null && figures.unpriced !== null
+            ? { unpriced: figures.unpriced }
+            : {}),
           ...(figures.rate !== null && worthGone(figures) ? { lapsed: true } : {}),
         }
         const days = pools.get(currency)
@@ -237,7 +244,7 @@ function walk<T extends PoolTransaction>(
     // in: home-cost arrivals, then exchanges from another currency, then departures.
     steps.sort((a, b) => a.move.phase - b.move.phase)
     for (const step of steps) {
-      const landed = apply(step.move, running)
+      const landed = apply(step.move, running, date)
       hooks.landed?.(date, step, landed, running)
     }
     hooks.closed?.(date, steps, running)
@@ -419,7 +426,7 @@ function currenciesOf(move: Move): string[] {
   return move.kind === 'carry' ? [move.from, move.to] : [move.currency]
 }
 
-function apply(move: Move, running: Map<string, Running>): Landed {
+function apply(move: Move, running: Map<string, Running>, date: string): Landed {
   switch (move.kind) {
     case 'arrive': {
       const figures = runningOf(running, move.currency)
@@ -443,6 +450,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
         held = arriveAtCost(running, move.currency, move.cents, cost, borrowed, false)
       } else {
         figures.unknown += move.cents
+        if (figures.unknown > 0) figures.unpriced ??= date
         // Only what it holds above what is owed: a refund that settles a debt holds nothing.
         return {
           currency: move.currency,
@@ -467,6 +475,7 @@ function apply(move: Move, running: Map<string, Running>): Landed {
       const taken = Math.min(move.out, from.known)
       from.known -= taken
       from.unknown -= move.out - taken
+      endUnpriced(from)
       const bought = Number(half(BigInt(move.into) * BigInt(taken), BigInt(move.out)))
       const rate = from.rate
       const to = runningOf(running, move.to)
@@ -576,6 +585,11 @@ function worthGone(figures: Running): boolean {
   return figures.known === 0 && !figures.bought
 }
 
+/** Money of unknown cost all gone, so no arrival waits on a rate. */
+function endUnpriced(figures: Running): void {
+  if (figures.unknown <= 0) figures.unpriced = null
+}
+
 /** `cents` leave: what is of known cost first, then what is of unknown cost. */
 function depart(running: Map<string, Running>, currency: string, cents: number): void {
   const figures = runningOf(running, currency)
@@ -583,13 +597,21 @@ function depart(running: Map<string, Running>, currency: string, cents: number):
   const taken = Math.min(cents, figures.known)
   figures.known -= taken
   figures.unknown -= cents - taken
+  endUnpriced(figures)
 }
 
 /** The currency's figures, started empty the first time it moves. */
 function runningOf(running: Map<string, Running>, currency: string): Running {
   const found = running.get(currency)
   if (found !== undefined) return found
-  const started: Running = { rate: null, known: 0, unknown: 0, borrowed: null, bought: false }
+  const started: Running = {
+    rate: null,
+    known: 0,
+    unknown: 0,
+    borrowed: null,
+    unpriced: null,
+    bought: false,
+  }
   running.set(currency, started)
   return started
 }

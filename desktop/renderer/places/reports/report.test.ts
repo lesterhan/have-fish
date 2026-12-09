@@ -739,6 +739,14 @@ describe('guessWords: the label', () => {
       'Rate of 1 JPY in CAD, on Mon 29 Dec 2025:',
     )
   })
+
+  test('money I didn’t buy says the day it came', () => {
+    const guess = { date: '2025-12-09', currency: 'JPY', from: null, came: true as const }
+
+    expect(guessWords(guess, 'CAD', '2026-12-08').label).toBe(
+      'Rate of 1 JPY in CAD, on Tue 9 Dec 2025, the day this JPY came:',
+    )
+  })
 })
 
 describe('guessWords: the hint', () => {
@@ -750,6 +758,20 @@ describe('guessWords: the hint', () => {
     }
 
     expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('1.71 (borrowed from Mon 2 Nov)')
+  })
+
+  test('a borrowed line whose money came for free says the day it came, and its rate', () => {
+    const guess = {
+      date: '2025-12-09',
+      currency: 'JPY',
+      from: { date: '2026-12-08', rate: '0.0091' },
+      came: true as const,
+    }
+
+    expect(guessWords(guess, 'CAD', '2026-12-08')).toEqual({
+      label: 'Rate of 1 JPY in CAD, on Tue 9 Dec 2025, the day this JPY came:',
+      hint: '0.0091 (borrowed from Tue 8 Dec)',
+    })
   })
 
   test('a missing currency says the ledger has none', () => {

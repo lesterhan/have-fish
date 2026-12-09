@@ -52,9 +52,9 @@ const stubWorth =
   (currency, date) =>
     named[`${currency} ${date}`] ?? null
 
-/** 1.45 for a euro on `date`, typed for its own day: an arrival's rate of its own. */
-const typedOn = (date: string): WorthOn =>
-  stubWorth({ [`EUR ${date}`]: { rate: { num: 29n, den: 20n }, day: date } })
+/** 1.45 for one `currency` on `date`, typed for its own day: an arrival's rate of its own. */
+const typedOn = (date: string, currency = 'EUR'): WorthOn =>
+  stubWorth({ [`${currency} ${date}`]: { rate: { num: 29n, den: 20n }, day: date } })
 
 /** A worth stub: answers any EUR arriving on 2026-11-02 with 1.50 borrowed from the day after. */
 const BORROWED_WORTH = stubWorth({
@@ -98,9 +98,9 @@ const boughtWithCad = (
     leg('c', -paid, 'CAD'),
   )
 
-/** `cents` of EUR spent from `accountId` to `f` on `date`. */
-const spend = (date: string, cents: number, accountId = 'w'): PoolTransaction =>
-  tx(date, leg('f', cents, 'EUR'), leg(accountId, -cents, 'EUR'))
+/** `cents` of `currency` spent from `accountId` to `f` on `date`. */
+const spend = (date: string, cents: number, accountId = 'w', currency = 'EUR'): PoolTransaction =>
+  tx(date, leg('f', cents, currency), leg(accountId, -cents, currency))
 
 /** 200 CAD into 150 EUR on 05-01, through the conversion account. */
 const ONE = [boughtWithCad('2026-05-01', 'w', 'EUR', 15000, 20000)]
@@ -158,9 +158,9 @@ const startedAt = (
         leg('o', -paid, 'CAD'),
       )
 
-/** `cents` of EUR income into `w` on `date`. */
-const earned = (date: string, cents: number): PoolTransaction =>
-  tx(date, leg('w', cents, 'EUR'), leg('i', -cents, 'EUR'))
+/** `cents` of `currency` income into `w` on `date`: money I didn't buy. */
+const earned = (date: string, cents: number, currency = 'EUR'): PoolTransaction =>
+  tx(date, leg('w', cents, currency), leg('i', -cents, currency))
 
 /** 100 EUR spent on the card on 05-01, then 140 CAD paid in on 05-02 to settle it. */
 const PAYS_DEBT = [
@@ -295,6 +295,7 @@ describe('what a currency cost me', () => {
       rate: null,
       known: 0,
       unknown: 20000,
+      unpriced: '2026-04-01',
     })
   })
 
@@ -329,7 +330,13 @@ describe('what a currency cost me', () => {
         'EUR',
         '2026-05-01',
       ),
-    ).toEqual({ date: '2026-05-01', rate: null, known: 0, unknown: 10000 })
+    ).toEqual({
+      date: '2026-05-01',
+      rate: null,
+      known: 0,
+      unknown: 10000,
+      unpriced: '2026-05-01',
+    })
   })
 
   it('a refund is of unknown cost beside what is held at a cost', () => {
@@ -949,6 +956,113 @@ describe('money I didn’t buy', () => {
         costed: true,
       },
     ])
+  })
+
+  it('a day of money I didn’t buy with no rate keeps the day it came, while any of it is held', () => {
+    const all = pools([
+      earned('2025-12-09', 1000000, 'JPY'),
+      spend('2026-12-08', 150000, 'w', 'JPY'),
+    ])
+
+    expect(day(all, 'JPY', '2025-12-09')).toEqual({
+      date: '2025-12-09',
+      rate: null,
+      known: 0,
+      unknown: 1000000,
+      unpriced: '2025-12-09',
+    })
+    expect(day(all, 'JPY', '2026-12-08')).toEqual({
+      date: '2026-12-08',
+      rate: null,
+      known: 0,
+      unknown: 850000,
+      unpriced: '2025-12-09',
+    })
+  })
+
+  it('a later unbought arrival keeps the first one’s day', () => {
+    const all = pools([earned('2025-12-09', 1000000, 'JPY'), earned('2026-01-05', 500000, 'JPY')])
+
+    expect(day(all, 'JPY', '2026-01-05')).toEqual({
+      date: '2026-01-05',
+      rate: null,
+      known: 0,
+      unknown: 1500000,
+      unpriced: '2025-12-09',
+    })
+  })
+
+  it('spending all of it takes the day with it', () => {
+    const all = pools([
+      earned('2025-12-09', 1000000, 'JPY'),
+      spend('2026-01-05', 1000000, 'w', 'JPY'),
+      spend('2026-12-08', 150000, 'w', 'JPY'),
+    ])
+
+    expect(day(all, 'JPY', '2026-01-05')).toEqual({
+      date: '2026-01-05',
+      rate: null,
+      known: 0,
+      unknown: 0,
+    })
+    expect(day(all, 'JPY', '2026-12-08')).toEqual({
+      date: '2026-12-08',
+      rate: null,
+      known: 0,
+      unknown: -150000,
+    })
+  })
+
+  it('an arrival that only settled what I owed names no day', () => {
+    const all = pools([
+      spend('2025-12-01', 150000, 'w', 'JPY'),
+      earned('2025-12-09', 100000, 'JPY'),
+    ])
+
+    expect(day(all, 'JPY', '2025-12-09')).toEqual({
+      date: '2025-12-09',
+      rate: null,
+      known: 0,
+      unknown: -50000,
+    })
+  })
+
+  it('money carried in from another currency of unknown cost names no day', () => {
+    const all = pools([earned('2025-12-09', 10000), carriedInto('2025-12-10', 10000, 1600000)])
+
+    expect(day(all, 'JPY', '2025-12-10')).toEqual({
+      date: '2025-12-10',
+      rate: null,
+      known: 0,
+      unknown: 1600000,
+    })
+  })
+
+  it('a carry out takes the day with its money, and the next free arrival names its own', () => {
+    const all = pools([
+      earned('2025-12-09', 10000),
+      carriedInto('2026-01-01', 10000, 1600000),
+      earned('2026-06-01', 5000),
+    ])
+
+    expect(day(all, 'EUR', '2026-06-01')).toEqual({
+      date: '2026-06-01',
+      rate: null,
+      known: 0,
+      unknown: 5000,
+      unpriced: '2026-06-01',
+    })
+  })
+
+  it('a day whose money I didn’t buy has a rate names no day', () => {
+    const all = pools([earned('2025-12-09', 1000000, 'JPY')], typedOn('2025-12-09', 'JPY'))
+
+    expect(day(all, 'JPY', '2025-12-09')).toEqual({
+      date: '2025-12-09',
+      rate: { num: 29n, den: 20n },
+      known: 1000000,
+      unknown: 0,
+    })
   })
 })
 
