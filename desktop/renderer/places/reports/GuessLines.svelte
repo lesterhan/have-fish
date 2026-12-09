@@ -18,8 +18,8 @@
   } from './report'
 
   type Props = {
-    /** The lines shown, in order. */
-    shown: Guess[]
+    /** The guessed lines, in order: each held, and shown only on its page. */
+    lines: Guess[]
     /** The keys of the lines saved here, typed or filled. */
     saved: ReadonlySet<string>
     /** What the last fetch missed, each once, or null before one has answered. */
@@ -37,13 +37,13 @@
     /** Use it under a line: the older rate's days, for the popover to fetch. */
     onuse: (line: Guess, missed: readonly Missed[]) => void
   }
-  let { shown, saved, left, today, saves, busy, showing, forgetTyping, onuse }: Props = $props()
+  let { lines, saved, left, today, saves, busy, showing, forgetTyping, onuse }: Props = $props()
 
   /** A line's rate saved; while its field has the cursor, Undo then takes back the save. */
   async function saveLine(line: Guess, rate: string): Promise<void> {
     const key = guessKey(line)
     // A line the week no longer guesses may blur on its way out: it is gone, so nothing is sent.
-    if (!shown.some((one) => guessKey(one) === key)) return
+    if (!lines.some((one) => guessKey(one) === key)) return
     if (!(await saves.save(line, rate))) return
     // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
     if (document.activeElement?.id !== `guess-${key}`) return
@@ -54,7 +54,7 @@
 <ul hidden={showing === null}>
   {#if homeCurrency.code !== null}
     <!-- A guessed line is a rate into the home: with none, there is none to ask. -->
-    {#each shown as line (guessKey(line))}
+    {#each lines as line (guessKey(line))}
       {@const key = guessKey(line)}
       {@const missed = missedOn(line, left)}
       {@const words = missed.length === 0 ? null : missedWords(missed, today)}

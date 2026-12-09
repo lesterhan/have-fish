@@ -2,7 +2,7 @@
   // A card's page, its head: the card as it stands, and why its line asks.
   import type { Guess } from '../../../shared/commands'
   import { homeCurrency } from '../../home.svelte'
-  import Card from './Card.svelte'
+  import CardFace from './CardFace.svelte'
   import { guessWords, type RateCard } from './report'
 
   type Props = {
@@ -18,7 +18,7 @@
 
 {#if homeCurrency.code !== null}
   <div data-page={card.key}>
-    <Card {card} {today} />
+    <CardFace {card} {today} />
     <p data-why>{guessWords(line, homeCurrency.code, today).hint}</p>
   </div>
 {/if}

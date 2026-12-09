@@ -2,7 +2,7 @@
   // The popover's title, and a card a day and currency; a guessed line's card opens its page.
   import { copy } from '../../../copy'
   import { homeCurrency } from '../../home.svelte'
-  import Card from './Card.svelte'
+  import CardFace from './CardFace.svelte'
   import type { RateCard } from './report'
 
   type Props = {
@@ -26,8 +26,8 @@
         {#if paged.has(card.key)}<button
             type="button"
             id={`card-${card.key}`}
-            onclick={() => onopen(card.key)}><Card {card} {today} /></button
-          >{:else}<Card {card} {today} />{/if}
+            onclick={() => onopen(card.key)}><CardFace {card} {today} /></button
+          >{:else}<CardFace {card} {today} />{/if}
       </li>
     {/each}
   </ul>

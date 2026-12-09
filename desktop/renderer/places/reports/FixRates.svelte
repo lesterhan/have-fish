@@ -90,7 +90,7 @@
     focusAsking(layer, page, lines, savedKeys)
   }
 
-  /** A Send whose refusals land where `refused` puts them, the Fetch then taking the cursor. */
+  /** A Send whose refusals land where `refused` puts them, then the cursor where it belongs. */
   function sender(refused: (key: string, words: string) => void): Send {
     return async (key, call, took) => {
       await saves.queued(async () => {
@@ -173,7 +173,7 @@
         {#if card !== undefined}<CardWhy {card} line={page} {today} />{/if}
       {/if}
       <GuessLines
-        shown={lines}
+        {lines}
         saved={savedKeys}
         left={saves.left}
         {today}
@@ -183,20 +183,19 @@
         {forgetTyping}
         onuse={calls.useOffer}
       />
-      {#if page === null}
-        <div class="foot" data-foot>
-          {#if allSaved(lines, savedKeys)}
-            <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
-          {:else}
-            <FetchRates busy={saving} onfetch={calls.fetchOnce} />
-            {#if nearest.length > 0}
-              <Button onclick={calls.useNearest} disabled={saving} data-nearest
-                >{copy.reports.guesses.nearest}</Button
-              >
-            {/if}
+      <div class="foot" data-foot hidden={page !== null}>
+        {#if allSaved(lines, savedKeys)}
+          <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
+        {:else}
+          <FetchRates busy={saving} onfetch={calls.fetchOnce} />
+          {#if nearest.length > 0}
+            <Button onclick={calls.useNearest} disabled={saving} data-nearest
+              >{copy.reports.guesses.nearest}</Button
+            >
           {/if}
-        </div>
-      {:else}
+        {/if}
+      </div>
+      {#if page !== null}
         {@const key = guessKey(page)}
         <div class="back">
           <Button onclick={() => show(null, key)} data-back>{copy.reports.cards.back}</Button>
@@ -233,6 +232,10 @@
     column-gap: var(--space-2);
     align-items: start;
     padding: var(--space-2);
+  }
+
+  .foot[hidden] {
+    display: none;
   }
 
   .foot > :global([data-nearest]) {

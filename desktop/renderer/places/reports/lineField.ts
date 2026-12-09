@@ -10,13 +10,9 @@ export function typedIn(key: string): string {
   return input instanceof HTMLInputElement ? input.value : ''
 }
 
-/** The cursor on a line's field, or on Done in `dialog` when `key` is null. */
-export function focusLine(dialog: HTMLElement | undefined, key: string | null): void {
-  const at =
-    key === null
-      ? dialog?.querySelector<HTMLElement>('[data-done]')
-      : document.getElementById(`guess-${key}`)
-  at?.focus()
+/** The cursor on a line's field, by its key. */
+export function focusLine(key: string): void {
+  document.getElementById(`guess-${key}`)?.focus()
 }
 
 /** The cursor on the card of `key`, or on Done in `dialog` when `key` is null. */
@@ -33,22 +29,22 @@ export function focusAsking(
   saved: ReadonlySet<string>,
 ): void {
   if (page !== null) {
-    focusLine(dialog, guessKey(page))
+    focusLine(guessKey(page))
     return
   }
   const [first] = unsavedLines(lines, saved)
   focusCard(dialog, first === undefined ? null : guessKey(first))
 }
 
-/** The page set, then the cursor in its field, or on the card of `key`, or on Done for none. */
+/** The page set, then the cursor in its field, or on the card of `key`. */
 export async function showPage(
   dialog: HTMLElement | undefined,
   page: Guess | null,
-  key: string | null,
+  key: string,
   set: (page: Guess | null) => void,
 ): Promise<void> {
   set(page)
   await tick()
   if (page === null) focusCard(dialog, key)
-  else focusLine(dialog, guessKey(page))
+  else focusLine(guessKey(page))
 }
