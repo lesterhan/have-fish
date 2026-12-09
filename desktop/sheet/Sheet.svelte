@@ -431,6 +431,26 @@
     </div>
   </section>
 
+  <section aria-label="Rows on glass">
+    <h2>Rows on glass: no rules, bands tinted darker, a day's first row selected under its band</h2>
+    <div class="frame rows glass" data-glass>
+      <SpendList
+        transactions={ROWS}
+        selectedId="c"
+        onselect={() => {}}
+        opened={null}
+        details={card}
+        onopen={() => {}}
+        onclose={() => {}}
+        onremove={() => {}}
+        onrefile={async () => {}}
+        {loadPaths}
+        label="Rows on glass"
+        idPrefix="sheet-glass"
+      />
+    </div>
+  </section>
+
   <section aria-label="Card">
     <h2>Card: a row open, its details lifted with it, its fields; the rest stepped back</h2>
     <div class="frame card">
@@ -586,6 +606,11 @@
 
   .card {
     block-size: 30rem;
+  }
+
+  .glass {
+    background: var(--color-glass);
+    backdrop-filter: var(--glass-filter);
   }
 
   .sidebar {

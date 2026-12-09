@@ -39,7 +39,8 @@ function colours(found: Block[]): Palette {
   for (const { body } of found.filter((b) => b.prelude === ':root')) {
     for (const [, name, value] of body.matchAll(/(--color-[\w-]+)\s*:\s*([^;]+);/g)) {
       const hex = (value as string).trim().toLowerCase()
-      if (!/^#[0-9a-f]{6}$/.test(hex)) throw new Error(`${name} is not a #rrggbb colour: ${hex}`)
+      if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(hex))
+        throw new Error(`${name} is not a #rrggbb or #rrggbbaa colour: ${hex}`)
       palette[name as string] = hex
     }
   }

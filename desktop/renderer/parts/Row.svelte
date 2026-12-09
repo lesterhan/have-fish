@@ -96,6 +96,11 @@
     cursor: default;
   }
 
+  /* On glass the window's own rows show through, so a row's rule would double them. */
+  :global([data-glass]) li {
+    border-block-end-color: transparent;
+  }
+
   /* A cell too long for its column ends in an ellipsis. */
   li > :global(*:not(.band, .hint)) {
     min-width: 0;
@@ -120,6 +125,25 @@
 
   li[aria-selected='true'] {
     background: var(--color-selected);
+  }
+
+  /* On glass a band's head is see-through, so the row's fill and edge start under it. */
+  :global([data-glass]) li.banded:hover {
+    background: linear-gradient(var(--color-band), var(--color-band)) 0 var(--band) / 100% 100%
+      no-repeat;
+  }
+
+  :global([data-glass]) li.banded[aria-selected='true'] {
+    background: linear-gradient(var(--color-selected), var(--color-selected)) 0 var(--band) / 100%
+      100% no-repeat;
+  }
+
+  :global([data-glass] ol:focus) > li.banded[aria-selected='true'] {
+    box-shadow: none;
+    background:
+      linear-gradient(var(--color-accent), var(--color-accent)) 0 var(--band) / 3px 100% no-repeat,
+      linear-gradient(var(--color-selected), var(--color-selected)) 0 var(--band) / 100% 100%
+        no-repeat;
   }
 
   /* A selected row's tint washes out a path tag's own tint, so the tag alone lifts onto the card:

@@ -203,7 +203,7 @@ describe('pasteOf', () => {
   test('marks the dark colours dark', () => {
     const lab = moved(BUILT_IN_LAB, 'dark', 'neutralHue', '200')
     const lines = pasteOf(fields, {}, lab).split('\n')
-    expect(lines).toHaveLength(16)
+    expect(lines).toHaveLength(18)
     expect(lines.filter((line) => !line.endsWith(' /* dark */'))).toEqual([])
     expect(lines[0]).toBe(
       `--color-sidebar: ${deriveTokens(lab.dark)['--color-sidebar']}; /* dark */`,
@@ -213,7 +213,7 @@ describe('pasteOf', () => {
   test("writes the panel's tokens, then light's colours, then dark's", () => {
     const lab = moved(moved(BUILT_IN_LAB, 'dark', 'neutralHue', '200'), 'light', 'accentHue', '200')
     const lines = pasteOf(fields, { '--space-2': '10px' }, lab).split('\n')
-    expect(lines).toHaveLength(22)
+    expect(lines).toHaveLength(24)
     expect(lines[0]).toBe('--space-2: 10px;')
     expect(lines.slice(1, 6).filter((line) => !line.endsWith(' /* light */'))).toEqual([])
     expect(lines.slice(6).filter((line) => !line.endsWith(' /* dark */'))).toEqual([])

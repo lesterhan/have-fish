@@ -84,6 +84,7 @@
 <dialog
   bind:this={dialog}
   class="panel"
+  data-glass
   aria-label={words.label}
   onmousedown={(e) => {
     if (e.target === input) return
@@ -156,15 +157,9 @@
 </dialog>
 
 <style>
+  /* The window stays as it is behind the palette: the panel is the glass. */
   .panel::backdrop {
-    background: var(--scrim);
-    backdrop-filter: blur(6px);
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .panel::backdrop {
-      backdrop-filter: none;
-    }
+    background: none;
   }
 
   .panel[open] {
@@ -181,7 +176,8 @@
     color: inherit;
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-card);
-    background: var(--color-background);
+    background: var(--color-glass);
+    backdrop-filter: var(--glass-filter);
     box-shadow: var(--shadow-palette);
     overflow: hidden;
     animation: open var(--duration-open) var(--ease-out);

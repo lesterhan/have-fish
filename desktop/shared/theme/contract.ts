@@ -3,7 +3,7 @@
 // schemes. Pure, so the tests and a theme being made call the same code. Each check returns the
 // pairs that fail; the words for them are the caller's.
 
-import { contrastRatio, deltaL } from './oklch'
+import { composite, contrastRatio, deltaL } from './oklch'
 
 export const SCHEMES = ['light', 'dark'] as const
 export type Scheme = (typeof SCHEMES)[number]
@@ -15,7 +15,8 @@ export type Schemes = Readonly<Record<Scheme, Palette>>
 /** WCAG 1.4.3 for text; 1.4.11 for a mark you need to see to use the screen. */
 export const MIN_RATIO = { text: 4.5, graphic: 3 } as const
 
-export type Ink = { ink: string; on: string; use: keyof typeof MIN_RATIO }
+/** `under`: what a see-through `on` lies over, so the ink is judged on the two together. */
+export type Ink = { ink: string; on: string; use: keyof typeof MIN_RATIO; under?: string }
 
 /** `to` sits on `from`. */
 export type Step = { from: string; to: string }
@@ -74,6 +75,16 @@ export const INK: readonly Ink[] = [
   { ink: '--color-accent', on: '--color-rule', use: 'graphic' },
   // The chosen tab's cap, on the background it rises from.
   { ink: '--color-accent-cap', on: '--color-background', use: 'graphic' },
+  // A glass layer's words, over each surface of the window it may float above.
+  ...SURFACES.flatMap((under) =>
+    ON_EVERY_SURFACE.map((ink): Ink => ({ ink, on: '--color-glass', under, use: 'text' })),
+  ),
+  // A band's head on glass, judged straight on each surface: the glass between only helps.
+  ...SURFACES.flatMap((under) =>
+    (['--color-text', '--color-muted'] as const).map(
+      (ink): Ink => ({ ink, on: '--color-glass-band', under, use: 'text' }),
+    ),
+  ),
 ]
 
 /** Every surface, on the one beneath it. */
@@ -100,10 +111,15 @@ export type StepFailure =
 
 export function inkFailures(theme: Schemes, pairs: readonly Ink[] = INK): InkFailure[] {
   return SCHEMES.flatMap((scheme) =>
-    pairs.flatMap(({ ink, on, use }) => {
-      const ratio = contrastRatio(colour(theme, scheme, ink), colour(theme, scheme, on))
+    pairs.flatMap(({ ink, on, use, under }) => {
+      const ground =
+        under === undefined
+          ? colour(theme, scheme, on)
+          : composite(colour(theme, scheme, on), colour(theme, scheme, under))
+      const ratio = contrastRatio(colour(theme, scheme, ink), ground)
       const needs = MIN_RATIO[use]
-      return ratio < needs ? [{ scheme, ink, on, ratio, needs }] : []
+      const where = under === undefined ? on : `${on} over ${under}`
+      return ratio < needs ? [{ scheme, ink, on: where, ratio, needs }] : []
     }),
   )
 }

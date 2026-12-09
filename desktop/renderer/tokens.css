@@ -69,7 +69,8 @@
   /* A button held down; the edge down a notice's side. */
   --shadow-pressed: inset 0 1px 2px rgb(0 0 0 / 0.22);
   --edge-error: inset 3px 0 0 var(--color-error);
-  --scrim: rgb(0 0 0 / 0.18);
+  /* Glass: what a layer floating over the window does to what shows through `--color-glass`. */
+  --glass-filter: blur(12px) saturate(1.8);
 
   /* Motion (DESIGN.md, "Motion"). Moves are short; washes and tints last. */
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -146,6 +147,8 @@
   --color-expenses-tint: #ede0e9;
   --color-income-tint: #dbe8e1;
   --color-accent-cap: #8f77c8;
+  --color-glass: #fafcff59;
+  --color-glass-band: #dbdee580;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -175,9 +178,20 @@
     --color-expenses-tint: #322739;
     --color-income-tint: #252e33;
     --color-accent-cap: #7a5da0;
+    --color-glass: #18182659;
+    --color-glass-band: #0a091680;
   }
 }
 /* End of the colours. */
+
+/* Reduced transparency: glass is the background, solid, with nothing showing through. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --color-glass: var(--color-background);
+    --color-glass-band: var(--color-band);
+    --glass-filter: none;
+  }
+}
 
 /* Focus is a 2px accent ring outside the control, on every control (DESIGN.md, "Parts"). */
 :focus-visible {

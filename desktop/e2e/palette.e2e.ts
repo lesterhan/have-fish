@@ -51,7 +51,7 @@ async function lunchOpenInReports(page: Page) {
 }
 
 describe('do anything from Ctrl+K', () => {
-  test('it opens over the dimmed window with every action, under headings, each with its keys', async () => {
+  test('it opens as glass over the window with every action, under headings, each with its keys', async () => {
     const { page, press } = await launch(aHome())
     await writeDown(page, '4.50', 'Coffee')
     await expect.poll(() => rows(page)).toHaveLength(1)
@@ -73,11 +73,13 @@ describe('do anything from Ctrl+K', () => {
     expect(all).toContain('Actions: Fix guessed rates G')
     expect(all).toContain('Go to: Settings Ctrl ,')
     expect(all).toContain('Settings: Follow the system')
-    // The window behind is blurred and dimmed.
-    const behind = await page
-      .locator(PALETTE)
-      .evaluate((panel) => getComputedStyle(panel, '::backdrop').backdropFilter)
-    expect(behind).toMatch(/blur/)
+    // The window behind is left as it is; the panel itself is the frosted glass.
+    const { behind, panel } = await page.locator(PALETTE).evaluate((el) => ({
+      behind: getComputedStyle(el, '::backdrop').backdropFilter,
+      panel: getComputedStyle(el).backdropFilter,
+    }))
+    expect(behind).toBe('none')
+    expect(panel).toMatch(/blur/)
   })
 
   test('typing lists the actions with those letters in order; Enter runs one and closes it', async () => {

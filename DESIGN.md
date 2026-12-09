@@ -133,7 +133,7 @@ taller than Compact's rows in Large.
   Ledger lists, as a cost's on the Currencies tab, opens nothing in place: a click or Enter shows
   it in the Ledger, selected as after an undo, with the cursor there. Pickers open under their
   field, and the palette opens near the top
-  of the window over a scrim.
+  of the window, as glass over a window left as it is.
 - **The ledger's columns** read left to right as what happened: From (a fifth of the list,
   120px to 240px, since an account's name is short), Amount (134px), To, then Description, To
   given a little more than Description. The list runs to the window's edges; only the header
@@ -157,13 +157,18 @@ lightness, light / dark:
 | Selected | 0.918 | 0.30 | The selected row, the active option |
 | Rule | 0.895 | 0.312 | The line under each row |
 
-- **Floating layers are opaque where you read from them** (the card, pickers, the date list, the
-  palette's panel, tooltips). Pickers, tooltips and the palette lift with a shadow from
+- **Floating layers are opaque where you read from them** (the card, pickers, the date list,
+  tooltips), and the palette is glass. Pickers, tooltips and the palette lift with a shadow from
   `tokens.css`; the card and the composer sit in the list and lift with an accent ring drawn
   inside their edge, so it never paints over a neighbour.
-- **Glass is where things pass under**: a band header rows scroll beneath is frosted, and the
-  palette's scrim blurs and dims the ledger. The contract checks ink on glass against the darkest
-  surface that can show through it. `prefers-reduced-transparency` makes it opaque.
+- **Glass is a layer the window shows through**, blurred: the palette, and any floating layer
+  that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
+  `--glass-filter` (a 12px blur, saturated), and the window behind it is left as it is, with no
+  scrim. On glass, rows draw no rule (the window's own show through), a band's head is tinted
+  darker (`--color-glass-band`, the sidebar at half) and blurs what scrolls under it, and a
+  group's first row fills only under its head. The contract checks ink on glass laid over every
+  surface it can float above. `prefers-reduced-transparency` makes it the solid background and
+  band, with no blur.
 - **Stepping back:** while the composer is open the list, its bands and its headings step back,
   and while a card is open the rest of the list does: grey and at half strength (`--step-back`),
   still sharp. Only the list steps back, not the window, so the title and the sidebar stay as
@@ -205,8 +210,8 @@ screen that needs it, not copied until a third copy forces it out.
 | `Money`, `Day` | An amount with its code when it isn't the home currency, or always where a balance says it; in a column, a slot for its code and a whole currency's cents held blank; a sign that reads without colour; a short date with the year quiet | Everywhere |
 | `Path` | The root's initial in a square tinted by kind of account, standing in for its word (`l cibc:visa`), and equity's `q`, since `e` is expenses'; a screen reader hears the word; colons kept and quiet; the last part at 500. A picker's trail spells the root out | Rows, chips, pickers, the trail, Accounts, Reports |
 | `Listbox` | Windowed, keyboard, active option; a tree's rows at their levels, open or closed; empty | The ledger, Accounts, Reports, pickers, the palette |
-| `Row` | Rest; hover a lighter step; selected in a focused list (tint, accent edge, its keys as `Hint`s at its end, the last cell cut short before them; a path's tag lifted onto the card colour so the tint doesn't wash it out); selected elsewhere (plain tint); being rewritten (●); landed where it lands (the selection tint and the accent edge, fading) | Every list |
-| `Band` | A day, or a root of accounts by its `Path`, with what its rows come to, saying its code on Accounts; frosted while rows pass under | The ledger, the batch, Accounts, Reports |
+| `Row` | Rest; hover a lighter step; selected in a focused list (tint, accent edge, its keys as `Hint`s at its end, the last cell cut short before them; a path's tag lifted onto the card colour so the tint doesn't wash it out); selected elsewhere (plain tint); being rewritten (●); landed where it lands (the selection tint and the accent edge, fading); on glass, no rule, and a band's row filled only under its band | Every list |
+| `Band` | A day, or a root of accounts by its `Path`, with what its rows come to, saying its code on Accounts; on glass, tinted darker and blurring the rows that pass under | The ledger, the batch, Accounts, Reports |
 | `Card` | Attached to its row and lifted with it: the list's full width, a space below the row above, radius 9px, the accent ring; a foot band for where it came from and the actions | The ledger, Reports' spends |
 | `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off. A text input is no box: the band behind its text over a 2px dotted line in the border's colour; focused, the line solid in the accent and heavier; refused, the line red, dotted or solid. A select keeps its box | Accounts' pane, Settings, the guessed rates' popover |
 | `Fold` | A question folded away, its summary a plain button with a chevron asking it; opened, the chevron turns and what answers it (a field, or words and buttons) unfolds under it in a `Well`, what holds it growing with it; closed again, it wasn't asked | Accounts' pane, `FetchRates` |
