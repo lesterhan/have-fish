@@ -27,6 +27,7 @@
       today={SCENE_TODAY}
       guessed={new Set(days.map(guessKey))}
       onclose={() => {}}
+      forgetTyping={() => {}}
     />
   {/if}
 </div>

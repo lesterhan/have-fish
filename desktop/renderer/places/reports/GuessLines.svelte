@@ -1,7 +1,6 @@
 <script lang="ts">
-  // The popover's guessed lines, each a GuessLine: what a fetch missed, a refused save, what a
-  // call filled, and the first field's cursor; a line Enter saved is handed back to the popover.
-  import { onMount } from 'svelte'
+  // The popover's guessed lines, each a GuessLine, only the open page's shown: what a fetch
+  // missed, a refused save and what a call filled stay with their line while it is hidden.
   import type { Guess, Missed } from '../../../shared/commands'
   import { missedWords } from '../../ledger/fetchRates'
   import { homeCurrency } from '../../home.svelte'
@@ -31,21 +30,16 @@
     saves: LineSaves
     /** A call of the popover's waits: Use it waits with it. */
     busy: boolean
-    /** A line Enter saved, while its field had the cursor. */
-    onentered: (key: string) => void
+    /** The key of the line whose page is open; null on the overview, which shows none. */
+    showing: string | null
+    /** After a save: the fields' own undo has nothing left to take back. */
+    forgetTyping: () => void
     /** Use it under a line: the older rate's days, for the popover to fetch. */
     onuse: (line: Guess, missed: readonly Missed[]) => void
   }
-  let { shown, saved, left, today, saves, busy, onentered, onuse }: Props = $props()
+  let { shown, saved, left, today, saves, busy, showing, forgetTyping, onuse }: Props = $props()
 
-  let list: HTMLUListElement | undefined
-
-  // The first field takes the cursor, so Enter writes without a click.
-  onMount(() => {
-    list?.querySelector<HTMLInputElement>('input')?.focus()
-  })
-
-  /** A line's rate saved by Enter, then handed back so the popover moves the cursor. */
+  /** A line's rate saved; while its field has the cursor, Undo then takes back the save. */
   async function saveLine(line: Guess, rate: string): Promise<void> {
     const key = guessKey(line)
     // A line the week no longer guesses may blur on its way out: it is gone, so nothing is sent.
@@ -53,11 +47,11 @@
     if (!(await saves.save(line, rate))) return
     // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
     if (document.activeElement?.id !== `guess-${key}`) return
-    onentered(key)
+    forgetTyping()
   }
 </script>
 
-<ul bind:this={list}>
+<ul hidden={showing === null}>
   {#if homeCurrency.code !== null}
     <!-- A guessed line is a rate into the home: with none, there is none to ask. -->
     {#each shown as line (guessKey(line))}
@@ -66,7 +60,7 @@
       {@const words = missed.length === 0 ? null : missedWords(missed, today)}
       {@const field = guessWords(line, homeCurrency.code, today)}
       {@const savedLine = saved.has(key)}
-      <li data-line={key}>
+      <li data-line={key} hidden={showing !== key}>
         <!-- A saved or filled line has no reason and no Use it; an older rate is a note. -->
         <GuessLine
           {key}
@@ -99,5 +93,10 @@
   li {
     display: grid;
     gap: var(--space-1);
+  }
+
+  ul[hidden],
+  li[hidden] {
+    display: none;
   }
 </style>

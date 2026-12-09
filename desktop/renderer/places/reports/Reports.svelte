@@ -37,8 +37,10 @@
     ledger: LedgerStore
     /** What a spend can do, shared with the others. */
     actions: SpendActions
+    /** After a save: the fields' own undo has nothing left to take back. */
+    forgetTyping: () => void
   }
-  let { hidden, ledger, actions }: Props = $props()
+  let { hidden, ledger, actions, forgetTyping }: Props = $props()
 
   let week = $state.raw<Week>(thisWeek(todayIn()))
   /** The week, the week before it for each row's comparison, and the week's spends. */
@@ -233,6 +235,7 @@
         today={todayIn()}
         guessed={guessedNow}
         onclose={closeFigure}
+        {forgetTyping}
       />
     {:else if rates?.kind === 'used'}
       <UsedRates
