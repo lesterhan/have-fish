@@ -304,6 +304,10 @@ export function missedOn(line: Guess, left: readonly Missed[] | null): Missed[] 
   return (left ?? []).filter((one) => guessKey(one) === key)
 }
 
+/** The line of `key` among `lines`, or null when none is. */
+export const lineOf = (lines: readonly Guess[], key: string): Guess | null =>
+  lines.find((line) => guessKey(line) === key) ?? null
+
 /** The days a try again asks: every guessed day at first, then only what missed. */
 export function daysToAsk(left: readonly Missed[] | null, days: readonly AskedDay[]): AskedDay[] {
   return left === null ? [...days] : left.map((one) => ({ date: one.date, currency: one.currency }))
