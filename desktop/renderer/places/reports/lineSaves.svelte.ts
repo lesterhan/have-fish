@@ -41,6 +41,10 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     get emptied(): Readonly<Record<string, number>> {
       return emptied
     },
+    /** The rate each line saved by typing held, by key: read here, never set here. */
+    get rates(): Readonly<Record<string, string>> {
+      return rates
+    },
     /** What the last fetch missed, each once, or null before one has answered. */
     get left(): Missed[] | null {
       return left
