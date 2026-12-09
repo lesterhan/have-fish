@@ -1,6 +1,6 @@
 <script lang="ts">
   // A line a day and currency, each saying what one of it is in home and where the rate came
-  // from: the sure rates a figure used, drawn by either popover.
+  // from: the sure rates a figure used, in the popover of a sure figure.
   import { homeCurrency } from '../../home.svelte'
   import { guessKey, type UsedLine, usedWords } from './report'
 
@@ -25,7 +25,7 @@
 </ul>
 
 <style>
-  /* In the read-only popover the list scrolls itself; in FixRates, .body scrolls it. */
+  /* The list scrolls itself, inside the popover's height. */
   ul {
     margin: 0;
     padding: var(--space-2);

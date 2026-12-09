@@ -36,6 +36,15 @@ export const reports = {
     /** Where a rate from what I paid came from. */
     cost: (currency: string) => `What my ${currency} cost me`,
   },
+  /** The cards of a guessed figure's popover: its title, and how each card's rate stands. */
+  cards: {
+    title: (home: string) => `Currency rates vs. ${home}`,
+    /** A card's icon, by its mark. */
+    icon: { missing: '?', borrowed: '⟷', mine: '✏️', estimate: '🌍', cost: '🧾' },
+    /** What a missing or a borrowed card's icon says; a sure one's says `used`'s words. */
+    missing: 'No rate',
+    borrowed: 'Borrowed',
+  },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {
     open: 'Fetch rates',

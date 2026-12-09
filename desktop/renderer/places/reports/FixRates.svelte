@@ -2,8 +2,8 @@
   // The lines an amount guessed, each a GuessLine in its Well: Enter or leaving a field saves its
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
   // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
-  // fills each line it wrote, and a line it missed keeps its reason. The sure rates the figure
-  // used follow the guessed lines, as a plain list.
+  // fills each line it wrote, and a line it missed keeps its reason. The cards come first: each
+  // line as fixed so far, then the sure rates the figure used.
   import { onDestroy, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
@@ -12,6 +12,7 @@
   import Button from '../../parts/Button.svelte'
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
+  import CardList from './CardList.svelte'
   import { dismiss } from './dismiss'
   import GuessLines from './GuessLines.svelte'
   import { focusLine, typedIn } from './lineField'
@@ -19,6 +20,7 @@
   import { rateCalls, type Send } from './rateCalls'
   import {
     allSaved,
+    cardsOf,
     type Fills,
     guessKey,
     nearestOf,
@@ -28,7 +30,6 @@
     type UsedLine,
     unsavedLines,
   } from './report'
-  import UsedList from './UsedList.svelte'
 
   type Props = {
     /** The lines the amount guessed: a day and currency once each. */
@@ -67,6 +68,9 @@
 
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(unsavedLines(lines, savedKeys)))
+
+  /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
+  const cards = $derived(cardsOf(lines, used, saves, guessed))
 
   /** The first line still asking, or Done when every line is saved, takes the cursor. */
   function focusFirstAsking(): void {
@@ -147,6 +151,7 @@
 >
   <Popover>
     <div class="body">
+      <CardList {cards} {today} />
       <GuessLines
         shown={lines}
         saved={savedKeys}
@@ -160,9 +165,6 @@
         }}
         onuse={calls.useOffer}
       />
-      {#if used.length > 0}
-        <UsedList lines={used} {today} />
-      {/if}
       <div class="foot">
         {#if allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>

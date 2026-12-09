@@ -183,8 +183,8 @@ export const guessedKeysOf = (spent: readonly ReportedSpend[]): Set<string> =>
 /** A sure rate's line in the popover that lists the rates a figure used. */
 export type UsedLine = Used & { mark: 'cost' | 'mine' | 'estimate' }
 
-/** A line a call filled: the rate it wrote, and the note under the field that says how. */
-export type Fill = { rate: string; note: string }
+/** A line a call filled: the rate it wrote, its note under the field, and its card's mark. */
+export type Fill = { rate: string; note: string; mark: 'mine' | 'estimate' }
 
 /** The lines a call filled, by key. */
 export type Fills = Readonly<Record<string, Fill>>
@@ -243,7 +243,9 @@ export function followGuessed(now: LinesNow, guessed: ReadonlySet<string>): Foll
       continue
     }
     reset.push(key)
-    kept[key] = isFill(one) ? one : { rate: now.rates[key] ?? '', note: copy.reports.guesses.saved }
+    kept[key] = isFill(one)
+      ? one
+      : { rate: now.rates[key] ?? '', note: copy.reports.guesses.saved, mark: 'mine' }
   }
   for (const [key, one] of Object.entries(now.kept)) {
     if (outcomes[key] !== undefined || kept[key] !== undefined) continue
@@ -268,7 +270,10 @@ export function fetchedFills(
   today: string,
 ): Fills {
   return Object.fromEntries(
-    rates.map((one) => [guessKey(one), { rate: one.rate, note: fetchedNote(one, how, today) }]),
+    rates.map((one) => [
+      guessKey(one),
+      { rate: one.rate, note: fetchedNote(one, how, today), mark: 'estimate' },
+    ]),
   )
 }
 
@@ -279,7 +284,12 @@ export function nearestFills(lines: readonly Guess[], today: string): Fills {
     lines.flatMap((line) =>
       line.from === null
         ? []
-        : [[guessKey(line), { rate: line.from.rate, note: savedFrom(day(line.from.date, today)) }]],
+        : [
+            [
+              guessKey(line),
+              { rate: line.from.rate, note: savedFrom(day(line.from.date, today)), mark: 'mine' },
+            ],
+          ],
     ),
   )
 }
@@ -404,6 +414,47 @@ export type FigureRates =
   | ({ kind: 'fix'; used: UsedLine[] } & Fixing)
   | { kind: 'used'; lines: UsedLine[] }
 
+/** How a card's rate stands: none, borrowed, or one of the sure marks. */
+export type CardMark = 'missing' | 'borrowed' | UsedLine['mark']
+
+/** One card of the popover: a day and currency, its mark, and its rate, null when missing. */
+export type RateCard = {
+  key: string
+  date: string
+  currency: string
+  mark: CardMark
+  rate: string | null
+}
+
+/** What a card was last fixed as here: its mark and its rate. */
+export type Fixed = Pick<RateCard, 'mark' | 'rate'>
+
+/** What a line's outcome fixes its card as: mine at the rate typed, a fill's own, else null. */
+export function fixedAs(one: LineOutcome | undefined, typed: string | undefined): Fixed | null {
+  if (one === 'saved') return { mark: 'mine', rate: typed ?? null }
+  return isFill(one) ? { mark: one.mark, rate: one.rate } : null
+}
+
+/** The popover's cards: each guessed line as fixed here, then each sure rate, in order. */
+export function cardsOf(
+  lines: readonly Guess[],
+  used: readonly UsedLine[],
+  now: Pick<LinesNow, 'outcomes' | 'rates'> & { fixed: Readonly<Record<string, Fixed>> },
+  guessed: ReadonlySet<string>,
+): RateCard[] {
+  const lineCards = lines.map((line): RateCard => {
+    const key = guessKey(line)
+    const at = { key, date: line.date, currency: line.currency }
+    const fixed =
+      fixedAs(now.outcomes[key], now.rates[key]) ??
+      (guessed.has(key) ? null : (now.fixed[key] ?? null))
+    if (fixed !== null) return { ...at, ...fixed }
+    if (line.from === null) return { ...at, mark: 'missing', rate: null }
+    return { ...at, mark: 'borrowed', rate: line.from.rate }
+  })
+  return [...lineCards, ...used.map((line) => ({ ...line, key: guessKey(line) }))]
+}
+
 /**
  * The popover a figure opens: its guesses and sure rates while it looks guessed, else the rates
  * it used.
@@ -421,6 +472,10 @@ export function ratesFor(
   return { kind: 'used', lines: usedFor(at, shown, before, rows) }
 }
 
+/** Where a sure rate came from, as the popovers word it. */
+const whereFrom = (mark: UsedLine['mark'], currency: string): string =>
+  mark === 'cost' ? copy.reports.used.cost(currency) : copy.reports.used[mark]
+
 /** A sure rate's line as the popover words it: what one of it is in home, and its source. */
 export function usedWords(
   line: UsedLine,
@@ -428,9 +483,20 @@ export function usedWords(
   today: string,
 ): { label: string; from: string } {
   const label = copy.reports.guesses.rate(line.currency, home, day(line.date, today))
-  const from =
-    line.mark === 'cost' ? copy.reports.used.cost(line.currency) : copy.reports.used[line.mark]
+  const from = whereFrom(line.mark, line.currency)
   return { label, from }
+}
+
+/** A card's icon, and what it says to a screen reader: missing, borrowed, or its source. */
+export function cardWords(card: RateCard): { icon: string; says: string } {
+  const icon = copy.reports.cards.icon[card.mark]
+  const says =
+    card.mark === 'missing'
+      ? copy.reports.cards.missing
+      : card.mark === 'borrowed'
+        ? copy.reports.cards.borrowed
+        : whereFrom(card.mark, card.currency)
+  return { icon, says }
 }
 
 /** A guessed line's label, and what its field holds until a rate is typed. */

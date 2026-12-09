@@ -151,6 +151,10 @@ const rateField = (popover: Locator, currency?: string): Locator =>
     ? popover.getByRole('textbox')
     : popover.getByRole('textbox', { name: asking(currency) })
 
+/** The button that writes every borrowed line at the figures the popover showed. */
+const nearestButton = (popover: Locator) =>
+  popover.getByRole('button', { name: copy.reports.guesses.nearest })
+
 /** The rate typed in the popover's field, or the field of `currency` on `on`, and Enter. */
 async function writeRate(popover: Locator, rate: string, currency?: string, on?: string) {
   const field =
@@ -218,6 +222,16 @@ const fieldsOf = (popover: Locator) =>
 /** Each of `found`'s texts, its white space read as one space. */
 const textsOf = (found: Locator) =>
   found.evaluateAll((all) => all.map((one) => (one.textContent ?? '').replace(/\s+/g, ' ').trim()))
+
+/** The popover's cards, each as its key, its mark and its rate, null when it shows none. */
+const cardsIn = (popover: Locator) =>
+  popover.locator('[data-card]').evaluateAll((all) =>
+    all.map((one) => ({
+      key: (one as HTMLElement).dataset.card,
+      mark: (one as HTMLElement).dataset.mark,
+      rate: one.querySelector('[data-rate]')?.textContent ?? null,
+    })),
+  )
 
 /** How `figure` is underlined: its line, its style and its colour, as painted. */
 const underlineOf = (figure: Locator) =>
@@ -1846,74 +1860,163 @@ describe('opening the rates a converted figure used', () => {
   })
 })
 
-describe('the sure rates in a guessed figure’s popover', () => {
-  /** The line last week's typed rate shows: what its rate is, the rate, and where it came from. */
-  const listedLine = () =>
-    `${copy.reports.guesses.rate('JPY', 'CAD', shownDay(daysAgo(7)))} 0.0092 ${copy.reports.used.mine}`
-
-  /** The change's popover: last week typed 0.0092, so this week guesses and last week is sure. */
-  async function aHalfSureChange(): Promise<Locator> {
-    const page = await aYenWeekAndTheOneBefore()
-    await writeAndClose(await openFigure(page, 'before'), '0.0092')
-    return openFigure(page, 'change')
-  }
-
-  test('the change lists last week’s typed rate under this week’s field', async () => {
-    const popover = await aHalfSureChange()
-
-    await expect
-      .poll(() => labelsOf(popover))
-      .toEqual([copy.reports.guesses.rate('JPY', 'CAD', shownDay(today()))])
-    await expect.poll(() => textsOf(popover.locator('[data-used]'))).toEqual([listedLine()])
-  })
-
-  test('the sure lines follow the field, and Fetch rates follows them', async () => {
-    const popover = await aHalfSureChange()
-
-    const last = await rateField(popover).last().elementHandle()
-    const order = await fetchSummary(popover).evaluate((summary, field) => {
-      const dialog = summary.closest('[role="dialog"]')
-      if (dialog === null) throw new Error('the Fetch rates summary is outside the popover')
-      const line = dialog.querySelector('[data-used]')
-      if (line === null) throw new Error('the sure line is gone')
-      const follows = (one: Node, other: Node) =>
-        (other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-      return { lineAfterField: follows(line, field), fetchAfterLine: follows(summary, line) }
-    }, last)
-
-    expect(order).toEqual({ lineAfterField: true, fetchAfterLine: true })
-  })
-
-  test('a rate typed in the field is saved, and the sure lines stay as at the click', async () => {
-    const popover = await aHalfSureChange()
-
-    await writeRate(popover, '0.0091')
-
-    await expect.poll(() => savedUnder(popover).count()).toBe(1)
-    // Saved shows as the write answers, before the report reads it: wait for it to catch up.
-    await expect
-      .poll(() =>
-        treeRow(popover.page(), 'Unsorted').locator('[data-cell=change] [data-guessed]').count(),
-      )
-      .toBe(0)
-    expect(await textsOf(popover.locator('[data-used]'))).toEqual([listedLine()])
-  })
-
-  test('a figure with only guesses draws no sure list', async () => {
+describe('the cards in a guessed figure’s popover', () => {
+  test('the popover is titled with the home it converts to', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
 
-    await expect.poll(() => rateField(popover).count()).toBe(1)
-    expect(await popover.locator('[data-used]').count()).toBe(0)
-    expect(await popover.getByRole('list').count()).toBe(1)
+    await expect
+      .poll(() => popover.getByRole('heading').innerText())
+      .toBe(copy.reports.cards.title('CAD'))
+  })
+
+  test('a missing line is one card, saying No rate', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'missing', rate: null }])
+    expect(await popover.getByRole('img', { name: copy.reports.cards.missing }).count()).toBe(1)
+  })
+
+  test('a missing currency is a card for each of its days', async () => {
+    const page = await aYenWeekAndTheOneBefore()
+    const popover = await openFigure(page, 'change')
+
+    await expect.poll(() => rateField(popover).count()).toBe(2)
+    const days = await popover
+      .locator('[data-line]')
+      .evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.line))
+    expect(days).toHaveLength(2)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual(days.map((key) => ({ key, mark: 'missing', rate: null })))
+  })
+
+  test('the cards come above the fields', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+
+    await expect.poll(() => cardsIn(popover)).toHaveLength(1)
+    const above = await popover.evaluate((dialog) => {
+      const cards = dialog.querySelectorAll('[data-card]')
+      const field = dialog.querySelector('input')
+      if (field === null || cards.length === 0) throw new Error('a card and a field are needed')
+      const last = cards[cards.length - 1]
+      return (last.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    })
+    expect(above).toBe(true)
+  })
+
+  test('a borrowed card comes before a sure one', async () => {
+    const page = await aBorrowedWeek()
+    const popover = await openFigure(page, 'change')
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0091' },
+        { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0091' },
+      ])
+  })
+
+  test('each card shows its currency, its day, its icon and its rate', async () => {
+    const page = await aBorrowedWeek()
+    const popover = await openFigure(page, 'change')
+
+    await expect
+      .poll(() => textsOf(popover.locator('[data-card]')))
+      .toEqual([
+        `JPY ${shownDay(today())} ${copy.reports.cards.icon.borrowed} 0.0091`,
+        `JPY ${shownDay(daysAgo(7))} ${copy.reports.cards.icon.mine} 0.0091`,
+      ])
+  })
+
+  test('a typed rate marks its card, and the other day stays as it opened', async () => {
+    const page = await aYenWeekAndTheOneBefore()
+    const popover = await openFigure(page, 'change')
+    await expect.poll(async () => (await cardsIn(popover)).length).toBe(2)
+
+    await writeRate(popover, '0.0095', 'JPY', daysAgo(7))
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0095' },
+        { key: `${today()}-JPY`, mark: 'missing', rate: null },
+      ])
+  })
+
+  test('Use nearest marks the cards it fills, and leaves a missing one', async () => {
+    const page = await aBorrowedWeek('0.0091', [today()])
+    const popover = await openFigure(page, 'shown')
+    await expect.poll(async () => (await cardsIn(popover)).length).toBe(2)
+    const opened = await cardsIn(popover)
+
+    await nearestButton(popover).click()
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual(
+        opened.map((card) =>
+          card.key === `${today()}-JPY` ? { ...card, mark: 'mine', rate: '0.0091' } : card,
+        ),
+      )
+  })
+
+  test('an undo takes a typed card back to missing, and a redo marks it', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    await page.keyboard.press('Control+z')
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'missing', rate: null }])
+
+    await page.keyboard.press('Control+Shift+z')
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
+  })
+
+  test('a card typed over stays fixed until an undo', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    const field = rateField(popover)
+    await field.press('End')
+    await field.pressSequentially('5')
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
+
+    await field.fill('')
+    await field.press('Tab')
+    await expect.poll(() => focusedId(page)).not.toBe(`guess-${today()}-JPY`)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
+
+    await page.keyboard.press('Control+z')
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'missing', rate: null }])
+
+    await page.keyboard.press('Control+Shift+z')
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
   })
 })
 
 describe('using the nearest rates in Reports', () => {
-  /** The button that writes every borrowed line at the figures the popover showed. */
-  const nearestButton = (popover: Locator) =>
-    popover.getByRole('button', { name: copy.reports.guesses.nearest })
-
   /** What the Unsorted row's shown cell reads. */
   const shownText = (page: Page) =>
     treeRow(page, 'Unsorted').locator('[data-cell=shown]').innerText()
@@ -2388,6 +2491,28 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect
       .poll(() => descriptionOf(dayField(popover, 'JPY', today())))
       .toBe(copy.reports.guesses.fetched)
+  })
+
+  test('a fetch marks both days of a currency its estimate', async () => {
+    const { popover } = await fetchedOverTwoDays()
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${daysAgo(7)}-JPY`, mark: 'estimate', rate: '0.0091' },
+        { key: `${today()}-JPY`, mark: 'estimate', rate: '0.0091' },
+      ])
+  })
+
+  test('a fetch’s missed day stays, and the day that came is an estimate', async () => {
+    const { popover } = await fetchedOverTwoDays({ JPY: { start: daysAgo(3) } })
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${daysAgo(7)}-JPY`, mark: 'missing', rate: null },
+        { key: `${today()}-JPY`, mark: 'estimate', rate: '0.0091' },
+      ])
   })
 
   test('a line the nearest button filled keeps its note through a fetch', async () => {
