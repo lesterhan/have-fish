@@ -426,32 +426,33 @@ export type RateCard = {
   rate: string | null
 }
 
-/**
- * The popover's cards: each guessed line as saved here, then each sure rate, in order.
- */
+/** What a card was last fixed as here: its mark and its rate. */
+export type Fixed = Pick<RateCard, 'mark' | 'rate'>
+
+/** What a line's outcome fixes its card as: mine at the rate typed, a fill's own, else null. */
+export function fixedAs(one: LineOutcome | undefined, typed: string | undefined): Fixed | null {
+  if (one === 'saved') return { mark: 'mine', rate: typed ?? null }
+  return isFill(one) ? { mark: one.mark, rate: one.rate } : null
+}
+
+/** The popover's cards: each guessed line as fixed here, then each sure rate, in order. */
 export function cardsOf(
   lines: readonly Guess[],
   used: readonly UsedLine[],
-  now: Pick<LinesNow, 'outcomes' | 'rates'>,
+  now: Pick<LinesNow, 'outcomes' | 'rates'> & { fixed: Readonly<Record<string, Fixed>> },
+  guessed: ReadonlySet<string>,
 ): RateCard[] {
-  const guessed = lines.map((line): RateCard => {
+  const lineCards = lines.map((line): RateCard => {
     const key = guessKey(line)
-    const one = now.outcomes[key]
-    if (one === 'saved')
-      return {
-        key,
-        date: line.date,
-        currency: line.currency,
-        mark: 'mine',
-        rate: now.rates[key] ?? null,
-      }
-    if (isFill(one))
-      return { key, date: line.date, currency: line.currency, mark: one.mark, rate: one.rate }
-    if (line.from === null)
-      return { key, date: line.date, currency: line.currency, mark: 'missing', rate: null }
-    return { key, date: line.date, currency: line.currency, mark: 'borrowed', rate: line.from.rate }
+    const at = { key, date: line.date, currency: line.currency }
+    const fixed =
+      fixedAs(now.outcomes[key], now.rates[key]) ??
+      (guessed.has(key) ? null : (now.fixed[key] ?? null))
+    if (fixed !== null) return { ...at, ...fixed }
+    if (line.from === null) return { ...at, mark: 'missing', rate: null }
+    return { ...at, mark: 'borrowed', rate: line.from.rate }
   })
-  return [...guessed, ...used.map((line) => ({ ...line, key: guessKey(line) }))]
+  return [...lineCards, ...used.map((line) => ({ ...line, key: guessKey(line) }))]
 }
 
 /**

@@ -6,6 +6,8 @@ import { wordsFor } from '../../ledger/refusals'
 import {
   type Fill,
   type Fills,
+  type Fixed,
+  fixedAs,
   followGuessed,
   guessKey,
   type LineOutcome,
@@ -21,6 +23,8 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
   let rates = $state<Record<string, string>>({})
   /** How many times an undo took each line back: a line's field empties when it rises. */
   let emptied = $state<Record<string, number>>({})
+  /** What each line was fixed as before it was typed over: its card keeps it until an undo. */
+  let fixed = $state<Record<string, Fixed>>({})
   /** Every day the last fetch missed, each once, or null before one has answered. */
   let left = $state<Missed[] | null>(null)
   let queue: Promise<void> = Promise.resolve()
@@ -44,6 +48,10 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     /** The rate each line saved by typing held, by key: read here, never set here. */
     get rates(): Readonly<Record<string, string>> {
       return rates
+    },
+    /** What each line was fixed as before it was typed over, by key: read here, never set here. */
+    get fixed(): Readonly<Record<string, Fixed>> {
+      return fixed
     },
     /** What the last fetch missed, each once, or null before one has answered. */
     get left(): Missed[] | null {
@@ -71,10 +79,15 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
       })
       return saved
     },
-    /** A line typed over: its note, its refusal and what an undo kept go, so a redo leaves it. */
+    /**
+     * A line typed over: its note, its refusal and what an undo kept go, so a redo leaves it.
+     * What it was fixed as stays, for its card.
+     */
     edit(key: string): void {
       const now = outcomes[key]
       if (now !== undefined && now !== 'sending') {
+        const was = fixedAs(now, rates[key])
+        if (was !== null) fixed = { ...fixed, [key]: was }
         outcomes = Object.fromEntries(Object.entries(outcomes).filter(([at]) => at !== key))
       }
       if (kept[key] !== undefined) {

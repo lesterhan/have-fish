@@ -3,7 +3,7 @@
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
   // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
   // fills each line it wrote, and a line it missed keeps its reason. The cards come first: each
-  // line as saved so far, then the sure rates the figure used.
+  // line as fixed so far, then the sure rates the figure used.
   import { onDestroy, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
@@ -69,8 +69,8 @@
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
   const nearest = $derived(nearestOf(unsavedLines(lines, savedKeys)))
 
-  /** The cards: the lines as saved here so far, then the sure rates, in the order they opened. */
-  const cards = $derived(cardsOf(lines, used, saves))
+  /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
+  const cards = $derived(cardsOf(lines, used, saves, guessed))
 
   /** The first line still asking, or Done when every line is saved, takes the cursor. */
   function focusFirstAsking(): void {

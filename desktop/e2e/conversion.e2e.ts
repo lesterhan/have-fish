@@ -1884,11 +1884,14 @@ describe('the cards in a guessed figure’s popover', () => {
     const page = await aYenWeekAndTheOneBefore()
     const popover = await openFigure(page, 'change')
 
+    await expect.poll(() => rateField(popover).count()).toBe(2)
     const days = await popover
       .locator('[data-line]')
       .evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.line))
     expect(days).toHaveLength(2)
-    await expect.poll(async () => (await cardsIn(popover)).map((card) => card.key)).toEqual(days)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual(days.map((key) => ({ key, mark: 'missing', rate: null })))
   })
 
   test('the cards come above the fields', async () => {
@@ -1915,6 +1918,18 @@ describe('the cards in a guessed figure’s popover', () => {
       .toEqual([
         { key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0091' },
         { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0091' },
+      ])
+  })
+
+  test('each card shows its currency, its day, its icon and its rate', async () => {
+    const page = await aBorrowedWeek()
+    const popover = await openFigure(page, 'change')
+
+    await expect
+      .poll(() => textsOf(popover.locator('[data-card]')))
+      .toEqual([
+        `JPY ${shownDay(today())} ${copy.reports.cards.icon.borrowed} 0.0091`,
+        `JPY ${shownDay(daysAgo(7))} ${copy.reports.cards.icon.mine} 0.0091`,
       ])
   })
 
@@ -1956,6 +1971,38 @@ describe('the cards in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
     await writeRate(popover, '0.0091')
     await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    await page.keyboard.press('Control+z')
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'missing', rate: null }])
+
+    await page.keyboard.press('Control+Shift+z')
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
+  })
+
+  test('a card typed over stays fixed until an undo', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await writeRate(popover, '0.0091')
+    await expect.poll(() => savedUnder(popover).count()).toBe(1)
+
+    const field = rateField(popover)
+    await field.press('End')
+    await field.pressSequentially('5')
+    await expect.poll(() => savedUnder(popover).count()).toBe(0)
+    expect(await cardsIn(popover)).toEqual([
+      { key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' },
+    ])
+
+    await field.fill('')
+    await field.press('Tab')
+    await expect.poll(() => focusedId(page)).not.toBe(`guess-${today()}-JPY`)
+    expect(await cardsIn(popover)).toEqual([
+      { key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' },
+    ])
 
     await page.keyboard.press('Control+z')
     await expect
