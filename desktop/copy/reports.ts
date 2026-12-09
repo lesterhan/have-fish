@@ -10,7 +10,7 @@ export const reports = {
       day === null
         ? `Rate of 1 ${currency} in ${home}:`
         : `Rate of 1 ${currency} in ${home}, on ${day}:`,
-    /** A line whose money came for free, with no rate on any day: the day it came. */
+    /** A line for money I didn't buy: its day is the day the money came. */
     came: (currency: string, home: string, day: string) =>
       `Rate of 1 ${currency} in ${home}, on ${day}, the day this ${currency} came:`,
     /** In the field until a rate is typed: the rate the amount used, or that there is none. */

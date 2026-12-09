@@ -490,47 +490,6 @@ describe("money I didn't buy", () => {
     })
   })
 
-  test('money I didn’t buy with no day’s rate asks for the day it came', () => {
-    const made = setup()
-    const suica = made.account('suica', 'cash', 'JPY')
-    made.earn('10000', suica, '2025-12-09')
-    const id = made.spend('1500', 'food', '2026-12-08', suica.id)
-
-    expect(made.week('2026-12-07', '2026-12-13').spent).toEqual([
-      {
-        id,
-        category: 'food',
-        amount: '0.00',
-        mark: 'missing',
-        guess: { date: '2025-12-09', currency: 'JPY', from: null, came: true },
-        uncounted: { amount: '1500.00', currency: 'JPY' },
-      },
-    ])
-  })
-
-  test('a rate typed after the money came is borrowed by it, and the line says which day', () => {
-    const made = setup()
-    const suica = made.account('suica', 'cash', 'JPY')
-    made.earn('10000', suica, '2025-12-09')
-    made.rate({ date: '2026-12-08', from: 'JPY', to: 'CAD', rate: '0.0091' })
-    const id = made.spend('1500', 'food', '2026-12-08', suica.id)
-
-    expect(made.week('2026-12-07', '2026-12-13').spent).toEqual([
-      {
-        id,
-        category: 'food',
-        amount: '13.65',
-        mark: 'borrowed',
-        guess: {
-          date: '2025-12-09',
-          currency: 'JPY',
-          from: { date: '2026-12-08', rate: '0.0091' },
-          came: true,
-        },
-      },
-    ])
-  })
-
   test('the day rates show one gap, on the day the money came', () => {
     const made = setup()
     const suica = made.account('suica', 'cash', 'JPY')

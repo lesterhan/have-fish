@@ -3063,9 +3063,6 @@ describe('a rate into the home currency I chose', () => {
 })
 
 describe('free yen, whose rate must be the day it came', () => {
-  /** The picker of From's paths, as income.e2e opens it. */
-  const OFFERED = `${WRITE} [role=listbox][aria-label="Your accounts and income"]`
-
   /** A week whose yen came free thirty days back, and 1,500 of it spent today. */
   async function aFreeYenWeek(): Promise<Page> {
     const { page } = await launch(aHome())
@@ -3074,15 +3071,9 @@ describe('free yen, whose rate must be the day it came', () => {
     await page.fill(AMOUNT, '10000 jpy')
     await page.fill(`${WRITE} input[name=description]`, 'Gift')
     await pickPath(page, `${WRITE} input[name=to]`, 'suica')
+    await pickPath(page, `${WRITE} input[name=from]`, 'gifts')
     await page.fill(`${WRITE} input[name=date]`, daysAgo(30))
-    const from = page.locator(`${WRITE} input[name=from]`)
-    await from.focus()
-    await page.keyboard.press('ControlOrMeta+A')
-    await page.keyboard.press('Backspace')
-    if (!(await page.isVisible(OFFERED))) await from.press('ArrowDown')
-    await page.keyboard.type('gifts')
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Enter')
+    await page.press(AMOUNT, 'Enter')
     await page.keyboard.press('Escape')
     await page.waitForSelector(WRITE, { state: 'detached' })
     await expect.poll(() => rows(page)).toHaveLength(1)
@@ -3114,9 +3105,7 @@ describe('free yen, whose rate must be the day it came', () => {
     const page = await aFreeYenWeek()
     const popover = await openFigure(page, 'shown')
 
-    await writeRate(popover, '0.0091')
-    await page.keyboard.press('Escape')
-    await expect.poll(() => popover.count()).toBe(0)
+    await writeAndClose(popover, '0.0091')
 
     const shown = treeRow(page, 'Unsorted').locator('[data-cell=shown]')
     await expect.poll(() => shown.locator('[data-guessed]').count()).toBe(0)

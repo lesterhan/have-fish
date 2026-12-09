@@ -475,7 +475,7 @@ function apply(move: Move, running: Map<string, Running>, date: string): Landed 
       const taken = Math.min(move.out, from.known)
       from.known -= taken
       from.unknown -= move.out - taken
-      settle(from)
+      endUnpriced(from)
       const bought = Number(half(BigInt(move.into) * BigInt(taken), BigInt(move.out)))
       const rate = from.rate
       const to = runningOf(running, move.to)
@@ -586,7 +586,7 @@ function worthGone(figures: Running): boolean {
 }
 
 /** Money of unknown cost all gone, so no arrival waits on a rate. */
-function settle(figures: Running): void {
+function endUnpriced(figures: Running): void {
   if (figures.unknown <= 0) figures.unpriced = null
 }
 
@@ -597,7 +597,7 @@ function depart(running: Map<string, Running>, currency: string, cents: number):
   const taken = Math.min(cents, figures.known)
   figures.known -= taken
   figures.unknown -= cents - taken
-  settle(figures)
+  endUnpriced(figures)
 }
 
 /** The currency's figures, started empty the first time it moves. */
