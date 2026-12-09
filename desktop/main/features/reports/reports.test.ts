@@ -474,7 +474,7 @@ describe("money I didn't buy", () => {
     })
   })
 
-  test('with no rate on any day the spend is missing, as before', () => {
+  test('with no rate on any day the spend is missing, and names the day the money came', () => {
     const made = setup()
     const purse = made.account('purse', 'cash', 'EUR')
     made.earn('100', purse, '2026-11-02')
