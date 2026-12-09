@@ -5,6 +5,7 @@ import { copy } from '../../../copy'
 import type {
   Bridge,
   CommandName,
+  Guess,
   ListedTransaction,
   Missed,
   ReportedSpend,
@@ -726,9 +727,8 @@ describe('cardsOf', () => {
     currency: string,
     from: { date: string; rate: string } | null = null,
   ) => ({ date, currency, from })
-  /** The popover as it opens: nothing fixed, the week still guessing each line. */
-  const open = (lines: readonly { date: string; currency: string }[]) =>
-    new Set(lines.map(guessKey))
+  /** The week still guessing each line, as when the popover opens. */
+  const keys = (...lines: Guess[]) => new Set(lines.map(guessKey))
   const now = (
     outcomes: Readonly<Record<string, LineOutcome>> = {},
     rates: Readonly<Record<string, string>> = {},
@@ -738,7 +738,7 @@ describe('cardsOf', () => {
   test('a missing line is a card with no rate', () => {
     const lines = [line(DAY, 'JPY')]
 
-    expect(cardsOf(lines, [], now(), open(lines))).toEqual([
+    expect(cardsOf(lines, [], now(), keys(...lines))).toEqual([
       { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'missing', rate: null },
     ])
   })
@@ -746,7 +746,7 @@ describe('cardsOf', () => {
   test('a borrowed line’s card is at the rate it borrowed', () => {
     const lines = [line(DAY, 'JPY', BORROWED)]
 
-    expect(cardsOf(lines, [], now(), open(lines))).toEqual([
+    expect(cardsOf(lines, [], now(), keys(...lines))).toEqual([
       { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'borrowed', rate: '0.0091' },
     ])
   })
@@ -759,7 +759,7 @@ describe('cardsOf', () => {
         lines,
         [],
         now({ '2026-10-25-JPY': 'saved' }, { '2026-10-25-JPY': '0.0095' }),
-        open(lines),
+        keys(...lines),
       ),
     ).toEqual([{ key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0095' }])
   })
@@ -772,7 +772,7 @@ describe('cardsOf', () => {
         lines,
         [],
         now({ '2026-10-25-JPY': { rate: '0.0092', note: 'Fetched ✓', mark: 'estimate' } }),
-        open(lines),
+        keys(...lines),
       ),
     ).toEqual([
       { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'estimate', rate: '0.0092' },
@@ -793,7 +793,7 @@ describe('cardsOf', () => {
             mark: 'mine',
           },
         }),
-        open(lines),
+        keys(...lines),
       ),
     ).toEqual([{ key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0091' }])
   })
@@ -808,9 +808,11 @@ describe('cardsOf', () => {
       rate: '0.0091',
     }
 
-    expect(cardsOf(lines, [], now({ '2026-10-25-JPY': 'sending' }), open(lines))).toEqual([opened])
+    expect(cardsOf(lines, [], now({ '2026-10-25-JPY': 'sending' }), keys(...lines))).toEqual([
+      opened,
+    ])
     expect(
-      cardsOf(lines, [], now({ '2026-10-25-JPY': { refused: 'Not a rate' } }), open(lines)),
+      cardsOf(lines, [], now({ '2026-10-25-JPY': { refused: 'Not a rate' } }), keys(...lines)),
     ).toEqual([opened])
   })
 
@@ -827,9 +829,22 @@ describe('cardsOf', () => {
     const lines = [line(DAY, 'JPY', BORROWED)]
     const fixed = { '2026-10-25-JPY': { mark: 'mine' as const, rate: '0.0095' } }
 
-    expect(cardsOf(lines, [], now({}, {}, fixed), open(lines))).toEqual([
+    expect(cardsOf(lines, [], now({}, {}, fixed), keys(...lines))).toEqual([
       { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'borrowed', rate: '0.0091' },
     ])
+  })
+
+  test('a new save over a fixed card leaves it as it was fixed until the save lands', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+    const fixed = { '2026-10-25-JPY': { mark: 'mine' as const, rate: '0.0095' } }
+    const cards = (outcome: LineOutcome) =>
+      cardsOf(lines, [], now({ '2026-10-25-JPY': outcome }, {}, fixed), new Set())
+    const asFixed = [
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0095' },
+    ]
+
+    expect(cards('sending')).toEqual(asFixed)
+    expect(cards({ refused: 'Not a rate' })).toEqual(asFixed)
   })
 
   test('the lines in their order, then the sure rates, unsorted', () => {
@@ -841,7 +856,7 @@ describe('cardsOf', () => {
       lines,
       [{ date: '2026-10-20', currency: 'JPY', rate: '0.0090', mark: 'mine' }],
       now(),
-      open(lines),
+      keys(...lines),
     )
 
     expect(cards.map((card) => card.key)).toEqual([
@@ -893,6 +908,7 @@ describe('cardWords', () => {
     ])
   })
 })
+
 describe('guessKey', () => {
   test('a day and currency named', () => {
     expect(guessKey({ date: '2026-11-05', currency: 'GBP' })).toBe('2026-11-05-GBP')

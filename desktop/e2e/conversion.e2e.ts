@@ -1993,16 +1993,16 @@ describe('the cards in a guessed figure’s popover', () => {
     await field.press('End')
     await field.pressSequentially('5')
     await expect.poll(() => savedUnder(popover).count()).toBe(0)
-    expect(await cardsIn(popover)).toEqual([
-      { key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' },
-    ])
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
 
     await field.fill('')
     await field.press('Tab')
     await expect.poll(() => focusedId(page)).not.toBe(`guess-${today()}-JPY`)
-    expect(await cardsIn(popover)).toEqual([
-      { key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' },
-    ])
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
 
     await page.keyboard.press('Control+z')
     await expect
