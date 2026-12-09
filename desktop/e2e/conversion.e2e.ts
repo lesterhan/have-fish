@@ -145,7 +145,7 @@ async function openFigure(page: Page, cell: string): Promise<Locator> {
   return guesses(page)
 }
 
-/** The popover's rate field of `currency`, or every one when left out. */
+/** The popover's rate fields of `currency`, or every one when left out. */
 const rateField = (popover: Locator, currency?: string): Locator =>
   currency === undefined
     ? popover.getByRole('textbox')
@@ -173,7 +173,7 @@ const savedUnder = (popover: Locator, currency?: string): Locator => {
   return lines.filter({ has: field }).getByText(copy.reports.guesses.saved)
 }
 
-/** A line's field by its currency and day: a missing currency a fill split has one a day. */
+/** A line's field by its currency and day: a missing currency has one a day. */
 const dayField = (popover: Locator, currency: string, on: string) =>
   popover.getByRole('textbox', {
     name: copy.reports.guesses.rate(currency, 'CAD', shownDay(on)),
@@ -1870,17 +1870,17 @@ describe('the sure rates in a guessed figure’s popover', () => {
   test('the sure lines follow the field, and Fetch rates follows them', async () => {
     const popover = await aHalfSureChange()
 
-    const order = await fetchSummary(popover).evaluate((summary) => {
-      const dialog = summary.closest('[role="dialog"]')
-      if (dialog === null) throw new Error('the Fetch rates summary is outside the popover')
-      const line = dialog.querySelector('[data-used]')
-      const fields = dialog.querySelectorAll('input')
-      const last = fields[fields.length - 1]
-      if (line === null || last === undefined) throw new Error('the sure line or its field is gone')
-      const follows = (one: Node, other: Node) =>
-        (other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-      return { lineAfterField: follows(line, last), fetchAfterLine: follows(summary, line) }
-    })
+    const order = await rateField(popover)
+      .last()
+      .evaluate((field) => {
+        const dialog = field.closest('[role="dialog"]')
+        const line = dialog?.querySelector('[data-used]') ?? null
+        const summary = dialog?.querySelector('summary') ?? null
+        if (line === null || summary === null) throw new Error('the sure line or Fetch is gone')
+        const follows = (one: Node, other: Node) =>
+          (other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        return { lineAfterField: follows(line, field), fetchAfterLine: follows(summary, line) }
+      })
 
     expect(order).toEqual({ lineAfterField: true, fetchAfterLine: true })
   })
@@ -1989,7 +1989,9 @@ describe('using the nearest rates in Reports', () => {
   test('the button writes the figures the label showed, not the borrowed day’s whole rate', async () => {
     const page = await aBorrowedWeek('0.0091234')
     const popover = await openFigure(page, 'shown')
-    await expect.poll(() => popover.getByPlaceholder(/^0\.009123 \(/).count()).toBe(1)
+    await expect
+      .poll(async () => (await fieldsOf(popover)).filter(({ hint }) => /^0\.009123 \(/.test(hint)))
+      .toHaveLength(1)
 
     await nearestButton(popover).click()
 
@@ -2361,7 +2363,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       ])
   })
 
-  test('each day of a split line says Fetched ✓ under its own field', async () => {
+  test('each missing day says Fetched ✓ under its own field', async () => {
     const { popover } = await fetchedOverTwoDays()
 
     await expect

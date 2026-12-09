@@ -3,7 +3,7 @@
   // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
   // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
   // fills each line it wrote, and a line it missed keeps its reason. The sure rates the figure
-  // used follow the guessed lines, as a plain list; the cursor stays in the lines it saves.
+  // used follow the guessed lines, as a plain list.
   import { onDestroy, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
@@ -57,9 +57,6 @@
 
   const savedKeys = $derived(savedKeysOf(saves.outcomes))
 
-  /** The lines shown: each as guessed, a day and currency once. */
-  const shown = $derived(lines)
-
   // Track only guessed: follow writes the state it reads, and the layer lands after this runs.
   $effect(() => {
     const now = guessed
@@ -69,11 +66,11 @@
   })
 
   /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
-  const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
+  const nearest = $derived(nearestOf(unsavedLines(lines, savedKeys)))
 
   /** The first line still asking, or Done when every line is saved, takes the cursor. */
   function focusFirstAsking(): void {
-    const [first] = unsavedLines(shown, savedKeys)
+    const [first] = unsavedLines(lines, savedKeys)
     focusLine(layer, first === undefined ? null : guessKey(first))
   }
 
@@ -90,12 +87,6 @@
     await tick()
     if (layer?.contains(document.activeElement) === true) return
     focusFirstAsking()
-  }
-
-  /** A line Enter saved: once the save has landed, the next line still asking takes the cursor. */
-  async function entered(key: string): Promise<void> {
-    await tick()
-    focusLine(layer, nextAsking(shown, savedKeys, key))
   }
 
   /** A Send whose refusals land where `refused` puts them, the Fetch then taking the cursor. */
@@ -126,7 +117,7 @@
   const send = sender((key, words) => saves.refuse(key, words))
 
   const calls = rateCalls(window.haveFish, {
-    shown: () => shown,
+    shown: () => lines,
     saved: () => savedKeys,
     days: () => days,
     today: () => today,
@@ -140,7 +131,7 @@
 
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
-    for (const line of shown) void saves.save(line, typedIn(guessKey(line)))
+    for (const line of lines) void saves.save(line, typedIn(guessKey(line)))
     onclose(back)
   }
 </script>
@@ -157,20 +148,23 @@
   <Popover>
     <div class="body">
       <GuessLines
-        {shown}
+        shown={lines}
         saved={savedKeys}
         left={saves.left}
         {today}
         {saves}
         busy={saving}
-        onentered={entered}
+        onentered={async (key) => {
+          await tick()
+          focusLine(layer, nextAsking(lines, savedKeys, key))
+        }}
         onuse={calls.useOffer}
       />
       {#if used.length > 0}
         <UsedList lines={used} {today} />
       {/if}
       <div class="foot">
-        {#if allSaved(shown, savedKeys)}
+        {#if allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
         {:else}
           <FetchRates bind:this={fetcher} busy={saving} onfetch={calls.fetchOnce} />

@@ -70,7 +70,7 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     )
   }
 
-  /** Use it under a line: the last rate before its days, fetched as the service published it. */
+  /** Use it under a line: the last rate before its day, fetched as the service published it. */
   async function useOffer(line: Guess, missed: readonly Missed[]): Promise<void> {
     const offered = offerOf(missed)
     if (offered.length === 0) return
