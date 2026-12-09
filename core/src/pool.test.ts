@@ -52,7 +52,7 @@ const stubWorth =
   (currency, date) =>
     named[`${currency} ${date}`] ?? null
 
-/** 1.45 of `currency` on `date`, typed for its own day: an arrival's rate of its own. */
+/** 1.45 for one `currency` on `date`, typed for its own day: an arrival's rate of its own. */
 const typedOn = (date: string, currency = 'EUR'): WorthOn =>
   stubWorth({ [`${currency} ${date}`]: { rate: { num: 29n, den: 20n }, day: date } })
 
