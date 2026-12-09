@@ -209,7 +209,7 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'reports/rates-not-fetched',
-    about: 'A fetch that missed every day: a card’s page saying not fetched',
+    about: "A fetch that missed every day: a card's page saying not fetched",
     fixture: 'empty',
     stand: 'rates',
     rates: { on: true, fetch: 'RATES_NOT_FETCHED' },
@@ -225,7 +225,7 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'reports/rates-none',
-    about: 'A fetch that missed every day: a card’s page saying none published, and none before',
+    about: "A fetch that missed every day: a card's page saying none published, and none before",
     fixture: 'empty',
     stand: 'rates',
     rates: { on: true, fetch: 'none' },

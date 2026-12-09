@@ -11,12 +11,12 @@ export function typedIn(key: string): string {
 }
 
 /** The cursor on a line's field, by its key. */
-export function focusLine(key: string): void {
+function focusLine(key: string): void {
   document.getElementById(`guess-${key}`)?.focus()
 }
 
 /** The cursor on the card of `key`, or on Done in `dialog` when `key` is null. */
-export function focusCard(dialog: HTMLElement | undefined, key: string | null): void {
+function focusCard(dialog: HTMLElement | undefined, key: string | null): void {
   const at = key === null ? '[data-done]' : `[data-card="${key}"] button`
   dialog?.querySelector<HTMLElement>(at)?.focus()
 }
