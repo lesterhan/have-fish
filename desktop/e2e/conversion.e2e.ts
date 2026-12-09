@@ -1870,17 +1870,16 @@ describe('the sure rates in a guessed figure’s popover', () => {
   test('the sure lines follow the field, and Fetch rates follows them', async () => {
     const popover = await aHalfSureChange()
 
-    const order = await rateField(popover)
-      .last()
-      .evaluate((field) => {
-        const dialog = field.closest('[role="dialog"]')
-        const line = dialog?.querySelector('[data-used]') ?? null
-        const summary = dialog?.querySelector('summary') ?? null
-        if (line === null || summary === null) throw new Error('the sure line or Fetch is gone')
-        const follows = (one: Node, other: Node) =>
-          (other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-        return { lineAfterField: follows(line, field), fetchAfterLine: follows(summary, line) }
-      })
+    const last = await rateField(popover).last().elementHandle()
+    const order = await fetchSummary(popover).evaluate((summary, field) => {
+      const dialog = summary.closest('[role="dialog"]')
+      if (dialog === null) throw new Error('the Fetch rates summary is outside the popover')
+      const line = dialog.querySelector('[data-used]')
+      if (line === null) throw new Error('the sure line is gone')
+      const follows = (one: Node, other: Node) =>
+        (other.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      return { lineAfterField: follows(line, field), fetchAfterLine: follows(summary, line) }
+    }, last)
 
     expect(order).toEqual({ lineAfterField: true, fetchAfterLine: true })
   })
