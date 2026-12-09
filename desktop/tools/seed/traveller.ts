@@ -19,6 +19,7 @@ const GBP_CASH = cash('GBP')
 const GBP_CARD = 'liabilities:card:gbp'
 const MXN_CARD = 'liabilities:card:mxn'
 const HRK_CASH = cash('HRK')
+const HRK_CARD = 'liabilities:card:hrk'
 const NTD_CASH = cash('NTD')
 
 /** Each account, its kind and currency, and what it started with: null for nothing. */
@@ -34,7 +35,9 @@ const ACCOUNTS: [path: string, kind: AccountKind, currency: string, start: numbe
   [GBP_CARD, 'card', 'GBP', null],
   // MXN is spent on a card and never held, so the pool has no rate for it: Reports reads the book.
   [MXN_CARD, 'card', 'MXN', null],
-  [HRK_CASH, 'cash', 'HRK', 20_000],
+  // Started last week, below: the pair before it then holds no HRK, so each asks its own day.
+  [HRK_CASH, 'cash', 'HRK', null],
+  [HRK_CARD, 'card', 'HRK', null],
   [NTD_CASH, 'cash', 'NTD', 200_000],
 ]
 
@@ -73,6 +76,7 @@ export function travel(book: Book, today: string): string {
   liveUntil(book, start, before)
   weekdayRates(book, start, today)
   placeWeekBefore(book, before)
+  startKuna(book, lastWeek)
   placeLastWeek(book, lastWeek)
   placeThisWeek(book, today)
   return start
@@ -121,6 +125,27 @@ function openTravellerAccounts(book: Book, start: string) {
     'cash and owed at once',
     'Both under Every balance: the wallet above zero, the card owing',
   )
+}
+
+/** 200.00 HRK in cash with no cost, after the week before last's kuna spends. */
+function startKuna(book: Book, day: string) {
+  book.add(
+    day,
+    'Starting balance',
+    [
+      [HRK_CASH, 20_000, 'HRK'],
+      [OPENING_PATH, -20_000, 'HRK'],
+    ],
+    { shape: 'opening' },
+  )
+  book.placed.push({
+    week: 'Last week',
+    day,
+    row: HRK_CASH,
+    state: 'no cost: 200.00 HRK started this Monday with none, and no HRK rate in the ledger',
+    look: "A kuna spend after it asks this day's rate: see Market paid in kuna",
+    entry: null,
+  })
 }
 
 /** Pay, rent, the card paid off, a spend each day at home, and the trips: up to `before`. */
@@ -259,7 +284,7 @@ function placeWeekBefore(book: Book, before: string) {
     {
       date: addDays(before, 1),
       description: 'Ferry paid in kuna',
-      from: HRK_CASH,
+      from: HRK_CARD,
       category: 'expenses:fun',
       cents: 4_000,
       currency: 'HRK',
@@ -277,7 +302,7 @@ function placeWeekBefore(book: Book, before: string) {
     {
       date: addDays(before, 3),
       description: 'Bakery paid in kuna',
-      from: HRK_CASH,
+      from: HRK_CARD,
       category: 'expenses:fun',
       cents: 1_200,
       currency: 'HRK',
