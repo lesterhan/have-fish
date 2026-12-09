@@ -1,29 +1,33 @@
 <script lang="ts">
-  // The popover's title, and a card a day and currency: its day, its mark and its rate.
+  // The popover's title, and a card a day and currency; a guessed line's card opens its page.
   import { copy } from '../../../copy'
   import { homeCurrency } from '../../home.svelte'
-  import Day from '../../parts/Day.svelte'
-  import { cardWords, type RateCard } from './report'
+  import CardFace from './CardFace.svelte'
+  import type { RateCard } from './report'
 
   type Props = {
     /** The cards, in the order they show. */
     cards: RateCard[]
     /** Today, so a day of another year says its year. */
     today: string
+    /** The keys of the cards that open a page: the guessed lines'. */
+    paged: ReadonlySet<string>
+    /** A card with a page clicked, by its key. */
+    onopen: (key: string) => void
   }
-  let { cards, today }: Props = $props()
+  let { cards, today, paged, onopen }: Props = $props()
 </script>
 
 {#if homeCurrency.code !== null}
   <h2>{copy.reports.cards.title(homeCurrency.code)}</h2>
   <ul>
     {#each cards as card (card.key)}
-      {@const words = cardWords(card)}
       <li data-card={card.key} data-mark={card.mark}>
-        <span>{card.currency}</span>
-        <Day date={card.date} {today} />
-        <span role="img" aria-label={words.says}>{words.icon}</span>
-        {#if card.rate !== null}<span data-rate>{card.rate}</span>{/if}
+        {#if paged.has(card.key)}<button
+            type="button"
+            id={`card-${card.key}`}
+            onclick={() => onopen(card.key)}><CardFace {card} {today} /></button
+          >{:else}<CardFace {card} {today} />{/if}
       </li>
     {/each}
   </ul>
@@ -47,5 +51,17 @@
   li {
     display: flex;
     gap: var(--space-2);
+  }
+
+  button {
+    display: flex;
+    gap: var(--space-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
   }
 </style>

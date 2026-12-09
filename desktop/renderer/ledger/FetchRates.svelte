@@ -17,7 +17,6 @@
 
   /** Whether this computer's switch lets a fetch look rates up: off until main says it is on. */
   let lookUp = $state(false)
-  let allow = $state<Button>()
   // Set as it goes: an answer that comes back now has nothing to show it.
   let gone = false
 
@@ -43,15 +42,10 @@
     lookUp = set.ok
     await onfetch()
   }
-
-  /** The cursor on Fetch, or on Allow this once while the fold asks. */
-  export function focus(): void {
-    allow?.focus()
-  }
 </script>
 
 {#if lookUp}
-  <Button bind:this={allow} onclick={onfetch} disabled={busy}
+  <Button onclick={onfetch} disabled={busy}
     ><span class="swap">
       <span class:shown={!busy}>{copy.reports.fetch.open}</span>
       <span class:shown={busy}>{copy.reports.fetch.fetching}</span>
@@ -66,7 +60,7 @@
       {#each copy.reports.fetch.data as one (one)}<li>{one}</li>{/each}
     </ul>
     <div class="allow">
-      <Button bind:this={allow} onclick={onfetch} disabled={busy}
+      <Button onclick={onfetch} disabled={busy}
         >{copy.reports.fetch.once}</Button
       >
       <Button onclick={always} disabled={busy}>{copy.reports.fetch.always}</Button>

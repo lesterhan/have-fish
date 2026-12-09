@@ -44,6 +44,8 @@ export const reports = {
     /** What a missing or a borrowed card's icon says; a sure one's says `used`'s words. */
     missing: 'No rate',
     borrowed: 'Borrowed',
+    /** A card's page: back to every card. */
+    back: '← All rates',
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {

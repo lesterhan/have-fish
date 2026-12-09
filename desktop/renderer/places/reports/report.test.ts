@@ -41,6 +41,7 @@ import {
   lastAfter,
   leftAfterOffer,
   lineLabel,
+  lineOf,
   missedOn,
   nearestFills,
   nearestOf,
@@ -1281,6 +1282,21 @@ describe('daysToAsk', () => {
       { date: '2026-11-05', currency: 'JPY' },
       { date: '2026-11-04', currency: 'GBP' },
     ])
+  })
+})
+
+describe('lineOf', () => {
+  const lines = [
+    { date: '2026-10-24', currency: 'JPY', from: null },
+    { date: '2026-10-25', currency: 'EUR', from: null },
+  ]
+
+  test('the line its key names, not the first line that comes near it', () => {
+    expect(lineOf(lines, '2026-10-25-EUR')).toBe(lines[1])
+  })
+
+  test('no line when no line has that day and currency', () => {
+    expect(lineOf(lines, '2026-10-25-JPY')).toBeNull()
   })
 })
 

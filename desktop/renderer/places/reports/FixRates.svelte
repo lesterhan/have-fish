@@ -1,10 +1,9 @@
 <script lang="ts">
-  // The lines an amount guessed, each a GuessLine in its Well: Enter or leaving a field saves its
-  // rate and keeps the popover open, until every line is saved and the foot is Done. The nearest
-  // button writes, and Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then
-  // fills each line it wrote, and a line it missed keeps its reason. The cards come first: each
-  // line as fixed so far, then the sure rates the figure used.
-  import { onDestroy, tick, untrack } from 'svelte'
+  // The cards a figure's rates stand on: a guessed line's card opens its page, where Enter or
+  // leaving its field saves its rate. The nearest button writes, and Fetch (or, lookup off, its
+  // Allows) fetches, only the lines not saved, then fills each line it wrote; a line it missed
+  // keeps its reason on its page. Done once every line is saved.
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
@@ -13,9 +12,10 @@
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
   import CardList from './CardList.svelte'
+  import CardWhy from './CardWhy.svelte'
   import { dismiss } from './dismiss'
   import GuessLines from './GuessLines.svelte'
-  import { focusLine, typedIn } from './lineField'
+  import { focusAsking, showPage, typedIn } from './lineField'
   import { lineSaves } from './lineSaves.svelte'
   import { rateCalls, type Send } from './rateCalls'
   import {
@@ -23,8 +23,8 @@
     cardsOf,
     type Fills,
     guessKey,
+    lineOf,
     nearestOf,
-    nextAsking,
     rateOf,
     savedKeysOf,
     type UsedLine,
@@ -46,13 +46,16 @@
     guessed: ReadonlySet<string>
     /** Closed, written or not; `back` when the cursor goes back to the tree. */
     onclose: (back: boolean) => void
+    /** After a save: the fields' own undo has nothing left to take back. */
+    forgetTyping: () => void
   }
-  let { lines, used, days, anchor, today, guessed, onclose }: Props = $props()
+  let { lines, used, days, anchor, today, guessed, onclose, forgetTyping }: Props = $props()
 
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
-  let fetcher = $state<FetchRates>()
   let layer: HTMLDivElement | undefined
+  /** The line whose page is open; null shows the cards. */
+  let page = $state<Guess | null>(null)
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
@@ -72,28 +75,22 @@
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
 
-  /** The first line still asking, or Done when every line is saved, takes the cursor. */
-  function focusFirstAsking(): void {
-    const [first] = unsavedLines(lines, savedKeys)
-    focusLine(layer, first === undefined ? null : guessKey(first))
-  }
-
-  /** A call came through: its fills land, its refusals go, then the first line still asking. */
+  /** A call came through: its fills land, its refusals go, then the cursor where it belongs. */
   async function settle(fills: Fills): Promise<void> {
     saves.fill(fills, (key) => typedIn(key) === '')
     saves.clearRefusals()
     await tick()
-    focusFirstAsking()
+    focusAsking(layer, page, lines, savedKeys)
   }
 
-  /** An undo took lines back: the first still asking takes the cursor, unless the dialog has it. */
+  /** An undo took lines back: the cursor goes where it belongs, unless the dialog has it. */
   async function followed(): Promise<void> {
     await tick()
     if (layer?.contains(document.activeElement) === true) return
-    focusFirstAsking()
+    focusAsking(layer, page, lines, savedKeys)
   }
 
-  /** A Send whose refusals land where `refused` puts them, the Fetch then taking the cursor. */
+  /** A Send whose refusals land where `refused` puts them, then the cursor where it belongs. */
   function sender(refused: (key: string, words: string) => void): Send {
     return async (key, call, took) => {
       await saves.queued(async () => {
@@ -105,9 +102,9 @@
         if (!answered.ok) {
           saving = false
           refused(key, wordsFor(answered))
-          // Disabled while it waited, its button lost the cursor: a refusal gives it to Fetch.
+          // A refusal's line has its page open: the cursor goes to its field.
           await tick()
-          fetcher?.focus()
+          focusAsking(layer, page, lines, savedKeys)
           return
         }
         const { fills, missed } = took(answered.value)
@@ -118,7 +115,16 @@
     }
   }
 
-  const send = sender((key, words) => saves.refuse(key, words))
+  // A refusal lands on its line, whose page opens so its words show.
+  const send = sender((key, words) => {
+    saves.refuse(key, words)
+    page = lineOf(lines, key)
+  })
+
+  /** A card's page opened, its field taking the cursor; or the cards, the one left taking it. */
+  async function show(line: Guess | null, key: string): Promise<void> {
+    await showPage(layer, line, key, (to) => (page = to))
+  }
 
   const calls = rateCalls(window.haveFish, {
     shown: () => lines,
@@ -132,6 +138,9 @@
   onDestroy(() => {
     gone = true
   })
+
+  // The cards take the cursor on the dialog, so Escape reaches it, until a card is chosen.
+  onMount(() => layer?.focus())
 
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
@@ -151,25 +160,34 @@
 >
   <Popover>
     <div class="body">
-      <CardList {cards} {today} />
+      {#if page === null}
+        <CardList
+          {cards}
+          {today}
+          paged={new Set(lines.map(guessKey))}
+          onopen={(key) => show(lineOf(lines, key), key)}
+        />
+      {:else}
+        {@const key = guessKey(page)}
+        {@const card = cards.find((one) => one.key === key)}
+        {#if card !== undefined}<CardWhy {card} line={page} {today} />{/if}
+      {/if}
       <GuessLines
-        shown={lines}
+        {lines}
         saved={savedKeys}
         left={saves.left}
         {today}
         {saves}
         busy={saving}
-        onentered={async (key) => {
-          await tick()
-          focusLine(layer, nextAsking(lines, savedKeys, key))
-        }}
+        showing={page === null ? null : guessKey(page)}
+        {forgetTyping}
         onuse={calls.useOffer}
       />
-      <div class="foot">
+      <div class="foot" data-foot hidden={page !== null}>
         {#if allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
         {:else}
-          <FetchRates bind:this={fetcher} busy={saving} onfetch={calls.fetchOnce} />
+          <FetchRates busy={saving} onfetch={calls.fetchOnce} />
           {#if nearest.length > 0}
             <Button onclick={calls.useNearest} disabled={saving} data-nearest
               >{copy.reports.guesses.nearest}</Button
@@ -177,6 +195,12 @@
           {/if}
         {/if}
       </div>
+      {#if page !== null}
+        {@const key = guessKey(page)}
+        <div class="back">
+          <Button onclick={() => show(null, key)} data-back>{copy.reports.cards.back}</Button>
+        </div>
+      {/if}
     </div>
   </Popover>
 </div>
@@ -210,6 +234,10 @@
     padding: var(--space-2);
   }
 
+  .foot[hidden] {
+    display: none;
+  }
+
   .foot > :global([data-nearest]) {
     grid-column: 2;
     grid-row: 1;
@@ -230,5 +258,9 @@
 
   .foot :global(details > .opened) {
     margin-block-start: var(--space-2);
+  }
+
+  .back {
+    padding: 0 var(--space-2) var(--space-2);
   }
 </style>
