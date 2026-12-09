@@ -268,8 +268,8 @@ function placeWeekBefore(book: Book, before: string) {
       week,
       state: 'missing: HRK on two days of one week',
       look:
-        "The week's figure: Fetch rates, then Allow this once: one HRK line names both days, " +
-        '`The closest HRK rate is …, from ….`, with Use it; Use it writes both',
+        "The week's figure: an HRK line for each day. Fetch rates, then Allow this once: each " +
+        'says `The closest HRK rate is …, from ….`, with its own Use it, which writes its day',
     },
   )
   placeSpend(
@@ -282,7 +282,7 @@ function placeWeekBefore(book: Book, before: string) {
       cents: 1_200,
       currency: 'HRK',
     },
-    { week, state: 'missing: the second HRK day', look: 'Named with the ferry, in one line' },
+    { week, state: 'missing: the second HRK day', look: 'A line of its own, after the ferry’s' },
   )
 }
 
