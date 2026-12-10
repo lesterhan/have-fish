@@ -53,8 +53,11 @@ export const COMPOSER = 'form[aria-label="Write down a spend"]'
 /** The rates popover, as a step's selector finds it. */
 const LAYER = '[role=dialog][aria-label="The rates this amount guessed"]'
 
-/** Fetch rates with lookup on: the foot's first button, before the nearest rates. */
-const FETCH = `${LAYER} .foot > button:first-child`
+/** Fetch rates with lookup on: the foot's Fetch that fetches at once, before the nearest rates. */
+const FETCH = `${LAYER} .foot > button:not([data-asks])`
+
+/** Fetch rates? with lookup off: the foot's Fetch that opens the ask. */
+const ASK = `${LAYER} .foot > button[data-asks]`
 
 export const SCENES: readonly Scene[] = [
   {
@@ -181,7 +184,7 @@ export const SCENES: readonly Scene[] = [
     about: 'Fetch clicked with lookup off: the ask fills the popover, with its three buttons',
     fixture: 'empty',
     stand: 'rates',
-    steps: [{ click: FETCH }],
+    steps: [{ click: ASK }],
   },
   {
     name: 'reports/rates-on',

@@ -333,6 +333,19 @@ export const focusedAsks = (page: Page) =>
 export const focusedText = (page: Page) =>
   page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
 
+/**
+ * What the control holding the cursor is about, read out: the text its aria-describedby points
+ * to, its ids' words joined; '' with none.
+ */
+export const focusedDescription = (page: Page) =>
+  page.evaluate(() =>
+    (document.activeElement?.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter((id) => id !== '')
+      .map((id) => document.getElementById(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+      .join(' '),
+  )
+
 /** Where: the nearest labelled form, section, list, place or dialog, then its name or its tag. */
 export const focusedIn = (page: Page) =>
   page.evaluate(() => {

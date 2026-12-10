@@ -30,6 +30,7 @@ import {
   fetchButton,
   fetchThatAsks,
   focusedAsks,
+  focusedDescription,
   focusedId,
   focusedIn,
   focusedLabel,
@@ -2882,6 +2883,16 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       await expect.poll(() => focusedLabel(page)).toBe(copy.reports.fetch.question)
     })
 
+    test('the ask’s words are its description, read as it takes the cursor', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+
+      await fetchThatAsks(popover).click()
+
+      await expect.poll(() => focusedDescription(page)).toContain(copy.reports.fetch.from)
+      await expect.poll(() => focusedDescription(page)).toContain(copy.reports.fetch.sent)
+    })
+
     test('a Tab from the ask reaches Allow this once', async () => {
       const page = await aYenWeek()
       const popover = await openFigure(page, 'shown')
@@ -3419,10 +3430,13 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await jpy.fill('0.0091')
 
     await allRates(popover)
-    await fetchThatAsks(popover).click()
+    // On the Fetch, not clicking it: the ask hides what a stray cursor could land on.
+    await fetchThatAsks(popover).focus()
 
-    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.fetch.question)
-    await nevermindButton(popover).click()
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0091' })
+    await expect.poll(() => focusedAsks(page)).toBe(true)
     await openCard(popover, 'JPY')
     await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
   })

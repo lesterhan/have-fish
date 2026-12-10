@@ -31,7 +31,10 @@
     gone = true
   })
 
-  /** Asks main whether this computer looks rates up; the Fold shows until it answers. */
+  /**
+   * Asks main whether this computer looks rates up; off (the Fold, or with onask the asking
+   * button) until it answers.
+   */
   async function askLookUp(): Promise<void> {
     const asked = await window.haveFish.invoke('settings.rates.get', {})
     if (gone) return

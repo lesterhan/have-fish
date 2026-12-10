@@ -56,7 +56,7 @@
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
   let layer: HTMLDivElement | undefined
-  /** The key of the card whose page is open; null shows the cards. */
+  /** The key of the card whose page is open; null shows the cards, unless the ask shows. */
   let page = $state<string | null>(null)
   /** Lookup off, Fetch's ask fills the popover until it is answered. */
   let consent = $state(false)

@@ -42,8 +42,16 @@
   }
 </script>
 
-<div data-ask role="group" aria-label={copy.reports.fetch.question} tabindex="-1" bind:this={root}>
-  <FetchSends />
+<div
+  class="ask"
+  data-ask
+  role="group"
+  aria-label={copy.reports.fetch.question}
+  aria-describedby="fetch-ask-words"
+  tabindex="-1"
+  bind:this={root}
+>
+  <div class="words" id="fetch-ask-words"><FetchSends /></div>
   <div class="allow">
     <Button onclick={onallow}>{copy.reports.fetch.once}</Button>
     <Button onclick={always}>{copy.reports.fetch.always}</Button>
@@ -53,10 +61,15 @@
 
 <style>
   /* As the foot's, so the ask sits where the cards and the foot were. */
-  [data-ask] {
+  .ask {
     display: grid;
     gap: var(--space-2);
     padding: var(--space-2);
+  }
+
+  .words {
+    display: grid;
+    gap: var(--space-2);
   }
 
   .allow {
