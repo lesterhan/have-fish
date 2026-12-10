@@ -228,9 +228,20 @@ const fieldsOf = (popover: Locator) =>
     })),
   )
 
-/** Each of `found`'s texts, its white space read as one space. */
+/** Each of `found`'s texts, its white space read as one space, without what the window hides. */
 const textsOf = (found: Locator) =>
-  found.evaluateAll((all) => all.map((one) => (one.textContent ?? '').replace(/\s+/g, ' ').trim()))
+  found.evaluateAll((all) =>
+    all.map((one) => {
+      // A tooltip sits under a resting pointer with nothing in the way; the words are what reads.
+      const shown = one.cloneNode(true)
+      if (!(shown instanceof Element)) return ''
+      for (const hidden of shown.querySelectorAll('[aria-hidden=true]')) hidden.remove()
+      return (shown.textContent ?? '').replace(/\s+/g, ' ').trim()
+    }),
+  )
+
+/** The tooltip reading `words`, as the pointer rests on the figure that says them. */
+const tooltip = (page: Page, words: string) => page.getByText(words, { exact: true })
 
 /** The popover's cards, each as its key, its mark and its rate, null when it shows none. */
 const cardsIn = (popover: Locator) =>
@@ -964,6 +975,80 @@ describe('a converted spend in Reports', () => {
         ),
       )
       .toEqual([['Dinner', '4,000 JPY']])
+  })
+})
+
+describe('a figure’s tooltip in Reports', () => {
+  test('a wavy figure says the rates are missing when the pointer rests on it', async () => {
+    const page = await aYenWeek()
+
+    await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').hover()
+
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+  })
+
+  test('a figure that only borrows says the rates are missing too', async () => {
+    const page = await aBorrowedWeek()
+
+    await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').hover()
+
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+  })
+
+  test('a dotted figure says to see its rates', async () => {
+    const { page } = await aTypedWeek()
+
+    await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-converted]').hover()
+
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.converted).isVisible()).toBe(true)
+    expect(await tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
+  })
+
+  test('a plain figure says nothing', async () => {
+    const page = await aDinner()
+    await goTo(page, 'Reports')
+
+    const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look=plain]')
+    await expect.poll(() => figure.count()).toBe(1)
+    await figure.hover()
+    await page.waitForTimeout(1_000)
+
+    expect(await tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
+    expect(await tooltip(page, copy.reports.tree.look.converted).count()).toBe(0)
+  })
+
+  test('the total’s figure says what the rows’ say', async () => {
+    const page = await aYenWeek()
+
+    await page.locator("p:has-text('All spending')").locator('[data-guessed]').first().hover()
+
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+  })
+
+  test('a click takes the tooltip and opens the rates', async () => {
+    const page = await aYenWeek()
+
+    const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]')
+    await figure.hover()
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+
+    await figure.click()
+
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
+    await expect.poll(() => guesses(page).isVisible()).toBe(true)
+  })
+
+  test('a tooltip showing never joins a row', async () => {
+    const page = await aYenWeek()
+
+    const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]')
+    await expect.poll(() => textsOf(figure)).toEqual(['1,500 JPY'])
+    const before = await reportTree(page)
+
+    await figure.hover()
+    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+
+    expect(await reportTree(page)).toEqual(before)
   })
 })
 

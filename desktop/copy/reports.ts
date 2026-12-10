@@ -115,6 +115,8 @@ export const reports = {
     unsorted: 'Unsorted',
     /** What went to a category itself, beside the ones under it. */
     own: (name: string) => `Just ${name}`,
+    /** What resting on a figure that opens says: a guess's rates are missing, a sure one's are there. */
+    look: { guessed: 'Currency rates missing', converted: 'See currency rates' },
   },
   spends: {
     label: 'Its spends',

@@ -504,8 +504,16 @@ export const REPORT_TREE = 'ol[aria-label="Spending by category"]'
 /** The tree's rows as `name | this week | last week | the change`, in the order they show. */
 export const reportTree = (page: Page) =>
   page.evaluate((list) => {
-    const cell = (li: Element, name: string) =>
-      li.querySelector(`[data-cell=${name}]`)?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    // A figure's cell leaves out what the window hides: its tooltip, under a resting pointer. The
+    // name cell keeps its ▶ and ▼, which the reports read through here.
+    const cell = (li: Element, name: string) => {
+      const found = li.querySelector(`[data-cell=${name}]`)?.cloneNode(true)
+      if (!(found instanceof Element)) return ''
+      if (name !== 'name') {
+        for (const hidden of found.querySelectorAll('[aria-hidden=true]')) hidden.remove()
+      }
+      return found.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    }
     return [...(document.querySelector(list)?.querySelectorAll('li') ?? [])].map((li) =>
       ['name', 'shown', 'before', 'change'].map((name) => cell(li, name)).join(' | '),
     )

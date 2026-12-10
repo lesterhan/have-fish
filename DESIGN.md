@@ -77,7 +77,9 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   colour, a transfer has ⇄ before it.
 - **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or
   none at all, has a wavy line in the error's colour, and opens a card for each day and currency
-  behind it, on a click or, for a selected row's change, with G. One from a sure rate, fetched,
+  behind it, on a click or, for a selected row's change, with G. Resting on a figure that opens
+  says so: `Currency rates missing` on a guess, `See currency rates` on a sure one. One from a
+  sure rate, fetched,
   typed or what I paid, has a dotted line, muted, and opens cards like a guess's, each card's page
   saying where its rate came from. One in the home currency, or at the card's own charge, has
   none. A row or total takes the least sure of its spends, and a change the less sure of its two

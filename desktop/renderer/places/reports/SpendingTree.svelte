@@ -27,6 +27,7 @@
   import Path from '../../parts/Path.svelte'
   import { windowKeyOf } from '../../shortcuts'
   import type { Snippet } from 'svelte'
+  import TreeFigure from './TreeFigure.svelte'
 
   type Props = {
     /** The tree's rows, the ones under an open category straight after it. */
@@ -118,37 +119,13 @@
     )
     row?.querySelector<HTMLElement>('[data-cell=change] [data-guessed]')?.click()
   }
-
-  /** A guessed or converted figure clicked: the popover opens from it, and the click stops. */
-  function openFigure(
-    event: MouseEvent & { currentTarget: HTMLButtonElement },
-    at: FigureAt,
-  ) {
-    event.stopPropagation()
-    onfigure(event.currentTarget, at)
-  }
 </script>
 
-<!-- A figure, marked by how sure it is: a guessed or converted one opens its rates. -->
+<!-- One figure of the tree, marked by how sure it is. -->
 {#snippet atFigure(at: FigureAt, mark: Mark | null, content: Snippet)}
-  {@const look = lookOf(mark)}
-  {#if look === 'guessed'}<button
-      type="button"
-      tabindex="-1"
-      class="guessed"
-      data-guessed
-      data-look={look}
-      onclick={(event) => openFigure(event, at)}
-    >{@render content()}</button
-    >{:else if look === 'converted'}<button
-      type="button"
-      tabindex="-1"
-      class="converted"
-      data-converted
-      data-look={look}
-      onclick={(event) => openFigure(event, at)}
-    >{@render content()}</button
-    >{:else}<span data-look={look}>{@render content()}</span>{/if}
+  <TreeFigure look={lookOf(mark)} onopen={(anchor) => onfigure(anchor, at)}>
+    {@render content()}
+  </TreeFigure>
 {/snippet}
 
 <!-- What a figure couldn't count, a line each under it, small and quiet. -->
@@ -297,25 +274,6 @@
   .opens,
   .unsorted {
     color: var(--color-muted);
-  }
-
-  .guessed,
-  .converted {
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    text-align: inherit;
-  }
-
-  .guessed {
-    text-decoration: underline wavy var(--color-error);
-  }
-
-  .converted {
-    text-decoration: underline dotted var(--color-muted);
   }
 
   .uncounted {
