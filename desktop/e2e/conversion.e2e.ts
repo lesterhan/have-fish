@@ -243,6 +243,16 @@ const textsOf = (found: Locator) =>
 /** The tooltip reading `words`, as the pointer rests on the figure that says them. */
 const tooltip = (page: Page, words: string) => page.getByText(words, { exact: true })
 
+/** The tooltip reading `words` shown. */
+async function expectSaid(page: Page, words: string) {
+  await expect.poll(() => tooltip(page, words).isVisible()).toBe(true)
+}
+
+/** No tooltip reading `words` anywhere. */
+async function expectUnsaid(page: Page, words: string) {
+  await expect.poll(() => tooltip(page, words).count()).toBe(0)
+}
+
 /** The popover's cards, each as its key, its mark and its rate, null when it shows none. */
 const cardsIn = (popover: Locator) =>
   popover.locator('[data-card]').evaluateAll((all) =>
@@ -984,7 +994,7 @@ describe('a figure’s tooltip in Reports', () => {
 
     await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').hover()
 
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+    await expectSaid(page, copy.reports.tree.look.guessed)
   })
 
   test('a figure that only borrows says the rates are missing too', async () => {
@@ -992,7 +1002,7 @@ describe('a figure’s tooltip in Reports', () => {
 
     await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').hover()
 
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+    await expectSaid(page, copy.reports.tree.look.guessed)
   })
 
   test('a dotted figure says to see its rates', async () => {
@@ -1000,8 +1010,8 @@ describe('a figure’s tooltip in Reports', () => {
 
     await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-converted]').hover()
 
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.converted).isVisible()).toBe(true)
-    expect(await tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
+    await expectSaid(page, copy.reports.tree.look.converted)
+    await expectUnsaid(page, copy.reports.tree.look.guessed)
   })
 
   test('a plain figure says nothing', async () => {
@@ -1013,8 +1023,8 @@ describe('a figure’s tooltip in Reports', () => {
     await figure.hover()
     await page.waitForTimeout(1_000)
 
-    expect(await tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
-    expect(await tooltip(page, copy.reports.tree.look.converted).count()).toBe(0)
+    await expectUnsaid(page, copy.reports.tree.look.guessed)
+    await expectUnsaid(page, copy.reports.tree.look.converted)
   })
 
   test('the total’s figure says what the rows’ say', async () => {
@@ -1027,7 +1037,7 @@ describe('a figure’s tooltip in Reports', () => {
 
     await figure.hover()
 
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+    await expectSaid(page, copy.reports.tree.look.guessed)
   })
 
   test('a click takes the tooltip and opens the rates', async () => {
@@ -1035,11 +1045,11 @@ describe('a figure’s tooltip in Reports', () => {
 
     const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]')
     await figure.hover()
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+    await expectSaid(page, copy.reports.tree.look.guessed)
 
     // The press takes the tooltip, before the popover opens on the click.
     await page.mouse.down()
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
+    await expectUnsaid(page, copy.reports.tree.look.guessed)
     await page.mouse.up()
 
     await expect.poll(() => guesses(page).isVisible()).toBe(true)
@@ -1053,7 +1063,7 @@ describe('a figure’s tooltip in Reports', () => {
     const before = await reportTree(page)
 
     await figure.hover()
-    await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
+    await expectSaid(page, copy.reports.tree.look.guessed)
 
     expect(await reportTree(page)).toEqual(before)
   })
