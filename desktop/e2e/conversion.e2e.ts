@@ -1020,7 +1020,12 @@ describe('a figure’s tooltip in Reports', () => {
   test('the total’s figure says what the rows’ say', async () => {
     const page = await aYenWeek()
 
-    await page.locator("p:has-text('All spending')").locator('[data-guessed]').first().hover()
+    const figure = page
+      .locator("p:has-text('All spending')")
+      .getByRole('button', { name: '1,500 JPY', exact: true })
+    await expect.poll(() => figure.count()).toBe(1)
+
+    await figure.hover()
 
     await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
   })
@@ -1032,9 +1037,11 @@ describe('a figure’s tooltip in Reports', () => {
     await figure.hover()
     await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).isVisible()).toBe(true)
 
-    await figure.click()
-
+    // The press takes the tooltip, before the popover opens on the click.
+    await page.mouse.down()
     await expect.poll(() => tooltip(page, copy.reports.tree.look.guessed).count()).toBe(0)
+    await page.mouse.up()
+
     await expect.poll(() => guesses(page).isVisible()).toBe(true)
   })
 

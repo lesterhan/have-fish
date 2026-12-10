@@ -20,8 +20,9 @@
   let button = $state<HTMLButtonElement>()
 </script>
 
+<!-- A new look redraws the button: a popover hanging from the old one stays where it opened. -->
 {#if look === 'plain'}<span data-look={look}>{@render children()}</span
-  >{:else}<button
+  >{:else}{#key look}<button
     bind:this={button}
     type="button"
     tabindex="-1"
@@ -31,9 +32,9 @@
     data-look={look}
     onclick={(event) => {
       event.stopPropagation()
-      if (button !== undefined) onopen(button)
+      onopen(event.currentTarget)
     }}>{@render children()}</button
-  ><Tooltip for={button} text={copy.reports.tree.look[look]} />{/if}
+  ><Tooltip for={button} text={copy.reports.tree.look[look]} />{/key}{/if}
 
 <style>
   .guessed,
