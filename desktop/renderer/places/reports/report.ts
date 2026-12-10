@@ -340,7 +340,7 @@ export function rateOf(line: Guess, rate: string): InputOf<'rate.write'> {
   return { date: line.date, currency: line.currency, rate }
 }
 
-/** What a fetch of `offered` leaves: every missed day it didn't ask, then what its answer missed. */
+/** What a fetch of `offered` leaves: the missed days it didn't ask, then what its answer missed. */
 export function leftAfterOffer(
   left: readonly Missed[],
   offered: readonly AskedDay[],
