@@ -383,6 +383,19 @@ async function aBorrowedWeek(
   return page
 }
 
+/** Yen seven and six days back and today, 0.0091 typed for seven back: the other two borrow it. */
+async function aTwiceBorrowedWeek(): Promise<Page> {
+  const { page } = await launch(aHome())
+  await yenFromCash(page, daysAgo(7))
+  await yenFromCash(page, daysAgo(6), false)
+  await yenFromCash(page, today(), false)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await goTo(page, 'Reports')
+  const lastWeek = await openFigure(page, 'before')
+  await writeAndClose(lastWeek, '0.0091', 'JPY', daysAgo(7))
+  return page
+}
+
 describe('a yen spend my CAD card paid', () => {
   test('4000 jpy from visa: the line asks what it was charged, in CAD, and Tab goes there', async () => {
     const page = await withVisa()
@@ -2096,7 +2109,6 @@ describe('a card’s page in a guessed figure’s popover', () => {
       .poll(() => popover.locator('[data-why]').innerText())
       .toBe(copy.reports.guesses.borrowed('0.0091', shownDay(daysAgo(7))))
     await expect.poll(() => dayField(popover, 'JPY', today()).count()).toBe(1)
-    expect(await nearestButton(popover).count()).toBe(0)
   })
 
   test('Enter on a page saves and stays', async () => {
@@ -2179,6 +2191,56 @@ describe('a card’s page in a guessed figure’s popover', () => {
     await popover.locator(`[data-card="${daysAgo(7)}-JPY"]`).click()
     await twoFrames(page)
     expect(await popover.getByRole('textbox').count()).toBe(0)
+  })
+
+  test('a missing card’s page offers Fetch, and no nearest rates', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover)
+
+    await expect.poll(() => fetchSummary(popover).isVisible()).toBe(true)
+    expect(await nearestButton(popover).count()).toBe(0)
+  })
+
+  test('a borrowed card’s page offers the nearest rates beside Fetch', async () => {
+    const page = await aBorrowedWeek()
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover, 'JPY', today())
+
+    await expect.poll(() => fetchSummary(popover).isVisible()).toBe(true)
+    await expect.poll(() => nearestButton(popover).count()).toBe(1)
+  })
+
+  test('a page the button fixed offers nothing more', async () => {
+    const page = await aBorrowedWeek()
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover, 'JPY', today())
+
+    await nearestButton(popover).click()
+
+    await expect
+      .poll(() => descriptionOf(dayField(popover, 'JPY', today())))
+      .toBe(copy.reports.guesses.savedFrom(shownDay(daysAgo(7))))
+    expect(await nearestButton(popover).count()).toBe(0)
+    expect(await fetchSummary(popover).isVisible()).toBe(false)
+    expect(await popover.getByRole('button', { name: copy.reports.guesses.done }).count()).toBe(0)
+  })
+
+  test('← All rates sits at the page’s top left, above its card', async () => {
+    const page = await aYenWeek()
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover)
+
+    const [back, card, why] = await Promise.all([
+      popover.getByRole('button', { name: copy.reports.cards.back }).boundingBox(),
+      popover.locator('[data-page]').boundingBox(),
+      popover.locator('[data-why]').boundingBox(),
+    ])
+    expect(back !== null && card !== null && why !== null).toBe(true)
+    if (back === null || card === null || why === null) return
+
+    expect(back.y).toBeLessThan(card.y)
+    expect(Math.abs(back.x - why.x)).toBeLessThanOrEqual(1)
   })
 })
 
@@ -2362,6 +2424,40 @@ describe('using the nearest rates in Reports', () => {
 
     await allRates(popover)
     await expect.poll(() => nearestButton(popover).count()).toBe(1)
+  })
+
+  test('a page’s button writes its own line, and no other day’s', async () => {
+    const page = await aTwiceBorrowedWeek()
+    const popover = await openFigure(page, 'change')
+    await openCard(popover, 'JPY', today())
+
+    await nearestButton(popover).click()
+    await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
+    await allRates(popover)
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' })
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${daysAgo(6)}-JPY`, mark: 'borrowed', rate: '0.0091' })
+  })
+
+  test('a rate typed on a page is saved before its button writes', async () => {
+    const page = await aBorrowedWeek()
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover, 'JPY', today())
+    await dayField(popover, 'JPY', today()).fill('1.80')
+
+    await nearestButton(popover).click()
+
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await allRates(popover)
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '1.80' }])
+    await expect.poll(() => shownText(page)).toContain('2,700.00')
   })
 })
 
@@ -3408,6 +3504,134 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => fetchSummary(again).count()).toBe(0)
     await fetchButton(again).click()
     await expect.poll(() => service.asked()).toBe(2)
+  })
+
+  test('a missing card’s page offers no nearest rates though another line borrows', async () => {
+    const page = await aYenAndEuroWeek({})
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover, 'EUR', today())
+
+    await expect.poll(() => fetchSummary(popover).isVisible()).toBe(true)
+    expect(await nearestButton(popover).count()).toBe(0)
+  })
+
+  test('a page’s Fetch asks its own day, and leaves the other day missing', async () => {
+    const service = await aRateService()
+    const page = await aYenWeekAndTheOneBefore(service.env)
+    const popover = await openFigure(page, 'change')
+    await openCard(popover, 'JPY', today())
+
+    await allowOnce(popover)
+    await allRates(popover)
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${daysAgo(7)}-JPY`, mark: 'missing', rate: null },
+        { key: `${today()}-JPY`, mark: 'estimate', rate: '0.0091' },
+      ])
+  })
+
+  test('a page’s Fetch asks one currency, and leaves the borrowed line as it was', async () => {
+    const service = await aRateService()
+    const page = await aYenAndEuroWeek(service.env)
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover, 'EUR', today())
+
+    await allowOnce(popover)
+
+    await expect.poll(() => service.bases()).toEqual(['EUR'])
+    await allRates(popover)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0091' })
+  })
+
+  test('a page’s Fetch that missed says why, with Use it', async () => {
+    const service = await aRateService('0.0091', 200, { JPY: { end: '2022-02-28' } })
+    const page = await aYenWeek(service.env)
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover)
+
+    await allowOnce(popover)
+
+    await expect
+      .poll(() =>
+        popover.getByText(copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091')).count(),
+      )
+      .toBe(1)
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
+      .toBe(1)
+  })
+
+  test('after a page’s miss, the overview’s Fetch asks both days not saved', async () => {
+    const service = await aRateService('0.0091', 200, { JPY: { end: '2022-02-28' } })
+    const page = await aYenAndEuroWeek(service.env)
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover, 'JPY', today())
+    const older = copy.reports.fetch.older('JPY', 'Mon 28 Feb 2022', '0.0091')
+
+    await allowOnce(popover)
+    await expect.poll(() => popover.getByText(older).count()).toBe(1)
+
+    const after = service.bases().length
+    await allRates(popover)
+    await allowButton(popover).click()
+
+    await expect.poll(() => service.bases().slice(after).sort()).toEqual(['EUR', 'JPY'])
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${today()}-EUR`, mark: 'estimate', rate: '0.0091' })
+  })
+
+  test('a page’s fetch keeps the other lines missed', async () => {
+    const { popover, service } = await missedAfterAllow(
+      { JPY: { status: 500 }, EUR: { status: 500 } },
+      aYenAndEuroWeek,
+    )
+    await openCard(popover, 'JPY', today())
+
+    service.answer({ EUR: { status: 500 } })
+    await allowButton(popover).click()
+
+    await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
+
+    await allRates(popover)
+    await openCard(popover, 'EUR', today())
+    await expect
+      .poll(() => popover.getByRole('alert').innerText())
+      .toBe(copy.errors.codes.RATES_NOT_FETCHED)
+  })
+
+  test('after a page’s call the cursor is in its field', async () => {
+    const service = await aRateService()
+    const page = await aYenWeekAndTheOneBefore(service.env)
+    const popover = await openFigure(page, 'change')
+    await openCard(popover, 'JPY', today())
+
+    await allowOnce(popover)
+
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
+  })
+
+  test('a page’s Fetch with no day left sends nothing', async () => {
+    const { page, popover, service } = await aSwitchedWeek([true])
+    await openCard(popover)
+    await dayField(popover, 'JPY', today()).fill('0.0091')
+
+    await fetchButton(popover).click()
+
+    await expect
+      .poll(() => descriptionOf(dayField(popover, 'JPY', today())))
+      .toBe(copy.reports.guesses.saved)
+    await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    expect(service.asked()).toBe(0)
+
+    await allRates(popover)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
   })
 })
 

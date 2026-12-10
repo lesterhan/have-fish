@@ -22,7 +22,6 @@ import {
   changeFigureOf,
   changeMarkOf,
   changeOf,
-  daysToAsk,
   type Fixed,
   fetchDays,
   fetchedFills,
@@ -1056,12 +1055,6 @@ const missed = (
 
 const OFFER = { date: '2022-02-28', rate: '0.0091' }
 
-const askedDays = [
-  { date: '2026-11-03', currency: 'JPY' },
-  { date: '2026-11-04', currency: 'GBP' },
-  { date: '2026-11-05', currency: 'JPY' },
-]
-
 describe('missedWords', () => {
   const TODAY = '2026-11-27'
 
@@ -1270,21 +1263,6 @@ describe('nearestFills', () => {
   })
 })
 
-describe('daysToAsk', () => {
-  test('before a fetch, every day behind the figure', () => {
-    expect(daysToAsk(null, askedDays)).toEqual(askedDays)
-  })
-
-  test('after one, only the days it missed', () => {
-    const left = [missed('JPY', '2026-11-05'), missed('GBP', '2026-11-04')]
-
-    expect(daysToAsk(left, askedDays)).toEqual([
-      { date: '2026-11-05', currency: 'JPY' },
-      { date: '2026-11-04', currency: 'GBP' },
-    ])
-  })
-})
-
 describe('lineOf', () => {
   const lines = [
     { date: '2026-10-24', currency: 'JPY', from: null },
@@ -1471,29 +1449,25 @@ const WEEK = {
 
 describe('fetchDays', () => {
   const [eur, ntd] = WEEK.lines as [(typeof WEEK.lines)[number], (typeof WEEK.lines)[number]]
+  /** The overview's lines: a line is a day and currency, so every day behind the figure. */
+  const everyDay = [...WEEK.lines, { date: '2026-11-27', currency: 'NTD', from: null }]
+
+  test('a page asks only its own line’s day', () => {
+    expect(fetchDays(WEEK.days, new Set(), [ntd])).toEqual([{ date: '2026-11-25', currency: 'NTD' }])
+  })
 
   test('before a fetch: every day but a saved line’s', () => {
-    expect(fetchDays(null, WEEK.days, new Set([guessKey(eur)]))).toEqual([
+    expect(fetchDays(WEEK.days, new Set([guessKey(eur)]), everyDay)).toEqual([
       { date: '2026-11-25', currency: 'NTD' },
       { date: '2026-11-27', currency: 'NTD' },
     ])
   })
 
   test('a saved missing day drops only its own day', () => {
-    expect(fetchDays(null, WEEK.days, new Set(['2026-11-25-NTD']))).toEqual([
+    expect(fetchDays(WEEK.days, new Set(['2026-11-25-NTD']), everyDay)).toEqual([
       { date: '2026-11-23', currency: 'EUR' },
       { date: '2026-11-27', currency: 'NTD' },
     ])
-  })
-
-  test('after a fetch: its days but a saved line’s', () => {
-    expect(
-      fetchDays(
-        [missed('NTD', '2026-11-25'), missed('NTD', '2026-11-27')],
-        WEEK.days,
-        new Set([guessKey(ntd)]),
-      ),
-    ).toEqual([{ date: '2026-11-27', currency: 'NTD' }])
   })
 })
 

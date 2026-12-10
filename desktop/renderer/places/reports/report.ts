@@ -308,18 +308,14 @@ export function missedOn(line: Guess, left: readonly Missed[] | null): Missed[] 
 export const lineOf = (lines: readonly Guess[], key: string): Guess | null =>
   lines.find((line) => guessKey(line) === key) ?? null
 
-/** The days a try again asks: every guessed day at first, then only what missed. */
-export function daysToAsk(left: readonly Missed[] | null, days: readonly AskedDay[]): AskedDay[] {
-  return left === null ? [...days] : left.map((one) => ({ date: one.date, currency: one.currency }))
-}
-
-/** What a fetch asks: daysToAsk's days, less each line saved here. */
+/** What a fetch asks: the shown lines' days, less each line saved here. */
 export function fetchDays(
-  left: readonly Missed[] | null,
   days: readonly AskedDay[],
   saved: ReadonlySet<string>,
+  shown: readonly Guess[],
 ): AskedDay[] {
-  return daysToAsk(left, days).filter((one) => !saved.has(guessKey(one)))
+  const keys = new Set(shown.map(guessKey))
+  return days.filter((one) => keys.has(guessKey(one)) && !saved.has(guessKey(one)))
 }
 
 /** The line the cursor goes to after key saved: the next not saved, from the first again. */
@@ -344,7 +340,7 @@ export function rateOf(line: Guess, rate: string): InputOf<'rate.write'> {
   return { date: line.date, currency: line.currency, rate }
 }
 
-/** What Use it leaves: every missed day it didn't write, then what its answer missed. */
+/** What a fetch of `offered` leaves: every missed day it didn't ask, then what its answer missed. */
 export function leftAfterOffer(
   left: readonly Missed[],
   offered: readonly AskedDay[],
