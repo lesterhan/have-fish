@@ -305,8 +305,10 @@ export function missedOn(line: Guess, left: readonly Missed[] | null): Missed[] 
 }
 
 /** The line of `key` among `lines`, or null when none is. */
-export const lineOf = (lines: readonly Guess[], key: string): Guess | null =>
-  lines.find((line) => guessKey(line) === key) ?? null
+export const lineOf = <T extends Pick<Guess, 'date' | 'currency'>>(
+  lines: readonly T[],
+  key: string,
+): T | null => lines.find((line) => guessKey(line) === key) ?? null
 
 /** What a fetch asks: the shown lines' days, less each line saved here. */
 export function fetchDays(
@@ -429,6 +431,9 @@ export type RateCard = {
 /** What a card was last fixed as here: its mark and its rate. */
 export type Fixed = Pick<RateCard, 'mark' | 'rate'>
 
+/** A sure rate's card: its mark and rate, as the figure used it. */
+export const usedCard = (line: UsedLine): RateCard => ({ ...line, key: guessKey(line) })
+
 /** What a line's outcome fixes its card as: mine at the rate typed, a fill's own, else null. */
 export function fixedAs(one: LineOutcome | undefined, typed: string | undefined): Fixed | null {
   if (one === 'saved') return { mark: 'mine', rate: typed ?? null }
@@ -452,7 +457,7 @@ export function cardsOf(
     if (line.from === null) return { ...at, mark: 'missing', rate: null }
     return { ...at, mark: 'borrowed', rate: line.from.rate }
   })
-  return [...lineCards, ...used.map((line) => ({ ...line, key: guessKey(line) }))]
+  return [...lineCards, ...used.map(usedCard)]
 }
 
 /**

@@ -1,13 +1,16 @@
 <script lang="ts">
-  // The rates a converted figure used, read-only: a line a day and currency, each saying what
-  // one of it is in home and where the rate came from.
+  // The rates a converted figure used, read-only: its title and a card a day and currency, each
+  // opening a page that says where its rate came from. Close, Escape or a click away shuts it.
   import { onMount } from 'svelte'
   import { copy } from '../../../copy'
+  import Button from '../../parts/Button.svelte'
   import Popover from '../../parts/Popover.svelte'
   import { floating } from '../../parts/floating'
+  import CardFrom from './CardFrom.svelte'
+  import CardList from './CardList.svelte'
   import { dismiss } from './dismiss'
-  import type { UsedLine } from './report'
-  import UsedList from './UsedList.svelte'
+  import { showPage } from './lineField'
+  import { lineOf, type UsedLine, usedCard } from './report'
 
   type Props = {
     /** The sure rates the figure used: a day and currency once, oldest first. */
@@ -22,8 +25,15 @@
   let { lines, anchor, today, onclose }: Props = $props()
 
   let layer: HTMLDivElement | undefined
+  /** The key of the card whose page is open; null shows the cards. */
+  let page = $state<string | null>(null)
+  const cards = $derived(lines.map(usedCard))
+  /** A card's page opened, ← All rates taking the cursor; or the cards, the one left taking it. */
+  async function show(to: string | null, from: string): Promise<void> {
+    await showPage(layer, to, from, (key) => (page = key))
+  }
 
-  // The layer takes the cursor so Escape reaches dismiss: no field here asks for it.
+  // The cards take the cursor on the dialog, so Escape reaches it, until a card is chosen.
   onMount(() => {
     layer?.focus()
   })
@@ -39,7 +49,23 @@
   use:dismiss={{ waiting: () => false, onclose }}
 >
   <Popover>
-    <UsedList {lines} {today} />
+    <div class="body" data-body>
+      {#if page === null}
+        <CardList {cards} {today} onopen={(key) => show(key, key)} />
+        <div class="foot" data-foot>
+          <Button onclick={() => onclose(true)} data-close>{copy.reports.cards.close}</Button>
+        </div>
+      {:else}
+        {@const key = page}
+        {@const line = lineOf(lines, key)}
+        <div class="back">
+          <Button id="rates-back" onclick={() => show(null, key)} data-back
+            >{copy.reports.cards.back}</Button
+          >
+        </div>
+        {#if line !== null}<CardFrom {line} {today} />{/if}
+      {/if}
+    </div>
   </Popover>
 </div>
 
@@ -55,5 +81,18 @@
     /* One width, as the guessed rates' popover: its words wrap rather than widen it. */
     inline-size: min(20rem, 90vw);
     max-height: var(--room, none);
+  }
+
+  .body {
+    overflow-y: auto;
+    min-block-size: 0;
+  }
+
+  .foot {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+
+  .back {
+    padding: var(--space-2) var(--space-2) 0;
   }
 </style>
