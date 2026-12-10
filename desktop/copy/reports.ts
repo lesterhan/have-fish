@@ -28,15 +28,17 @@ export const reports = {
     /** The foot's one button once every line is saved. */
     done: 'Done',
   },
-  /** The popover of a converted figure's sure rates, and where each came from. */
+  /** A sure rate's words: the popover's label, and where each came from. */
   used: {
     label: 'The rates this amount used',
     mine: 'I typed it',
     estimate: 'Fetched',
     /** Where a rate from what I paid came from. */
     cost: (currency: string) => `What my ${currency} cost me`,
+    /** On a cost card's page: where the arrivals behind what I paid are listed. */
+    costsIn: (currency: string) => `See what my ${currency} cost me in Accounts → Currencies.`,
   },
-  /** The cards of a guessed figure's popover: its title, and how each card's rate stands. */
+  /** The cards of a figure's rates popover: its title, and how each card's rate stands. */
   cards: {
     title: (home: string) => `Currency rates vs. ${home}`,
     /** A card's icon, by its mark. */
@@ -46,6 +48,8 @@ export const reports = {
     borrowed: 'Borrowed',
     /** A card's page: back to every card. */
     back: '← All rates',
+    /** A sure figure's cards: the one button under them, which closes the popover. */
+    close: 'Close',
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {

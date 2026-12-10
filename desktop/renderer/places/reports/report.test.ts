@@ -1276,6 +1276,15 @@ describe('lineOf', () => {
   test('no line when no line has that day and currency', () => {
     expect(lineOf(lines, '2026-10-25-JPY')).toBeNull()
   })
+
+  test('finds a sure rate’s line by its key', () => {
+    const used = [
+      { date: '2026-10-24', currency: 'JPY', rate: '0.0091', mark: 'mine' as const },
+      { date: '2026-10-25', currency: 'EUR', rate: '1.42', mark: 'cost' as const },
+    ]
+
+    expect(lineOf(used, '2026-10-25-EUR')).toBe(used[1])
+  })
 })
 
 describe('savedKeysOf', () => {
