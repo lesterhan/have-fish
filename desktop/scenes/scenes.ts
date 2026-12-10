@@ -54,7 +54,7 @@ export const COMPOSER = 'form[aria-label="Write down a spend"]'
 const LAYER = '[role=dialog][aria-label="The rates this amount guessed"]'
 
 /** Fetch rates with lookup on: the foot's Fetch that fetches at once, before the nearest rates. */
-const FETCH = `${LAYER} .foot > button:not([data-asks])`
+const FETCH = `${LAYER} .foot > button:first-child:not([data-asks])`
 
 /** Fetch rates? with lookup off: the foot's Fetch that opens the ask. */
 const ASK = `${LAYER} .foot > button[data-asks]`
