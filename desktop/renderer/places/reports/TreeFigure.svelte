@@ -27,8 +27,8 @@
     type="button"
     tabindex="-1"
     class={look}
-    data-guessed={look === 'guessed' ? true : undefined}
-    data-converted={look === 'converted' ? true : undefined}
+    data-guessed={look === 'guessed' || undefined}
+    data-converted={look === 'converted' || undefined}
     data-look={look}
     onclick={(event) => {
       event.stopPropagation()

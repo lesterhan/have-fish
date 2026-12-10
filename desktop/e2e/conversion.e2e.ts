@@ -228,17 +228,9 @@ const fieldsOf = (popover: Locator) =>
     })),
   )
 
-/** Each of `found`'s texts, its white space read as one space, without what the window hides. */
+/** Each of `found`'s texts, its white space read as one space. */
 const textsOf = (found: Locator) =>
-  found.evaluateAll((all) =>
-    all.map((one) => {
-      // A tooltip sits under a resting pointer with nothing in the way; the words are what reads.
-      const shown = one.cloneNode(true)
-      if (!(shown instanceof Element)) return ''
-      for (const hidden of shown.querySelectorAll('[aria-hidden=true]')) hidden.remove()
-      return (shown.textContent ?? '').replace(/\s+/g, ' ').trim()
-    }),
-  )
+  found.evaluateAll((all) => all.map((one) => (one.textContent ?? '').replace(/\s+/g, ' ').trim()))
 
 /** The tooltip reading `words`, as the pointer rests on the figure that says them. */
 const tooltip = (page: Page, words: string) => page.getByText(words, { exact: true })

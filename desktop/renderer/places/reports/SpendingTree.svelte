@@ -121,7 +121,7 @@
   }
 </script>
 
-<!-- One figure of the tree, marked by how sure it is. -->
+<!-- A figure as TreeFigure marks it; clicked, it opens the rates for its row and week. -->
 {#snippet atFigure(at: FigureAt, mark: Mark | null, content: Snippet)}
   <TreeFigure look={lookOf(mark)} onopen={(anchor) => onfigure(anchor, at)}>
     {@render content()}
