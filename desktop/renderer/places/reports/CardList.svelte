@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The popover's title, and a card a day and currency; a guessed line's card opens its page.
+  // The popover's title, and a card a day and currency, each opening its page.
   import { copy } from '../../../copy'
   import { homeCurrency } from '../../home.svelte'
   import CardFace from './CardFace.svelte'
@@ -10,12 +10,10 @@
     cards: RateCard[]
     /** Today, so a day of another year says its year. */
     today: string
-    /** The keys of the cards that open a page: the guessed lines'. */
-    paged: ReadonlySet<string>
-    /** A card with a page clicked, by its key. */
+    /** A card clicked, by its key. */
     onopen: (key: string) => void
   }
-  let { cards, today, paged, onopen }: Props = $props()
+  let { cards, today, onopen }: Props = $props()
 </script>
 
 {#if homeCurrency.code !== null}
@@ -23,11 +21,9 @@
   <ul>
     {#each cards as card (card.key)}
       <li data-card={card.key} data-mark={card.mark}>
-        {#if paged.has(card.key)}<button
-            type="button"
-            id={`card-${card.key}`}
-            onclick={() => onopen(card.key)}><CardFace {card} {today} /></button
-          >{:else}<CardFace {card} {today} />{/if}
+        <button type="button" id={`card-${card.key}`} onclick={() => onopen(card.key)}>
+          <CardFace {card} {today} />
+        </button>
       </li>
     {/each}
   </ul>

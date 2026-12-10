@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The cards a figure's rates stand on: a guessed line's card opens its page, where Enter or
-  // leaving its field saves its rate. The nearest button writes, and Fetch (or, lookup off, its
-  // Allows) fetches, only the lines not saved, then fills each line it wrote; a line it missed
-  // keeps its reason on its page. Done once every line is saved.
+  // The cards a figure's rates stand on, each opening its page: a guessed line's holds its field,
+  // saved by Enter or leaving it; a sure rate's says where it came from. Use nearest writes, and
+  // Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then fills each line it
+  // wrote; a line it missed keeps its reason on its page. Done once every line is saved.
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
@@ -12,6 +12,7 @@
   import { floating } from '../../parts/floating'
   import Popover from '../../parts/Popover.svelte'
   import CardList from './CardList.svelte'
+  import CardFrom from './CardFrom.svelte'
   import CardWhy from './CardWhy.svelte'
   import { dismiss } from './dismiss'
   import GuessLines from './GuessLines.svelte'
@@ -54,8 +55,8 @@
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
   let layer: HTMLDivElement | undefined
-  /** The line whose page is open; null shows the cards. */
-  let page = $state<Guess | null>(null)
+  /** The key of the card whose page is open; null shows the cards. */
+  let page = $state<string | null>(null)
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
@@ -69,8 +70,10 @@
     })
   })
 
-  /** The borrowed rates the foot's Use nearest writes: every line's, or the page's line's. */
-  const nearest = $derived(nearestOf(unsavedLines(page === null ? lines : [page], savedKeys)))
+  /** The lines the foot acts on: every line, its page's own, or none on a sure rate's page. */
+  const shown = $derived(page === null ? lines : lines.filter((line) => guessKey(line) === page))
+  /** The borrowed rates the foot's Use nearest writes: those of the lines it acts on. */
+  const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
 
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
@@ -118,16 +121,11 @@
   // A refusal lands on its line, whose page opens so its words show.
   const send = sender((key, words) => {
     saves.refuse(key, words)
-    page = lineOf(lines, key)
+    page = key
   })
 
-  /** A card's page opened, its field taking the cursor; or the cards, the one left taking it. */
-  async function show(line: Guess | null, key: string): Promise<void> {
-    await showPage(layer, line, key, (to) => (page = to))
-  }
-
   const calls = rateCalls(window.haveFish, {
-    shown: () => (page === null ? lines : [page]),
+    shown: () => shown,
     saved: () => savedKeys,
     days: () => days,
     today: () => today,
@@ -166,18 +164,29 @@
   <Popover>
     <div class="body">
       {#if page !== null}
-        {@const key = guessKey(page)}
+        {@const key = page}
+        {@const line = lineOf(lines, key)}
+        {@const sure = lineOf(used, key)}
         {@const card = cards.find((one) => one.key === key)}
         <div class="back">
-          <Button onclick={() => show(null, key)} data-back>{copy.reports.cards.back}</Button>
+          <Button
+            id="rates-back"
+            onclick={() => showPage(layer, null, key, (to) => (page = to))}
+            data-back
+          >
+            {copy.reports.cards.back}
+          </Button>
         </div>
-        {#if card !== undefined}<CardWhy {card} line={page} {today} />{/if}
+        {#if line !== null && card !== undefined}
+          <CardWhy {card} {line} {today} />
+        {:else if sure !== null}
+          <CardFrom line={sure} {today} />
+        {/if}
       {:else}
         <CardList
           {cards}
           {today}
-          paged={new Set(lines.map(guessKey))}
-          onopen={(key) => show(lineOf(lines, key), key)}
+          onopen={(key) => showPage(layer, key, key, (to) => (page = to))}
         />
       {/if}
       <GuessLines
@@ -187,11 +196,15 @@
         {today}
         {saves}
         busy={saving}
-        showing={page === null ? null : guessKey(page)}
+        showing={page}
         {forgetTyping}
         onuse={calls.useOffer}
       />
-      <div class="foot" data-foot hidden={page !== null && savedKeys.has(guessKey(page))}>
+      <div
+        class="foot"
+        data-foot
+        hidden={page !== null && unsavedLines(shown, savedKeys).length === 0}
+      >
         <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
         {#if page === null && allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
