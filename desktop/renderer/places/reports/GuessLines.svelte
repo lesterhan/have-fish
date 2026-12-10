@@ -30,7 +30,7 @@
     saves: LineSaves
     /** A call of the popover's waits: Use it waits with it. */
     busy: boolean
-    /** The key of the line whose page is open; null on the overview, which shows none. */
+    /** The key of the line whose page is open; null when no line shows, the overview or the ask. */
     showing: string | null
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void

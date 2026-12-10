@@ -58,6 +58,8 @@ export const reports = {
     globe: '🌍',
     /** Fetch rates while its fetch waits. */
     fetching: 'Fetching…',
+    /** A Fetch that asks before it fetches: the words it shows, and the ask's own name. */
+    question: 'Fetch rates?',
     /** Asked before a fetch: where the rates come from, then what a fetch sends, as a list. */
     from: 'Use exchange rates from the European Central Bank, served by frankfurter.dev.',
     sent: 'Data sent for each fetch:',
@@ -67,6 +69,8 @@ export const reports = {
       'Use exchange rates from the European Central Bank, served by frankfurter.dev. Data sent for each fetch: your IP address, dates and currencies you need rates for.',
     once: 'Allow this once',
     always: 'Always allow',
+    /** The ask's way back: the popover as it was, and nothing fetched. */
+    nevermind: 'Nevermind',
     /** A day the ECB published nothing for, or several. */
     none: (currency: string, days: string[]) =>
       days.length === 1

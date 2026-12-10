@@ -1,12 +1,13 @@
 <script lang="ts">
   // The cards a figure's rates stand on, each opening its page: a guessed line's holds its field,
   // saved by Enter or leaving it; a sure rate's says where it came from. Use nearest writes, and
-  // Fetch (or, lookup off, its Allows) fetches, only the lines not saved, then fills each line it
-  // wrote; a line it missed keeps its reason on its page. Done once every line is saved.
+  // Fetch (lookup off, once its ask allows) fetches, only the lines not saved, then fills each
+  // line it wrote; a line it missed keeps its reason on its page. Done once every line is saved.
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import type { Guess, InputOf } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
+  import FetchAsk from '../../ledger/FetchAsk.svelte'
   import FetchRates from '../../ledger/FetchRates.svelte'
   import Button from '../../parts/Button.svelte'
   import { floating } from '../../parts/floating'
@@ -16,7 +17,7 @@
   import CardWhy from './CardWhy.svelte'
   import { dismiss } from './dismiss'
   import GuessLines from './GuessLines.svelte'
-  import { focusAsking, showPage, typedIn } from './lineField'
+  import { afterAllow, backToFetch, focusAsking, showPage, typedIn } from './lineField'
   import { lineSaves } from './lineSaves.svelte'
   import { rateCalls, type Send } from './rateCalls'
   import {
@@ -57,6 +58,8 @@
   let layer: HTMLDivElement | undefined
   /** The key of the card whose page is open; null shows the cards. */
   let page = $state<string | null>(null)
+  /** Lookup off, Fetch's ask fills the popover until it is answered. */
+  let consent = $state(false)
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
@@ -163,7 +166,18 @@
 >
   <Popover>
     <div class="body">
-      {#if page !== null}
+      {#if consent}
+        <FetchAsk
+          onallow={() => {
+            consent = false
+            void afterAllow(layer, calls.fetchOnce)
+          }}
+          onback={() => {
+            consent = false
+            void backToFetch(layer)
+          }}
+        />
+      {:else if page !== null}
         {@const key = page}
         {@const line = lineOf(lines, key)}
         {@const sure = lineOf(used, key)}
@@ -196,27 +210,29 @@
         {today}
         {saves}
         busy={saving}
-        showing={page}
+        showing={consent ? null : page}
         {forgetTyping}
         onuse={calls.useOffer}
       />
-      <div
-        class="foot"
-        data-foot
-        hidden={page !== null && unsavedLines(shown, savedKeys).length === 0}
-      >
-        <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
-        {#if page === null && allSaved(lines, savedKeys)}
-          <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
-        {:else}
-          <FetchRates busy={saving} onfetch={calls.fetchOnce} />
-          {#if nearest.length > 0}
-            <Button onclick={calls.useNearest} disabled={saving} data-nearest
-              >{copy.reports.guesses.nearest}</Button
-            >
+      {#if !consent}
+        <div
+          class="foot"
+          data-foot
+          hidden={page !== null && unsavedLines(shown, savedKeys).length === 0}
+        >
+          <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
+          {#if page === null && allSaved(lines, savedKeys)}
+            <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
+          {:else}
+            <FetchRates busy={saving} onfetch={calls.fetchOnce} onask={() => (consent = true)} />
+            {#if nearest.length > 0}
+              <Button onclick={calls.useNearest} disabled={saving} data-nearest
+                >{copy.reports.guesses.nearest}</Button
+              >
+            {/if}
           {/if}
-        {/if}
-      </div>
+        </div>
+      {/if}
     </div>
   </Popover>
 </div>
@@ -240,8 +256,7 @@
     min-block-size: 0;
   }
 
-  /* Fetch first, as it's always there, then the nearest rates beside it; what Fetch opens grows
-     in a row under both, so the nearest rates never move. */
+  /* Fetch first, as it's always there, then the nearest rates beside it. */
   .foot {
     display: grid;
     grid-template-columns: max-content 1fr;
@@ -257,23 +272,6 @@
   .foot > :global([data-nearest]) {
     grid-column: 2;
     grid-row: 1;
-  }
-
-  /* The fold shares the foot's columns: its button in the first, what it opens across both. */
-  .foot > :global(details) {
-    grid-template-columns: subgrid;
-    grid-template-rows: subgrid;
-    grid-column: 1 / -1;
-    grid-row: 1 / 3;
-    row-gap: 0;
-  }
-
-  .foot > :global(details::details-content) {
-    grid-column: 1 / -1;
-  }
-
-  .foot :global(details > .opened) {
-    margin-block-start: var(--space-2);
   }
 
   .back {

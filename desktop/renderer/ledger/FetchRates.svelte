@@ -1,19 +1,23 @@
 <script lang="ts">
   // Fetch rates, as every place that fetches asks: with this computer's lookup on, a button that
   // fetches at once; off, a fold that says what a fetch sends and to whom, then Allow this once,
-  // and Always allow, which turns lookup on first. What a fetch asks for is the caller's.
+  // and Always allow, which turns lookup on first. With onask, off is a button too, and the caller
+  // asks. What a fetch asks for is the caller's.
   import { onDestroy, onMount } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
   import Fold from '../parts/Fold.svelte'
+  import FetchSends from './FetchSends.svelte'
 
   type Props = {
     /** A write or a fetch is on its way: every button waits, and Fetch says Fetching…. */
     busy: boolean
     /** The fetch itself, once allowed. */
     onfetch: () => Promise<void>
+    /** Given, lookup off asks in the caller's place rather than in a fold. */
+    onask?: (() => void) | undefined
   }
-  let { busy, onfetch }: Props = $props()
+  let { busy, onfetch, onask }: Props = $props()
 
   /** Whether this computer's switch lets a fetch look rates up: off until main says it is on. */
   let lookUp = $state(false)
@@ -44,21 +48,19 @@
   }
 </script>
 
-{#if lookUp}
-  <Button onclick={onfetch} disabled={busy}
+{#if lookUp || onask !== undefined}
+  <Button onclick={lookUp ? onfetch : onask} disabled={busy} data-asks={lookUp ? undefined : true}
     ><span class="swap">
-      <span class:shown={!busy}>{copy.reports.fetch.open}</span>
+      <span class:shown={!busy}
+        >{lookUp ? copy.reports.fetch.open : copy.reports.fetch.question}</span
+      >
       <span class:shown={busy}>{copy.reports.fetch.fetching}</span>
     </span>
     <span aria-hidden="true">{copy.reports.fetch.globe}</span></Button
   >
 {:else}
-  <Fold summary={`${copy.reports.fetch.open} ${copy.reports.fetch.globe}`}>
-    <p>{copy.reports.fetch.from}</p>
-    <p>{copy.reports.fetch.sent}</p>
-    <ul class="data">
-      {#each copy.reports.fetch.data as one (one)}<li>{one}</li>{/each}
-    </ul>
+  <Fold summary={`${copy.reports.fetch.question} ${copy.reports.fetch.globe}`}>
+    <FetchSends />
     <div class="allow">
       <Button onclick={onfetch} disabled={busy}
         >{copy.reports.fetch.once}</Button
@@ -69,10 +71,6 @@
 {/if}
 
 <style>
-  p {
-    margin: 0;
-  }
-
   /* Both words in one cell, the other hidden, so Fetching… doesn't change the button's width. */
   .swap {
     display: grid;
@@ -85,18 +83,6 @@
 
   .swap > .shown {
     visibility: visible;
-  }
-
-  /* What a fetch sends, a bullet each, under the words that say so. */
-  .data {
-    display: block;
-    margin: 0;
-    padding: 0 0 0 var(--space-4);
-    list-style: disc;
-  }
-
-  .data li {
-    display: list-item;
   }
 
   .allow {

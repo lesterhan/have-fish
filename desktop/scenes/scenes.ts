@@ -178,10 +178,10 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'reports/rates-asking',
-    about: 'Fetch opened with lookup off: what fetching sends, and the two allows',
+    about: 'Fetch clicked with lookup off: the ask fills the popover, with its three buttons',
     fixture: 'empty',
     stand: 'rates',
-    steps: [{ click: `${LAYER} summary` }],
+    steps: [{ click: FETCH }],
   },
   {
     name: 'reports/rates-on',

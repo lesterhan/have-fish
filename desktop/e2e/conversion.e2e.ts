@@ -18,6 +18,7 @@ import {
   allowButton,
   allowOnce,
   aRateService,
+  askIn,
   BEHIND,
   boxOf,
   CONVERTED,
@@ -27,15 +28,18 @@ import {
   daysAgo,
   descriptionOf,
   fetchButton,
-  fetchSummary,
+  fetchThatAsks,
+  focusedAsks,
   focusedId,
   focusedIn,
   focusedLabel,
   focusedName,
+  focusedText,
   fromWallet,
   goTo,
   headingsOver,
   launch,
+  nevermindButton,
   openChip,
   openComposer,
   openSelected,
@@ -1663,7 +1667,7 @@ describe('fixing a guessed rate in Reports', () => {
 
     await allRates(popover)
 
-    await expect.poll(() => fetchSummary(popover).count()).toBe(1)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(1)
     await expect
       .poll(() => popover.getByRole('button', { name: copy.reports.guesses.done }).count())
       .toBe(0)
@@ -1934,7 +1938,7 @@ describe('opening the rates a converted figure used', () => {
     const popover = await openUsed(page, 'shown')
 
     await expect.poll(() => textsOf(footButtons(popover))).toEqual([copy.reports.cards.close])
-    expect(await fetchSummary(popover).count()).toBe(0)
+    expect(await fetchThatAsks(popover).count()).toBe(0)
     expect(await nearestButton(popover).count()).toBe(0)
   })
 
@@ -2390,7 +2394,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
 
     await expect.poll(() => popover.locator('[data-from]').innerText()).toBe(copy.reports.used.mine)
     expect(await popover.getByRole('textbox').count()).toBe(0)
-    expect(await fetchSummary(popover).isVisible()).toBe(false)
+    expect(await fetchThatAsks(popover).isVisible()).toBe(false)
   })
 
   test('a sure page offers no nearest rates, though a line borrows', async () => {
@@ -2420,7 +2424,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
     await openCard(popover)
 
-    await expect.poll(() => fetchSummary(popover).isVisible()).toBe(true)
+    await expect.poll(() => fetchThatAsks(popover).isVisible()).toBe(true)
     expect(await nearestButton(popover).count()).toBe(0)
   })
 
@@ -2429,7 +2433,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
     await openCard(popover, 'JPY', today())
 
-    await expect.poll(() => fetchSummary(popover).isVisible()).toBe(true)
+    await expect.poll(() => fetchThatAsks(popover).isVisible()).toBe(true)
     await expect.poll(() => nearestButton(popover).count()).toBe(1)
   })
 
@@ -2444,7 +2448,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
       .poll(() => descriptionOf(dayField(popover, 'JPY', today())))
       .toBe(copy.reports.guesses.savedFrom(shownDay(daysAgo(7))))
     expect(await nearestButton(popover).count()).toBe(0)
-    expect(await fetchSummary(popover).isVisible()).toBe(false)
+    expect(await fetchThatAsks(popover).isVisible()).toBe(false)
   })
 
   test('← All rates sits at the page’s top left, above its card', async () => {
@@ -2790,7 +2794,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     const popover = await openFigure(page, 'shown')
 
-    await expect.poll(() => fetchSummary(popover).count()).toBe(1)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(1)
   })
 
   test('a figure that borrows a rate offers them too', async () => {
@@ -2798,10 +2802,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     const popover = await openFigure(page, 'shown')
 
-    await expect.poll(() => fetchSummary(popover).count()).toBe(1)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(1)
   })
 
-  test('what fetching sends is folded until Fetch is clicked', async () => {
+  test('what fetching sends is asked only once Fetch is clicked', async () => {
     const page = await aYenWeek()
 
     const popover = await openFigure(page, 'shown')
@@ -2813,27 +2817,27 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const page = await aYenWeek()
 
     const popover = await openFigure(page, 'shown')
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
 
     await expect.poll(() => popover.getByText(copy.reports.fetch.from).count()).toBe(1)
   })
 
-  test('opened, it offers Allow this once, then Always allow', async () => {
+  test('opened, it offers Allow this once, Always allow, then Nevermind', async () => {
     const page = await aYenWeek()
 
     const popover = await openFigure(page, 'shown')
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
 
     await expect
-      .poll(() => textsOf(popover.locator('details').getByRole('button')))
-      .toEqual([copy.reports.fetch.once, copy.reports.fetch.always])
+      .poll(() => textsOf(askIn(popover).getByRole('button')))
+      .toEqual([copy.reports.fetch.once, copy.reports.fetch.always, copy.reports.fetch.nevermind])
   })
 
   test('nothing is sent until I allow it, and then one request is', async () => {
     const service = await aRateService()
     const page = await aYenWeek(service.env)
     const popover = await openFigure(page, 'shown')
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
     await expect.poll(() => popover.getByText(copy.reports.fetch.from).count()).toBe(1)
     expect(service.asked()).toBe(0)
 
@@ -2841,6 +2845,184 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
     expect(service.asked()).toBe(1)
+  })
+
+  describe('the ask filling the popover', () => {
+    test('the ask fills the popover in place of the cards and the foot', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+
+      await fetchThatAsks(popover).click()
+
+      await expect.poll(() => askIn(popover).isVisible()).toBe(true)
+      expect(await popover.locator('[data-card]').count()).toBe(0)
+      expect(await popover.locator('[data-foot]').count()).toBe(0)
+    })
+
+    test('the ask says where the rates come from before what a fetch sends', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+      await fetchThatAsks(popover).click()
+
+      await expect
+        .poll(async () => {
+          const said = await askIn(popover).innerText()
+          const from = said.indexOf(copy.reports.fetch.from)
+          return from >= 0 && from < said.indexOf(copy.reports.fetch.sent)
+        })
+        .toBe(true)
+    })
+
+    test('the ask takes the cursor, so Escape reaches it', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+
+      await fetchThatAsks(popover).click()
+
+      await expect.poll(() => focusedLabel(page)).toBe(copy.reports.fetch.question)
+    })
+
+    test('a Tab from the ask reaches Allow this once', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+      await fetchThatAsks(popover).click()
+      await expect.poll(() => askIn(popover).isVisible()).toBe(true)
+
+      await page.keyboard.press('Tab')
+
+      await expect.poll(() => focusedText(page)).toBe(copy.reports.fetch.once)
+    })
+
+    test('with lookup off, the Fetch that asks first reads as a question', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+      const asks = popover.getByRole('button', { name: copy.reports.fetch.question, exact: true })
+      const fetches = popover.getByRole('button', { name: copy.reports.fetch.open, exact: true })
+
+      await expect.poll(() => asks.count()).toBe(1)
+      expect(await fetches.count()).toBe(0)
+    })
+
+    test('with lookup on, the Fetch that fetches at once reads as a statement', async () => {
+      const { popover } = await aSwitchedWeek([true])
+      const asks = popover.getByRole('button', { name: copy.reports.fetch.question, exact: true })
+      const fetches = popover.getByRole('button', { name: copy.reports.fetch.open, exact: true })
+
+      await expect.poll(() => fetches.count()).toBe(1)
+      expect(await asks.count()).toBe(0)
+    })
+
+    test('Nevermind goes back to the cards, and fetches nothing', async () => {
+      const service = await aRateService()
+      const page = await aYenWeek(service.env)
+      const popover = await openFigure(page, 'shown')
+      const cards = await cardsIn(popover)
+      await fetchThatAsks(popover).click()
+
+      await nevermindButton(popover).click()
+
+      await expect.poll(() => askIn(popover).count()).toBe(0)
+      await expect.poll(() => cardsIn(popover)).toEqual(cards)
+      expect(service.asked()).toBe(0)
+    })
+
+    test('and leaves the cursor on the Fetch it came from', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+      await fetchThatAsks(popover).click()
+
+      await nevermindButton(popover).click()
+
+      await expect.poll(() => focusedAsks(page)).toBe(true)
+    })
+
+    test('Escape on the ask goes one level back, and the popover stays', async () => {
+      const page = await aYenWeek()
+      const popover = await openFigure(page, 'shown')
+      const cards = await cardsIn(popover)
+      await fetchThatAsks(popover).click()
+
+      await page.keyboard.press('Escape')
+
+      await expect.poll(() => popover.count()).toBe(1)
+      await expect.poll(() => askIn(popover).count()).toBe(0)
+      await expect.poll(() => cardsIn(popover)).toEqual(cards)
+      await expect.poll(() => focusedAsks(page)).toBe(true)
+    })
+
+    test('a click outside the ask closes the popover, fetching nothing', async () => {
+      const service = await aRateService()
+      const page = await aYenWeek(service.env)
+      const popover = await openFigure(page, 'shown')
+      await fetchThatAsks(popover).click()
+      await expect.poll(() => askIn(popover).isVisible()).toBe(true)
+
+      await page.getByRole('button', { name: copy.reports.week.before }).click()
+
+      await expect.poll(() => popover.count()).toBe(0)
+      expect(service.asked()).toBe(0)
+    })
+
+    test('Escape while an allowed fetch waits closes it, and the tree takes the cursor', async () => {
+      const service = await aRateService('0.0091', 500)
+      const page = await aYenWeek(service.env)
+      const popover = await openFigure(page, 'shown')
+
+      await allowOnce(popover)
+      // The failed answer comes after 150 ms: this Escape lands while it is still on its way.
+      await page.keyboard.press('Escape')
+
+      await expect.poll(() => popover.count()).toBe(0)
+      await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+    })
+
+    test('a page’s ask fills the popover in place of the page', async () => {
+      const page = await aYenWeekAndTheOneBefore()
+      const popover = await openFigure(page, 'change')
+      await openCard(popover, 'JPY', today())
+
+      await fetchThatAsks(popover).click()
+
+      await expect.poll(() => askIn(popover).isVisible()).toBe(true)
+      expect(await popover.locator('[data-page]').count()).toBe(0)
+      expect(await popover.getByRole('button', { name: copy.reports.cards.back }).count()).toBe(0)
+      expect(await dayField(popover, 'JPY', today()).count()).toBe(0)
+    })
+
+    test('Nevermind on a page’s ask goes back to its field, the cursor on its Fetch', async () => {
+      const page = await aYenWeekAndTheOneBefore()
+      const popover = await openFigure(page, 'change')
+      await openCard(popover, 'JPY', today())
+      await writeRate(popover, 'abc', 'JPY', today())
+      await expect
+        .poll(() => popover.getByRole('alert').innerText())
+        .toBe(copy.errors.codes.RATE_INVALID)
+
+      await fetchThatAsks(popover).click()
+      await nevermindButton(popover).click()
+
+      await expect
+        .poll(() => popover.getByRole('button', { name: copy.reports.cards.back }).isVisible())
+        .toBe(true)
+      await expect.poll(() => dayField(popover, 'JPY', today()).isVisible()).toBe(true)
+      expect(await dayField(popover, 'JPY', today()).inputValue()).toBe('abc')
+      await expect.poll(() => focusedAsks(page)).toBe(true)
+    })
+
+    test('Escape on a page’s ask goes back to the page', async () => {
+      const page = await aYenWeekAndTheOneBefore()
+      const popover = await openFigure(page, 'change')
+      await openCard(popover, 'JPY', today())
+      await fetchThatAsks(popover).click()
+
+      await page.keyboard.press('Escape')
+
+      await expect.poll(() => popover.count()).toBe(1)
+      await expect
+        .poll(() => popover.getByRole('button', { name: copy.reports.cards.back }).isVisible())
+        .toBe(true)
+      await expect.poll(() => dayField(popover, 'JPY', today()).isVisible()).toBe(true)
+    })
   })
 
   test('Allow writes the day, and the figure stops guessing', async () => {
@@ -3197,7 +3379,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     const lastWeek = await openFigure(page, 'before')
     await expect.poll(() => allowButton(lastWeek).count()).toBe(0)
-    await fetchSummary(lastWeek).click()
+    await fetchThatAsks(lastWeek).click()
 
     await expect.poll(() => lastWeek.getByText(copy.reports.fetch.from).count()).toBe(1)
   })
@@ -3237,9 +3419,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await jpy.fill('0.0091')
 
     await allRates(popover)
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
 
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} SUMMARY`)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.fetch.question)
+    await nevermindButton(popover).click()
     await openCard(popover, 'JPY')
     await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
   })
@@ -3368,7 +3551,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await allRates(popover)
     service.answer({})
-    await allowButton(popover).click()
+    await allowOnce(popover)
 
     await expect.poll(() => service.bases().slice(already)).toEqual(['EUR'])
   })
@@ -3389,7 +3572,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await allRates(popover)
     service.answer({})
-    await allowButton(popover).click()
+    await allowOnce(popover)
 
     await expect.poll(() => service.bases().slice(already).sort()).toEqual(['EUR', 'JPY'])
   })
@@ -3401,7 +3584,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await allRates(popover)
     service.answer({})
-    await allowButton(popover).click()
+    await allowOnce(popover)
 
     await expect.poll(() => textsOf(footButtons(popover))).toEqual([copy.reports.guesses.done])
   })
@@ -3590,7 +3773,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const service = await aRateService('0.0091', 500)
     const page = await aYenWeek(service.env)
     const popover = await openFigure(page, 'shown')
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
     await allowButton(popover).click()
 
     // The failed ask answers after 150 ms: this click lands while it is still on its way.
@@ -3603,7 +3786,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const service = await aRateService('0.0091', 500)
     const page = await aYenWeek(service.env)
     const popover = await openFigure(page, 'shown')
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
     await allowButton(popover).click()
 
     // The total is no control: the click gives the tree the cursor, as main's click away does.
@@ -3620,10 +3803,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => fetchButton(popover).count()).toBe(1)
   })
 
-  test('and no section to open', async () => {
+  test('and no ask first', async () => {
     const { popover } = await aSwitchedWeek([true])
 
-    await expect.poll(() => fetchSummary(popover).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(0)
   })
 
   test('with the switch on, the button fills the field', async () => {
@@ -3665,16 +3848,16 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .toBe(copy.errors.codes.RATES_NOT_FETCHED)
   })
 
-  test('the switch off again, the figure offers the section', async () => {
+  test('the switch off again, the figure asks first', async () => {
     const { popover } = await aSwitchedWeek([true, false])
 
-    await expect.poll(() => fetchSummary(popover).count()).toBe(1)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(1)
   })
 
-  test('and opening the section sends nothing', async () => {
+  test('and opening the ask sends nothing', async () => {
     const { popover, service } = await aSwitchedWeek([true, false])
 
-    await fetchSummary(popover).click()
+    await fetchThatAsks(popover).click()
 
     await expect.poll(() => popover.getByText(copy.reports.fetch.from).count()).toBe(1)
     expect(service.asked()).toBe(0)
@@ -3727,7 +3910,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => rates.isChecked()).toBe(true)
   })
 
-  test('and the button replaces the section in that popover', async () => {
+  test('and the button stands in place of the ask in that popover', async () => {
     const { popover } = await missedAfterAllow({ JPY: { status: 500 } }, aYenWeek, allowAlways)
     await openCard(popover)
     await expect
@@ -3736,10 +3919,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await allRates(popover)
     await expect.poll(() => fetchButton(popover).count()).toBe(1)
-    await expect.poll(() => fetchSummary(popover).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(0)
   })
 
-  test('and the next figure fetches without the section', async () => {
+  test('and the next figure fetches without asking', async () => {
     const { page, popover, service } = await missedAfterAllow(
       { JPY: { status: 500 } },
       aYenWeek,
@@ -3755,7 +3938,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const again = await openFigure(page, 'shown')
 
     await expect.poll(() => fetchButton(again).count()).toBe(1)
-    await expect.poll(() => fetchSummary(again).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(again).count()).toBe(0)
     await fetchButton(again).click()
     await expect.poll(() => service.asked()).toBe(2)
   })
@@ -3765,7 +3948,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const popover = await openFigure(page, 'shown')
     await openCard(popover, 'EUR', today())
 
-    await expect.poll(() => fetchSummary(popover).isVisible()).toBe(true)
+    await expect.poll(() => fetchThatAsks(popover).isVisible()).toBe(true)
     expect(await nearestButton(popover).count()).toBe(0)
   })
 
@@ -3834,7 +4017,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     const after = service.bases().length
     await allRates(popover)
-    await allowButton(popover).click()
+    await allowOnce(popover)
 
     await expect.poll(() => service.bases().slice(after).sort()).toEqual(['EUR', 'JPY'])
     await expect
@@ -3850,7 +4033,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await openCard(popover, 'JPY', today())
 
     service.answer({ EUR: { status: 500 } })
-    await allowButton(popover).click()
+    await allowOnce(popover)
 
     await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
 

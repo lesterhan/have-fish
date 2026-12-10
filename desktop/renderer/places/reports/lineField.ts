@@ -1,4 +1,5 @@
-// A card's page and field, found by its key: what a field holds, and the cursor.
+// A card's page and field, found by its key: what a field holds, the cursor, and the ask's way
+// back.
 
 import { tick } from 'svelte'
 import type { Guess } from '../../../shared/commands'
@@ -49,4 +50,22 @@ export async function showPage(
   await tick()
   if (page === null) focusCard(dialog, key)
   else focusPage(dialog, page)
+}
+
+/** Back from the ask: the cursor on the Fetch that opened it. */
+export async function backToFetch(dialog: HTMLElement | undefined): Promise<void> {
+  await tick()
+  dialog?.querySelector<HTMLElement>('[data-asks]')?.focus()
+}
+
+/**
+ * Allowed: the cursor on the dialog, so Escape reaches it while the fetch waits, then the fetch.
+ */
+export async function afterAllow(
+  dialog: HTMLElement | undefined,
+  fetch: () => Promise<void>,
+): Promise<void> {
+  await tick()
+  dialog?.focus()
+  await fetch()
 }
