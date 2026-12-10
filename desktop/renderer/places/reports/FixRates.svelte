@@ -192,6 +192,7 @@
         onuse={calls.useOffer}
       />
       <div class="foot" data-foot hidden={page !== null && savedKeys.has(guessKey(page))}>
+        <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
         {#if page === null && allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
         {:else}

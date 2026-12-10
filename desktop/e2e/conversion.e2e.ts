@@ -19,6 +19,7 @@ import {
   allowOnce,
   aRateService,
   BEHIND,
+  boxOf,
   CONVERTED,
   chip,
   chooseHome,
@@ -40,6 +41,7 @@ import {
   openSelected,
   PANE,
   pickPath,
+  REPORT_TREE,
   type Running,
   ratesSwitchIn,
   reportSums,
@@ -254,13 +256,6 @@ const allRates = (popover: Locator) =>
 
 /** The foot's buttons: Fetch's, Use nearest or Done, never a card. */
 const footButtons = (popover: Locator) => popover.locator('[data-foot]').getByRole('button')
-
-/** `target`'s box, or a reason there is none to measure. */
-async function boxOf(page: Page, target: string) {
-  const box = await page.locator(target).boundingBox()
-  if (box === null) throw new Error(`${target} has no box to measure`)
-  return box
-}
 
 /** How `figure` is underlined: its line, its style and its colour, as painted. */
 const underlineOf = (figure: Locator) =>
@@ -2256,7 +2251,9 @@ describe('a card’s page in a guessed figure’s popover', () => {
     await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
 
     press('ctrl+1')
+    await expect.poll(() => page.isVisible(REPORT_TREE)).toBe(false)
     press('ctrl+3')
+    await expect.poll(() => page.isVisible(REPORT_TREE)).toBe(true)
 
     await expect.poll(() => guesses(page).count()).toBe(0)
   })

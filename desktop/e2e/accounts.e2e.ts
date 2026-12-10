@@ -8,6 +8,7 @@ import {
   ADD_ACCOUNT,
   aHome,
   BACK,
+  boxOf,
   CURRENCIES_TAB,
   chooseCurrencies,
   focusedIn,
@@ -53,13 +54,6 @@ async function add(page: Page, name: string, kind: string, currency?: string) {
   if (currency !== undefined) await page.selectOption(CURRENCY, currency)
   await page.locator(NAME).focus()
   await page.keyboard.press('Enter')
-}
-
-/** What a control's box is, so two boxes can be compared; a failure while it has none. */
-async function boxOf(page: Page, target: string) {
-  const box = await page.locator(target).boundingBox()
-  if (box === null) throw new Error(`${target} has no box to measure`)
-  return box
 }
 
 /** No home, Accounts, and wise added as a bank on Choose a currency: refused, so it stays open. */
