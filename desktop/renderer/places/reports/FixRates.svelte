@@ -69,8 +69,8 @@
     })
   })
 
-  /** The borrowed lines' rates, as typed rates: what the button writes, in one go. */
-  const nearest = $derived(nearestOf(unsavedLines(lines, savedKeys)))
+  /** The borrowed rates the foot's Use nearest writes: every line's, or the page's line's. */
+  const nearest = $derived(nearestOf(unsavedLines(page === null ? lines : [page], savedKeys)))
 
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
@@ -127,7 +127,7 @@
   }
 
   const calls = rateCalls(window.haveFish, {
-    shown: () => lines,
+    shown: () => (page === null ? lines : [page]),
     saved: () => savedKeys,
     days: () => days,
     today: () => today,
@@ -156,21 +156,29 @@
   tabindex="-1"
   bind:this={layer}
   use:floating={anchor}
-  use:dismiss={{ waiting: () => saving, onclose: close, oncancel: () => saves.cancel() }}
+  use:dismiss={{
+    waiting: () => saving,
+    onclose: close,
+    oncancel: () => saves.cancel(),
+    onlost: () => focusAsking(layer, page, lines, savedKeys),
+  }}
 >
   <Popover>
     <div class="body">
-      {#if page === null}
+      {#if page !== null}
+        {@const key = guessKey(page)}
+        {@const card = cards.find((one) => one.key === key)}
+        <div class="back">
+          <Button onclick={() => show(null, key)} data-back>{copy.reports.cards.back}</Button>
+        </div>
+        {#if card !== undefined}<CardWhy {card} line={page} {today} />{/if}
+      {:else}
         <CardList
           {cards}
           {today}
           paged={new Set(lines.map(guessKey))}
           onopen={(key) => show(lineOf(lines, key), key)}
         />
-      {:else}
-        {@const key = guessKey(page)}
-        {@const card = cards.find((one) => one.key === key)}
-        {#if card !== undefined}<CardWhy {card} line={page} {today} />{/if}
       {/if}
       <GuessLines
         {lines}
@@ -183,8 +191,9 @@
         {forgetTyping}
         onuse={calls.useOffer}
       />
-      <div class="foot" data-foot hidden={page !== null}>
-        {#if allSaved(lines, savedKeys)}
+      <div class="foot" data-foot hidden={page !== null && savedKeys.has(guessKey(page))}>
+        <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
+        {#if page === null && allSaved(lines, savedKeys)}
           <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
         {:else}
           <FetchRates busy={saving} onfetch={calls.fetchOnce} />
@@ -195,12 +204,6 @@
           {/if}
         {/if}
       </div>
-      {#if page !== null}
-        {@const key = guessKey(page)}
-        <div class="back">
-          <Button onclick={() => show(null, key)} data-back>{copy.reports.cards.back}</Button>
-        </div>
-      {/if}
     </div>
   </Popover>
 </div>
@@ -261,6 +264,6 @@
   }
 
   .back {
-    padding: 0 var(--space-2) var(--space-2);
+    padding: var(--space-2) var(--space-2) 0;
   }
 </style>

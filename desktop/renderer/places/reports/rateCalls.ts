@@ -18,6 +18,7 @@ import {
 
 /** What the calls read from the popover, as it stands when each is sent. */
 export type RatesNow = {
+  /** The lines the foot's calls act on: every line on the overview, the page's own on a page. */
   shown: () => Guess[]
   saved: () => ReadonlySet<string>
   days: () => AskedDay[]
@@ -53,19 +54,20 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     )
   }
 
-  /** Allow this once: the published rate for every guessed day behind the amount, fetched now. */
+  /** Allow this once: the rate of each day the foot acts on and not saved, fetched now. */
   async function fetchOnce(): Promise<void> {
     const [first] = unsavedLines(now.shown(), now.saved())
     if (first === undefined) return
+    let asked: AskedDay[] = []
     await now.send(
       guessKey(first),
       () => {
-        const ask = { days: fetchDays(now.saves.left, now.days(), now.saved()) }
-        return ask.days.length === 0 ? null : bridge.invoke('rate.fetch', ask)
+        asked = fetchDays(now.days(), now.saved(), now.shown())
+        return asked.length === 0 ? null : bridge.invoke('rate.fetch', { days: asked })
       },
       (value) => ({
         fills: fetchedFills(value.fetched, 'fetch', now.today()),
-        missed: value.missed,
+        missed: leftAfterOffer(now.saves.left ?? [], asked, value.missed),
       }),
     )
   }

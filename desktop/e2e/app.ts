@@ -336,6 +336,13 @@ export const focusedIn = (page: Page) =>
 /** The id of the element with the cursor: which field, where one field of a dialog can't say. */
 export const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
 
+/** What a control's box is, so two boxes can be compared; a failure while it has none. */
+export async function boxOf(page: Page, target: string) {
+  const box = await page.locator(target).boundingBox()
+  if (box === null) throw new Error(`${target} has no box to measure`)
+  return box
+}
+
 /** The tab holding the cursor, by its words; null when the cursor is on no tab. */
 export const focusedTab = (page: Page) =>
   page.evaluate(() => {

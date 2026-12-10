@@ -1,12 +1,16 @@
 // How the guessed rates' popover closes, as an action on its layer: Escape, the cursor leaving
 // it, or a click outside while a write waits. A disabled control's blur, while it waits, comes
 // with no focusout of the click after it, so that click is caught on the window.
+// A control hidden under the cursor, as a page's foot is once its line saves, closes nothing: the
+// cursor goes where the popover's onlost puts it.
 
 /** While a write waits, what closes the popover, and what Escape does first. */
 export type Dismissing = {
   waiting: () => boolean
   onclose: (back: boolean) => void
   oncancel?: () => void
+  /** A control holding the cursor was hidden: the cursor goes where it belongs. */
+  onlost?: () => void
 }
 
 /** Where a click lands: in the popover, on a control outside it, or on nothing. */
@@ -20,16 +24,20 @@ function clickOf(target: EventTarget | null, layer: Node): Click {
   return control === null || control === false ? 'nothing' : 'control'
 }
 
-/** What a blur out of the popover means: stay, close back to the tree, or close where it went. */
-type Leaving = 'stay' | 'back' | 'away'
+/** What a blur out of the popover means: stay, hand the cursor on, close back, or close away. */
+type Leaving = 'stay' | 'lost' | 'back' | 'away'
 
 /**
  * What a cursor leaving `layer` means, with `target` what had it and `next` where it went: stay
- * while it went into the popover, or while an answer took the control away or disabled it.
+ * while it went into the popover, or while an answer took the control away or disabled it; lost
+ * while a save hid it in a popover still shown, so the cursor is handed on rather than the
+ * popover closed. A place hidden whole hides the popover too, and that is leaving it.
  */
-function leaveOf(target: EventTarget | null, next: EventTarget | null, layer: Node): Leaving {
+function leaveOf(target: EventTarget | null, next: EventTarget | null, layer: Element): Leaving {
   if (next instanceof Node && layer.contains(next)) return 'stay'
   if (target instanceof Node && !target.isConnected) return 'stay'
+  const hid = target instanceof Element && !target.checkVisibility()
+  if (hid && layer.checkVisibility()) return 'lost'
   if (target instanceof HTMLElement && target.matches(':disabled')) return 'stay'
   return next === null ? 'back' : 'away'
 }
@@ -50,7 +58,8 @@ export function dismiss(layer: HTMLElement, how: Dismissing) {
   function focusout(event: FocusEvent) {
     if (!document.hasFocus()) return
     const leaving = leaveOf(event.target, event.relatedTarget, layer)
-    if (leaving !== 'stay') current.onclose(leaving === 'back')
+    if (leaving === 'lost') current.onlost?.()
+    else if (leaving !== 'stay') current.onclose(leaving === 'back')
   }
 
   function pointerdown(event: PointerEvent) {
