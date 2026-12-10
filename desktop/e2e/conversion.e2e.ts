@@ -3616,7 +3616,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
   })
 
   test('a page’s Fetch with no day left sends nothing', async () => {
-    const { page, popover, service } = await aSwitchedWeek([true])
+    const { popover, service } = await aSwitchedWeek([true])
     await openCard(popover)
     await dayField(popover, 'JPY', today()).fill('0.0091')
 

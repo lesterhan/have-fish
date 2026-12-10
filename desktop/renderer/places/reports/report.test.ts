@@ -1453,7 +1453,9 @@ describe('fetchDays', () => {
   const everyDay = [...WEEK.lines, { date: '2026-11-27', currency: 'NTD', from: null }]
 
   test('a page asks only its own line’s day', () => {
-    expect(fetchDays(WEEK.days, new Set(), [ntd])).toEqual([{ date: '2026-11-25', currency: 'NTD' }])
+    expect(fetchDays(WEEK.days, new Set(), [ntd])).toEqual([
+      { date: '2026-11-25', currency: 'NTD' },
+    ])
   })
 
   test('before a fetch: every day but a saved line’s', () => {
