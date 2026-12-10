@@ -1436,6 +1436,7 @@ describe('fixing a guessed rate in Reports', () => {
     await jpy.press('Tab')
 
     await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+    await expect.poll(() => focusedId(page)).toBe(`guess-${daysAgo(7)}-JPY`)
     await allRates(popover)
     await openCard(popover, 'EUR')
     await expect.poll(() => savedUnder(popover, 'EUR').count()).toBe(0)
@@ -3616,7 +3617,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
   })
 
   test('a page’s Fetch with no day left sends nothing', async () => {
-    const { popover, service } = await aSwitchedWeek([true])
+    const { page, popover, service } = await aSwitchedWeek([true])
     await openCard(popover)
     await dayField(popover, 'JPY', today()).fill('0.0091')
 
@@ -3626,6 +3627,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .poll(() => descriptionOf(dayField(popover, 'JPY', today())))
       .toBe(copy.reports.guesses.saved)
     await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
     expect(service.asked()).toBe(0)
 
     await allRates(popover)

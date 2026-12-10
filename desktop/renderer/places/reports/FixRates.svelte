@@ -156,7 +156,12 @@
   tabindex="-1"
   bind:this={layer}
   use:floating={anchor}
-  use:dismiss={{ waiting: () => saving, onclose: close, oncancel: () => saves.cancel() }}
+  use:dismiss={{
+    waiting: () => saving,
+    onclose: close,
+    oncancel: () => saves.cancel(),
+    onlost: () => focusAsking(layer, page, lines, savedKeys),
+  }}
 >
   <Popover>
     <div class="body">
