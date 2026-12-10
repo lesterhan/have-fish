@@ -30,12 +30,14 @@ type Leaving = 'stay' | 'lost' | 'back' | 'away'
 /**
  * What a cursor leaving `layer` means, with `target` what had it and `next` where it went: stay
  * while it went into the popover, or while an answer took the control away or disabled it; lost
- * while a save hid it, so the cursor is handed on rather than the popover closed.
+ * while a save hid it in a popover still shown, so the cursor is handed on rather than the
+ * popover closed. A place hidden whole hides the popover too, and that is leaving it.
  */
-function leaveOf(target: EventTarget | null, next: EventTarget | null, layer: Node): Leaving {
+function leaveOf(target: EventTarget | null, next: EventTarget | null, layer: Element): Leaving {
   if (next instanceof Node && layer.contains(next)) return 'stay'
   if (target instanceof Node && !target.isConnected) return 'stay'
-  if (target instanceof Element && !target.checkVisibility()) return 'lost'
+  const hid = target instanceof Element && !target.checkVisibility()
+  if (hid && layer.checkVisibility()) return 'lost'
   if (target instanceof HTMLElement && target.matches(':disabled')) return 'stay'
   return next === null ? 'back' : 'away'
 }

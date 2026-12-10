@@ -22,7 +22,7 @@
     lines: Guess[]
     /** The keys of the lines saved here, typed or filled. */
     saved: ReadonlySet<string>
-    /** What the last fetch missed, each once, or null before one has answered. */
+    /** Each day a fetch missed and no later one asked, each once, or null before one answered. */
     left: Missed[] | null
     /** Today, so a day of another year says its year. */
     today: string

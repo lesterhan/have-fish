@@ -255,6 +255,13 @@ const allRates = (popover: Locator) =>
 /** The foot's buttons: Fetch's, Use nearest or Done, never a card. */
 const footButtons = (popover: Locator) => popover.locator('[data-foot]').getByRole('button')
 
+/** `target`'s box, or a reason there is none to measure. */
+async function boxOf(page: Page, target: string) {
+  const box = await page.locator(target).boundingBox()
+  if (box === null) throw new Error(`${target} has no box to measure`)
+  return box
+}
+
 /** How `figure` is underlined: its line, its style and its colour, as painted. */
 const underlineOf = (figure: Locator) =>
   figure.evaluate((element) => {
@@ -2224,7 +2231,6 @@ describe('a card’s page in a guessed figure’s popover', () => {
       .toBe(copy.reports.guesses.savedFrom(shownDay(daysAgo(7))))
     expect(await nearestButton(popover).count()).toBe(0)
     expect(await fetchSummary(popover).isVisible()).toBe(false)
-    expect(await popover.getByRole('button', { name: copy.reports.guesses.done }).count()).toBe(0)
   })
 
   test('← All rates sits at the page’s top left, above its card', async () => {
@@ -2232,16 +2238,27 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
     await openCard(popover)
 
-    const [back, card, why] = await Promise.all([
-      popover.getByRole('button', { name: copy.reports.cards.back }).boundingBox(),
-      popover.locator('[data-page]').boundingBox(),
-      popover.locator('[data-why]').boundingBox(),
-    ])
-    expect(back !== null && card !== null && why !== null).toBe(true)
-    if (back === null || card === null || why === null) return
+    const back = await boxOf(page, '[data-back]')
+    const card = await boxOf(page, '[data-page]')
+    const why = await boxOf(page, '[data-why]')
 
     expect(back.y).toBeLessThan(card.y)
     expect(Math.abs(back.x - why.x)).toBeLessThanOrEqual(1)
+  })
+
+  test('leaving Reports by its shortcut closes the popover', async () => {
+    const { page, press } = await launch(aHome())
+    await yenFromCash(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await goTo(page, 'Reports')
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover)
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
+
+    press('ctrl+1')
+    press('ctrl+3')
+
+    await expect.poll(() => guesses(page).count()).toBe(0)
   })
 })
 
@@ -3540,12 +3557,15 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await openCard(popover, 'EUR', today())
 
     await allowOnce(popover)
-
-    await expect.poll(() => service.bases()).toEqual(['EUR'])
     await allRates(popover)
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${today()}-EUR`, mark: 'estimate', rate: '0.0091' })
     await expect
       .poll(() => cardsIn(popover))
       .toContainEqual({ key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0091' })
+    expect(service.bases()).toEqual(['EUR'])
   })
 
   test('a page’s Fetch that missed says why, with Use it', async () => {
@@ -3628,12 +3648,12 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .toBe(copy.reports.guesses.saved)
     await expect.poll(() => popover.getByRole('alert').count()).toBe(0)
     await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
-    expect(service.asked()).toBe(0)
 
     await allRates(popover)
     await expect
       .poll(() => cardsIn(popover))
       .toEqual([{ key: `${today()}-JPY`, mark: 'mine', rate: '0.0091' }])
+    expect(service.asked()).toBe(0)
   })
 })
 

@@ -54,7 +54,7 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     )
   }
 
-  /** Allow this once: the published rate for every guessed day behind the amount, fetched now. */
+  /** Allow this once: the rate of each day the foot acts on and not saved, fetched now. */
   async function fetchOnce(): Promise<void> {
     const [first] = unsavedLines(now.shown(), now.saved())
     if (first === undefined) return

@@ -167,13 +167,12 @@
     <div class="body">
       {#if page !== null}
         {@const key = guessKey(page)}
+        {@const card = cards.find((one) => one.key === key)}
         <div class="back">
           <Button onclick={() => show(null, key)} data-back>{copy.reports.cards.back}</Button>
         </div>
-        {@const card = cards.find((one) => one.key === key)}
         {#if card !== undefined}<CardWhy {card} line={page} {today} />{/if}
-      {/if}
-      {#if page === null}
+      {:else}
         <CardList
           {cards}
           {today}

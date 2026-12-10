@@ -25,7 +25,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
   let emptied = $state<Record<string, number>>({})
   /** What each line was fixed as before it was typed over: its card keeps it until an undo. */
   let fixed = $state<Record<string, Fixed>>({})
-  /** Every day the last fetch missed, each once, or null before one has answered. */
+  /** Each day a fetch missed and no later one asked, each once, or null before one answered. */
   let left = $state<Missed[] | null>(null)
   let queue: Promise<void> = Promise.resolve()
   let cancelled = false
@@ -53,7 +53,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
     get fixed(): Readonly<Record<string, Fixed>> {
       return fixed
     },
-    /** What the last fetch missed, each once, or null before one has answered. */
+    /** Each day a fetch missed and no later one asked, each once, or null before one answered. */
     get left(): Missed[] | null {
       return left
     },
