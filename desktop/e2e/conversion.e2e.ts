@@ -1867,7 +1867,7 @@ describe('opening the rates a converted figure used', () => {
     await expect.poll(() => popover.locator('[data-from]').innerText()).toBe(copy.reports.used.mine)
   })
 
-  test('a sure page in UsedRates has no foot', async () => {
+  test('a sure figure’s page has no foot', async () => {
     const { page } = await aTypedWeek()
     const popover = await openUsed(page, 'shown')
 

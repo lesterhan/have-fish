@@ -82,7 +82,7 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   saying where its rate came from. One in the home currency, or at the card's own charge, has
   none. A row or total takes the least sure of its spends, and a change the less sure of its two
   weeks. A spend's line in Reports' list, read in the home currency, is marked the same way, and
-  is never a button: the days open from the tree. Money of unknown cost in a currency's pane on
+  is never a button: the cards open from the tree. Money of unknown cost in a currency's pane on
   the Currencies tab takes the same wavy line, its words `cost unknown`: it is the money a rate
   can't yet speak for. Money I didn't buy, worth another day's rate there, takes it on `rate of`
   and that day, and the currency's rate in its line and its pane's title takes it while the
