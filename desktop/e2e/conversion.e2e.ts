@@ -1865,7 +1865,15 @@ describe('opening the rates a converted figure used', () => {
       .poll(() => popover.locator('[data-label]').innerText())
       .toBe(`${copy.reports.guesses.rate('JPY', 'CAD', shownDay(today()))} 0.0091`)
     await expect.poll(() => popover.locator('[data-from]').innerText()).toBe(copy.reports.used.mine)
-    expect(await popover.getByRole('textbox').count()).toBe(0)
+  })
+
+  test('a sure page in UsedRates has no foot', async () => {
+    const { page } = await aTypedWeek()
+    const popover = await openUsed(page, 'shown')
+
+    await openSure(popover)
+
+    await expect.poll(() => footButtons(popover).count()).toBe(0)
   })
 
   test('a sure page shows its card as the cards did', async () => {
