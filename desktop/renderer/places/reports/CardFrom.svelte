@@ -4,7 +4,8 @@
   import { copy } from '../../../copy'
   import { homeCurrency } from '../../home.svelte'
   import CardFace from './CardFace.svelte'
-  import { type UsedLine, usedCard, usedWords } from './report'
+  import { usedCard, usedWords } from '../../rates/cards'
+  import type { UsedLine } from '../../rates/guesses'
 
   type Props = {
     /** The sure rate the card stands for. */

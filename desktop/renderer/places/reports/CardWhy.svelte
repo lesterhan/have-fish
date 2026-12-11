@@ -3,7 +3,7 @@
   import type { Guess } from '../../../shared/commands'
   import { homeCurrency } from '../../home.svelte'
   import CardFace from './CardFace.svelte'
-  import { guessWords, type RateCard } from './report'
+  import { guessWords, type RateCard } from '../../rates/cards'
 
   type Props = {
     /** The card, as it stands now. */

@@ -3,7 +3,7 @@
   import { copy } from '../../../copy'
   import { homeCurrency } from '../../home.svelte'
   import CardFace from './CardFace.svelte'
-  import type { RateCard } from './report'
+  import type { RateCard } from '../../rates/cards'
 
   type Props = {
     /** The cards, in the order they show. */

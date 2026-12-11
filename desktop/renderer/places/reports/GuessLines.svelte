@@ -6,16 +6,10 @@
   import { homeCurrency } from '../../home.svelte'
   import GuessLine from './GuessLine.svelte'
   import type { LineSaves } from './lineSaves.svelte'
-  import {
-    filledRate,
-    guessKey,
-    guessWords,
-    missedOn,
-    noteOf,
-    offerOf,
-    offering,
-    refusalOf,
-  } from './report'
+  import { guessWords } from '../../rates/cards'
+  import { missedOn, offerOf, offering } from '../../rates/fills'
+  import { guessKey } from '../../rates/guesses'
+  import { filledRate, noteOf, refusalOf } from '../../rates/outcomes'
 
   type Props = {
     /** The guessed lines, in order: each held, and shown only on its page. */

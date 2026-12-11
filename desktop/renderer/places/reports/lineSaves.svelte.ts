@@ -3,16 +3,15 @@
 
 import type { Guess, Missed, Wire } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
+import { type Fixed, fixedAs } from '../../rates/cards'
+import { guessKey } from '../../rates/guesses'
 import {
   type Fill,
   type Fills,
-  type Fixed,
-  fixedAs,
   followGuessed,
-  guessKey,
   type LineOutcome,
   refusalOf,
-} from './report'
+} from '../../rates/outcomes'
 
 /** Each line's save, and a queue every call waits in, so none is dropped. */
 export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ id: string }>>) {

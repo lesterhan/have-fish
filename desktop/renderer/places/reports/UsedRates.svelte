@@ -10,7 +10,8 @@
   import CardList from './CardList.svelte'
   import { dismiss } from './dismiss'
   import { showPage } from './lineField'
-  import { lineOf, type UsedLine, usedCard } from './report'
+  import { usedCard } from '../../rates/cards'
+  import { lineOf, type UsedLine } from '../../rates/guesses'
 
   type Props = {
     /** The sure rates the figure used: a day and currency once, oldest first. */

@@ -20,18 +20,10 @@
   import { afterAllow, backToFetch, focusAsking, showPage, typedIn } from './lineField'
   import { lineSaves } from './lineSaves.svelte'
   import { rateCalls, type Send } from './rateCalls'
-  import {
-    allSaved,
-    cardsOf,
-    type Fills,
-    guessKey,
-    lineOf,
-    nearestOf,
-    rateOf,
-    savedKeysOf,
-    type UsedLine,
-    unsavedLines,
-  } from './report'
+  import { cardsOf } from '../../rates/cards'
+  import { nearestOf } from '../../rates/fills'
+  import { guessKey, lineOf, type UsedLine } from '../../rates/guesses'
+  import { allSaved, type Fills, rateOf, savedKeysOf, unsavedLines } from '../../rates/outcomes'
 
   type Props = {
     /** The lines the amount guessed: a day and currency once each. */
