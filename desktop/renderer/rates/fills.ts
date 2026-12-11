@@ -71,7 +71,9 @@ export function leftAfterOffer(
   return [...left.filter((one) => !done.has(guessKey(one))), ...missed]
 }
 
-/** Whether the missed days' words are an offer to act on rather than a refusal: no code, an offer. */
+/**
+ * Whether the missed days' words are an offer to act on rather than a refusal: no code, an offer.
+ */
 export const offering = (missed: readonly Missed[]): boolean =>
   missed.every((one) => one.why === 'none') && missed.some((one) => one.offer !== null)
 
