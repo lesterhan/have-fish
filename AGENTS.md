@@ -114,6 +114,9 @@ It is built one piece at a time, foundations first. Until a rule lands here,
   (`frontend/AGENTS.md`, "Copy"), and there is no i18n library.
 - **Port by copying or rewriting, never by moving.** The current backend keeps its own copy,
   untouched.
+- **A file holds one topic**, named in its top comment. A change that brings another topic moves
+  it to a file of its own first, and a file past 400 lines (1,000 for a unit test, 1,500 for an
+  e2e file) is split before it grows.
 - **The security baseline** comes with the first story, not later: `planning/desktop-rewrite.md`,
   "Security baseline".
 
