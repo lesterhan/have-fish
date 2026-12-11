@@ -77,17 +77,18 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   colour, a transfer has ⇄ before it.
 - **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or
   none at all, has a wavy line in the error's colour, and opens a card for each day and currency
-  behind it, on a click or, for a selected row's change, with G. One from a sure rate, fetched,
-  typed or what I paid, has a dotted line, muted, and opens cards like a guess's, each card's page
-  saying where its rate came from. One in the home currency, or at the card's own charge, has
-  none. A row or total takes the least sure of its spends, and a change the less sure of its two
-  weeks. A spend's line in Reports' list, read in the home currency, is marked the same way, and
-  is never a button: the cards open from the tree. Money of unknown cost in a currency's pane on
-  the Currencies tab takes the same wavy line, its words `cost unknown`: it is the money a rate
-  can't yet speak for. Money I didn't buy, worth another day's rate there, takes it on `rate of`
-  and that day, and the currency's rate in its line and its pane's title takes it while the
-  average holds such money. A day rate's row for a day that had none takes it on `no rate`, or on
-  `rate of` and the day it borrowed; `Guessed` draws each.
+  behind it, on a click or, for a selected row's change, with G. Resting on a figure that opens
+  says so: `Currency rates missing` on a guess, `See currency rates` on a sure one. One from a sure
+  rate, fetched, typed or what I paid, has a dotted line, muted, and opens cards like a guess's,
+  each card's page saying where its rate came from. One in the home currency, or at the card's own
+  charge, has none. A row or total takes the least sure of its spends, and a change the less sure
+  of its two weeks. A spend's line in Reports' list, read in the home currency, is marked the same
+  way, and is never a button: the cards open from the tree. Money of unknown cost in a currency's
+  pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it is the money a
+  rate can't yet speak for. Money I didn't buy, worth another day's rate there, takes it on
+  `rate of` and that day, and the currency's rate in its line and its pane's title takes it while
+  the average holds such money. A day rate's row for a day that had none takes it on `no rate`, or
+  on `rate of` and the day it borrowed; `Guessed` draws each.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. With no home, one with nothing in any currency reads `–`. The change nets each currency
@@ -221,7 +222,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest (the band over a 2px dotted line, as a `Field`'s text input), hover, focus, changing (it becomes its own editor, as wide as what's in it, its line solid in the accent and heavier), refused (the line red), just saved (an accent flash, a tick), locked (a dashed box, no line) | The card's sentence |
 | `Popover` | Opaque, edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used |
-| `Tooltip` | A control's name, and its shortcut's caps when it has one, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label | The sidebar |
+| `Tooltip` | A control's name, and its shortcut's caps when it has one, or what a Reports figure that opens says of its rates, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label, a figure its amount | The sidebar, Reports' tree figures |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Empty` | Shows what to do rather than saying it: an example, a drop target, the composer open. Where something is still to come, the app's one line for it, `copy.app.underConstruction` | Every list, the palette, a tab still to come |
 

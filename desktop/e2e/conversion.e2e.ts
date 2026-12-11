@@ -232,6 +232,19 @@ const fieldsOf = (popover: Locator) =>
 const textsOf = (found: Locator) =>
   found.evaluateAll((all) => all.map((one) => (one.textContent ?? '').replace(/\s+/g, ' ').trim()))
 
+/** The tooltip reading `words`, as the pointer rests on the figure that says them. */
+const tooltip = (page: Page, words: string) => page.getByText(words, { exact: true })
+
+/** The tooltip reading `words` shown. */
+async function expectSaid(page: Page, words: string) {
+  await expect.poll(() => tooltip(page, words).isVisible()).toBe(true)
+}
+
+/** No tooltip reading `words` anywhere. */
+async function expectUnsaid(page: Page, words: string) {
+  await expect.poll(() => tooltip(page, words).count()).toBe(0)
+}
+
 /** The popover's cards, each as its key, its mark and its rate, null when it shows none. */
 const cardsIn = (popover: Locator) =>
   popover.locator('[data-card]').evaluateAll((all) =>
@@ -964,6 +977,87 @@ describe('a converted spend in Reports', () => {
         ),
       )
       .toEqual([['Dinner', '4,000 JPY']])
+  })
+})
+
+describe('a figure’s tooltip in Reports', () => {
+  test('a wavy figure says the rates are missing when the pointer rests on it', async () => {
+    const page = await aYenWeek()
+
+    await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').hover()
+
+    await expectSaid(page, copy.reports.tree.look.guessed)
+  })
+
+  test('a figure that only borrows says the rates are missing too', async () => {
+    const page = await aBorrowedWeek()
+
+    await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]').hover()
+
+    await expectSaid(page, copy.reports.tree.look.guessed)
+  })
+
+  test('a dotted figure says to see its rates', async () => {
+    const { page } = await aTypedWeek()
+
+    await treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-converted]').hover()
+
+    await expectSaid(page, copy.reports.tree.look.converted)
+    await expectUnsaid(page, copy.reports.tree.look.guessed)
+  })
+
+  test('a plain figure says nothing', async () => {
+    const page = await aDinner()
+    await goTo(page, 'Reports')
+
+    const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-look=plain]')
+    await expect.poll(() => figure.count()).toBe(1)
+    await figure.hover()
+    await page.waitForTimeout(1_000)
+
+    await expectUnsaid(page, copy.reports.tree.look.guessed)
+    await expectUnsaid(page, copy.reports.tree.look.converted)
+  })
+
+  test('the total’s figure says what the rows’ say', async () => {
+    const page = await aYenWeek()
+
+    const figure = page
+      .locator("p:has-text('All spending')")
+      .getByRole('button', { name: '1,500 JPY', exact: true })
+    await expect.poll(() => figure.count()).toBe(1)
+
+    await figure.hover()
+
+    await expectSaid(page, copy.reports.tree.look.guessed)
+  })
+
+  test('a click takes the tooltip and opens the rates', async () => {
+    const page = await aYenWeek()
+
+    const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]')
+    await figure.hover()
+    await expectSaid(page, copy.reports.tree.look.guessed)
+
+    // The press takes the tooltip, before the popover opens on the click.
+    await page.mouse.down()
+    await expectUnsaid(page, copy.reports.tree.look.guessed)
+    await page.mouse.up()
+
+    await expect.poll(() => guesses(page).isVisible()).toBe(true)
+  })
+
+  test('a tooltip showing never joins a row', async () => {
+    const page = await aYenWeek()
+
+    const figure = treeRow(page, 'Unsorted').locator('[data-cell=shown] [data-guessed]')
+    await expect.poll(() => textsOf(figure)).toEqual(['1,500 JPY'])
+    const before = await reportTree(page)
+
+    await figure.hover()
+    await expectSaid(page, copy.reports.tree.look.guessed)
+
+    expect(await reportTree(page)).toEqual(before)
   })
 })
 
