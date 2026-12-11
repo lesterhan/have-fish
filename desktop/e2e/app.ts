@@ -325,6 +325,27 @@ export const focusedLabel = (page: Page) =>
       document.activeElement?.tagName,
   )
 
+/** Whether the cursor is on a Fetch that asks first. */
+export const focusedAsks = (page: Page) =>
+  page.evaluate(() => document.activeElement?.hasAttribute('data-asks') ?? false)
+
+/** The words of the control holding the cursor, read as its text; '' on one with none. */
+export const focusedText = (page: Page) =>
+  page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+
+/**
+ * What the control holding the cursor is about, read out: the text its aria-describedby points
+ * to, its ids' words joined; '' with none.
+ */
+export const focusedDescription = (page: Page) =>
+  page.evaluate(() =>
+    (document.activeElement?.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter((id) => id !== '')
+      .map((id) => document.getElementById(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+      .join(' '),
+  )
+
 /** Where: the nearest labelled form, section, list, place or dialog, then its name or its tag. */
 export const focusedIn = (page: Page) =>
   page.evaluate(() => {
@@ -694,9 +715,9 @@ export async function aRateService(rate = '0.0091', status = 200, by: Answers = 
   }
 }
 
-/** The Fetch rates summary in `around`, the popover or a pane: it opens what fetching sends. */
-export const fetchSummary = (around: Locator) =>
-  around.locator('summary', { hasText: copy.reports.fetch.open })
+/** The Fetch that asks first, in `around`: the pane's summary, or the popover's button. */
+export const fetchThatAsks = (around: Locator) =>
+  around.locator('summary, button[data-asks]', { hasText: copy.reports.fetch.open })
 
 /** Allow this once, in `around`. */
 export const allowButton = (around: Locator) =>
@@ -706,21 +727,28 @@ export const allowButton = (around: Locator) =>
 export const alwaysButton = (around: Locator) =>
   around.getByRole('button', { name: copy.reports.fetch.always })
 
+/** Nevermind, in the ask. */
+export const nevermindButton = (around: Locator) =>
+  around.getByRole('button', { name: copy.reports.fetch.nevermind })
+
+/** The ask that fills the popover, in `around`. */
+export const askIn = (around: Locator) => around.locator('[data-ask]')
+
 /** Fetch rates, then Allow this once, in `around`. */
 export async function allowOnce(around: Locator) {
-  await fetchSummary(around).click()
+  await fetchThatAsks(around).click()
   await allowButton(around).click()
 }
 
 /** Fetch rates, then Always allow, in `around`. */
 export async function allowAlways(around: Locator) {
-  await fetchSummary(around).click()
+  await fetchThatAsks(around).click()
   await alwaysButton(around).click()
 }
 
 /** The button that fetches without asking, with this computer looking rates up, in `around`. */
 export const fetchButton = (around: Locator) =>
-  around.getByRole('button', { name: copy.reports.fetch.open })
+  around.getByRole('button', { name: copy.reports.fetch.open, exact: true })
 
 /** Settings' Look up rates online switch, for a test to poll. */
 export async function ratesSwitchIn(page: Page) {

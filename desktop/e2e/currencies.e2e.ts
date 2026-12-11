@@ -18,7 +18,7 @@ import {
   dayRates,
   daysAgo,
   fetchButton,
-  fetchSummary,
+  fetchThatAsks,
   focusedLabel,
   focusedName,
   focusedTab,
@@ -858,20 +858,28 @@ describe('a currency’s days with no rate', () => {
   test('a gap puts Fetch under the day rates', async () => {
     const { page } = await euroSpend()
 
-    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(1)
+    await expect.poll(() => fetchThatAsks(pane(page)).count()).toBe(1)
+  })
+
+  test('the pane’s Fetch asks as a question too', async () => {
+    const { page } = await euroSpend()
+
+    await expect
+      .poll(() => fetchThatAsks(pane(page)).innerText())
+      .toBe(`${copy.reports.fetch.question} ${copy.reports.fetch.globe}`)
   })
 
   test('a currency with no gap has no Fetch', async () => {
     const { page } = await euroRates()
     await expect.poll(() => dayRates(page).count()).toBe(2)
 
-    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(pane(page)).count()).toBe(0)
     await expect.poll(() => fetchButton(pane(page)).count()).toBe(0)
   })
 
   test('a switch set elsewhere holds in the pane', async () => {
     const { page } = await euroSpend()
-    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(1)
+    await expect.poll(() => fetchThatAsks(pane(page)).count()).toBe(1)
 
     const rates = await ratesSwitchIn(page)
     await rates.click()
@@ -881,7 +889,7 @@ describe('a currency’s days with no rate', () => {
     await chooseCurrencies(page)
 
     await expect.poll(() => fetchButton(pane(page)).count()).toBe(1)
-    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(pane(page)).count()).toBe(0)
   })
 })
 
@@ -891,7 +899,7 @@ describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', ()
     const service = await aRateService('1.45')
     const { page } = await euroSpend(service.env)
 
-    await fetchSummary(pane(page)).click()
+    await fetchThatAsks(pane(page)).click()
 
     await expect.poll(() => pane(page).getByText(copy.reports.fetch.from).count()).toBe(1)
     expect(await service.asked()).toBe(0)
@@ -973,7 +981,7 @@ describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', ()
       .poll(() => dayRates(page).allInnerTexts())
       .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
 
-    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(pane(page)).count()).toBe(0)
   })
 
   test('a fetch that missed everything says why', async () => {
@@ -1049,7 +1057,7 @@ describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', ()
       .toBe(1)
 
     await expect.poll(() => fetchButton(pane(page)).count()).toBe(1)
-    await expect.poll(() => fetchSummary(pane(page)).count()).toBe(0)
+    await expect.poll(() => fetchThatAsks(pane(page)).count()).toBe(0)
   })
 
   test('with the switch on, the button fetches', async () => {
