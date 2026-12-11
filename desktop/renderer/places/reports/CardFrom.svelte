@@ -3,9 +3,9 @@
   // it came from; a cost's says where to see what the currency cost me.
   import { copy } from '../../../copy'
   import { homeCurrency } from '../../home.svelte'
-  import CardFace from './CardFace.svelte'
   import { usedCard, usedWords } from '../../rates/cards'
   import type { UsedLine } from '../../rates/guesses'
+  import CardFace from './CardFace.svelte'
 
   type Props = {
     /** The sure rate the card stands for. */

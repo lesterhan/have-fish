@@ -6,12 +6,12 @@
   import Button from '../../parts/Button.svelte'
   import Popover from '../../parts/Popover.svelte'
   import { floating } from '../../parts/floating'
+  import { usedCard } from '../../rates/cards'
+  import { lineOf, type UsedLine } from '../../rates/guesses'
   import CardFrom from './CardFrom.svelte'
   import CardList from './CardList.svelte'
   import { dismiss } from './dismiss'
   import { showPage } from './lineField'
-  import { usedCard } from '../../rates/cards'
-  import { lineOf, type UsedLine } from '../../rates/guesses'
 
   type Props = {
     /** The sure rates the figure used: a day and currency once, oldest first. */

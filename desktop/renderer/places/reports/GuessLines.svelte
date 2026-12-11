@@ -4,12 +4,12 @@
   import type { Guess, Missed } from '../../../shared/commands'
   import { missedWords } from '../../ledger/fetchRates'
   import { homeCurrency } from '../../home.svelte'
-  import GuessLine from './GuessLine.svelte'
-  import type { LineSaves } from './lineSaves.svelte'
   import { guessWords } from '../../rates/cards'
   import { missedOn, offerOf, offering } from '../../rates/fills'
   import { guessKey } from '../../rates/guesses'
   import { filledRate, noteOf, refusalOf } from '../../rates/outcomes'
+  import GuessLine from './GuessLine.svelte'
+  import type { LineSaves } from './lineSaves.svelte'
 
   type Props = {
     /** The guessed lines, in order: each held, and shown only on its page. */

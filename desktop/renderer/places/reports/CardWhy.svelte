@@ -2,8 +2,8 @@
   // A card's page, its head: the card as it stands, and why its line asks.
   import type { Guess } from '../../../shared/commands'
   import { homeCurrency } from '../../home.svelte'
-  import CardFace from './CardFace.svelte'
   import { guessWords, type RateCard } from '../../rates/cards'
+  import CardFace from './CardFace.svelte'
 
   type Props = {
     /** The card, as it stands now. */
