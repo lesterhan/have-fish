@@ -1,0 +1,292 @@
+import { describe, expect, test } from 'vitest'
+import { copy } from '../../copy'
+import type { Guess } from '../../shared/commands'
+import {
+  type CardMark,
+  cardsOf,
+  cardWords,
+  type Fixed,
+  guessWords,
+  type RateCard,
+  usedWords,
+} from './cards'
+import { guessKey } from './guesses'
+import type { LineOutcome } from './outcomes'
+
+describe('usedWords', () => {
+  const line = (mark: 'cost' | 'mine' | 'estimate') => ({
+    date: '2026-11-05',
+    currency: 'JPY',
+    rate: '0.0091',
+    mark,
+  })
+
+  test('a line says what its rate is, and where it came from', () => {
+    expect(usedWords(line('cost'), 'CAD', '2026-11-25')).toEqual({
+      label: 'Rate of 1 JPY in CAD, on Thu 5 Nov:',
+      from: 'What my JPY cost me',
+    })
+    expect(usedWords(line('mine'), 'CAD', '2026-11-25').from).toBe('I typed it')
+    expect(usedWords(line('estimate'), 'CAD', '2026-11-25').from).toBe('Fetched')
+  })
+})
+
+describe('cardsOf', () => {
+  const DAY = '2026-10-25'
+  const BORROWED = { date: '2026-10-22', rate: '0.0091' }
+  const line = (
+    date: string,
+    currency: string,
+    from: { date: string; rate: string } | null = null,
+  ) => ({ date, currency, from })
+  /** The week still guessing each line, as when the popover opens. */
+  const keys = (...lines: Guess[]) => new Set(lines.map(guessKey))
+  const now = (
+    outcomes: Readonly<Record<string, LineOutcome>> = {},
+    rates: Readonly<Record<string, string>> = {},
+    fixed: Readonly<Record<string, Fixed>> = {},
+  ) => ({ outcomes, rates, fixed })
+
+  test('a missing line is a card with no rate', () => {
+    const lines = [line(DAY, 'JPY')]
+
+    expect(cardsOf(lines, [], now(), keys(...lines))).toEqual([
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'missing', rate: null },
+    ])
+  })
+
+  test('a borrowed line’s card is at the rate it borrowed', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+
+    expect(cardsOf(lines, [], now(), keys(...lines))).toEqual([
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'borrowed', rate: '0.0091' },
+    ])
+  })
+
+  test('a line typed here is mine at the rate I typed', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+
+    expect(
+      cardsOf(
+        lines,
+        [],
+        now({ '2026-10-25-JPY': 'saved' }, { '2026-10-25-JPY': '0.0095' }),
+        keys(...lines),
+      ),
+    ).toEqual([{ key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0095' }])
+  })
+
+  test('a line a fetch filled is an estimate at its rate', () => {
+    const lines = [line(DAY, 'JPY')]
+
+    expect(
+      cardsOf(
+        lines,
+        [],
+        now({ '2026-10-25-JPY': { rate: '0.0092', note: 'Fetched ✓', mark: 'estimate' } }),
+        keys(...lines),
+      ),
+    ).toEqual([
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'estimate', rate: '0.0092' },
+    ])
+  })
+
+  test('a line Use nearest filled is mine at its rate', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+
+    expect(
+      cardsOf(
+        lines,
+        [],
+        now({
+          '2026-10-25-JPY': {
+            rate: '0.0091',
+            note: copy.reports.guesses.savedFrom('Thu 22 Oct'),
+            mark: 'mine',
+          },
+        }),
+        keys(...lines),
+      ),
+    ).toEqual([{ key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0091' }])
+  })
+
+  test('a line sending or refused shows as it opened', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+    const opened = {
+      key: '2026-10-25-JPY',
+      date: DAY,
+      currency: 'JPY',
+      mark: 'borrowed',
+      rate: '0.0091',
+    }
+
+    expect(cardsOf(lines, [], now({ '2026-10-25-JPY': 'sending' }), keys(...lines))).toEqual([
+      opened,
+    ])
+    expect(
+      cardsOf(lines, [], now({ '2026-10-25-JPY': { refused: 'Not a rate' } }), keys(...lines)),
+    ).toEqual([opened])
+  })
+
+  test('a card typed over stays as it was fixed', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+    const fixed = { '2026-10-25-JPY': { mark: 'mine' as const, rate: '0.0095' } }
+
+    expect(cardsOf(lines, [], now({}, {}, fixed), new Set())).toEqual([
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0095' },
+    ])
+  })
+
+  test('a card an undo took back is as it opened', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+    const fixed = { '2026-10-25-JPY': { mark: 'mine' as const, rate: '0.0095' } }
+
+    expect(cardsOf(lines, [], now({}, {}, fixed), keys(...lines))).toEqual([
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'borrowed', rate: '0.0091' },
+    ])
+  })
+
+  test('a new save over a fixed card leaves it as it was fixed until the save lands', () => {
+    const lines = [line(DAY, 'JPY', BORROWED)]
+    const fixed = { '2026-10-25-JPY': { mark: 'mine' as const, rate: '0.0095' } }
+    const cards = (outcome: LineOutcome) =>
+      cardsOf(lines, [], now({ '2026-10-25-JPY': outcome }, {}, fixed), new Set())
+    const asFixed = [
+      { key: '2026-10-25-JPY', date: DAY, currency: 'JPY', mark: 'mine', rate: '0.0095' },
+    ]
+
+    expect(cards('sending')).toEqual(asFixed)
+    expect(cards({ refused: 'Not a rate' })).toEqual(asFixed)
+  })
+
+  test('the lines in their order, then the sure rates, unsorted', () => {
+    const lines = [
+      line('2026-10-25', 'JPY'),
+      line('2026-10-24', 'EUR', { date: '2026-10-22', rate: '1.4' }),
+    ]
+    const cards = cardsOf(
+      lines,
+      [{ date: '2026-10-20', currency: 'JPY', rate: '0.0090', mark: 'mine' }],
+      now(),
+      keys(...lines),
+    )
+
+    expect(cards.map((card) => card.key)).toEqual([
+      '2026-10-25-JPY',
+      '2026-10-24-EUR',
+      '2026-10-20-JPY',
+    ])
+  })
+
+  test('a sure rate is a card with its own mark and rate', () => {
+    const used = [
+      { date: '2026-10-20', currency: 'USD', rate: '1.25', mark: 'cost' as const },
+      { date: '2026-10-21', currency: 'JPY', rate: '0.0090', mark: 'mine' as const },
+      { date: '2026-10-22', currency: 'MXN', rate: '0.0742', mark: 'estimate' as const },
+    ]
+
+    expect(cardsOf([], used, now(), new Set())).toEqual([
+      { key: '2026-10-20-USD', date: '2026-10-20', currency: 'USD', mark: 'cost', rate: '1.25' },
+      { key: '2026-10-21-JPY', date: '2026-10-21', currency: 'JPY', mark: 'mine', rate: '0.0090' },
+      {
+        key: '2026-10-22-MXN',
+        date: '2026-10-22',
+        currency: 'MXN',
+        mark: 'estimate',
+        rate: '0.0742',
+      },
+    ])
+  })
+})
+
+describe('cardWords', () => {
+  const card = (mark: CardMark): RateCard => ({
+    key: '2026-10-25-EUR',
+    date: '2026-10-25',
+    currency: 'EUR',
+    mark,
+    rate: null,
+  })
+
+  test('each mark’s icon, and what it says to a screen reader', () => {
+    const marks: CardMark[] = ['missing', 'borrowed', 'cost', 'mine', 'estimate']
+
+    expect(marks.map((mark) => cardWords(card(mark)))).toEqual([
+      { icon: '?', says: 'No rate' },
+      { icon: '⟷', says: 'Borrowed' },
+      { icon: '🧾', says: 'What my EUR cost me' },
+      { icon: '✏️', says: 'I typed it' },
+      { icon: '🌍', says: 'Fetched' },
+    ])
+  })
+})
+
+describe('guessWords: the label', () => {
+  test('a borrowed line says what its field takes, on its day', () => {
+    const guess = {
+      date: '2026-11-05',
+      currency: 'GBP',
+      from: { date: '2026-11-02', rate: '1.71' },
+    }
+
+    expect(guessWords(guess, 'CAD', '2026-11-25').label).toBe('Rate of 1 GBP in CAD, on Thu 5 Nov:')
+  })
+
+  test('a missing currency names the day its rate is written for', () => {
+    const guess = { date: '2026-11-05', currency: 'JPY', from: null }
+
+    expect(guessWords(guess, 'CAD', '2026-11-25').label).toBe('Rate of 1 JPY in CAD, on Thu 5 Nov:')
+  })
+
+  test('a day of another year says its year', () => {
+    const guess = {
+      date: '2025-12-29',
+      currency: 'JPY',
+      from: { date: '2025-12-26', rate: '0.0091' },
+    }
+
+    expect(guessWords(guess, 'CAD', '2026-01-02').label).toBe(
+      'Rate of 1 JPY in CAD, on Mon 29 Dec 2025:',
+    )
+  })
+
+  test('money I didn’t buy says the day it came', () => {
+    const guess = { date: '2025-12-09', currency: 'JPY', from: null, came: true as const }
+
+    expect(guessWords(guess, 'CAD', '2026-12-08').label).toBe(
+      'Rate of 1 JPY in CAD, on Tue 9 Dec 2025, the day this JPY came:',
+    )
+  })
+})
+
+describe('guessWords: the hint', () => {
+  test('a borrowed line shows the rate it used and the day it came from', () => {
+    const guess = {
+      date: '2026-11-05',
+      currency: 'GBP',
+      from: { date: '2026-11-02', rate: '1.71' },
+    }
+
+    expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('1.71 (borrowed from Mon 2 Nov)')
+  })
+
+  test('a borrowed line whose money came for free says the day it came, and its rate', () => {
+    const guess = {
+      date: '2025-12-09',
+      currency: 'JPY',
+      from: { date: '2026-12-08', rate: '0.0091' },
+      came: true as const,
+    }
+
+    expect(guessWords(guess, 'CAD', '2026-12-08')).toEqual({
+      label: 'Rate of 1 JPY in CAD, on Tue 9 Dec 2025, the day this JPY came:',
+      hint: '0.0091 (borrowed from Tue 8 Dec)',
+    })
+  })
+
+  test('a missing currency says the ledger has none', () => {
+    const guess = { date: '2026-11-05', currency: 'JPY', from: null }
+
+    expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('Ledger has no rates for JPY → CAD')
+  })
+})

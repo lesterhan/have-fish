@@ -7,12 +7,9 @@
   import type { LedgerStore } from '../../ledger/ledger'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
+  import { type FigureAt, type FigureRates, guessedKeysOf, ratesFor } from '../../rates/guesses'
   import {
-    type FigureAt,
-    type FigureRates,
-    guessedKeysOf,
     lastAfter,
-    ratesFor,
     spendsBehind,
     spentOf,
     sumText,
