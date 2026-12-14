@@ -9,7 +9,7 @@ export const LIMITS: Size = { lines: 150, props: 10, states: 5 }
 
 /** Each component over a limit, by its path under `renderer/`, at the size it has. */
 export const HELD: Record<string, Size> = {
-  'ledger/Composer.svelte': { lines: 292, props: 10, states: 16 },
+  'ledger/Composer.svelte': { lines: 291, props: 10, states: 16 },
   'ledger/PathPicker.svelte': { lines: 226, props: 16, states: 6 },
   'ledger/SpendCard.svelte': { lines: 155, props: 9, states: 2 },
   'ledger/SpendList.svelte': { lines: 211, props: 24, states: 4 },

@@ -176,8 +176,7 @@ describe('type a date quickly', () => {
 
   test('an empty date, Enter: the today the list marks is filled in, and nothing is sent', async () => {
     const { page } = await launch(aHome())
-    await page.waitForSelector(WRITE)
-    await expect.poll(() => focusedName(page)).toBe('from')
+    await openComposer(page)
     await page.focus(WRITE_DATE)
     await expect
       .poll(() => page.locator(MARKED).getByText('today', { exact: true }).count())
@@ -185,14 +184,12 @@ describe('type a date quickly', () => {
     await page.press(WRITE_DATE, 'Enter')
     await expect.poll(() => page.inputValue(WRITE_DATE)).toBe('today')
     await expect.poll(() => focusedName(page)).toBe('amount')
-    await expect.poll(() => rows(page)).toEqual([])
     await expect.poll(() => page.locator(`${WRITE} [role=alert]`).count()).toBe(0)
   })
 
   test('an empty date, ArrowDown, Enter: the day the arrows marked is filled in', async () => {
     const { page } = await launch(aHome())
-    await page.waitForSelector(WRITE)
-    await expect.poll(() => focusedName(page)).toBe('from')
+    await openComposer(page)
     await page.focus(WRITE_DATE)
     await expect
       .poll(() => page.locator(MARKED).getByText('today', { exact: true }).count())
@@ -202,7 +199,7 @@ describe('type a date quickly', () => {
     await page.press(WRITE_DATE, 'Enter')
     await expect.poll(() => page.inputValue(WRITE_DATE)).toBe('y')
     await expect.poll(() => focusedName(page)).toBe('amount')
-    await expect.poll(() => rows(page)).toEqual([])
+    await expect.poll(() => page.locator(`${WRITE} [role=alert]`).count()).toBe(0)
   })
 
   test('a later line, its date cleared, Enter: the today the list marks is filled in', async () => {

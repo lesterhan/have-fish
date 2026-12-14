@@ -274,8 +274,7 @@
     if (event.key === 'Enter') {
       const choice = suggestions.find((s) => s.typed === dateActive)
       if (choice !== undefined && choice.typed !== dateText.trim().toLowerCase()) {
-        // Enter takes the day the list marks, on an empty field too. On what is already that
-        // day, or with nothing to take, it sends the line.
+        // Enter takes the marked day, empty field or not; on that day already, it sends the line.
         event.preventDefault()
         event.stopPropagation()
         pickDate(choice)
