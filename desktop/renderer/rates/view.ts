@@ -12,7 +12,7 @@ export function toCards(): View {
   return { at: 'cards' }
 }
 
-/** The page of the card `key`, opened from its card. */
+/** The page of the card `key`. */
 export function toPage(key: string): View {
   return { at: 'page', key }
 }

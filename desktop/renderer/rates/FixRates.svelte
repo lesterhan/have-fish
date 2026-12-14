@@ -72,6 +72,11 @@
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
 
+  /** A card's page opened, ← All rates taking the cursor; or the cards, the one left taking it. */
+  async function show(to: string | null, from: string): Promise<void> {
+    await showPage(layer, to, from, (key) => (view = key === null ? toCards() : toPage(key)))
+  }
+
   /** A call came through: its fills land, its refusals go, then the cursor where it belongs. */
   async function settle(fills: Fills): Promise<void> {
     saves.fill(fills, (key) => typedIn(key) === '')
@@ -176,7 +181,7 @@
         <div class="back">
           <Button
             id="rates-back"
-            onclick={() => showPage(layer, null, key, () => (view = toCards()))}
+            onclick={() => show(null, key)}
             data-back
           >
             {copy.reports.cards.back}
@@ -188,11 +193,7 @@
           <CardFrom line={sure} {today} />
         {/if}
       {:else}
-        <CardList
-          {cards}
-          {today}
-          onopen={(key) => showPage(layer, key, key, () => (view = toPage(key)))}
-        />
+        <CardList {cards} {today} onopen={(key) => show(key, key)} />
       {/if}
       <GuessLines
         {lines}
