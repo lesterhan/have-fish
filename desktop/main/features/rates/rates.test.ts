@@ -155,6 +155,14 @@ describe('writing a rate', () => {
     expect(stored(id).rate).toBe('1.72')
   })
 
+  test('writes a rate I typed with no whole part with its 0', () => {
+    const { ctx, stored } = setup()
+
+    const { id } = ok(writeRate(ctx, { date: '2026-11-05', currency: 'GBP', rate: '.72' }))
+
+    expect(stored(id).rate).toBe('0.72')
+  })
+
   test("is a new version of the day's rate when I type it again", () => {
     const { ctx, stored, count } = setup()
 
