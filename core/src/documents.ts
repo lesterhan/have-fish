@@ -94,7 +94,7 @@ export const RateSchema = z.strictObject({
   from: z.string(),
   /** The currency converted into. */
   to: z.string(),
-  /** The decimal as typed or as sent, never parsed into a number: `'110.5'`. */
+  /** The decimal as typed, a bare point given its 0, or as sent; never parsed: `'110.5'`. */
   rate: z.string(),
   /** The day a service published it: a day when fetched, null when typed. */
   published: z.string().nullable(),
@@ -194,6 +194,11 @@ function checkAccount(doc: AccountDoc): Outcome<void> {
 
 /** Plain digits with an optional point: `readRate` alone takes a sign and an exponent too. */
 export const PLAIN_RATE = /^\d+(\.\d+)?$/
+
+/** A rate as typed, in the form a document holds: trimmed, and `.08` given its 0 as `0.08`. */
+export function rateFromTyped(typed: string): string {
+  return typed.trim().replace(/^\.(?=\d)/, '0.')
+}
 
 /*
  * A rate must:
