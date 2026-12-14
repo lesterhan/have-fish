@@ -8,9 +8,10 @@
  * split is a security boundary.
  *
  * The window's files keep to layers, each importing only those under it: the root, `parts/`,
- * `ledger/`, a place in `places/<name>/` (never another place), then `shell/`, which may import
- * any. A root file or a part names no command. A rule module beside a component stays free of the
- * DOM, so the rules could run without a page.
+ * `ledger/`, `rates/` (the rates popover's rules), a place in `places/<name>/` (never another
+ * place), then `shell/`, which may import any. A root file or a part names no command. A rule
+ * module, beside a component or in `rates/`, stays free of the DOM, so the rules could run without
+ * a page.
  *
  * Imports are read with TypeScript 5's scanner, as `core/src/layers.test.ts` does, and a
  * component's from its scripts alone. A test may arrange through another feature, so the rules
@@ -106,7 +107,9 @@ function atRoot(name: string): boolean {
   return ROOT.includes(name) || ROOT_STEMS.includes(name)
 }
 
-type Layer = { layer: 'root' | 'parts' | 'ledger' | 'shell' } | { layer: 'place'; name: string }
+type Layer =
+  | { layer: 'root' | 'parts' | 'ledger' | 'rates' | 'shell' }
+  | { layer: 'place'; name: string }
 
 /** Where a window file sits, from its path under desktop/; undefined for any other path. */
 function layerOf(path: string): Layer | undefined {
@@ -115,12 +118,13 @@ function layerOf(path: string): Layer | undefined {
   if (!rest.includes('/')) return atRoot(rest) ? { layer: 'root' } : undefined
   const folder = rest.split('/')[0]
   if (folder === 'parts' || folder === 'ledger' || folder === 'shell') return { layer: folder }
+  if (folder === 'rates') return { layer: folder }
   const name = /^places\/([^/]+)\/./.exec(rest)?.[1]
   return name === undefined ? undefined : { layer: 'place', name }
 }
 
 /** The layers from the bottom: each may import those before it, and a place only its own. */
-const LAYERS = ['root', 'parts', 'ledger', 'place', 'shell'] as const
+const LAYERS = ['root', 'parts', 'ledger', 'rates', 'place', 'shell'] as const
 
 function mayUse(from: Layer, to: Layer | undefined): boolean {
   if (from.layer === 'shell') return true
@@ -426,6 +430,46 @@ describe("the window's layers", () => {
       { file: 'renderer/shell/App.svelte', imports: '../ledger/ledger' },
     ]
     expect(problemsIn(edges)).toEqual([])
+  })
+
+  it('place a file in rates/ on the rates layer', () => {
+    expect(layerOf('renderer/rates/guesses.ts')).toEqual({ layer: 'rates' })
+  })
+
+  it('let a place import rates/', () => {
+    const edges = [
+      { file: 'renderer/places/reports/FixRates.svelte', imports: '../../rates/cards' },
+      { file: 'renderer/places/reports/rateCalls.ts', imports: '../../rates/fills' },
+    ]
+    expect(problemsIn(edges)).toEqual([])
+  })
+
+  it('let rates/ import the ledger, the parts, the root, the commands and its own files', () => {
+    const edges = [
+      { file: 'renderer/rates/guesses.ts', imports: '../ledger/amounts' },
+      { file: 'renderer/rates/cards.ts', imports: '../parts/listbox' },
+      { file: 'renderer/rates/fills.ts', imports: '../format' },
+      { file: 'renderer/rates/guesses.ts', imports: '../../shared/commands' },
+      { file: 'renderer/rates/fills.ts', imports: './guesses' },
+    ]
+    expect(problemsIn(edges)).toEqual([])
+  })
+
+  it('refuse rates/ importing a place or the shell', () => {
+    const edges = [
+      { file: 'renderer/rates/guesses.ts', imports: '../places/reports/report' },
+      { file: 'renderer/rates/cards.ts', imports: '../shell/places' },
+    ]
+    expect(problemsIn(edges)).toEqual(edges.map(shown))
+  })
+
+  it('refuse the ledger, a part or the root importing rates/', () => {
+    const edges = [
+      { file: 'renderer/ledger/query.ts', imports: '../rates/guesses' },
+      { file: 'renderer/parts/Row.svelte', imports: '../rates/cards' },
+      { file: 'renderer/format.ts', imports: './rates/guesses' },
+    ]
+    expect(problemsIn(edges)).toEqual(edges.map(shown))
   })
 
   it('let a test arrange through a place', () => {

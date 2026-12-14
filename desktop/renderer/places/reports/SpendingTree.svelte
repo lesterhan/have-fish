@@ -12,13 +12,13 @@
     changeOf,
     type Figure,
     figureOf,
-    type FigureAt,
     lineLabel,
     moneyOf,
     treeColumnsOf,
     treeKey,
     type TreeRow,
   } from './report'
+  import type { FigureAt } from '../../rates/guesses'
   import { lookOf } from '../../ledger/amounts'
   import Empty from '../../parts/Empty.svelte'
   import Headings from '../../parts/Headings.svelte'

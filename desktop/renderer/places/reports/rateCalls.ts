@@ -2,19 +2,17 @@
 // and Use it on a line. Each is sent through the popover's send, so it waits its turn in the queue.
 
 import type { Bridge, Guess, Missed, Wire } from '../../../shared/commands'
-import type { LineSaves } from './lineSaves.svelte'
 import {
-  type AskedDay,
-  type Fills,
   fetchDays,
   fetchedFills,
-  guessKey,
   leftAfterOffer,
   nearestFills,
   nearestOf,
   offerOf,
-  unsavedLines,
-} from './report'
+} from '../../rates/fills'
+import { type AskedDay, guessKey } from '../../rates/guesses'
+import { type Fills, unsavedLines } from '../../rates/outcomes'
+import type { LineSaves } from './lineSaves.svelte'
 
 /** What the calls read from the popover, as it stands when each is sent. */
 export type RatesNow = {
