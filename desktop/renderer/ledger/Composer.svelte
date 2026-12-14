@@ -273,9 +273,9 @@
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && dateListbox?.press(event)) return
     if (event.key === 'Enter') {
       const choice = suggestions.find((s) => s.typed === dateActive)
-      const empty = dateText.trim() === ''
-      if (choice !== undefined && !empty && choice.typed !== dateText.trim().toLowerCase()) {
-        // Tab completes the shorthand; Enter on what's already a day sends the line.
+      if (choice !== undefined && choice.typed !== dateText.trim().toLowerCase()) {
+        // Enter takes the day the list marks, on an empty field too. On what is already that
+        // day, or with nothing to take, it sends the line.
         event.preventDefault()
         event.stopPropagation()
         pickDate(choice)

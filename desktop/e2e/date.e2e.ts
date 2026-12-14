@@ -82,7 +82,7 @@ describe('write down a spend from another day', () => {
 
     await page.fill(`${WRITE} input[name=amount]`, '3')
     await page.fill(WRITE_DATE, '')
-    await page.press(WRITE_DATE, 'Enter')
+    await page.press(`${WRITE} input[name=amount]`, 'Enter')
 
     await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | — | 3.00`])
   })
@@ -141,6 +141,8 @@ describe('move a spend to another day', () => {
 
 describe('type a date quickly', () => {
   const WRITE_LIST = `${WRITE} [role=listbox][aria-label="Days it can read"]`
+  /** The day the list marks: the one Enter takes. */
+  const MARKED = `${WRITE_LIST} [role=option][aria-selected=true]`
   /** What a short form means today, here. */
   const means = (typed: string) => {
     const date = dateFrom(typed, today())
@@ -170,6 +172,53 @@ describe('type a date quickly', () => {
     await openComposer(page)
     await page.focus(WRITE_DATE)
     await expect.poll(() => page.locator(WRITE_LIST).innerText()).toContain(shownDay(today()))
+  })
+
+  test('an empty date, Enter: the today the list marks is filled in, and nothing is sent', async () => {
+    const { page } = await launch(aHome())
+    await page.waitForSelector(WRITE)
+    await expect.poll(() => focusedName(page)).toBe('from')
+    await page.focus(WRITE_DATE)
+    await expect
+      .poll(() => page.locator(MARKED).getByText('today', { exact: true }).count())
+      .toBe(1)
+    await page.press(WRITE_DATE, 'Enter')
+    await expect.poll(() => page.inputValue(WRITE_DATE)).toBe('today')
+    await expect.poll(() => focusedName(page)).toBe('amount')
+    await expect.poll(() => rows(page)).toEqual([])
+    await expect.poll(() => page.locator(`${WRITE} [role=alert]`).count()).toBe(0)
+  })
+
+  test('an empty date, ArrowDown, Enter: the day the arrows marked is filled in', async () => {
+    const { page } = await launch(aHome())
+    await page.waitForSelector(WRITE)
+    await expect.poll(() => focusedName(page)).toBe('from')
+    await page.focus(WRITE_DATE)
+    await expect
+      .poll(() => page.locator(MARKED).getByText('today', { exact: true }).count())
+      .toBe(1)
+    await page.press(WRITE_DATE, 'ArrowDown')
+    await expect.poll(() => page.locator(MARKED).getByText('y', { exact: true }).count()).toBe(1)
+    await page.press(WRITE_DATE, 'Enter')
+    await expect.poll(() => page.inputValue(WRITE_DATE)).toBe('y')
+    await expect.poll(() => focusedName(page)).toBe('amount')
+    await expect.poll(() => rows(page)).toEqual([])
+  })
+
+  test('a later line, its date cleared, Enter: the today the list marks is filled in', async () => {
+    const { page } = await launch(aHome())
+    await writeDown(page, '4.50', 'Coffee')
+    await expect.poll(() => rows(page)).toHaveLength(1)
+    await openComposer(page)
+    await expect.poll(() => page.inputValue(WRITE_DATE)).toBe('today')
+    await page.fill(WRITE_DATE, '')
+    await expect
+      .poll(() => page.locator(MARKED).getByText('today', { exact: true }).count())
+      .toBe(1)
+    await page.press(WRITE_DATE, 'Enter')
+    await expect.poll(() => page.inputValue(WRITE_DATE)).toBe('today')
+    await expect.poll(() => focusedName(page)).toBe('amount')
+    await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50`])
   })
 
   test('something it can’t read: nothing is saved, and Date says why in two words', async () => {
