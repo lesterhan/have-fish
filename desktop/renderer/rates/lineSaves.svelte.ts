@@ -1,17 +1,11 @@
 // A guessed rates popover's line saves, the one queue every call of it waits in, and what the
 // last fetch missed.
 
-import type { Guess, Missed, Wire } from '../../../shared/commands'
-import { wordsFor } from '../../ledger/refusals'
-import { type Fixed, fixedAs } from '../../rates/cards'
-import { guessKey } from '../../rates/guesses'
-import {
-  type Fill,
-  type Fills,
-  followGuessed,
-  type LineOutcome,
-  refusalOf,
-} from '../../rates/outcomes'
+import type { Guess, Missed, Wire } from '../../shared/commands'
+import { wordsFor } from '../ledger/refusals'
+import { type Fixed, fixedAs } from './cards'
+import { guessKey } from './guesses'
+import { type Fill, type Fills, followGuessed, type LineOutcome, refusalOf } from './outcomes'
 
 /** Each line's save, and a queue every call waits in, so none is dropped. */
 export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ id: string }>>) {

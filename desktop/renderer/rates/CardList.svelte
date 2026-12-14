@@ -1,9 +1,9 @@
 <script lang="ts">
   // The popover's title, and a card a day and currency, each opening its page.
-  import { copy } from '../../../copy'
-  import { homeCurrency } from '../../home.svelte'
-  import type { RateCard } from '../../rates/cards'
+  import { copy } from '../../copy'
+  import { homeCurrency } from '../home.svelte'
   import CardFace from './CardFace.svelte'
+  import type { RateCard } from './cards'
 
   type Props = {
     /** The cards, in the order they show. */

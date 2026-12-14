@@ -1,11 +1,11 @@
 <script lang="ts">
   // A sure card's page, its head: the card, its rate as its day's label words it, and where
   // it came from; a cost's says where to see what the currency cost me.
-  import { copy } from '../../../copy'
-  import { homeCurrency } from '../../home.svelte'
-  import { usedCard, usedWords } from '../../rates/cards'
-  import type { UsedLine } from '../../rates/guesses'
+  import { copy } from '../../copy'
+  import { homeCurrency } from '../home.svelte'
   import CardFace from './CardFace.svelte'
+  import { usedCard, usedWords } from './cards'
+  import type { UsedLine } from './guesses'
 
   type Props = {
     /** The sure rate the card stands for. */

@@ -1,9 +1,9 @@
 <script lang="ts">
   // One guessed line: its field in a Well, and the button an older rate offers.
-  import { copy } from '../../../copy'
-  import Button from '../../parts/Button.svelte'
-  import Field from '../../parts/Field.svelte'
-  import Well from '../../parts/Well.svelte'
+  import { copy } from '../../copy'
+  import Button from '../parts/Button.svelte'
+  import Field from '../parts/Field.svelte'
+  import Well from '../parts/Well.svelte'
 
   type Props = {
     /** The line's key: its day and currency, as `guessKey` writes it. */

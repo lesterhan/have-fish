@@ -1,18 +1,11 @@
 // The calls a guessed rates popover sends other than its line saves: the nearest rates, a fetch,
 // and Use it on a line. Each is sent through the popover's send, so it waits its turn in the queue.
 
-import type { Bridge, Guess, Missed, Wire } from '../../../shared/commands'
-import {
-  fetchDays,
-  fetchedFills,
-  leftAfterOffer,
-  nearestFills,
-  nearestOf,
-  offerOf,
-} from '../../rates/fills'
-import { type AskedDay, guessKey } from '../../rates/guesses'
-import { type Fills, unsavedLines } from '../../rates/outcomes'
+import type { Bridge, Guess, Missed, Wire } from '../../shared/commands'
+import { fetchDays, fetchedFills, leftAfterOffer, nearestFills, nearestOf, offerOf } from './fills'
+import { type AskedDay, guessKey } from './guesses'
 import type { LineSaves } from './lineSaves.svelte'
+import { type Fills, unsavedLines } from './outcomes'
 
 /** What the calls read from the popover, as it stands when each is sent. */
 export type RatesNow = {
