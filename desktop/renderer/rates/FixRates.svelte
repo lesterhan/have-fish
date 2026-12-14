@@ -24,6 +24,7 @@
   import { lineSaves } from './lineSaves.svelte'
   import { allSaved, type Fills, rateOf, savedKeysOf, unsavedLines } from './outcomes'
   import { rateCalls, type Send } from './rateCalls'
+  import { fromAsk, linesOn, pageOf, showingOf, toAsk, toCards, toPage, toRefused } from './view'
 
   type Props = {
     /** The lines the amount guessed: a day and currency once each. */
@@ -48,10 +49,8 @@
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
   let layer: HTMLDivElement | undefined
-  /** The key of the card whose page is open; null shows the cards, unless the ask shows. */
-  let page = $state<string | null>(null)
-  /** Lookup off, Fetch's ask fills the popover until it is answered. */
-  let consent = $state(false)
+  /** The cards, a card's page, or Fetch's ask over either: what the body shows, one at a time. */
+  let view = $state(toCards())
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
@@ -66,26 +65,31 @@
   })
 
   /** The lines the foot acts on: every line, its page's own, or none on a sure rate's page. */
-  const shown = $derived(page === null ? lines : lines.filter((line) => guessKey(line) === page))
+  const shown = $derived(linesOn(view, lines))
   /** The borrowed rates the foot's Use nearest writes: those of the lines it acts on. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
 
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
 
+  /** A card's page opened, ← All rates taking the cursor; or the cards, the one left taking it. */
+  async function show(to: string | null, from: string): Promise<void> {
+    await showPage(layer, to, from, (key) => (view = key === null ? toCards() : toPage(key)))
+  }
+
   /** A call came through: its fills land, its refusals go, then the cursor where it belongs. */
   async function settle(fills: Fills): Promise<void> {
     saves.fill(fills, (key) => typedIn(key) === '')
     saves.clearRefusals()
     await tick()
-    focusAsking(layer, page, lines, savedKeys)
+    focusAsking(layer, pageOf(view), lines, savedKeys)
   }
 
   /** An undo took lines back: the cursor goes where it belongs, unless the dialog has it. */
   async function followed(): Promise<void> {
     await tick()
     if (layer?.contains(document.activeElement) === true) return
-    focusAsking(layer, page, lines, savedKeys)
+    focusAsking(layer, pageOf(view), lines, savedKeys)
   }
 
   /** A Send whose refusals land where `refused` puts them, then the cursor where it belongs. */
@@ -102,7 +106,7 @@
           refused(key, wordsFor(answered))
           // A refusal's line has its page open: the cursor goes to its field.
           await tick()
-          focusAsking(layer, page, lines, savedKeys)
+          focusAsking(layer, pageOf(view), lines, savedKeys)
           return
         }
         const { fills, missed } = took(answered.value)
@@ -116,7 +120,7 @@
   // A refusal lands on its line, whose page opens so its words show.
   const send = sender((key, words) => {
     saves.refuse(key, words)
-    page = key
+    view = toRefused(view, key)
   })
 
   const calls = rateCalls(window.haveFish, {
@@ -153,31 +157,31 @@
     waiting: () => saving,
     onclose: close,
     oncancel: () => saves.cancel(),
-    onlost: () => focusAsking(layer, page, lines, savedKeys),
+    onlost: () => focusAsking(layer, pageOf(view), lines, savedKeys),
   }}
 >
   <Popover>
     <div class="body">
-      {#if consent}
+      {#if view.at === 'ask'}
         <FetchAsk
           onallow={() => {
-            consent = false
+            view = fromAsk(view)
             void afterAllow(layer, calls.fetchOnce)
           }}
           onback={() => {
-            consent = false
+            view = fromAsk(view)
             void backToFetch(layer)
           }}
         />
-      {:else if page !== null}
-        {@const key = page}
+      {:else if view.at === 'page'}
+        {@const key = view.key}
         {@const line = lineOf(lines, key)}
         {@const sure = lineOf(used, key)}
         {@const card = cards.find((one) => one.key === key)}
         <div class="back">
           <Button
             id="rates-back"
-            onclick={() => showPage(layer, null, key, (to) => (page = to))}
+            onclick={() => show(null, key)}
             data-back
           >
             {copy.reports.cards.back}
@@ -189,11 +193,7 @@
           <CardFrom line={sure} {today} />
         {/if}
       {:else}
-        <CardList
-          {cards}
-          {today}
-          onopen={(key) => showPage(layer, key, key, (to) => (page = to))}
-        />
+        <CardList {cards} {today} onopen={(key) => show(key, key)} />
       {/if}
       <GuessLines
         {lines}
@@ -202,21 +202,25 @@
         {today}
         {saves}
         busy={saving}
-        showing={consent ? null : page}
+        showing={showingOf(view)}
         {forgetTyping}
         onuse={calls.useOffer}
       />
-      {#if !consent}
+      {#if view.at !== 'ask'}
         <div
           class="foot"
           data-foot
-          hidden={page !== null && unsavedLines(shown, savedKeys).length === 0}
+          hidden={pageOf(view) !== null && unsavedLines(shown, savedKeys).length === 0}
         >
           <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
-          {#if page === null && allSaved(lines, savedKeys)}
+          {#if pageOf(view) === null && allSaved(lines, savedKeys)}
             <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
           {:else}
-            <FetchRates busy={saving} onfetch={calls.fetchOnce} onask={() => (consent = true)} />
+            <FetchRates
+              busy={saving}
+              onfetch={calls.fetchOnce}
+              onask={() => (view = toAsk(view))}
+            />
             {#if nearest.length > 0}
               <Button onclick={calls.useNearest} disabled={saving} data-nearest
                 >{copy.reports.guesses.nearest}</Button
