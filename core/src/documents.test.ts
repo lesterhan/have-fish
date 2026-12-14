@@ -7,6 +7,7 @@ import {
   DocumentSchema,
   PostingSchema,
   type RateDoc,
+  rateFromTyped,
   readDocument,
   readShape,
   type SettingDoc,
@@ -580,6 +581,12 @@ describe('readDocument of a rate', () => {
     )
   })
 
+  it('refuses a rate written with no whole part, which readRate alone would take', () => {
+    expect(readDocument({ ...RATE, rate: '.08' })).toStrictEqual(
+      failure('RATE_INVALID', { rate: '.08' }),
+    )
+  })
+
   it('reads a fetched rate published on an earlier day', () => {
     const fetched = { ...RATE, date: '2026-11-08', published: '2026-11-06', origin: SYSTEM }
     expect(readDocument(fetched)).toStrictEqual({ ok: true, value: fetched })
@@ -613,6 +620,31 @@ describe('readDocument of a rate', () => {
     expect(readDocument({ ...RATE, origin: SYSTEM })).toStrictEqual(
       failure('RATE_PUBLISHED_MISSING', { date: '2026-11-05' }),
     )
+  })
+})
+
+describe('rateFromTyped', () => {
+  it('gives a rate typed with no whole part its 0', () => {
+    expect(rateFromTyped('.08')).toBe('0.08')
+    expect(rateFromTyped('.7')).toBe('0.7')
+  })
+
+  it('trims the rate before it gives a bare point its 0', () => {
+    expect(rateFromTyped(' .08 ')).toBe('0.08')
+  })
+
+  it('keeps a rate that has a whole part as it was typed', () => {
+    expect(rateFromTyped('0.08')).toBe('0.08')
+    expect(rateFromTyped('1.50')).toBe('1.50')
+    expect(rateFromTyped('110.5')).toBe('110.5')
+  })
+
+  it('leaves a rate typed with a sign as it was', () => {
+    expect(rateFromTyped('-.08')).toBe('-.08')
+  })
+
+  it('leaves a lone point as it was', () => {
+    expect(rateFromTyped('.')).toBe('.')
   })
 })
 

@@ -139,6 +139,7 @@ describe('parseTyped', () => {
     [' 1,234 ', 123400],
     ['4.50', 450],
     ['1234.56', 123456],
+    ['.5', 50],
   ])('%j is %i cents', (typed, cents) => {
     expect(parseTyped(typed)).toBe(cents)
   })
