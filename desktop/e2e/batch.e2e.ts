@@ -79,6 +79,23 @@ async function writeLine(page: Page, amount: string, description: string, date?:
   await expect.poll(() => page.locator(`${BATCH} li`).count()).toBe(before + 1)
 }
 
+/** Coffee in the batch, and Tea typed in the line, not yet written. */
+async function teaTyped() {
+  const { page } = await launch(aHome())
+  await writeLine(page, '4.50', 'Coffee')
+  await page.fill(AMOUNT, '4.00')
+  await page.fill(DESCRIPTION, 'Tea')
+  return page
+}
+
+/** The line closed once Tea was in: two rows, both lit, Tea selected. */
+async function teaLands(page: Page) {
+  await page.waitForSelector(WRITE, { state: 'detached' })
+  await expect.poll(() => rows(page)).toHaveLength(2)
+  await expect.poll(() => lit(page)).toBe(2)
+  expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
+}
+
 /** Spends through the window's own commands, all today: more than a page of them. */
 async function manySpends(page: Page, count: number) {
   await page.evaluate(async (n) => {
@@ -219,24 +236,13 @@ describe('closing it', () => {
   })
 
   test('an Esc while the row is saving waits for it, so one Esc closes the line', async () => {
-    const { page } = await launch(aHome())
-    await writeLine(page, '4.50', 'Coffee')
-    await page.fill(AMOUNT, '4.00')
-    await page.fill(DESCRIPTION, 'Tea')
-
+    const page = await teaTyped()
     await enterThenEscape(page, 'amount')
-    await page.waitForSelector(WRITE, { state: 'detached' })
-
-    await expect.poll(() => rows(page)).toHaveLength(2)
-    await expect.poll(() => lit(page)).toBe(2)
-    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
+    await teaLands(page)
   })
 
   test('reaching for the list while a row is saving closes it once the row is in', async () => {
-    const { page } = await launch(aHome())
-    await writeLine(page, '4.50', 'Coffee')
-    await page.fill(AMOUNT, '4.00')
-    await page.fill(DESCRIPTION, 'Tea')
+    const page = await teaTyped()
 
     await page.evaluate(() => {
       const amount = document.querySelector(
@@ -248,11 +254,7 @@ describe('closing it', () => {
       list?.focus()
       list?.click()
     })
-    await page.waitForSelector(WRITE, { state: 'detached' })
-
-    await expect.poll(() => rows(page)).toHaveLength(2)
-    await expect.poll(() => lit(page)).toBe(2)
-    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
+    await teaLands(page)
   })
 
   test('Esc with the cursor on nothing closes it, and the list has the cursor', async () => {
@@ -273,15 +275,9 @@ describe('closing it', () => {
   })
 
   test('Esc on nothing while the row is saving waits for it, then closes the line', async () => {
-    const { page } = await launch(aHome())
-    await writeLine(page, '4.50', 'Coffee')
-    await page.fill(AMOUNT, '4.00')
-    await page.fill(DESCRIPTION, 'Tea')
+    const page = await teaTyped()
     await enterThenEscape(page, 'nothing')
-    await page.waitForSelector(WRITE, { state: 'detached' })
-    await expect.poll(() => rows(page)).toHaveLength(2)
-    await expect.poll(() => lit(page)).toBe(2)
-    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
+    await teaLands(page)
   })
 
   test('Esc in another place leaves the line open in the Ledger', async () => {

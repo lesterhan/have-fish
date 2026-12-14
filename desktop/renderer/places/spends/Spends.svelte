@@ -169,8 +169,8 @@
 
   /** Esc from anywhere in the ledger, or with the cursor on nothing: the line closes. */
   function escapeAnywhere(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented || hidden || !composing) return
     // Taken already by the line or a picker, or pressed outside the place (the palette): not ours.
+    if (event.key !== 'Escape' || event.defaultPrevented || hidden || !composing) return
     const from = event.target
     if (from !== document.body && !(from instanceof Node && area.contains(from))) return
     event.preventDefault()
