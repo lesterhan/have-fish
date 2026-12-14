@@ -3,7 +3,7 @@
   // to another can't shut it. One borrowed line and one missing, so every button the foot has
   // shows; the scene's steps take it from there.
   import type { Guess } from '../shared/commands'
-  import FixRates from '../renderer/places/reports/FixRates.svelte'
+  import FixRates from '../renderer/rates/FixRates.svelte'
   import { guessKey } from '../renderer/rates/guesses'
   import { SCENE_TODAY } from './fixture'
 
