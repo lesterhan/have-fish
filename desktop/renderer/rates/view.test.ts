@@ -1,15 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Guess } from '../../shared/commands'
-import {
-  fromAsk,
-  linesOn,
-  pageOf,
-  showingOf,
-  toAsk,
-  toCards,
-  toPage,
-  toRefused,
-} from './view'
+import { fromAsk, linesOn, pageOf, showingOf, toAsk, toCards, toPage, toRefused } from './view'
 
 const KEY = '2026-12-01-JPY'
 const REFUSED = '2026-12-02-EUR'
