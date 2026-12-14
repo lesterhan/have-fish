@@ -94,6 +94,15 @@ describe('a spend in another currency', () => {
     })
   })
 
+  test('its own figure with another code moves it', () => {
+    expect(changeOf(listed(), values(), 'amount', '4.50 eur', toOf)).toStrictEqual({
+      id: 'a',
+      amount: '4.50',
+      description: 'Coffee',
+      currency: 'EUR',
+    })
+  })
+
   test('an amount with its code deleted stays in yen', () => {
     expect(changeOf(YEN_SPEND, values(YEN_SPEND), 'amount', '2000', toOf)).toStrictEqual({
       id: 'a',
