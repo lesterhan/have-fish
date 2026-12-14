@@ -71,6 +71,8 @@
   const opened = $derived(openedId !== null && openedId === selectedId ? openedId : null)
   let list: SpendList
   let card: SpendCard | undefined = $state()
+  /** The place itself: an Esc from inside it, or from nothing, is the ledger's. */
+  let area: HTMLElement
 
   // Each load: the selection stays while it's in the ledger, else goes to the newest.
   $effect(() => {
@@ -165,6 +167,16 @@
     line?.close()
   }
 
+  /** Esc from anywhere in the ledger, or with the cursor on nothing: the line closes. */
+  function escapeAnywhere(event: KeyboardEvent) {
+    // Taken already by the line or a picker, or pressed outside the place (the palette): not ours.
+    if (event.key !== 'Escape' || event.defaultPrevented || hidden || !composing) return
+    const from = event.target
+    if (from !== document.body && !(from instanceof Node && area.contains(from))) return
+    event.preventDefault()
+    closeLine()
+  }
+
   /** The line is done: it closes, and its batch lands on its days. */
   async function land() {
     if (!composing) return
@@ -251,7 +263,9 @@
   }
 </script>
 
-<main class="spends" {hidden}>
+<svelte:window onkeydown={escapeAnywhere} />
+
+<main class="spends" {hidden} bind:this={area}>
   <div class="top">
     <Header title={copy.app.places.ledger}>
       <Button

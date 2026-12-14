@@ -9,6 +9,8 @@ import {
   BATCH,
   focusedIn,
   focusedName,
+  focusedText,
+  goTo,
   launch,
   openComposer,
   rows,
@@ -46,6 +48,26 @@ const what = async (page: Page) => (await lines(page)).map((line) => line.said.s
 /** How many ledger rows are lit where they land. */
 const lit = (page: Page) => page.locator(`${LIST} li[data-landed]`).count()
 
+/** Esc: the line closes, its `count` lines land lit, and the list has the cursor. */
+async function escapeLands(page: Page, count: number) {
+  await page.keyboard.press('Escape')
+  await page.waitForSelector(WRITE, { state: 'detached' })
+  await expect.poll(() => lit(page)).toBe(count)
+  await expect.poll(() => focusedIn(page)).toBe('Ledger OL')
+}
+
+/** Enter in Amount, then Esc before the row is in: from Amount, or with the cursor on nothing. */
+async function enterThenEscape(page: Page, from: 'amount' | 'nothing') {
+  await page.evaluate((on) => {
+    const amount = document.querySelector(
+      'form[aria-label="Write down a spend"] input[name=amount]',
+    )
+    amount?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    const target = on === 'amount' ? amount : document.body
+    target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  }, from)
+}
+
 /** A line written as a person does: its row in the batch means the write is done. */
 async function writeLine(page: Page, amount: string, description: string, date?: string) {
   const before = await page.locator(`${BATCH} li`).count()
@@ -55,6 +77,23 @@ async function writeLine(page: Page, amount: string, description: string, date?:
   if (date !== undefined) await page.fill(DATE, date)
   await page.locator(AMOUNT).press('Enter')
   await expect.poll(() => page.locator(`${BATCH} li`).count()).toBe(before + 1)
+}
+
+/** Coffee in the batch, and Tea typed in the line, not yet written. */
+async function teaTyped() {
+  const { page } = await launch(aHome())
+  await writeLine(page, '4.50', 'Coffee')
+  await page.fill(AMOUNT, '4.00')
+  await page.fill(DESCRIPTION, 'Tea')
+  return page
+}
+
+/** The line closed once Tea was in: two rows, both lit, Tea selected. */
+async function teaLands(page: Page) {
+  await page.waitForSelector(WRITE, { state: 'detached' })
+  await expect.poll(() => rows(page)).toHaveLength(2)
+  await expect.poll(() => lit(page)).toBe(2)
+  expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
 }
 
 /** Spends through the window's own commands, all today: more than a page of them. */
@@ -169,16 +208,13 @@ describe('closing it', () => {
     await writeLine(page, '4.50', 'Coffee')
     await writeLine(page, '12', 'Lunch', 'y')
 
-    await page.keyboard.press('Escape')
-    await page.waitForSelector(WRITE, { state: 'detached' })
+    await escapeLands(page, 2)
 
     expect(await page.locator(BATCH).count()).toBe(0)
-    await expect.poll(() => lit(page)).toBe(2)
     await expect
       .poll(() => rows(page))
       .toEqual([`${shownDay(today())} | Coffee | 4.50`, `${shownDay(daysAgo(1))} | Lunch | 12.00`])
     expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Lunch')
-    await expect.poll(() => focusedIn(page)).toBe('Ledger OL')
   })
 
   test('Done closes it too, and the amount typed after is a draft, not a third spend', async () => {
@@ -200,30 +236,13 @@ describe('closing it', () => {
   })
 
   test('an Esc while the row is saving waits for it, so one Esc closes the line', async () => {
-    const { page } = await launch(aHome())
-    await writeLine(page, '4.50', 'Coffee')
-    await page.fill(AMOUNT, '4.00')
-    await page.fill(DESCRIPTION, 'Tea')
-
-    await page.evaluate(() => {
-      const amount = document.querySelector(
-        'form[aria-label="Write down a spend"] input[name=amount]',
-      )
-      amount?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      amount?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    })
-    await page.waitForSelector(WRITE, { state: 'detached' })
-
-    await expect.poll(() => rows(page)).toHaveLength(2)
-    await expect.poll(() => lit(page)).toBe(2)
-    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
+    const page = await teaTyped()
+    await enterThenEscape(page, 'amount')
+    await teaLands(page)
   })
 
   test('reaching for the list while a row is saving closes it once the row is in', async () => {
-    const { page } = await launch(aHome())
-    await writeLine(page, '4.50', 'Coffee')
-    await page.fill(AMOUNT, '4.00')
-    await page.fill(DESCRIPTION, 'Tea')
+    const page = await teaTyped()
 
     await page.evaluate(() => {
       const amount = document.querySelector(
@@ -235,11 +254,42 @@ describe('closing it', () => {
       list?.focus()
       list?.click()
     })
-    await page.waitForSelector(WRITE, { state: 'detached' })
+    await teaLands(page)
+  })
 
-    await expect.poll(() => rows(page)).toHaveLength(2)
-    await expect.poll(() => lit(page)).toBe(2)
-    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Tea')
+  test('Esc with the cursor on nothing closes it, and the list has the cursor', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await page.getByRole('heading', { name: 'Ledger', exact: true }).click()
+    await expect.poll(() => focusedName(page)).toBe('BODY')
+    expect(await page.locator(WRITE).count()).toBe(1)
+    await escapeLands(page, 1)
+  })
+
+  test('Esc on + New, outside the line, closes it too', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await page.getByRole('button', { name: /\+ New/ }).focus()
+    await expect.poll(() => focusedText(page)).toMatch(/^\+ New/)
+    await escapeLands(page, 1)
+  })
+
+  test('Esc on nothing while the row is saving waits for it, then closes the line', async () => {
+    const page = await teaTyped()
+    await enterThenEscape(page, 'nothing')
+    await teaLands(page)
+  })
+
+  test('Esc in another place leaves the line open in the Ledger', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await goTo(page, 'Reports')
+    await page.getByRole('heading', { name: 'Spending', exact: true }).click()
+    await expect.poll(() => focusedName(page)).toBe('BODY')
+    await page.keyboard.press('Escape')
+    await goTo(page, 'Ledger')
+    await expect.poll(() => focusedIn(page)).toBe('Write down a spend amount')
+    expect(await page.locator(`${BATCH} li`).count()).toBe(1)
   })
 
   test('Esc keeps the half-typed line, and the next + New opens on it with no batch', async () => {
@@ -371,13 +421,7 @@ describe('a line that is refused', () => {
     await writeLine(page, '4.50', 'Coffee')
     await page.fill(AMOUNT, 'abc')
 
-    await page.evaluate(() => {
-      const amount = document.querySelector(
-        'form[aria-label="Write down a spend"] input[name=amount]',
-      )
-      amount?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      amount?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    })
+    await enterThenEscape(page, 'amount')
 
     await expect.poll(() => page.locator(`${WRITE} [role=alert]`).innerText()).toBe('not an amount')
     expect(await page.getAttribute(AMOUNT, 'aria-invalid')).toBe('true')
