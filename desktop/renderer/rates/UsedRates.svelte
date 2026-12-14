@@ -2,16 +2,16 @@
   // The rates a converted figure used, read-only: its title and a card a day and currency, each
   // opening a page that says where its rate came from. Close, Escape or a click away shuts it.
   import { onMount } from 'svelte'
-  import { copy } from '../../../copy'
-  import Button from '../../parts/Button.svelte'
-  import Popover from '../../parts/Popover.svelte'
-  import { floating } from '../../parts/floating'
-  import { usedCard } from '../../rates/cards'
-  import { lineOf, type UsedLine } from '../../rates/guesses'
+  import { copy } from '../../copy'
+  import Button from '../parts/Button.svelte'
+  import Popover from '../parts/Popover.svelte'
+  import { floating } from '../parts/floating'
   import CardFrom from './CardFrom.svelte'
   import CardList from './CardList.svelte'
+  import { usedCard } from './cards'
+  import { showPage } from './cursor'
   import { dismiss } from './dismiss'
-  import { showPage } from './lineField'
+  import { lineOf, type UsedLine } from './guesses'
 
   type Props = {
     /** The sure rates the figure used: a day and currency once, oldest first. */

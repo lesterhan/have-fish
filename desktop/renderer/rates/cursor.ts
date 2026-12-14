@@ -2,9 +2,9 @@
 // back.
 
 import { tick } from 'svelte'
-import type { Guess } from '../../../shared/commands'
-import { guessKey } from '../../rates/guesses'
-import { unsavedLines } from '../../rates/outcomes'
+import type { Guess } from '../../shared/commands'
+import { guessKey } from './guesses'
+import { unsavedLines } from './outcomes'
 
 /** What a line's field holds, as typed; '' when it holds nothing or isn't drawn. */
 export function typedIn(key: string): string {

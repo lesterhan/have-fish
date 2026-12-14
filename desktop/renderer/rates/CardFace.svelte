@@ -1,7 +1,7 @@
 <script lang="ts">
   // One card: its currency, its day, its mark's icon with its words, and its rate.
-  import Day from '../../parts/Day.svelte'
-  import { cardWords, type RateCard } from '../../rates/cards'
+  import Day from '../parts/Day.svelte'
+  import { cardWords, type RateCard } from './cards'
 
   type Props = {
     /** The card. */

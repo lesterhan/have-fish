@@ -7,7 +7,9 @@
   import type { LedgerStore } from '../../ledger/ledger'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
+  import FixRates from '../../rates/FixRates.svelte'
   import { type FigureAt, type FigureRates, guessedKeysOf, ratesFor } from '../../rates/guesses'
+  import UsedRates from '../../rates/UsedRates.svelte'
   import {
     lastAfter,
     spendsBehind,
@@ -22,9 +24,7 @@
   import Button from '../../parts/Button.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
-  import FixRates from './FixRates.svelte'
   import SpendingTree from './SpendingTree.svelte'
-  import UsedRates from './UsedRates.svelte'
   import WeekSpends from './WeekSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
 

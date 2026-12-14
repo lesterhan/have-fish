@@ -8,10 +8,10 @@
  * split is a security boundary.
  *
  * The window's files keep to layers, each importing only those under it: the root, `parts/`,
- * `ledger/`, `rates/` (the rates popover's rules), a place in `places/<name>/` (never another
- * place), then `shell/`, which may import any. A root file or a part names no command. A rule
- * module, beside a component or in `rates/`, stays free of the DOM, so the rules could run without
- * a page.
+ * `ledger/`, `rates/` (the rates popovers and their rules), a place in `places/<name>/` (never
+ * another place), then `shell/`, which may import any. A root file or a part names no command. A
+ * rule module, beside a component or in `rates/`, stays free of the DOM, so the rules could run
+ * without a page.
  *
  * Imports are read with TypeScript 5's scanner, as `core/src/layers.test.ts` does, and a
  * component's from its scripts alone. A test may arrange through another feature, so the rules
@@ -206,13 +206,13 @@ function domTouchesIn(source: string): string[] {
   return [...svelte, ...globalsIn(source)]
 }
 
-/** The window's modules that must touch the DOM: the density, the entry, and two actions. */
+/** The modules that must touch the DOM: the density, the entry, two actions and the cursor. */
 const TOUCH_DOM = [
   'renderer/density.ts',
   'renderer/main.ts',
   'renderer/parts/floating.ts',
-  'renderer/places/reports/dismiss.ts',
-  'renderer/places/reports/lineField.ts',
+  'renderer/rates/cursor.ts',
+  'renderer/rates/dismiss.ts',
 ]
 
 describe('the boundaries', () => {
@@ -438,8 +438,8 @@ describe("the window's layers", () => {
 
   it('let a place import rates/', () => {
     const edges = [
-      { file: 'renderer/places/reports/FixRates.svelte', imports: '../../rates/cards' },
-      { file: 'renderer/places/reports/rateCalls.ts', imports: '../../rates/fills' },
+      { file: 'renderer/places/reports/Reports.svelte', imports: '../../rates/FixRates.svelte' },
+      { file: 'renderer/places/reports/Reports.svelte', imports: '../../rates/guesses' },
     ]
     expect(problemsIn(edges)).toEqual([])
   })

@@ -1,15 +1,15 @@
 <script lang="ts">
   // The popover's guessed lines, each a GuessLine, only the open page's shown: what a fetch
   // missed, a refused save and what a call filled stay with their line while it is hidden.
-  import type { Guess, Missed } from '../../../shared/commands'
-  import { missedWords } from '../../ledger/fetchRates'
-  import { homeCurrency } from '../../home.svelte'
-  import { guessWords } from '../../rates/cards'
-  import { missedOn, offerOf, offering } from '../../rates/fills'
-  import { guessKey } from '../../rates/guesses'
-  import { filledRate, noteOf, refusalOf } from '../../rates/outcomes'
+  import type { Guess, Missed } from '../../shared/commands'
+  import { missedWords } from '../ledger/fetchRates'
+  import { homeCurrency } from '../home.svelte'
+  import { guessWords } from './cards'
+  import { missedOn, offerOf, offering } from './fills'
+  import { guessKey } from './guesses'
   import GuessLine from './GuessLine.svelte'
   import type { LineSaves } from './lineSaves.svelte'
+  import { filledRate, noteOf, refusalOf } from './outcomes'
 
   type Props = {
     /** The guessed lines, in order: each held, and shown only on its page. */
