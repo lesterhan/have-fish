@@ -1,5 +1,5 @@
 // The home currency, chosen in the built app: Settings' list of every currency, Reports totalling
-// in it, and every amount saying a code only when it isn't the ledger's home.
+// in it, every amount in a list saying a code only when it isn't home, and a chip's field always.
 //
 // With none, every amount says its code, and nothing converts: the week's figures and the header
 // say each currency apart, the spends beside the tree are what I paid, and Currencies says why.
@@ -87,6 +87,12 @@ const amountsOnTheLedger = (page: Page) =>
     all.map(([, , amount]) => amount ?? ''),
   )
 
+/** The Ledger's row whose Amount reads `amount`, not the day's band inside a row. */
+const spendReading = (page: Page, amount: string) =>
+  page
+    .locator('ol[aria-label=Ledger] [role=option]')
+    .filter({ has: page.locator('[data-cell=amount]', { hasText: amount }) })
+
 /** The week's tree with no home: nothing counted, each spend in its own currency. */
 const NO_HOME_TREE = ['Unsorted | 4.50 CAD + 10.00 EUR | – | + 4.50 CAD + 10.00 EUR']
 
@@ -166,19 +172,22 @@ describe('the home currency, chosen in Settings', () => {
     await expect.poll(() => pickerOn(page).inputValue()).toBe('EUR')
   })
 
-  test('with EUR home, a bare amount in a field is still CAD', async () => {
+  test('with EUR home, the open amount chip of a CAD spend says CAD', async () => {
     const page = await aWeekInTwoCurrencies()
     await chooseHome(page, 'EUR')
-    const wallet = page
-      .locator('ol[aria-label=Ledger] [role=option]')
-      .filter({ hasText: '4.50 CAD' })
-    await openSpend(wallet)
-
+    await openSpend(spendReading(page, '4.50 CAD'))
     await openChip(page, 'amount')
-    await expect.poll(() => page.inputValue(`${PANE} input[name=amount]`)).toBe('4.50')
-    await page.press(`${PANE} input[name=amount]`, 'Enter')
+    await expect.poll(() => page.inputValue(`${PANE} input[name=amount]`)).toBe('4.50 CAD')
+  })
 
-    await expect.poll(() => amountsOnTheLedger(page)).toEqual(['4.50 CAD', '10.00'])
+  test('with EUR home, a bare amount keeps a euro spend in euros', async () => {
+    const page = await aWeekInTwoCurrencies()
+    await chooseHome(page, 'EUR')
+    await openSpend(spendReading(page, '10.00'))
+    await openChip(page, 'amount')
+    await page.fill(`${PANE} input[name=amount]`, '11')
+    await page.press(`${PANE} input[name=amount]`, 'Enter')
+    await expect.poll(() => amountsOnTheLedger(page)).toContain('11.00')
   })
 })
 

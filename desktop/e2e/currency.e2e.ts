@@ -255,16 +255,16 @@ describe('write down a spend in another currency', () => {
     await expect.poll(() => cashLine(page)).toBe('cash | −12.00 CAD · −1,500 JPY')
   })
 
-  test('the amount chip holds the code; deleting it makes the spend dollars', async () => {
+  test('the amount chip holds the code; a bare amount keeps the spend in yen', async () => {
     const page = await aYenSpend()
 
     await openSelected(page)
     await openChip(page, 'amount')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('1500 JPY')
-    await page.fill(AMOUNT, '1500')
+    await page.fill(AMOUNT, '2000')
     await page.press(AMOUNT, 'Enter')
 
-    await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Ramen | 1,500.00`])
+    await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Ramen | 2,000 JPY`])
   })
 
   test('the open amount chip says the code once, in its field', async () => {
