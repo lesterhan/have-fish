@@ -11,7 +11,6 @@
     { date: '2026-10-23', currency: 'EUR', from: { date: '2026-10-22', rate: '1.5012' } },
     { date: '2026-10-25', currency: 'NTD', from: null },
   ]
-  const days = lines.map(({ date, currency }) => ({ date, currency }))
 
   let anchor = $state<HTMLElement>()
 </script>
@@ -21,11 +20,10 @@
   {#if anchor !== undefined}
     <FixRates
       {lines}
-      {days}
       used={[]}
       {anchor}
       today={SCENE_TODAY}
-      guessed={new Set(days.map(guessKey))}
+      guessed={new Set(lines.map(guessKey))}
       onclose={() => {}}
       forgetTyping={() => {}}
     />

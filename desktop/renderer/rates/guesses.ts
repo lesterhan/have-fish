@@ -45,8 +45,8 @@ export function guessesBehind(
   return [...lines.values()]
 }
 
-/** A guessed figure's popover: its lines, and every guessed day and currency behind them. */
-export type Fixing = { lines: Guess[]; days: AskedDay[] }
+/** A guessed figure's popover: its lines, a day and currency once each. */
+export type Fixing = { lines: Guess[] }
 
 /** One day and currency a fetch asks for. */
 export type AskedDay = InputOf<'rate.fetch'>['days'][number]
@@ -79,7 +79,7 @@ function spentAt(
   return { row, spent }
 }
 
-/** The lines behind a guessed figure, and every day and currency it guessed, each once. */
+/** The lines behind a guessed figure, a day and currency once each. */
 export function fixingFor(
   at: FigureAt,
   shown: readonly ReportedSpend[],
@@ -87,12 +87,7 @@ export function fixingFor(
   rows: readonly Pick<ComparedLine, 'key' | 'holds' | 'category'>[],
 ): Fixing {
   const { row, spent } = spentAt(at, shown, before, rows)
-  const days = new Map<string, AskedDay>()
-  for (const guess of guessesIn(spent, row)) {
-    const one = { date: guess.date, currency: guess.currency }
-    if (!days.has(guessKey(one))) days.set(guessKey(one), one)
-  }
-  return { lines: guessesBehind(spent, row), days: [...days.values()] }
+  return { lines: guessesBehind(spent, row) }
 }
 
 /**

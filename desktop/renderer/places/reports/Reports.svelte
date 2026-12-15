@@ -69,7 +69,7 @@
     if (error !== null) error = null
     else dismissed = unloaded
   }
-  /** A figure's rates popover, or null; raw, so its days cross to main as plain objects. */
+  /** A figure's rates popover, or null; raw, as it is only ever set whole. */
   let rates = $state.raw<(FigureRates & { anchor: HTMLElement }) | null>(null)
 
   let tree: SpendingTree
@@ -228,7 +228,6 @@
         anchor={rates.anchor}
         lines={rates.lines}
         used={rates.used}
-        days={rates.days}
         today={todayIn()}
         guessed={guessedNow}
         onclose={closeFigure}

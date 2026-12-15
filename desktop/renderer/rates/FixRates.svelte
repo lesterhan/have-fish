@@ -5,7 +5,7 @@
   // line it wrote; a line it missed keeps its reason on its page. Done once every line is saved.
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { copy } from '../../copy'
-  import type { Guess, InputOf } from '../../shared/commands'
+  import type { Guess } from '../../shared/commands'
   import { wordsFor } from '../ledger/refusals'
   import FetchAsk from '../ledger/FetchAsk.svelte'
   import FetchRates from '../ledger/FetchRates.svelte'
@@ -31,8 +31,6 @@
     lines: Guess[]
     /** The sure rates the figure used: a day and currency once, oldest first. */
     used: UsedLine[]
-    /** Every guessed day and currency behind the amount, each once: what a fetch asks for. */
-    days: InputOf<'rate.fetch'>['days']
     /** The figure clicked, which the popover hangs from. */
     anchor: HTMLElement
     /** Today, so a day of another year says its year. */
@@ -44,7 +42,7 @@
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
   }
-  let { lines, used, days, anchor, today, guessed, onclose, forgetTyping }: Props = $props()
+  let { lines, used, anchor, today, guessed, onclose, forgetTyping }: Props = $props()
 
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)
@@ -126,7 +124,6 @@
   const calls = rateCalls(window.haveFish, {
     shown: () => shown,
     saved: () => savedKeys,
-    days: () => days,
     today: () => today,
     saves,
     send,

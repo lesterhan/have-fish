@@ -12,7 +12,6 @@ export type RatesNow = {
   /** The lines the foot's calls act on: every line on the overview, the page's own on a page. */
   shown: () => Guess[]
   saved: () => ReadonlySet<string>
-  days: () => AskedDay[]
   today: () => string
   saves: LineSaves
   send: Send
@@ -53,7 +52,7 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     await now.send(
       guessKey(first),
       () => {
-        asked = fetchDays(now.days(), now.saved(), now.shown())
+        asked = fetchDays(now.shown(), now.saved())
         return asked.length === 0 ? null : bridge.invoke('rate.fetch', { days: asked })
       },
       (value) => ({

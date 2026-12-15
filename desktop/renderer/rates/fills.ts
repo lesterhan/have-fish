@@ -4,7 +4,7 @@ import { copy } from '../../copy'
 import type { Fetched, Guess, InputOf, Missed } from '../../shared/commands'
 import { day } from '../format'
 import { type AskedDay, guessKey } from './guesses'
-import type { Fills } from './outcomes'
+import { type Fills, unsavedLines } from './outcomes'
 
 /** The note under a fetched line: Fetched ✓, or the day its rate is of; Use it's says saved. */
 function fetchedNote(one: Fetched, how: 'fetch' | 'use', today: string): string {
@@ -51,14 +51,9 @@ export function missedOn(line: Guess, left: readonly Missed[] | null): Missed[] 
   return (left ?? []).filter((one) => guessKey(one) === key)
 }
 
-/** What a fetch asks: the shown lines' days, less each line saved here. */
-export function fetchDays(
-  days: readonly AskedDay[],
-  saved: ReadonlySet<string>,
-  shown: readonly Guess[],
-): AskedDay[] {
-  const keys = new Set(shown.map(guessKey))
-  return days.filter((one) => keys.has(guessKey(one)) && !saved.has(guessKey(one)))
+/** What a fetch asks: the day and currency of each shown line not saved here. */
+export function fetchDays(shown: readonly Guess[], saved: ReadonlySet<string>): AskedDay[] {
+  return unsavedLines(shown, saved).map(({ date, currency }) => ({ date, currency }))
 }
 
 /** What a fetch of `offered` leaves: the missed days it didn't ask, then what its answer missed. */

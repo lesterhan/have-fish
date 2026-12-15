@@ -199,10 +199,12 @@ describe('fixingFor', () => {
   })
 
   test('the total’s figure lists every row’s days', () => {
-    expect(fixingFor({ key: null, week: 'shown' }, shown, [], ROWS).lines).toEqual([
-      { date: '2026-11-05', currency: 'GBP', from: GBP },
-      { date: '2026-11-06', currency: 'JPY', from: null },
-    ])
+    expect(fixingFor({ key: null, week: 'shown' }, shown, [], ROWS)).toEqual({
+      lines: [
+        { date: '2026-11-05', currency: 'GBP', from: GBP },
+        { date: '2026-11-06', currency: 'JPY', from: null },
+      ],
+    })
   })
 
   test('a week’s figure takes only that week', () => {
@@ -222,71 +224,6 @@ describe('fixingFor', () => {
       { date: '2026-10-29', currency: 'GBP', from: GBP },
       { date: '2026-11-06', currency: 'JPY', from: null },
     ])
-  })
-
-  test('the days are only the row’s, not another row’s', () => {
-    expect(fixingFor({ key: 'category:food', week: 'shown' }, shown, [], ROWS).days).toEqual([
-      { date: '2026-11-05', currency: 'GBP' },
-    ])
-  })
-
-  test('a missing currency is a line for each day it was missing on', () => {
-    const spent = [reported('fun', '2026-11-05', 'JPY'), reported('fun', '2026-11-07', 'JPY')]
-
-    const fixing = fixingFor({ key: null, week: 'shown' }, spent, [], ROWS)
-
-    expect(fixing.days).toEqual([
-      { date: '2026-11-05', currency: 'JPY' },
-      { date: '2026-11-07', currency: 'JPY' },
-    ])
-    expect(fixing.lines).toEqual([
-      { date: '2026-11-05', currency: 'JPY', from: null },
-      { date: '2026-11-07', currency: 'JPY', from: null },
-    ])
-  })
-
-  test('a borrowed day and currency twice is asked once', () => {
-    const spent = [
-      reported('food:coffee', '2026-11-05', 'GBP', GBP),
-      reported('food', '2026-11-05', 'GBP', GBP),
-    ]
-
-    expect(fixingFor({ key: null, week: 'shown' }, spent, [], ROWS).days).toEqual([
-      { date: '2026-11-05', currency: 'GBP' },
-    ])
-  })
-
-  test('the days go by day, then by currency within the day', () => {
-    const spent = [
-      reported('fun', '2026-11-06', 'GBP', GBP),
-      reported('fun', '2026-11-05', 'JPY'),
-      reported('fun', '2026-11-05', 'EUR'),
-    ]
-
-    expect(fixingFor({ key: null, week: 'shown' }, spent, [], ROWS).days).toEqual([
-      { date: '2026-11-05', currency: 'EUR' },
-      { date: '2026-11-05', currency: 'JPY' },
-      { date: '2026-11-06', currency: 'GBP' },
-    ])
-  })
-
-  test('the change’s days take both weeks, the earlier first', () => {
-    const thisWeek = [reported('fun', '2026-11-06', 'JPY')]
-    const lastWeek = [reported('food:coffee', '2026-10-29', 'GBP', GBP)]
-
-    expect(fixingFor({ key: null, week: 'both' }, thisWeek, lastWeek, ROWS).days).toEqual([
-      { date: '2026-10-29', currency: 'GBP' },
-      { date: '2026-11-06', currency: 'JPY' },
-    ])
-  })
-
-  test('a week that trusted every rate asks for no day', () => {
-    const trusted: ReportedSpend[] = [
-      { id: 'r-mine', category: 'food', amount: '7.22', mark: 'mine' },
-      { id: 'r-exact', category: 'fun', amount: '4.00', mark: 'exact' },
-    ]
-
-    expect(fixingFor({ key: null, week: 'shown' }, trusted, [], ROWS).days).toEqual([])
   })
 })
 
