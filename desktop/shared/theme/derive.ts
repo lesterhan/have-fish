@@ -44,6 +44,8 @@ export const FIXED = {
   liabilities: { hue: 70, ...ROOT },
   expenses: { hue: 350, ...ROOT },
   income: { hue: 145, ...ROOT },
+  // What is still to fix, a guess or a gap: orange, apart from the error's red.
+  caution: { hue: 55, chroma: 0.15, l: [0.56, 0.76] },
 } as const satisfies Record<string, Fixed>
 
 /** The theme's tokens for its own scheme, each a `#rrggbb`. */
@@ -78,6 +80,8 @@ export function deriveTokens(theme: Theme): Palette {
   colours.card = mix(colours.background as Oklch, colours.selected as Oklch, 1 / 3)
   // A notice's surface: the error's tint, faint, so its words stay text on a near-background.
   colours.notice = mix(colours.background as Oklch, colours.error as Oklch, 0.07)
+  // What is still to fix: the caution's tint, as a root's, for the surface it marks.
+  colours['caution-tint'] = mix(colours.background as Oklch, colours.caution as Oklch, 0.24)
   // A path's tag: its root's tint, with the root's initial on it in the root's colour.
   for (const root of ['assets', 'liabilities', 'expenses', 'income']) {
     colours[`${root}-tint`] = mix(colours.background as Oklch, colours[root] as Oklch, 0.14)

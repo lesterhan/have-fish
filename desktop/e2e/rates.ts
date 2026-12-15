@@ -5,6 +5,7 @@ import { calendarDateAt } from '@have-fish/core/calendar-date'
 import type { Locator, Page } from 'playwright-core'
 import { expect } from 'vitest'
 import { copy } from '../copy'
+import { dayParts, symbolOf, todayIn } from '../renderer/format'
 import {
   aHome,
   BEHIND,
@@ -118,6 +119,23 @@ export const asking = (currency: string) => {
 export const textsOf = (found: Locator) =>
   found.evaluateAll((all) => all.map((one) => (one.textContent ?? '').replace(/\s+/g, ' ').trim()))
 
+/**
+ * A card's words as `textsOf` reads them: the year when it isn't this one, its currency and
+ * symbol, its month and day, and its rate when it shows one. Its icon is a picture, not words.
+ */
+export function cardText(currency: string, date: string, rate?: string): string {
+  const { year, month, day } = dayParts(date)
+  const symbol = symbolOf(currency)
+  return [
+    date.slice(0, 4) === todayIn().slice(0, 4) ? null : year,
+    symbol === null ? currency : `${currency} ${symbol}`,
+    `${month} · ${day}`,
+    rate ?? null,
+  ]
+    .filter((part) => part !== null)
+    .join(' ')
+}
+
 /** The popover's cards, each as its key, its mark and its rate, null when it shows none. */
 export const cardsIn = (popover: Locator) =>
   popover.locator('[data-card]').evaluateAll((all) =>
@@ -144,6 +162,9 @@ export async function openCard(popover: Locator, currency?: string, on?: string)
 
 /** A sure card's button clicked, by its currency and day, and its page's source shown. */
 export async function openSure(popover: Locator, currency?: string, on?: string): Promise<void> {
+  // Under uncertain cards, the certain ones are folded away until their heading opens them.
+  const folded = popover.locator('[data-section=certain] details:not([open]) > summary')
+  if ((await folded.count()) > 0) await folded.click()
   await popover.locator(cardButton(currency, on)).click()
   await expect.poll(() => popover.locator('[data-from]').count()).toBe(1)
 }

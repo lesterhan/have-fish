@@ -89,6 +89,16 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   `rate of` and that day, and the currency's rate in its line and its pane's title takes it while
   the average holds such money. A day rate's row for a day that had none takes it on `no rate`, or
   on `rate of` and the day it borrowed; `Guessed` draws each.
+- **A figure's rates are tiles**, one size, in a glass popover: a disc ringed in its state's ink
+  holding the mark's icon (a question mark missing, two arrows borrowed, a pencil typed, a globe
+  fetched, a receipt what I paid), then the currency and its symbol, the month and day as words
+  (`Oct · 23`, never a lone number, which reads as maths), and the rate when there is one. A day
+  of another year wears its year in a pill on the disc's foot, as a skill wears its level. A tile
+  is lit from above and bevelled, with no shadow, its radius twice a card's so it is as round as
+  its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
+  caution's orange and edged in it; the certain ones fold away under their heading, with their
+  count, while any are uncertain. A card's page shows its tile as the cards did. A long popover
+  scrolls with a thin bar, its last line fading while more is under it.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. With no home, one with nothing in any currency reads `–`. The change nets each currency
@@ -160,11 +170,11 @@ lightness, light / dark:
 | Rule | 0.895 | 0.312 | The line under each row |
 
 - **Floating layers are opaque where you read from them** (the card, pickers, the date list,
-  tooltips), and the palette is glass. Pickers, tooltips and the palette lift with a shadow from
+  tooltips), and the palette and a figure's rates popovers are glass. Pickers, tooltips and the palette lift with a shadow from
   `tokens.css`; the card and the composer sit in the list and lift with an accent ring drawn
   inside their edge, so it never paints over a neighbour.
-- **Glass is a layer the window shows through**, blurred: the palette, and any floating layer
-  that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
+- **Glass is a layer the window shows through**, blurred: the palette, a `Popover` given
+  `glass` (a figure's rates), and any floating layer that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
   `--glass-filter` (a 12px blur, saturated), and the window behind it is left as it is, with no
   scrim. On glass, rows draw no rule (the window's own show through), a band's head is tinted
   darker (`--color-glass-band`, the sidebar at half) and blurs what scrolls under it, and a
@@ -217,11 +227,11 @@ screen that needs it, not copied until a third copy forces it out.
 | `Card` | Attached to its row and lifted with it: the list's full width, a space below the row above, radius 9px, the accent ring; a foot band for where it came from and the actions | The ledger, Reports' spends |
 | `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off. A text input is no box: the band behind its text over a 2px dotted line in the border's colour; focused, the line solid in the accent and heavier; refused, the line red, dotted or solid. A select keeps its box | Accounts' pane, Settings, the guessed rates' popover |
 | `Fold` | A question folded away, its summary a plain button with a chevron asking it; opened, the chevron turns and what answers it (a field, or words and buttons) unfolds under it in a `Well`, what holds it growing with it; closed again, it wasn't asked | Accounts' pane, `FetchRates` |
-| `Well` | A section set into what holds it, to be taken on by itself: a hard edge, faint top and left, bottom and right halfway to a control's border; no shadow | A `Fold`'s answer, each currency of the guessed rates' popover |
+| `Well` | A section set into what holds it, to be taken on by itself: a hard edge, faint top and left, bottom and right halfway to a control's border; no shadow | A `Fold`'s answer |
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest (the band over a 2px dotted line, as a `Field`'s text input), hover, focus, changing (it becomes its own editor, as wide as what's in it, its line solid in the accent and heavier), refused (the line red), just saved (an accent flash, a tick), locked (a dashed box, no line) | The card's sentence |
-| `Popover` | Opaque, edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used |
+| `Popover` | Opaque, or glass where the place asks for it; edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, or what a Reports figure that opens says of its rates, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label, a figure its amount | The sidebar, Reports' tree figures |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Empty` | Shows what to do rather than saying it: an example, a drop target, the composer open. Where something is still to come, the app's one line for it, `copy.app.underConstruction` | Every list, the palette, a tab still to come |
@@ -380,7 +390,8 @@ The desktop app can have themes, colours to start with.
   (`desktop/shared/theme/contract.ts`, held to by `desktop/renderer/tokens.test.ts`).
   Every built-in theme passes them in a test, and a theme you make will pass them as you make it.
 - **Money is not themed, and neither are the kinds of account.** The colours for money in and
-  out, for an error, and for each root (assets, liabilities, expenses, income) stay fixed in
+  out, for an error, for what is still to fix (the caution's orange, apart from the error's
+  red), and for each root (assets, liabilities, expenses, income) stay fixed in
   every theme, and none of them carries a meaning alone: a sign reads without colour, and a root
   shows its initial.
 - **A theme belongs to the machine, not the ledger.** It lives in the app's settings, never in

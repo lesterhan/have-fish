@@ -1,12 +1,18 @@
 <script lang="ts">
-  // A floating layer where you read from it: opaque, lifted, and fading in 4px down. The place
-  // that shows it decides where it sits; this part owns how it looks and moves.
+  // A floating layer where you read from it: opaque, or glass the window shows through, lifted,
+  // and fading in 4px down. The place that shows it decides where it sits; this part owns how it
+  // looks and moves.
   import type { Snippet } from 'svelte'
 
-  let { children }: { children: Snippet } = $props()
+  type Props = {
+    children: Snippet
+    /** Glass, as the palette is: the window blurred through it, and its rows drawn for glass. */
+    glass?: boolean
+  }
+  let { children, glass = false }: Props = $props()
 </script>
 
-<div class="popover">{@render children()}</div>
+<div class="popover" data-glass={glass ? '' : undefined}>{@render children()}</div>
 
 <style>
   /* A column whose list shrinks to the room its layer has, and scrolls. */
@@ -20,6 +26,11 @@
     box-shadow: var(--shadow-pop);
     overflow: hidden;
     animation: pop var(--duration-pop) var(--ease-out);
+  }
+
+  .popover[data-glass] {
+    background: var(--color-glass);
+    backdrop-filter: var(--glass-filter);
   }
 
   @keyframes pop {

@@ -68,6 +68,12 @@ export const INK: readonly Ink[] = [
   ...(['assets', 'liabilities', 'expenses', 'income'] as const).map(
     (root): Ink => ({ ink: `--color-${root}`, on: `--color-${root}-tint`, use: 'text' }),
   ),
+  // A rate still to fix: its words and its mark on the caution's tint, and the mark's own colour
+  // on the background.
+  { ink: '--color-text', on: '--color-caution-tint', use: 'text' },
+  { ink: '--color-muted', on: '--color-caution-tint', use: 'text' },
+  { ink: '--color-caution', on: '--color-caution-tint', use: 'graphic' },
+  { ink: '--color-caution', on: '--color-background', use: 'graphic' },
   // An input's edge.
   { ink: '--color-border', on: '--color-background', use: 'graphic' },
   // A bar, and the accent's edge, on the line under a row.

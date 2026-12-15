@@ -41,6 +41,7 @@ describe('SCENES', () => {
     const popover = [
       'reports/rates-asking',
       'reports/rates-done',
+      'reports/rates-many',
       'reports/rates-none',
       'reports/rates-not-fetched',
       'reports/rates-offer',
@@ -48,6 +49,7 @@ describe('SCENES', () => {
       'reports/rates-popover',
       'reports/rates-refused',
       'reports/rates-saved',
+      'reports/rates-sure',
       'reports/rates-typed-refused',
       'reports/rates-unreadable',
       'reports/rates-waiting',
@@ -57,7 +59,7 @@ describe('SCENES', () => {
         .map((scene) => scene.name)
         .sort(),
     ).toEqual(popover)
-    expect(SCENES).toHaveLength(27)
+    expect(SCENES).toHaveLength(29)
   })
 
   test("every scene's name starts with a place, then a slash", () => {

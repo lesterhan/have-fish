@@ -117,6 +117,21 @@ export function dayParts(date: string): DayParts {
   return { weekday: part('weekday'), day: part('day'), month: part('month'), year: part('year') }
 }
 
+/** A currency's symbol as it's written, `¥` for JPY; null when it has none but its code. */
+export function symbolOf(currency: string): string | null {
+  try {
+    const parts = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency,
+      currencyDisplay: 'narrowSymbol',
+    }).formatToParts(0)
+    const symbol = parts.find((part) => part.type === 'currency')?.value ?? null
+    return symbol === currency ? null : symbol
+  } catch {
+    return null
+  }
+}
+
 /** A day as it reads: `Thu 5 Nov`, with the year when it isn't `today`'s. */
 export function day(date: string, today: string): string {
   const parts = dayParts(date)

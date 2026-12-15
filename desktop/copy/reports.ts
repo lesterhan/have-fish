@@ -41,8 +41,9 @@ export const reports = {
   /** The cards of a figure's rates popover: its title, and how each card's rate stands. */
   cards: {
     title: (home: string) => `Currency rates vs. ${home}`,
-    /** A card's icon, by its mark. */
-    icon: { missing: '?', borrowed: '⟷', mine: '✏️', estimate: '🌍', cost: '🧾' },
+    /** The cards' two sections: the rates still to fix, then the sure ones. */
+    uncertain: 'Uncertain rates',
+    certain: 'Certain rates',
     /** What a missing or a borrowed card's icon says; a sure one's says `used`'s words. */
     missing: 'No rate',
     borrowed: 'Borrowed',

@@ -5,7 +5,7 @@
 import { replayBridge } from './bridge'
 import { densityFor } from './controls'
 import { EMPTY, type Fixture, noonOf } from './fixture'
-import { type Scene, sceneNamed } from './scenes'
+import { type Scene, type Stand, sceneNamed } from './scenes'
 import { play } from './steps'
 
 const asked = new URLSearchParams(location.search)
@@ -33,14 +33,14 @@ async function show(scene: Scene, density: string | null) {
   Date.now = () => noonOf(fixture.today)
   const bridge = replayBridge(fixture, { density: densityFor(scene, density), rates: scene.rates })
   window.haveFish = bridge
-  if (scene.stand === 'rates') await standRates()
+  if (scene.stand !== undefined) await standRates(scene.stand)
   else await import('../renderer/main')
   // A shot waits for the mark play sets, never for a timer.
   await play(scene.steps, bridge)
 }
 
 /** The rates popover alone, in the density and home currency the window would have. */
-async function standRates() {
+async function standRates(stand: Stand) {
   const target = document.getElementById('app')
   if (target === null) throw new Error('index.html has no #app')
   await import('../renderer/fonts.css')
@@ -56,7 +56,7 @@ async function standRates() {
   const kept = await window.haveFish.invoke('settings.density.get', {})
   if (kept.ok) showDensity(kept.value.density)
   homeCurrency.code = 'CAD'
-  mount(RatesStand, { target })
+  mount(RatesStand, { target, props: { stand } })
   // A frame for the popover to ask whether lookup is on, before a step clicks its Fetch.
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 }

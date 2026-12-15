@@ -3,6 +3,7 @@
 import { copy } from '../../copy'
 import type { Guess } from '../../shared/commands'
 import { day } from '../format'
+
 import { guessKey, type UsedLine } from './guesses'
 import { isFill, type LineOutcome, type LinesNow } from './outcomes'
 
@@ -20,6 +21,10 @@ export type RateCard = {
 
 /** What a card was last fixed as here: its mark and its rate. */
 export type Fixed = Pick<RateCard, 'mark' | 'rate'>
+
+/** Whether a card's rate is still to fix: missing, or borrowed from another day. */
+export const isUncertain = (card: Pick<RateCard, 'mark'>): boolean =>
+  card.mark === 'missing' || card.mark === 'borrowed'
 
 /** A sure rate's card: its mark and rate, as the figure used it. */
 export const usedCard = (line: UsedLine): RateCard => ({ ...line, key: guessKey(line) })
@@ -65,9 +70,18 @@ export function usedWords(
   return { label, from }
 }
 
+/** A card's icon, by its mark: one of `renderer/icons/`. */
+const MARK_ICON: Record<CardMark, string> = {
+  missing: 'question-mark',
+  borrowed: 'arrows-left-right',
+  mine: 'pencil',
+  estimate: 'world',
+  cost: 'receipt',
+}
+
 /** A card's icon, and what it says to a screen reader: missing, borrowed, or its source. */
 export function cardWords(card: RateCard): { icon: string; says: string } {
-  const icon = copy.reports.cards.icon[card.mark]
+  const icon = MARK_ICON[card.mark]
   const says =
     card.mark === 'missing'
       ? copy.reports.cards.missing
