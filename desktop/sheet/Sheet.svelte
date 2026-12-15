@@ -10,6 +10,7 @@
   import Empty from '../renderer/parts/Empty.svelte'
   import Field from '../renderer/parts/Field.svelte'
   import Fold from '../renderer/parts/Fold.svelte'
+  import Popover from '../renderer/parts/Popover.svelte'
   import Well from '../renderer/parts/Well.svelte'
   import Header from '../renderer/parts/Header.svelte'
   import Hint from '../renderer/parts/Hint.svelte'
@@ -402,6 +403,15 @@
     <div class="frame"><Well>{@render amount('well')}</Well></div>
   </section>
 
+  <section aria-label="Popover">
+    <h2>Popover: opaque, then glass over words it blurs</h2>
+    <div class="frame"><Popover><p class="pop">An opaque popover</p></Popover></div>
+    <div class="frame behind">
+      <span aria-hidden="true">Words behind the glass, blurred through it</span>
+      <Popover glass><p class="pop">A glass popover</p></Popover>
+    </div>
+  </section>
+
   <section aria-label="Fold">
     <h2>Fold: a question folded, then opened on its field</h2>
     <div class="frame"><Fold summary="How much is in it today?">{@render amount('fold-closed')}</Fold></div>
@@ -595,6 +605,24 @@
     max-inline-size: 40rem;
     padding: var(--space-3);
     border: var(--border-width) dashed var(--color-rule);
+  }
+
+  /* Glass needs something under it: a line of words the popover sits half over. */
+  .behind {
+    display: grid;
+  }
+
+  .behind > :global(*) {
+    grid-area: 1 / 1;
+  }
+
+  .behind > :global(.popover) {
+    margin-inline-start: 6rem;
+  }
+
+  .pop {
+    margin: 0;
+    padding: var(--space-2);
   }
 
   .rows,

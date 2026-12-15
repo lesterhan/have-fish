@@ -140,8 +140,10 @@
   --color-liabilities: #825100;
   --color-expenses: #913968;
   --color-income: #207029;
+  --color-caution: #b05a00;
   --color-card: #f4f2ff;
   --color-notice: #f6eef0;
+  --color-caution-tint: #ecd4c7;
   --color-assets-tint: #dbe5f4;
   --color-liabilities-tint: #ebe2db;
   --color-expenses-tint: #ede0e9;
@@ -171,8 +173,10 @@
     --color-liabilities: #eca851;
     --color-expenses: #f594c3;
     --color-income: #80cd82;
+    --color-caution: #f99549;
     --color-card: #211c30;
     --color-notice: #261f2b;
+    --color-caution-tint: #473433;
     --color-assets-tint: #252b41;
     --color-liabilities-tint: #312a2f;
     --color-expenses-tint: #322739;

@@ -6,6 +6,7 @@
   import Button from '../parts/Button.svelte'
   import Popover from '../parts/Popover.svelte'
   import { floating } from '../parts/floating'
+  import { moreUnder } from '../parts/moreUnder'
   import CardFrom from './CardFrom.svelte'
   import CardList from './CardList.svelte'
   import { usedCard } from './cards'
@@ -49,8 +50,8 @@
   use:floating={anchor}
   use:dismiss={{ waiting: () => false, onclose }}
 >
-  <Popover>
-    <div class="body" data-body>
+  <Popover glass>
+    <div class="body" data-body use:moreUnder>
       {#if page === null}
         <CardList {cards} {today} onopen={(key) => show(key, key)} />
         <div class="foot" data-foot>
@@ -95,5 +96,16 @@
 
   .back {
     padding: var(--space-2) var(--space-2) 0;
+  }
+
+  /* Scrolls only when the room is short: a thin bar, and the last line fading out while more is
+     under it (`moreUnder` marks it). */
+  .body {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+
+  .body:global([data-more]) {
+    mask-image: linear-gradient(to bottom, rgb(0 0 0 / 1) calc(100% - var(--space-8)), transparent);
   }
 </style>

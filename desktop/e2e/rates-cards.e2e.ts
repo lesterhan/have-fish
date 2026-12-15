@@ -28,6 +28,7 @@ import {
   aYenWeek,
   aYenWeekAndTheOneBefore,
   cardsIn,
+  cardText,
   dayField,
   footButtons,
   guesses,
@@ -54,7 +55,7 @@ describe('opening the rates a converted figure used', () => {
     const popover = await openUsed(page, 'shown')
 
     await expect
-      .poll(() => popover.getByRole('heading').innerText())
+      .poll(() => popover.getByRole('heading', { level: 2 }).innerText())
       .toBe(copy.reports.cards.title('CAD'))
     await expect
       .poll(() => cardsIn(popover))
@@ -124,7 +125,7 @@ describe('opening the rates a converted figure used', () => {
     const popover = await openUsed(page, 'shown')
     await openSure(popover)
 
-    const card = `JPY ${shownDay(today())} ${copy.reports.cards.icon.mine}`
+    const card = cardText('JPY', today())
     await expect
       .poll(async () => (await textsOf(popover.locator('[data-page]')))[0]?.startsWith(card))
       .toBe(true)
@@ -263,7 +264,7 @@ describe('the cards in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
 
     await expect
-      .poll(() => popover.getByRole('heading').innerText())
+      .poll(() => popover.getByRole('heading', { level: 2 }).innerText())
       .toBe(copy.reports.cards.title('CAD'))
   })
 
@@ -316,16 +317,13 @@ describe('the cards in a guessed figure’s popover', () => {
       ])
   })
 
-  test('each card shows its currency, its day, its icon and its rate', async () => {
+  test('each card shows its currency, its day and its rate', async () => {
     const page = await aBorrowedWeek()
     const popover = await openFigure(page, 'change')
 
     await expect
       .poll(() => textsOf(popover.locator('[data-card]')))
-      .toEqual([
-        `JPY ${shownDay(today())} ${copy.reports.cards.icon.borrowed} 0.0091`,
-        `JPY ${shownDay(daysAgo(7))} ${copy.reports.cards.icon.mine} 0.0091`,
-      ])
+      .toEqual([cardText('JPY', today(), '0.0091'), cardText('JPY', daysAgo(7), '0.0091')])
   })
 
   test('a typed rate marks its card, and the other day stays as it opened', async () => {
@@ -444,7 +442,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
     await openCard(popover)
 
-    const card = `JPY ${shownDay(today())} ${copy.reports.cards.icon.missing}`
+    const card = cardText('JPY', today())
     await expect
       .poll(async () => (await textsOf(popover.locator('[data-page]')))[0]?.startsWith(card))
       .toBe(true)

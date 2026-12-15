@@ -34,6 +34,9 @@ export type Rates = {
   typed?: 'invalid' | 'saved'
 }
 
+/** The rates popover's stands: which lines it is drawn on. */
+export type Stand = 'rates' | 'rates-many' | 'rates-sure'
+
 export type Scene = {
   /** `<place>/<state>`. */
   name: string
@@ -42,8 +45,12 @@ export type Scene = {
   fixture: 'empty' | 'starter' | 'year'
   density?: Density
   rates?: Rates
-  /** Draw one part alone, held open, rather than the window: `rates` is the rates popover. */
-  stand?: 'rates'
+  /**
+   * Draw one part alone, held open, rather than the window: the rates popover, `rates` on a
+   * borrowed line and a missing one, `rates-many` on a long week of both and sure rates,
+   * `rates-sure` a sure figure's own popover.
+   */
+  stand?: Stand
   steps: readonly Step[]
 }
 
@@ -177,6 +184,20 @@ export const SCENES: readonly Scene[] = [
     about: 'The rates popover, lookup off: a borrowed line and a missing one',
     fixture: 'empty',
     stand: 'rates',
+    steps: [],
+  },
+  {
+    name: 'reports/rates-many',
+    about: 'The rates popover on a long week: missing and borrowed lines, and sure rates',
+    fixture: 'empty',
+    stand: 'rates-many',
+    steps: [],
+  },
+  {
+    name: 'reports/rates-sure',
+    about: "A sure figure's popover: every rate it used, and Close",
+    fixture: 'empty',
+    stand: 'rates-sure',
     steps: [],
   },
   {

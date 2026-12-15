@@ -212,11 +212,11 @@ describe('cardWords', () => {
     const marks: CardMark[] = ['missing', 'borrowed', 'cost', 'mine', 'estimate']
 
     expect(marks.map((mark) => cardWords(card(mark)))).toEqual([
-      { icon: '?', says: 'No rate' },
-      { icon: '⟷', says: 'Borrowed' },
-      { icon: '🧾', says: 'What my EUR cost me' },
-      { icon: '✏️', says: 'I typed it' },
-      { icon: '🌍', says: 'Fetched' },
+      { icon: 'question-mark', says: 'No rate' },
+      { icon: 'arrows-left-right', says: 'Borrowed' },
+      { icon: 'receipt', says: 'What my EUR cost me' },
+      { icon: 'pencil', says: 'I typed it' },
+      { icon: 'world', says: 'Fetched' },
     ])
   })
 })

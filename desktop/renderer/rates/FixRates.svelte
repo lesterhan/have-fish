@@ -11,6 +11,7 @@
   import FetchRates from '../ledger/FetchRates.svelte'
   import Button from '../parts/Button.svelte'
   import { floating } from '../parts/floating'
+  import { moreUnder } from '../parts/moreUnder'
   import Popover from '../parts/Popover.svelte'
   import CardFrom from './CardFrom.svelte'
   import CardList from './CardList.svelte'
@@ -49,6 +50,8 @@
   let layer: HTMLDivElement | undefined
   /** The cards, a card's page, or Fetch's ask over either: what the body shows, one at a time. */
   let view = $state(toCards())
+  /** Whether the certain cards are unfolded, kept while a card's page is open. */
+  let certainOpen = $state(false)
   // Set as it goes: a call's answer that comes back now has no popover to fill.
   let gone = false
 
@@ -66,6 +69,9 @@
   const shown = $derived(linesOn(view, lines))
   /** The borrowed rates the foot's Use nearest writes: those of the lines it acts on. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
+
+  /** The guessed lines' cards, uncertain when the popover opened: fixed, they keep their place. */
+  const openedUncertain = $derived(new Set(lines.map(guessKey)))
 
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
@@ -157,8 +163,8 @@
     onlost: () => focusAsking(layer, pageOf(view), lines, savedKeys),
   }}
 >
-  <Popover>
-    <div class="body">
+  <Popover glass>
+    <div class="body" use:moreUnder>
       {#if view.at === 'ask'}
         <FetchAsk
           onallow={() => {
@@ -190,7 +196,13 @@
           <CardFrom line={sure} {today} />
         {/if}
       {:else}
-        <CardList {cards} {today} onopen={(key) => show(key, key)} />
+        <CardList
+          {cards}
+          {today}
+          onopen={(key) => show(key, key)}
+          bind:certainOpen
+          {openedUncertain}
+        />
       {/if}
       <GuessLines
         {lines}
@@ -269,5 +281,16 @@
 
   .back {
     padding: var(--space-2) var(--space-2) 0;
+  }
+
+  /* Scrolls only when the room is short: a thin bar, and the last line fading out while more is
+     under it (`moreUnder` marks it). */
+  .body {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+
+  .body:global([data-more]) {
+    mask-image: linear-gradient(to bottom, rgb(0 0 0 / 1) calc(100% - var(--space-8)), transparent);
   }
 </style>

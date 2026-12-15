@@ -203,8 +203,8 @@ describe('matchedOf', () => {
 describe('tokenNamesOf', () => {
   test("names tokens.css's first :root, then the colours, density's tokens among them", () => {
     const names = tokenNamesOf(tokensCss)
-    expect(names).toHaveLength(76)
-    expect([names[0], names[48], names[49], names[72], names[73]]).toEqual([
+    expect(names).toHaveLength(78)
+    expect([names[0], names[48], names[49], names[74], names[75]]).toEqual([
       '--font',
       '--duration-land',
       '--color-sidebar',
