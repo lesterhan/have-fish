@@ -69,3 +69,6 @@ export function windowKeyOf(
   if (event.ctrlKey || event.metaKey || event.altKey) return null
   return WINDOW_KEYS.find((a) => a.accelerator === keyName(event.key))?.id ?? null
 }
+
+/** Where the cursor types, a select's letters too: a plain key there isn't the window's. */
+export const TYPING = 'input, textarea, select, [contenteditable="true"]'

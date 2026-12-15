@@ -755,3 +755,7 @@ export async function ratesSwitchIn(page: Page) {
   await goTo(page, 'Settings')
   return page.getByRole('switch', { name: copy.settings.rates })
 }
+
+/** The window's toast region, named so AccountPane's status outputs are not matched. */
+export const toastIn = (page: Page) =>
+  page.getByRole('status', { name: copy.app.toast.label, exact: true })

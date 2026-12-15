@@ -11,7 +11,8 @@
   import Palette from './Palette.svelte'
   import { type PaletteItem, paletteItems } from './palette'
   import Sidebar from './Sidebar.svelte'
-  import { PLACES, placeHandlers, showHandlers, shownBy } from './places'
+  import ToastRegion from './ToastRegion.svelte'
+  import { gAnywhere, PLACES, placeHandlers, showHandlers, shownBy } from './places'
   import type { Place, PlaceView } from './places'
   import { wordsFor } from '../ledger/refusals'
   import { MAC } from '../shortcuts'
@@ -213,6 +214,8 @@
   }
 </script>
 
+<svelte:window onkeydown={gAnywhere(handlers.fixGuesses)} />
+
 <svelte:head>
   <title>{copy.app.name}</title>
 </svelte:head>
@@ -234,6 +237,7 @@
 {#if palette !== null}
   <Palette items={palette} onrun={(id) => void runFromPalette(id)} onclose={closePalette} />
 {/if}
+<ToastRegion />
 
 <style>
   .app {

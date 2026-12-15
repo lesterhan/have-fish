@@ -1,7 +1,10 @@
 // The app's places down the left.
 
+import { copy } from '../../copy'
 import type { KeyedActionId, WindowActionId } from '../../shared/actions'
 import type { Moved } from '../../shared/commands'
+import { showToast } from '../parts/toast'
+import { TYPING, windowKeyOf } from '../shortcuts'
 
 export const PLACES = ['ledger', 'accounts', 'reports', 'settings'] as const
 export type Place = (typeof PLACES)[number]
@@ -77,10 +80,26 @@ export function placeHandlers(here: () => Place, views: Listing) {
     refile: whereSpendsShow((p) => p.refile()),
     fixGuesses: () => {
       if (here() === 'reports') views.reports.fixGuesses()
+      else showToast(copy.app.toast.nothingToFix)
     },
     flipAmounts: () => {
       if (here() === 'reports') views.reports.flipAmounts()
     },
+  }
+}
+
+/** G where no list took it and the cursor doesn't type: Fix guessed rates, from any place. */
+export function gAnywhere(fix: () => void) {
+  return (
+    event: Pick<
+      KeyboardEvent,
+      'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'defaultPrevented' | 'target'
+    >,
+  ): void => {
+    if (event.defaultPrevented || windowKeyOf(event) !== 'fixGuesses') return
+    const target = event.target as Element | null
+    if (target?.closest(TYPING) !== null) return
+    fix()
   }
 }
 

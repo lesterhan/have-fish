@@ -20,7 +20,7 @@ export const HELD: Record<string, Size> = {
   'places/accounts/AccountsTab.svelte': { lines: 159, props: 3, states: 5 },
   'places/reports/Reports.svelte': { lines: 187, props: 4, states: 7 },
   'places/spends/Spends.svelte': { lines: 267, props: 4, states: 9 },
-  'shell/App.svelte': { lines: 212, props: 0, states: 2 },
+  'shell/App.svelte': { lines: 213, props: 0, states: 2 },
 }
 
 // Comments out of the count; strings aren't looked inside, which no component needs yet.

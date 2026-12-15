@@ -235,6 +235,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Popover` | Opaque, or glass where the place asks for it; edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, or what a Reports figure that opens says of its rates, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label, a figure its amount | The sidebar, Reports' tree figures |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
+| `Toast` | Words and ✕ on glass at the window's foot, centred, for what a choice did that shows nowhere else; gone after 4 seconds, held while the pointer or the cursor is on it; heard, never taking the cursor. What stopped something is a `Notice` | Always allow, Fix guessed rates with nothing to fix |
 | `Empty` | Shows what to do rather than saying it: an example, a drop target, the composer open. Where something is still to come, the app's one line for it, `copy.app.underConstruction` | Every list, the palette, a tab still to come |
 
 | The ledger's, in `ledger/` | States | Used by |
