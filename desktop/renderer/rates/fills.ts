@@ -52,7 +52,7 @@ export function missedOn(line: Guess, left: readonly Missed[] | null): Missed[] 
 }
 
 /** What a fetch asks: the day and currency of each shown line not saved here. */
-export function fetchDays(saved: ReadonlySet<string>, shown: readonly Guess[]): AskedDay[] {
+export function fetchDays(shown: readonly Guess[], saved: ReadonlySet<string>): AskedDay[] {
   return unsavedLines(shown, saved).map(({ date, currency }) => ({ date, currency }))
 }
 

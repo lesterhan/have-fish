@@ -255,29 +255,25 @@ describe('nearestFills', () => {
   })
 })
 
-/** A week's lines: one borrowed currency a day and a missing one on two days. */
-const WEEK = [
-  { date: '2026-11-23', currency: 'EUR', from: { date: '2026-11-20', rate: '1.4' } },
-  { date: '2026-11-25', currency: 'NTD', from: null },
-  { date: '2026-11-27', currency: 'NTD', from: null },
-]
-
 describe('fetchDays', () => {
-  const [eur, ntd] = WEEK as [(typeof WEEK)[number], (typeof WEEK)[number]]
+  const eur = { date: '2026-11-23', currency: 'EUR', from: { date: '2026-11-20', rate: '1.4' } }
+  const ntd = { date: '2026-11-25', currency: 'NTD', from: null }
+  /** A week's lines: one borrowed currency a day and a missing one on two days. */
+  const week = [eur, ntd, { date: '2026-11-27', currency: 'NTD', from: null }]
 
   test('a page asks only its own line’s day', () => {
-    expect(fetchDays(new Set(), [ntd])).toEqual([{ date: '2026-11-25', currency: 'NTD' }])
+    expect(fetchDays([ntd], new Set())).toEqual([{ date: '2026-11-25', currency: 'NTD' }])
   })
 
   test('before a fetch: every day but a saved line’s', () => {
-    expect(fetchDays(new Set([guessKey(eur)]), WEEK)).toEqual([
+    expect(fetchDays(week, new Set([guessKey(eur)]))).toEqual([
       { date: '2026-11-25', currency: 'NTD' },
       { date: '2026-11-27', currency: 'NTD' },
     ])
   })
 
   test('a saved missing day drops only its own day', () => {
-    expect(fetchDays(new Set(['2026-11-25-NTD']), WEEK)).toEqual([
+    expect(fetchDays(week, new Set(['2026-11-25-NTD']))).toEqual([
       { date: '2026-11-23', currency: 'EUR' },
       { date: '2026-11-27', currency: 'NTD' },
     ])

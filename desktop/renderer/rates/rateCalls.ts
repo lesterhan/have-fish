@@ -52,7 +52,7 @@ export function rateCalls(bridge: Pick<Bridge, 'invoke'>, now: RatesNow) {
     await now.send(
       guessKey(first),
       () => {
-        asked = fetchDays(now.saved(), now.shown())
+        asked = fetchDays(now.shown(), now.saved())
         return asked.length === 0 ? null : bridge.invoke('rate.fetch', { days: asked })
       },
       (value) => ({
