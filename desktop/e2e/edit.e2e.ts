@@ -13,6 +13,8 @@ import {
   focusedIn,
   focusedLabel,
   focusedName,
+  focusedText,
+  goTo,
   launch,
   openChip,
   openComposer,
@@ -81,6 +83,20 @@ const placed = async (page: Page) => {
     },
     { list: LIST, card: PANE },
   )
+}
+
+/** The cursor off the open details, on nothing: a click on the Ledger's title. */
+async function leaveDetails(page: Page) {
+  await page.getByRole('heading', { name: 'Ledger', exact: true }).click()
+  await expect.poll(() => focusedName(page)).toBe('BODY')
+  expect(await isOpen(page)).toBe(true)
+}
+
+/** Esc: the details close, and the list has the cursor. */
+async function escapeCloses(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect.poll(() => isOpen(page)).toBe(false)
+  await expect.poll(() => focusedName(page)).toBe('OL')
 }
 
 describe('fix a spend', () => {
@@ -194,9 +210,7 @@ describe('fix a spend', () => {
 
     expect(await chipText(page, 'description')).toBe('Coffee')
     expect(await isOpen(page)).toBe(true)
-    await page.keyboard.press('Escape')
-    await expect.poll(() => isOpen(page)).toBe(false)
-    await expect.poll(() => focusedName(page)).toBe('OL')
+    await escapeCloses(page)
     expect(await page.textContent(SELECTED)).toContain('Coffee')
     expect(await rows(page)).toEqual([
       `${shownDay(today())} | Coffee | 4.50`,
@@ -394,6 +408,69 @@ describe('open a transaction where it sits', () => {
     expect(await isOpen(page)).toBe(true)
     await expect.poll(() => focusedName(page)).toBe('description')
     expect(await page.inputValue(DESCRIPTION)).toBe(`${was} typed`)
+  })
+})
+
+describe('Esc from outside the details', () => {
+  test('Esc on nothing closes the details, and the list has the cursor', async () => {
+    const { page } = await launch(aHome())
+    await twoSpends(page)
+    await openSelected(page)
+
+    await leaveDetails(page)
+    await escapeCloses(page)
+  })
+
+  test('Esc on + New, outside the details, closes them too', async () => {
+    const { page } = await launch(aHome())
+    await twoSpends(page)
+    await openSelected(page)
+
+    await page.getByRole('button', { name: /\+ New/ }).focus()
+    await expect.poll(() => focusedText(page)).toMatch(/^\+ New/)
+    expect(await isOpen(page)).toBe(true)
+    await escapeCloses(page)
+  })
+
+  test('Esc on nothing with a chip open puts the chip back first; the details stay', async () => {
+    const { page } = await launch(aHome())
+    await twoSpends(page)
+    await openSelected(page)
+
+    await openChip(page, 'description')
+    await page.fill(DESCRIPTION, 'Not coffee')
+    await leaveDetails(page)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => chipText(page, 'description')).toBe('Coffee')
+    expect(await isOpen(page)).toBe(true)
+    await expect.poll(() => focusedLabel(page)).toBe('What for')
+  })
+
+  test('Esc on nothing with the postings shown hides them first; the details stay', async () => {
+    const { page } = await launch(aHome())
+    await twoSpends(page)
+    await openSelected(page)
+
+    await page.getByRole('button', { name: copy.spends.card.postings }).click()
+    const postings = page.getByLabel(copy.spends.card.postings)
+    await expect.poll(() => postings.isVisible()).toBe(true)
+    await leaveDetails(page)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => postings.isVisible()).toBe(false)
+    expect(await isOpen(page)).toBe(true)
+  })
+
+  test('Esc in another place leaves the details open in the Ledger', async () => {
+    const { page } = await launch(aHome())
+    await twoSpends(page)
+    await openSelected(page)
+
+    await goTo(page, 'Reports')
+    await page.getByRole('heading', { name: 'Spending', exact: true }).click()
+    await expect.poll(() => focusedName(page)).toBe('BODY')
+    await page.keyboard.press('Escape')
+    await goTo(page, 'Ledger')
+    await expect.poll(() => isOpen(page)).toBe(true)
   })
 })
 

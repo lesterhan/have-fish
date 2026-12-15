@@ -167,14 +167,19 @@
     line?.close()
   }
 
-  /** Esc from anywhere in the ledger, or with the cursor on nothing: the line closes. */
+  /** Esc from anywhere in the ledger, or from nothing: the open line's, else the open details'. */
   function escapeAnywhere(event: KeyboardEvent) {
-    // Taken already by the line or a picker, or pressed outside the place (the palette): not ours.
-    if (event.key !== 'Escape' || event.defaultPrevented || hidden || !composing) return
+    // Taken (the line, the details, a picker), the place hidden, or pressed outside it: not ours.
+    if (event.key !== 'Escape' || event.defaultPrevented || hidden) return
     const from = event.target
     if (from !== document.body && !(from instanceof Node && area.contains(from))) return
-    event.preventDefault()
-    closeLine()
+    if (composing) {
+      event.preventDefault()
+      closeLine()
+    } else if (opened !== null) {
+      // The details' own Esc: an open chip goes back, then the postings hide, then they close.
+      card?.keydown(event)
+    }
   }
 
   /** The line is done: it closes, and its batch lands on its days. */
