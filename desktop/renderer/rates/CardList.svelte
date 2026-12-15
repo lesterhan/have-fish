@@ -1,7 +1,7 @@
 <script lang="ts">
   // The popover's title, then its cards in two sections: the uncertain rates, missing or
-  // borrowed, marked as still to fix; then the certain ones, folded away under a heading that
-  // opens them while there are uncertain ones to fix. A card a day and currency, each opening its
+  // borrowed, marked as still to fix, and any fixed since the popover opened; then the certain
+  // ones, folded away under a heading that opens them while there are uncertain ones. A card a day and currency, each opening its
   // page; a section with no cards isn't drawn.
   import { copy } from '../../copy'
   import { homeCurrency } from '../home.svelte'
@@ -18,10 +18,18 @@
     onopen: (key: string) => void
     /** Whether the certain cards are unfolded: held by the popover, so a page and back keeps it. */
     certainOpen?: boolean
+    /**
+     * The keys of the cards that opened uncertain: one fixed while the popover is open keeps its
+     * place among them, its look changed, so nothing moves under the cursor. Without it, a
+     * card's own mark sorts it.
+     */
+    openedUncertain?: ReadonlySet<string>
   }
-  let { cards, today, onopen, certainOpen = $bindable(false) }: Props = $props()
+  let { cards, today, onopen, certainOpen = $bindable(false), openedUncertain }: Props = $props()
 
-  const uncertain = $derived(cards.filter(isUncertain))
+  const firsts = (card: RateCard) =>
+    openedUncertain === undefined ? isUncertain(card) : openedUncertain.has(card.key)
+  const uncertain = $derived(cards.filter(firsts))
   /** The sections with cards: the certain folded away under the uncertain, which need you. */
   const sections = $derived(
     [
@@ -29,7 +37,7 @@
       {
         id: 'certain',
         title: copy.reports.cards.certain,
-        cards: cards.filter((card) => !isUncertain(card)),
+        cards: cards.filter((card) => !firsts(card)),
         folds: uncertain.length > 0,
       },
     ].filter((section) => section.cards.length > 0),

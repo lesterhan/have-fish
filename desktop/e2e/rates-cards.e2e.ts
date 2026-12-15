@@ -55,7 +55,7 @@ describe('opening the rates a converted figure used', () => {
     const popover = await openUsed(page, 'shown')
 
     await expect
-      .poll(() => popover.getByRole('heading').innerText())
+      .poll(() => popover.getByRole('heading', { level: 2 }).innerText())
       .toBe(copy.reports.cards.title('CAD'))
     await expect
       .poll(() => cardsIn(popover))
@@ -264,7 +264,7 @@ describe('the cards in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'shown')
 
     await expect
-      .poll(() => popover.getByRole('heading').innerText())
+      .poll(() => popover.getByRole('heading', { level: 2 }).innerText())
       .toBe(copy.reports.cards.title('CAD'))
   })
 

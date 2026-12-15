@@ -70,6 +70,9 @@
   /** The borrowed rates the foot's Use nearest writes: those of the lines it acts on. */
   const nearest = $derived(nearestOf(unsavedLines(shown, savedKeys)))
 
+  /** The guessed lines' cards, uncertain when the popover opened: fixed, they keep their place. */
+  const openedUncertain = $derived(new Set(lines.map(guessKey)))
+
   /** The cards: the lines as fixed here so far, then the sure rates, in the order they opened. */
   const cards = $derived(cardsOf(lines, used, saves, guessed))
 
@@ -193,7 +196,13 @@
           <CardFrom line={sure} {today} />
         {/if}
       {:else}
-        <CardList {cards} {today} onopen={(key) => show(key, key)} bind:certainOpen />
+        <CardList
+          {cards}
+          {today}
+          onopen={(key) => show(key, key)}
+          bind:certainOpen
+          {openedUncertain}
+        />
       {/if}
       <GuessLines
         {lines}

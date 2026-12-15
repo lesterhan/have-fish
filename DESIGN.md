@@ -96,7 +96,8 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   of another year wears its year in a pill on the disc's foot, as a skill wears its level. A tile
   is lit from above and bevelled, with no shadow, its radius twice a card's so it is as round as
   its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
-  caution's orange and edged in it; the certain ones fold away under their heading, with their
+  caution's orange and edged in it; one fixed while the popover is open keeps its place there, its
+  look changed, so nothing moves under the cursor. The certain ones fold away under their heading, with their
   count, while any are uncertain. A card's page shows its tile as the cards did. A long popover
   scrolls with a thin bar, its last line fading while more is under it.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
