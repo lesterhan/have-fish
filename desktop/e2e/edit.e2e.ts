@@ -419,6 +419,7 @@ describe('Esc from outside the details', () => {
 
     await leaveDetails(page)
     await escapeCloses(page)
+    expect(await page.textContent(SELECTED)).toContain('Coffee')
   })
 
   test('Esc on + New, outside the details, closes them too', async () => {
