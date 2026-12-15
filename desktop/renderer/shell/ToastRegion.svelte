@@ -42,6 +42,7 @@
     clear()
   }
 
+  // The window leaving ends the hold too, unlike a popover: a toast is a passing word (see #772).
   function focusOut() {
     cursor = false
     resume()

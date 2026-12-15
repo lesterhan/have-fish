@@ -136,6 +136,20 @@ describe('a toast at the window’s foot', () => {
     await expect.poll(() => focusedLabel(page)).toBe(copy.app.places.ledger)
   })
 
+  test('a toast goes when the window leaves, though it is focused', async () => {
+    const { page } = await launch(aHome())
+    await gInTheLedger(page)
+
+    const dismiss = toastIn(page).getByRole('button', { name: copy.app.toast.dismiss })
+    await dismiss.focus()
+    await dismiss.evaluate((el) => {
+      document.hasFocus = () => false
+      el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+    })
+
+    await expect.poll(() => toastIn(page).innerText(), { timeout: TOAST_MS + 2000 }).toBe('')
+  })
+
   test('a second toast replaces the first and restarts its time', async () => {
     const { page } = await launch(aHome())
     await gInTheLedger(page)
