@@ -1250,6 +1250,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => popover.count()).toBe(0)
     await goTo(page, 'Ledger')
     await page.getByRole('listbox', { name: copy.app.places.ledger }).focus()
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
     await page.keyboard.press('g')
 
     await expect.poll(() => toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)

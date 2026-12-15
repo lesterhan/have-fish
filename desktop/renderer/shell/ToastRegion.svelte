@@ -7,7 +7,8 @@
 
   let words = $state<string | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
-  let box = $state<HTMLDivElement | undefined>()
+  // svelte-ignore non_reactive_update (a bound element, read only when hiding or taking focus)
+  let box: HTMLDivElement | undefined
   let before: HTMLElement | null = null
   let pointer = false
   let cursor = false
@@ -24,8 +25,7 @@
 
   function hide() {
     clear()
-    const active = document.activeElement
-    const inside = box !== undefined && active instanceof Node && box.contains(active)
+    const inside = box?.contains(document.activeElement) ?? false
     words = null
     pointer = false
     cursor = false
@@ -34,10 +34,9 @@
   }
 
   function focusIn(event: FocusEvent) {
-    const where = event.currentTarget as HTMLElement
     const related = event.relatedTarget
-    if (!(related instanceof Node && where.contains(related))) {
-      before = related instanceof HTMLElement ? related : null
+    if (related instanceof HTMLElement && box !== undefined && !box.contains(related)) {
+      before = related
     }
     cursor = true
     clear()
