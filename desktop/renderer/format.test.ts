@@ -57,8 +57,8 @@ describe('money', () => {
 })
 
 describe('an amount to type again', () => {
-  test('the home currency goes bare and ungrouped, as the chip holds it', () => {
-    expect(asTyped('1234.50', 'CAD')).toBe('1234.50')
+  test('a CAD amount says its code too, ungrouped', () => {
+    expect(asTyped('1234.50', 'CAD')).toBe('1234.50 CAD')
   })
 
   test('a whole currency drops its zero cents and says its code', () => {

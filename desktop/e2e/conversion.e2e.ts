@@ -427,21 +427,21 @@ describe('fixing the amounts of a converted spend', () => {
     expect(await rows(page)).toEqual([`${shownDay(today())} | Dinner | 4,000 JPY`])
   })
 
-  test('the amount chip, 40 and Enter: the card has no converted line', async () => {
+  test('the amount chip, 40 cad and Enter: the card has no converted line', async () => {
     const page = await aDinner()
     await openSelected(page)
     expect(await page.locator(CONVERTED).count()).toBe(1)
 
     await openChip(page, 'amount')
-    await page.fill(`${PANE} input[name=amount]`, '40')
+    await page.fill(`${PANE} input[name=amount]`, '40 cad')
     await page.press(`${PANE} input[name=amount]`, 'Enter')
 
     await expect.poll(() => page.locator(CONVERTED).count()).toBe(0)
   })
 
-  test('after 40, visa owes 40.00', async () => {
+  test('after 40 cad, visa owes 40.00', async () => {
     const page = await aDinner()
-    await change(page, 'amount', '40')
+    await change(page, 'amount', '40 cad')
     await expect.poll(() => page.locator(CONVERTED).count()).toBe(0)
 
     await goTo(page, 'Accounts')
@@ -459,9 +459,9 @@ describe('fixing the amounts of a converted spend', () => {
       .toBe('with 36.20 CAD converted at 1 CAD = 0.8287 EUR')
   })
 
-  test('after 40, Ctrl+Z on the list: the card converts the 36.20 again', async () => {
+  test('after 40 cad, Ctrl+Z on the list: the card converts the 36.20 again', async () => {
     const page = await aDinner()
-    await change(page, 'amount', '40')
+    await change(page, 'amount', '40 cad')
     await expect.poll(() => page.locator(CONVERTED).count()).toBe(0)
 
     await page.locator('ol[aria-label=Ledger]').focus()

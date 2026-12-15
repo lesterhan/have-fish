@@ -3,7 +3,6 @@
 
 import { splitCode } from '@have-fish/core/money'
 import type { InputOf, ListedLeg, ListedTransaction, Money, To } from '../../shared/commands'
-import { HOME_CURRENCY } from '../../shared/currency'
 import { asTyped, dayOf, figureAsTyped, todayIn } from '../format'
 
 /**
@@ -50,8 +49,9 @@ export function savedValues(t: ListedTransaction): Values | null {
  * What saving `part` as `value` sends, or null when it holds what's saved. Amount and description
  * go as they are, To and the day only when they changed, so a spend left alone keeps them: a name
  * both a category and an account have mustn't move a spend that was left alone. The amount goes
- * without its code, and the code only when it differs: none typed is the home currency. The charge
- * goes only from its own chip, as typed: sent with a new amount that makes it plain, it is refused.
+ * without its code, and the code only when one typed differs: none typed keeps the spend's own.
+ * The charge goes only from its own chip, as typed: sent with a new amount that makes it plain,
+ * it is refused.
  */
 export function changeOf(
   t: ListedTransaction,
@@ -64,20 +64,24 @@ export function changeOf(
   if (unchanged(t, saved, part, value, today)) return null
   const next = { ...saved, [part]: value }
   const typed = splitCode(next.amount)
-  const currency = typed.currency ?? HOME_CURRENCY
   const date = dayOf(next.date, today)
   return {
     id: t.id,
     amount: typed.amount,
     description: next.description,
-    ...(currency === t.simple?.currency ? {} : { currency }),
+    ...(typed.currency === undefined || typed.currency === t.simple?.currency
+      ? {}
+      : { currency: typed.currency }),
     ...(part === 'charged' ? { charged: value } : {}),
     ...(next.to === null || next.to === t.to ? {} : { to: toOf(next.to) }),
     ...(date === t.date ? {} : { date }),
   }
 }
 
-/** Whether `value` is what `part` holds already: To without its spaces, the day as it reads. */
+/**
+ * Whether `value` is what `part` holds already: To without its spaces, the day as it reads, the
+ * amount with its code or without it, since a bare figure is in the spend's own currency.
+ */
 function unchanged(
   t: ListedTransaction,
   saved: Values,
@@ -87,6 +91,7 @@ function unchanged(
 ): boolean {
   if (part === 'to') return value.trim() === (t.to ?? '')
   if (part === 'date') return dayOf(value, today) === t.date
+  if (part === 'amount') return [saved.amount, splitCode(saved.amount).amount].includes(value)
   return value === saved[part]
 }
 

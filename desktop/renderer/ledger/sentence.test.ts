@@ -31,7 +31,7 @@ describe('a spend as a sentence', () => {
   test('a simple spend starts from what it holds; one that moves more than one amount has none', () => {
     expect(values()).toEqual({
       description: 'Coffee',
-      amount: '4.50',
+      amount: '4.50 CAD',
       charged: null,
       to: 'food',
       date: '2026-10-29',
@@ -94,10 +94,20 @@ describe('a spend in another currency', () => {
     })
   })
 
-  test('an amount with its code deleted is in the home currency', () => {
-    expect(changeOf(YEN_SPEND, values(YEN_SPEND), 'amount', '1500', toOf)).toMatchObject({
-      amount: '1500',
-      currency: 'CAD',
+  test('its own figure with another code moves it', () => {
+    expect(changeOf(listed(), values(), 'amount', '4.50 eur', toOf)).toStrictEqual({
+      id: 'a',
+      amount: '4.50',
+      description: 'Coffee',
+      currency: 'EUR',
+    })
+  })
+
+  test('an amount with its code deleted stays in yen', () => {
+    expect(changeOf(YEN_SPEND, values(YEN_SPEND), 'amount', '2000', toOf)).toStrictEqual({
+      id: 'a',
+      amount: '2000',
+      description: 'Ramen',
     })
   })
 
@@ -115,6 +125,10 @@ describe('a spend in another currency', () => {
 
   test('its amount left as it was, code and all, sends nothing', () => {
     expect(changeOf(YEN_SPEND, values(YEN_SPEND), 'amount', '1500 JPY', toOf)).toBeNull()
+  })
+
+  test('its amount left as it was, its code deleted, sends nothing', () => {
+    expect(changeOf(YEN_SPEND, values(YEN_SPEND), 'amount', '1500', toOf)).toBeNull()
   })
 })
 
@@ -158,12 +172,11 @@ describe('a spend paid in another currency', () => {
     })
   })
 
-  test('a new amount with no code sends the home currency and no charge', () => {
+  test('a new amount with no code stays in yen and sends no charge', () => {
     expect(changeOf(DINNER, values(DINNER), 'amount', '40', toOf)).toStrictEqual({
       id: 'a',
       amount: '40',
       description: 'Dinner',
-      currency: 'CAD',
     })
   })
 

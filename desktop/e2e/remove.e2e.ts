@@ -73,7 +73,7 @@ describe('removing a spend', () => {
     await expect.poll(() => selected(page)).toEqual(['Coffee'])
     await openSelected(page)
     await openChip(page, 'amount')
-    expect(await page.inputValue(P_AMOUNT)).toBe('4.50')
+    expect(await page.inputValue(P_AMOUNT)).toBe('4.50 CAD')
   })
 
   test('removing a spend with a chip open drops what was typed; undo brings back what was saved', async () => {

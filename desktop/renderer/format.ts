@@ -63,10 +63,9 @@ export function moneyParts(
 export const figureAsTyped = (amount: string, currency: string) =>
   minorUnits(currency) === 0 ? amount.replace(/\.00$/, '') : amount
 
-/** An amount as a field holds it to type again: `1500 JPY`, `35.00 EUR`; home's goes bare. */
+/** An amount as a field holds it to type again, its code always: `1500 JPY`, `4.50 CAD`. */
 export function asTyped(amount: string, currency: string): string {
-  const figure = figureAsTyped(amount, currency)
-  return currency === HOME_CURRENCY ? figure : `${figure} ${currency}`
+  return `${figureAsTyped(amount, currency)} ${currency}`
 }
 
 /** One of `from` as so much of `to`: `1 CAD = 0.8 EUR`. */
