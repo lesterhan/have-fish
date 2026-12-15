@@ -138,7 +138,7 @@
     postingsOpen = !postingsOpen
   }
 
-  /** The card's keys, for a row that has the cursor while its details are open. */
+  /** The card's keys when the cursor is outside it: on its row, or elsewhere in its place. */
   export function keydown(event: KeyboardEvent): boolean {
     onkeydown(event)
     return event.defaultPrevented

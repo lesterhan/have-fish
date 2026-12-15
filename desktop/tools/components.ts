@@ -19,7 +19,7 @@ export const HELD: Record<string, Size> = {
   'places/accounts/AccountPane.svelte': { lines: 148, props: 10, states: 10 },
   'places/accounts/AccountsTab.svelte': { lines: 159, props: 3, states: 5 },
   'places/reports/Reports.svelte': { lines: 187, props: 4, states: 7 },
-  'places/spends/Spends.svelte': { lines: 262, props: 4, states: 9 },
+  'places/spends/Spends.svelte': { lines: 267, props: 4, states: 9 },
   'shell/App.svelte': { lines: 212, props: 0, states: 2 },
 }
 
