@@ -1,7 +1,10 @@
 // The app's places down the left.
 
+import { copy } from '../../copy'
 import type { KeyedActionId, WindowActionId } from '../../shared/actions'
 import type { Moved } from '../../shared/commands'
+import { showToast } from '../parts/toast'
+import { TYPING, windowKeyOf } from '../shortcuts'
 
 export const PLACES = ['ledger', 'accounts', 'reports', 'settings'] as const
 export type Place = (typeof PLACES)[number]
@@ -27,7 +30,7 @@ export type SpendView = PlaceView & {
 
 /** Reports, which opens the guessed rates behind its selected row too. */
 export type ReportsView = SpendView & {
-  /** The selected row's guessed rates, as a click on its change opens them; none if no guess. */
+  /** The selected row's guessed rates, as a click on its change opens them; if none, says so. */
   fixGuesses(): void
   /** The spend list's amounts, as paid or in the home currency. */
   flipAmounts(): void
@@ -62,9 +65,9 @@ export function showHandlers(go: (place: Place) => void): Record<ShowAction, () 
 type Listing = { ledger: SpendView; reports: ReportsView }
 
 /**
- * A handler for each action on what a place lists, each doing nothing where it means nothing:
- * Remove, Refile and Show postings where spends show, Fix guessed rates and the amounts' flip in
- * Reports alone.
+ * A handler for each action on what a place lists: Remove, Refile and Show postings where spends
+ * show and nowhere else, the amounts' flip in Reports alone, and Fix guessed rates in Reports,
+ * which elsewhere says there is nothing to fix.
  */
 export function placeHandlers(here: () => Place, views: Listing) {
   const whereSpendsShow = (act: (p: SpendView) => unknown) => () => {
@@ -77,10 +80,26 @@ export function placeHandlers(here: () => Place, views: Listing) {
     refile: whereSpendsShow((p) => p.refile()),
     fixGuesses: () => {
       if (here() === 'reports') views.reports.fixGuesses()
+      else showToast(copy.app.toast.nothingToFix)
     },
     flipAmounts: () => {
       if (here() === 'reports') views.reports.flipAmounts()
     },
+  }
+}
+
+/** G where no list took it and the cursor doesn't type: Fix guessed rates, from any place. */
+export function gAnywhere(fix: () => void) {
+  return (
+    event: Pick<
+      KeyboardEvent,
+      'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'defaultPrevented' | 'target'
+    >,
+  ): void => {
+    if (event.defaultPrevented || windowKeyOf(event) !== 'fixGuesses') return
+    const target = event.target as Element | null
+    if (target?.closest(TYPING) !== null) return
+    fix()
   }
 }
 

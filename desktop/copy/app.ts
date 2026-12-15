@@ -13,6 +13,12 @@ export const app = {
   },
   /** What stopped something, under a place's header or its tabs. */
   notice: { dismiss: 'Dismiss' },
+  /** A message at the window's foot: shown from anywhere, gone after a while. */
+  toast: {
+    label: 'Messages',
+    dismiss: 'Dismiss',
+    nothingToFix: 'No guessed rates to fix here.',
+  },
   /** Where something is still to come, said the same way everywhere. */
   underConstruction: 'Under construction 🚧',
   /** Before a day band's day, when it's one of these. */

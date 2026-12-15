@@ -25,6 +25,7 @@ import {
   nevermindButton,
   ratesSwitchIn,
   shownDay,
+  toastIn,
   treeRow,
   twoFrames,
 } from './app'
@@ -1233,6 +1234,34 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const { page } = await missedAfterAllow({}, aYenWeek, allowAlways)
 
     await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+  })
+
+  test('Always allow says lookup is now always allowed', async () => {
+    const { page } = await missedAfterAllow({}, aYenWeek, allowAlways)
+
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
+  })
+
+  test('a second toast replaces the words of an earlier one', async () => {
+    const { page, popover } = await missedAfterAllow({}, aYenWeek, allowAlways)
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => popover.count()).toBe(0)
+    await goTo(page, 'Ledger')
+    await page.getByRole('listbox', { name: copy.app.places.ledger }).focus()
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
+    await page.keyboard.press('g')
+
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
+    expect(await toastIn(page).innerText()).not.toContain(copy.reports.fetch.allowed)
+  })
+
+  test('Allow this once shows no message', async () => {
+    const { page } = await missedAfterAllow({}, aYenWeek, allowOnce)
+
+    await expect.poll(() => guessedIn(page, 'shown').count()).toBe(0)
+    expect(await toastIn(page).innerText()).toBe('')
   })
 
   test('and asks the service once', async () => {

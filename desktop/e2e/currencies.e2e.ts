@@ -34,6 +34,7 @@ import {
   reportTree,
   selectedRow,
   shownDay,
+  toastIn,
   twoFrames,
   typedRate,
   WRITE,
@@ -914,6 +915,7 @@ describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', ()
     await expect
       .poll(() => dayRates(page).allInnerTexts())
       .toEqual([`${shownDay(daysAgo(0))} · 1 CAD = 0.6897 EUR · fetched`])
+    expect(await toastIn(page).innerText()).toBe('')
   })
 
   test('one press asks the service once for every day', async () => {
@@ -1039,6 +1041,8 @@ describe.skipIf(process.env.E2E_APP)('fetching a currency’s missing rates', ()
         pane(page).getByRole('alert').getByText(copy.errors.codes.RATES_NOT_FETCHED).count(),
       )
       .toBe(1)
+
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
 
     const rates = await ratesSwitchIn(page)
 

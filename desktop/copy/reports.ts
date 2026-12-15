@@ -70,6 +70,8 @@ export const reports = {
       'Use exchange rates from the European Central Bank, served by frankfurter.dev. Data sent for each fetch: your IP address, dates and currencies you need rates for.',
     once: 'Allow this once',
     always: 'Always allow',
+    /** Always allow's message at the window's foot: lookup is on, and where to change it. */
+    allowed: 'Fetch rates from the web: always allowed. Change it in Settings.',
     /** The ask's way back: the popover as it was, and nothing fetched. */
     nevermind: 'Nevermind',
     /** A day the ECB published nothing for, or several. */

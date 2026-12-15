@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
+import { copy } from '../../copy'
 import { actionFor } from '../../shared/actions'
+import { onToast } from '../parts/toast'
 import {
+  gAnywhere,
   listsSpends,
   PLACES,
   type Place,
@@ -92,8 +95,12 @@ describe('placeHandlers', () => {
 
   test('Fix guessed rates in Reports asks Reports for its selected row’s', () => {
     const v = listing()
+    const heard = vi.fn()
+    const stop = onToast(heard)
     placeHandlers(() => 'reports', v).fixGuesses()
+    stop()
     expect(v.reports.fixGuesses).toHaveBeenCalledOnce()
+    expect(heard).not.toHaveBeenCalled()
   })
 
   test('Show amounts as paid or in my home currency in Reports asks Reports for its list', () => {
@@ -109,11 +116,16 @@ describe('placeHandlers', () => {
   })
 
   test.each(['ledger', 'accounts', 'settings'] as const)(
-    'Fix guessed rates in %s does nothing',
+    'Fix guessed rates in %s says there is nothing to fix, and asks no place',
     (place) => {
       const v = listing()
+      const heard = vi.fn()
+      const stop = onToast(heard)
       placeHandlers(() => place, v).fixGuesses()
-      expect(v.reports.fixGuesses).not.toHaveBeenCalled()
+      stop()
+      expect(heard).toHaveBeenCalledOnce()
+      expect(heard).toHaveBeenCalledWith(copy.app.toast.nothingToFix)
+      for (const view of [v.ledger, v.reports]) expect(view.fixGuesses).not.toHaveBeenCalled()
     },
   )
 
@@ -164,4 +176,54 @@ describe('placeHandlers', () => {
       expect(views.reports[action]).toHaveBeenCalledOnce()
     },
   )
+})
+
+describe('gAnywhere', () => {
+  /** A key pressed on `on`: a field, or nothing that types. */
+  const press = (
+    key: string,
+    {
+      on,
+      defaultPrevented = false,
+      ctrlKey = false,
+    }: { on?: string; defaultPrevented?: boolean; ctrlKey?: boolean } = {},
+  ) => ({
+    key,
+    ctrlKey,
+    metaKey: false,
+    altKey: false,
+    defaultPrevented,
+    // Only `closest` is read: a field answers for itself, the page around it finds none.
+    target: {
+      closest: (selector: string) => (on !== undefined && selector.includes(on) ? {} : null),
+    } as unknown as EventTarget,
+  })
+
+  test('a plain G where no list took it and the cursor does not type fixes guessed rates', () => {
+    const fix = vi.fn()
+    gAnywhere(fix)(press('g'))
+    expect(fix).toHaveBeenCalledOnce()
+  })
+
+  test('a G an open list already took is left to it', () => {
+    const fix = vi.fn()
+    gAnywhere(fix)(press('g', { defaultPrevented: true }))
+    expect(fix).not.toHaveBeenCalled()
+  })
+
+  test.each(['input', 'textarea', 'select'])(
+    'a G where the cursor is in a %s is a letter, not Fix guessed rates',
+    (on) => {
+      const fix = vi.fn()
+      gAnywhere(fix)(press('g', { on }))
+      expect(fix).not.toHaveBeenCalled()
+    },
+  )
+
+  test('another key, or G with a modifier held, does not fix guessed rates', () => {
+    const fix = vi.fn()
+    gAnywhere(fix)(press('r'))
+    gAnywhere(fix)(press('g', { ctrlKey: true }))
+    expect(fix).not.toHaveBeenCalled()
+  })
 })

@@ -6,6 +6,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
+  import { showToast } from '../parts/toast'
   import Fold from '../parts/Fold.svelte'
   import FetchSends from './FetchSends.svelte'
 
@@ -45,6 +46,7 @@
   async function always(): Promise<void> {
     if (busy) return
     const set = await window.haveFish.invoke('settings.rates.set', { on: true })
+    if (set.ok) showToast(copy.reports.fetch.allowed)
     if (gone) return
     lookUp = set.ok
     await onfetch()

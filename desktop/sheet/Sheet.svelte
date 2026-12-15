@@ -17,6 +17,7 @@
   import Icon from '../renderer/parts/Icon.svelte'
   import Keys from '../renderer/parts/Keys.svelte'
   import Notice from '../renderer/parts/Notice.svelte'
+  import Toast from '../renderer/parts/Toast.svelte'
   import Tabs from '../renderer/parts/Tabs.svelte'
   import Tooltip from '../renderer/parts/Tooltip.svelte'
   import Band from '../renderer/parts/Band.svelte'
@@ -297,6 +298,13 @@
     <h2>Notice</h2>
     <div class="frame">
       <Notice words={copy.errors.codes.UNEXPECTED} ondismiss={() => {}} />
+    </div>
+  </section>
+
+  <section aria-label="Toast">
+    <h2>Toast</h2>
+    <div class="frame">
+      <Toast words={copy.reports.fetch.allowed} ondismiss={() => {}} />
     </div>
   </section>
 

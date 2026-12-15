@@ -25,6 +25,7 @@
   import Listbox from '../../parts/Listbox.svelte'
   import Money from '../../parts/Money.svelte'
   import Path from '../../parts/Path.svelte'
+  import { showToast } from '../../parts/toast'
   import { windowKeyOf } from '../../shortcuts'
   import type { Snippet } from 'svelte'
   import TreeFigure from './TreeFigure.svelte'
@@ -112,12 +113,17 @@
     return true
   }
 
-  /** G: a click on the selected row's change, where it is a guess; nothing anywhere else. */
+  /** G: a click on the selected row's change, where it is a guess; nothing to fix says so. */
   export function fixSelected() {
     const row = [...box.querySelectorAll<HTMLElement>('[data-id]')].find(
       (r) => r.dataset.id === selectedKey,
     )
-    row?.querySelector<HTMLElement>('[data-cell=change] [data-guessed]')?.click()
+    const guessed = row?.querySelector<HTMLElement>('[data-cell=change] [data-guessed]')
+    if (guessed === null || guessed === undefined) {
+      showToast(copy.app.toast.nothingToFix)
+      return
+    }
+    guessed.click()
   }
 </script>
 

@@ -4,6 +4,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
+  import { showToast } from '../parts/toast'
   import FetchSends from './FetchSends.svelte'
 
   type Props = {
@@ -36,7 +37,8 @@
 
   /** Always allow: turns this computer’s lookup on, then fetches as Allow this once does. */
   async function always(): Promise<void> {
-    await window.haveFish.invoke('settings.rates.set', { on: true })
+    const set = await window.haveFish.invoke('settings.rates.set', { on: true })
+    if (set.ok) showToast(copy.reports.fetch.allowed)
     if (gone) return
     onallow()
   }

@@ -16,6 +16,7 @@ import {
   goTo,
   launch,
   shownDay,
+  toastIn,
   treeRow,
   twoFrames,
 } from './app'
@@ -674,7 +675,16 @@ describe('fixing a guessed rate from the keys', () => {
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
   })
 
-  test('G with no row selected opens nothing, and the tree keeps the cursor', async () => {
+  test('G on a guessed row opens its rates without a message', async () => {
+    const page = await aYenWeek()
+
+    const popover = await gOnUnsorted(page)
+
+    await expect.poll(() => popover.count()).toBe(1)
+    expect(await toastIn(page).innerText()).toBe('')
+  })
+
+  test('G with no row selected opens nothing, says there is nothing to fix, and the tree keeps the cursor', async () => {
     const page = await aYenWeek()
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
     await expect.poll(() => treeRow(page, 'Unsorted').getAttribute('aria-selected')).toBe('false')
@@ -683,10 +693,11 @@ describe('fixing a guessed rate from the keys', () => {
     await twoFrames(page)
 
     expect(await guesses(page).count()).toBe(0)
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
   })
 
-  test('G on a row that guessed nothing opens nothing, though another row guessed', async () => {
+  test('G on a row that guessed nothing says there is nothing to fix, though another row guessed', async () => {
     const page = await aFoodRowBesideTheYen()
     await treeRow(page, 'expenses food').click()
     await page.getByRole('tree', { name: copy.reports.tree.label }).focus()
@@ -701,6 +712,7 @@ describe('fixing a guessed rate from the keys', () => {
     await twoFrames(page)
 
     expect(await guesses(page).count()).toBe(0)
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
   })
 
@@ -724,6 +736,16 @@ describe('fixing a guessed rate from the keys', () => {
     const popover = await fixFromPalette(page, press)
 
     await expect.poll(() => popover.count()).toBe(1)
+  })
+
+  test('Fix guessed rates from Ctrl+K in the Ledger says there is nothing to fix', async () => {
+    const { page, press } = await aWeekOfTwoGuesses()
+    await goTo(page, 'Ledger')
+
+    const popover = await fixFromPalette(page, press)
+
+    await expect.poll(() => popover.count()).toBe(0)
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
   })
 })
 
