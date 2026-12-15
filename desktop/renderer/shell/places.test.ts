@@ -193,6 +193,7 @@ describe('gAnywhere', () => {
     metaKey: false,
     altKey: false,
     defaultPrevented,
+    // Only `closest` is read: a field answers for itself, the page around it finds none.
     target: {
       closest: (selector: string) => (on !== undefined && selector.includes(on) ? {} : null),
     } as unknown as EventTarget,

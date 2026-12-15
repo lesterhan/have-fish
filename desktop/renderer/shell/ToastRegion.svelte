@@ -7,26 +7,61 @@
 
   let words = $state<string | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
+  let box = $state<HTMLDivElement | undefined>()
+  let before: HTMLElement | null = null
+  let pointer = false
+  let cursor = false
 
   function clear() {
     clearTimeout(timer)
     timer = undefined
   }
 
-  function hide() {
+  function resume() {
     clear()
-    words = null
+    if (words !== null && !pointer && !cursor) timer = setTimeout(hide, TOAST_MS)
   }
 
-  function start() {
+  function hide() {
     clear()
-    timer = setTimeout(hide, TOAST_MS)
+    const active = document.activeElement
+    const inside = box !== undefined && active instanceof Node && box.contains(active)
+    words = null
+    pointer = false
+    cursor = false
+    if (inside && before !== null && before.isConnected) before.focus()
+    before = null
+  }
+
+  function focusIn(event: FocusEvent) {
+    const where = event.currentTarget as HTMLElement
+    const related = event.relatedTarget
+    if (!(related instanceof Node && where.contains(related))) {
+      before = related instanceof HTMLElement ? related : null
+    }
+    cursor = true
+    clear()
+  }
+
+  function focusOut() {
+    cursor = false
+    resume()
+  }
+
+  function pointerIn() {
+    pointer = true
+    clear()
+  }
+
+  function pointerOut() {
+    pointer = false
+    resume()
   }
 
   onMount(() => {
     const stop = onToast((next) => {
       words = next
-      start()
+      resume()
     })
     return () => {
       stop()
@@ -39,11 +74,12 @@
   {#if words !== null}
     <!-- svelte-ignore a11y_no_static_element_interactions (holds the toast) -->
     <div
-      class="toast"
-      onpointerenter={clear}
-      onpointerleave={start}
-      onfocusin={clear}
-      onfocusout={start}
+      class="box"
+      bind:this={box}
+      onpointerenter={pointerIn}
+      onpointerleave={pointerOut}
+      onfocusin={focusIn}
+      onfocusout={focusOut}
     >
       <Toast {words} ondismiss={hide} />
     </div>
@@ -61,7 +97,7 @@
     pointer-events: none;
   }
 
-  .toast {
+  .box {
     pointer-events: auto;
   }
 </style>

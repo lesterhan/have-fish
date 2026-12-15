@@ -171,11 +171,11 @@ lightness, light / dark:
 | Rule | 0.895 | 0.312 | The line under each row |
 
 - **Floating layers are opaque where you read from them** (the card, pickers, the date list,
-  tooltips), and the palette and a figure's rates popovers are glass. Pickers, tooltips and the palette lift with a shadow from
+  tooltips), and the palette, a figure's rates popovers and the toast are glass. Pickers, tooltips and the palette lift with a shadow from
   `tokens.css`; the card and the composer sit in the list and lift with an accent ring drawn
   inside their edge, so it never paints over a neighbour.
 - **Glass is a layer the window shows through**, blurred: the palette, a `Popover` given
-  `glass` (a figure's rates), and any floating layer that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
+  `glass` (a figure's rates, the toast), and any floating layer that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
   `--glass-filter` (a 12px blur, saturated), and the window behind it is left as it is, with no
   scrim. On glass, rows draw no rule (the window's own show through), a band's head is tinted
   darker (`--color-glass-band`, the sidebar at half) and blurs what scrolls under it, and a
@@ -232,7 +232,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest (the band over a 2px dotted line, as a `Field`'s text input), hover, focus, changing (it becomes its own editor, as wide as what's in it, its line solid in the accent and heavier), refused (the line red), just saved (an accent flash, a tick), locked (a dashed box, no line) | The card's sentence |
-| `Popover` | Opaque, or glass where the place asks for it; edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used |
+| `Popover` | Opaque, or glass where the place asks for it; edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used, the toast |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, or what a Reports figure that opens says of its rates, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label, a figure its amount | The sidebar, Reports' tree figures |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Toast` | Words and ✕ on glass at the window's foot, centred, for what a choice did that shows nowhere else; gone after 4 seconds, held while the pointer or the cursor is on it; heard, never taking the cursor. What stopped something is a `Notice` | Always allow, Fix guessed rates with nothing to fix |
@@ -422,7 +422,7 @@ for reusing components. What is worth adopting, and what stays behind:
 | An accent as a hue on fixed rungs | Lucida Grande, which Linux doesn't have |
 | Money and status as two vocabularies | A theme made by swapping a palette |
 | One `Sheet` geometry, day bands over rows | Layouts sized only for a wide window |
-| The keyboard, focus and latency laws (§4) | Toasts that vanish in a bar nobody watches |
+| The keyboard, focus and latency laws (§4) | Errors in toasts that vanish in a bar nobody watches |
 | One part per job; replacing means deleting | A design document too long to read |
 
 That last one is why this document stays short and why its rules live in tests wherever they

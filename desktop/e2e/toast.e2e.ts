@@ -38,7 +38,7 @@ describe('a toast at the window’s foot', () => {
     const { page } = await launch(aHome())
     await gInTheLedger(page)
 
-    await toastIn(page).locator('div').first().hover()
+    await toastIn(page).getByText(copy.app.toast.nothingToFix).hover()
     await page.waitForTimeout(TOAST_MS + 1000)
     expect(await toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
 
@@ -58,6 +58,43 @@ describe('a toast at the window’s foot', () => {
     await expect.poll(() => toastIn(page).innerText(), { timeout: TOAST_MS + 2000 }).toBe('')
   })
 
+  test('a toast replaced while its button holds the cursor stays held', async () => {
+    const { page } = await launch(aHome())
+    await gInTheLedger(page)
+
+    await toastIn(page).getByRole('button', { name: copy.app.toast.dismiss }).focus()
+    await page.keyboard.press('g')
+    await page.waitForTimeout(TOAST_MS + 1000)
+
+    expect(await toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
+  })
+
+  test('the pointer passing over a toast held by the cursor leaves it held', async () => {
+    const { page } = await launch(aHome())
+    await gInTheLedger(page)
+
+    await toastIn(page).getByRole('button', { name: copy.app.toast.dismiss }).focus()
+    await toastIn(page).getByText(copy.app.toast.nothingToFix).hover()
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(TOAST_MS + 1000)
+
+    expect(await toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
+  })
+
+  test('the cursor leaving a toast the pointer holds leaves it held until the pointer goes', async () => {
+    const { page } = await launch(aHome())
+    await gInTheLedger(page)
+
+    await toastIn(page).getByText(copy.app.toast.nothingToFix).hover()
+    await toastIn(page).getByRole('button', { name: copy.app.toast.dismiss }).focus()
+    await page.getByRole('listbox', { name: copy.app.places.ledger }).focus()
+    await page.waitForTimeout(TOAST_MS + 1000)
+    expect(await toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
+
+    await page.mouse.move(0, 0)
+    await expect.poll(() => toastIn(page).innerText(), { timeout: TOAST_MS + 2000 }).toBe('')
+  })
+
   test('clicking its dismiss button puts a toast away at once', async () => {
     const { page } = await launch(aHome())
     await gInTheLedger(page)
@@ -66,6 +103,20 @@ describe('a toast at the window’s foot', () => {
     await twoFrames(page)
 
     expect(await toastIn(page).innerText()).toBe('')
+    await expect.poll(() => focusedLabel(page)).toBe(copy.app.places.ledger)
+  })
+
+  test('Enter on its dismiss button puts a toast away and gives the cursor back', async () => {
+    const { page } = await launch(aHome())
+    await gInTheLedger(page)
+
+    const dismiss = toastIn(page).getByRole('button', { name: copy.app.toast.dismiss })
+    await dismiss.focus()
+    await dismiss.press('Enter')
+    await twoFrames(page)
+
+    expect(await toastIn(page).innerText()).toBe('')
+    await expect.poll(() => focusedLabel(page)).toBe(copy.app.places.ledger)
   })
 
   test('a second toast replaces the first and restarts its time', async () => {

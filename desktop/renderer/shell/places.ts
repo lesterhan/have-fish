@@ -30,7 +30,7 @@ export type SpendView = PlaceView & {
 
 /** Reports, which opens the guessed rates behind its selected row too. */
 export type ReportsView = SpendView & {
-  /** The selected row's guessed rates, as a click on its change opens them; none if no guess. */
+  /** The selected row's guessed rates, as a click on its change opens them; if none, says so. */
   fixGuesses(): void
   /** The spend list's amounts, as paid or in the home currency. */
   flipAmounts(): void
@@ -65,9 +65,9 @@ export function showHandlers(go: (place: Place) => void): Record<ShowAction, () 
 type Listing = { ledger: SpendView; reports: ReportsView }
 
 /**
- * A handler for each action on what a place lists, each doing nothing where it means nothing:
- * Remove, Refile and Show postings where spends show, Fix guessed rates and the amounts' flip in
- * Reports alone.
+ * A handler for each action on what a place lists: Remove, Refile and Show postings where spends
+ * show and nowhere else, the amounts' flip in Reports alone, and Fix guessed rates in Reports,
+ * which elsewhere says there is nothing to fix.
  */
 export function placeHandlers(here: () => Place, views: Listing) {
   const whereSpendsShow = (act: (p: SpendView) => unknown) => () => {

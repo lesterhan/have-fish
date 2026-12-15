@@ -1242,6 +1242,20 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
   })
 
+  test('a second toast replaces the words of an earlier one', async () => {
+    const { page, popover } = await missedAfterAllow({}, aYenWeek, allowAlways)
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.reports.fetch.allowed)
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => popover.count()).toBe(0)
+    await goTo(page, 'Ledger')
+    await page.getByRole('listbox', { name: copy.app.places.ledger }).focus()
+    await page.keyboard.press('g')
+
+    await expect.poll(() => toastIn(page).innerText()).toContain(copy.app.toast.nothingToFix)
+    expect(await toastIn(page).innerText()).not.toContain(copy.reports.fetch.allowed)
+  })
+
   test('Allow this once shows no message', async () => {
     const { page } = await missedAfterAllow({}, aYenWeek, allowOnce)
 
