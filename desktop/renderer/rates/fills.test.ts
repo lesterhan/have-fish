@@ -255,39 +255,29 @@ describe('nearestFills', () => {
   })
 })
 
-/** A week with one borrowed currency a day and a missing one on two days. */
-const WEEK = {
-  days: [
-    { date: '2026-11-23', currency: 'EUR' },
-    { date: '2026-11-25', currency: 'NTD' },
-    { date: '2026-11-27', currency: 'NTD' },
-  ],
-  lines: [
-    { date: '2026-11-23', currency: 'EUR', from: { date: '2026-11-20', rate: '1.4' } },
-    { date: '2026-11-25', currency: 'NTD', from: null },
-  ],
-}
+/** A week's lines: one borrowed currency a day and a missing one on two days. */
+const WEEK = [
+  { date: '2026-11-23', currency: 'EUR', from: { date: '2026-11-20', rate: '1.4' } },
+  { date: '2026-11-25', currency: 'NTD', from: null },
+  { date: '2026-11-27', currency: 'NTD', from: null },
+]
 
 describe('fetchDays', () => {
-  const [eur, ntd] = WEEK.lines as [(typeof WEEK.lines)[number], (typeof WEEK.lines)[number]]
-  /** The overview's lines: a line is a day and currency, so every day behind the figure. */
-  const everyDay = [...WEEK.lines, { date: '2026-11-27', currency: 'NTD', from: null }]
+  const [eur, ntd] = WEEK as [(typeof WEEK)[number], (typeof WEEK)[number]]
 
   test('a page asks only its own line’s day', () => {
-    expect(fetchDays(WEEK.days, new Set(), [ntd])).toEqual([
-      { date: '2026-11-25', currency: 'NTD' },
-    ])
+    expect(fetchDays(new Set(), [ntd])).toEqual([{ date: '2026-11-25', currency: 'NTD' }])
   })
 
   test('before a fetch: every day but a saved line’s', () => {
-    expect(fetchDays(WEEK.days, new Set([guessKey(eur)]), everyDay)).toEqual([
+    expect(fetchDays(new Set([guessKey(eur)]), WEEK)).toEqual([
       { date: '2026-11-25', currency: 'NTD' },
       { date: '2026-11-27', currency: 'NTD' },
     ])
   })
 
   test('a saved missing day drops only its own day', () => {
-    expect(fetchDays(WEEK.days, new Set(['2026-11-25-NTD']), everyDay)).toEqual([
+    expect(fetchDays(new Set(['2026-11-25-NTD']), WEEK)).toEqual([
       { date: '2026-11-23', currency: 'EUR' },
       { date: '2026-11-27', currency: 'NTD' },
     ])
