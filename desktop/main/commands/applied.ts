@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AccountDoc, PostingDoc } from '@have-fish/core/documents'
 import { format } from '@have-fish/core/money'
-import type { Failure, Outcome } from '@have-fish/core/outcome'
+import type { Outcome } from '@have-fish/core/outcome'
 import type { ShapeLeg } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import type { BatchOutcome } from '../ledger/apply'
@@ -13,8 +13,8 @@ import { liveAccountAt } from '../ledger/store'
 /** `value`, once the batch is applied; a refusal without its place in the batch. */
 export function outcomeOf<T>(applied: BatchOutcome, value: T): Outcome<T> {
   if (!applied.ok) {
-    const { code, details } = applied.failure
-    return { ok: false, failure: { code, details } as Failure }
+    const { at: _at, ...failure } = applied.failure
+    return { ok: false, failure }
   }
   return { ok: true, value }
 }
