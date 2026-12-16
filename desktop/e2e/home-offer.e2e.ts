@@ -164,6 +164,16 @@ describe('the home currency offered with my first account', () => {
     await expect.poll(() => homeShown(page)).toBe('EUR')
   })
 
+  test('Yes changes nothing when a home was chosen elsewhere while the ask waited', async () => {
+    const page = await anOffer()
+
+    await chooseHome(page, 'EUR')
+    await answerIn(page, copy.accounts.homeOffer.yes).click()
+    await twoFrames(page)
+
+    expect(await keptHome(page)).toBe('EUR')
+  })
+
   test('undoing the account leaves the ask, and its Yes still sets home', async () => {
     const page = await anOffer()
 
