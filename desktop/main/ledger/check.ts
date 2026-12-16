@@ -8,7 +8,7 @@ import { STORED_TYPES } from './document-types'
 import { pendingReferences } from './store'
 
 /** What the check found. A code the ledger also refuses with means the same rule here. */
-export type Fault =
+type Fault =
   | { code: 'FILE_DAMAGED'; message: string }
   | { code: 'POSTINGS_DO_NOT_BALANCE'; transactionId: string; currency: string; cents: number }
   | { code: 'VERSION_MALFORMED'; table: string; id: string }

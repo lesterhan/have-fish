@@ -14,10 +14,7 @@ import { meta } from './schema'
 export type Ledger = { db: Database.Database; meta: Meta; close(): void }
 
 /** What the file knows about itself. Not the clock: it changes with every write (`loadClock`). */
-export type Meta = Pick<
-  typeof meta.$inferSelect,
-  'ledgerId' | 'deviceId' | 'installId' | 'createdAt'
->
+type Meta = Pick<typeof meta.$inferSelect, 'ledgerId' | 'deviceId' | 'installId' | 'createdAt'>
 
 export type OpenOptions = {
   /** The ledger directory; made private (0700) if it isn't. */
