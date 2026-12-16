@@ -29,7 +29,7 @@ function readIfThere(path: string): string | undefined {
   try {
     return readFileSync(path, 'utf8').trim()
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return undefined
     throw e
   }
 }
