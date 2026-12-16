@@ -3,7 +3,7 @@
   // day's label words it; a cost's says where to see what the currency cost me.
   import { copy } from '../../copy'
   import { homeCurrency } from '../home.svelte'
-  import { usedCard, usedWords } from './cards'
+  import { usedCard, usedLabel } from './cards'
   import type { UsedLine } from './guesses'
   import PageHead from './PageHead.svelte'
 
@@ -19,10 +19,9 @@
 </script>
 
 {#if homeCurrency.code !== null}
-  {@const words = usedWords(line, homeCurrency.code, today)}
   <div>
     <PageHead {card} title={copy.reports.guesses.page.title[line.mark]}>
-      <p data-label>{words.label} {line.rate}</p>
+      <p data-label>{usedLabel(line, homeCurrency.code, today)} {line.rate}</p>
     </PageHead>
     {#if line.mark === 'cost'}<p data-where>{copy.reports.used.costsIn(line.currency)}</p>{/if}
   </div>

@@ -340,6 +340,7 @@ export const SCENES: readonly Scene[] = [
       { key: 'Enter' },
       { click: `${LAYER} [data-back]` },
       { click: `${LAYER} [data-card="2026-10-25-NTD"] button` },
+      { click: `${LAYER} [data-line="2026-10-25-NTD"] [data-fix] button` },
       { fill: `${LAYER} [data-line="2026-10-25-NTD"] input`, text: '0.0432' },
       { key: 'Enter' },
       { click: `${LAYER} [data-back]` },

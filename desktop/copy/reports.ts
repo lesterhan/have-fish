@@ -13,9 +13,8 @@ export const reports = {
     /** A line for money I didn't buy: its day is the day the money came. */
     came: (currency: string, home: string, day: string) =>
       `Rate of 1 ${currency} in ${home}, on ${day}, the day this ${currency} came:`,
-    /** In the field until a rate is typed: the rate the amount used, or that there is none. */
-    borrowed: (rate: string, from: string) => `${rate} (borrowed from ${from})`,
-    missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}`,
+    /** A missing card's page, under its title: that there is no rate at all. */
+    missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}.`,
     nearest: 'Use nearest rates',
     /** The same, on a card's page: the borrowed rate it uses, saved as its day's own. */
     keep: 'Keep this rate',
@@ -33,6 +32,11 @@ export const reports = {
       /** A missing card's page: what to do, around its caution chip, `?`, which asks for the
           rate in its place, and the chip's name. */
       enter: { before: 'Enter a rate', after: ', or fetch one.', chip: '?', name: 'Enter a rate' },
+      /** Once its line is fixed: what the day lacked, and the rate's lead, now its own. */
+      had: (currency: string, home: string, day: string) =>
+        `Ledger had no ${currency} → ${home} rate for ${day}.`,
+      yours: (day: string) => `Your rate for ${day}:`,
+      rateFor: (day: string) => `Rate for ${day}:`,
       /** Before the caution chip: whose rate the figure uses now. */
       using: (from: string) => `Using ${from}'s rate:`,
       /** The caution chip's name: the borrowed rate, which opens the field to type one. */

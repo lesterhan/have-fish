@@ -1,10 +1,9 @@
 <script lang="ts">
-  // A guessed card's page, its head: what kind of rate it is, and why its line asks. Its
-  // line's sentence and chip, or its field, come under it, with the line.
-  import { copy } from '../../copy'
+  // A guessed card's page, its head: what kind of rate it is now, and why its line asked. Its
+  // line's sentence and chip come under it, with the line.
   import type { Guess } from '../../shared/commands'
   import { homeCurrency } from '../home.svelte'
-  import { pageWords, type RateCard } from './cards'
+  import { headWords, type RateCard } from './cards'
   import PageHead from './PageHead.svelte'
 
   type Props = {
@@ -16,20 +15,11 @@
     today: string
   }
   let { card, line, today }: Props = $props()
-
-  const { title } = copy.reports.guesses.page
 </script>
 
 {#if homeCurrency.code !== null}
-  {@const said = pageWords(line, homeCurrency.code, today)}
-  {#if said !== null}
-    <PageHead card={{ ...card, mark: 'borrowed' }} title={title.borrowed}>
-      <p>{said.noRate}</p>
-    </PageHead>
-  {:else}
-    <PageHead card={{ ...card, mark: 'missing' }} title={title.missing}>
-      <p data-why>{copy.reports.guesses.missing(line.currency, homeCurrency.code)}</p>
-    </PageHead>
-  {/if}
+  {@const head = headWords(line, card.mark, homeCurrency.code, today)}
+  <PageHead {card} title={head.title}>
+    <p data-why>{head.why}</p>
+  </PageHead>
 {/if}
-

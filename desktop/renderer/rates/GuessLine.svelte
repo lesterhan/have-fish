@@ -12,8 +12,8 @@
   type Props = {
     /** The line's key: its day and currency, as `guessKey` writes it. */
     key: string
-    /** What its input's name says, from `guessWords`. */
-    field: { label: string }
+    /** Its input's name, from `guessLabel`: what its field takes. */
+    label: string
     /** Its sentence and chip, whether its input shows in the chip's place, and the chip's press. */
     lead: LeadWords & { open: boolean; onfix: () => void }
     /** Why its rate was refused, if it was. */
@@ -26,7 +26,7 @@
     /** Use it, when the line has an older rate to use; null hides it. */
     onuse: (() => void) | null
   }
-  let { key, field, lead, error, note, typing, busy, onuse }: Props = $props()
+  let { key, label, lead, error, note, typing, busy, onuse }: Props = $props()
 
   const id = $derived(`guess-${key}`)
   const describedby = $derived(
@@ -51,16 +51,17 @@
     {lead.before}
     <span data-fix onfocusin={keepOpen}>
       {#if lead.open}
-        <RateInput {key} label={field.label} {describedby} placeholder={lead.hint} {typing} />
+        <RateInput {key} {label} {describedby} placeholder={lead.hint} {typing} />
       {:else}
         <FixChip rate={lead.chip} label={lead.name} onfix={() => fix(lead.onfix)} />
       {/if}
     </span>{lead.after}
   </p>
-  {#if note}<p class="note" id={`${id}-note`}>{note}</p>{/if}
+  <!-- An older rate on offer is said at the sentence's size, its Use it the page's one call. -->
+  {#if note}<p class="note" class:offer={onuse !== null} id={`${id}-note`}>{note}</p>{/if}
   {#if error}<p class="error" id={`${id}-error`} role="alert">{error}</p>{/if}
   {#if onuse !== null}
-    <Button onclick={onuse} disabled={busy}>{copy.reports.fetch.use}</Button>
+    <Button variant="primary" onclick={onuse} disabled={busy}>{copy.reports.fetch.use}</Button>
   {/if}
 </div>
 
@@ -111,5 +112,11 @@
 
   .error {
     color: var(--color-error);
+  }
+
+  .offer {
+    margin-block-start: var(--space-1);
+    font-size: inherit;
+    color: inherit;
   }
 </style>

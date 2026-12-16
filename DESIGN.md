@@ -100,13 +100,18 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   look changed, so nothing moves under the cursor. The certain ones fold away under their heading, with their
   count, while any are uncertain. A long popover scrolls with a thin bar, its last line fading
   while more is under it.
-- **A card's page says it in words, with no tile.** A borrowed one opens with its kind, the
-  borrowed icon and `Borrowed rate`, over what that means (`Ledger has no EUR → CAD rate for Fri
-  23 Oct.`), in one faint box with the tile's raised look. Under it one line says what the figure
-  does now, `Using Thu 22 Oct's rate:`, ending in the rate as an orange chip: an orange chip is
-  mine to fix. Pressed, the chip becomes the input in place, as a sentence's chip does; why a rate
-  was refused, or what a fetch found, takes a line of its own under the sentence, never beside
-  the chip. The page's foot says `Keep this rate`, which saves the borrowed rate as the day's own.
+- **A card's page says it in words, with no tile.** Under a quiet `← All rates`, it opens with
+  one faint box with the tile's raised look: the card's icon and its kind (`Borrowed rate`,
+  `Missing rate`, `Your own rate`, `Fetched rate`, `Rate you paid`) over what that means (`Ledger
+  has no EUR → CAD rate for Fri 23 Oct.`), warmed by the caution while the rate is still to fix
+  and neutral once it is sure. A line still to fix is then one sentence ending in an orange chip,
+  and an orange chip is mine to fix: `Using Thu 22 Oct's rate: 1.5012`, or `Enter a rate ?, or
+  fetch one.` Pressed, the chip becomes the input in place, as a sentence's chip does, and stays
+  while the cursor is in it. Why a rate was refused takes a line of its own under the sentence,
+  never beside the chip; an older rate a fetch found is said at the sentence's size, and its
+  `Use it` is the page's one primary button. Saved, the page takes its new kind at once (`Your
+  rate for Fri 23 Oct: 1.5`, `Saved ✓`). The page's foot says `Keep this rate`, which saves the
+  borrowed rate as the day's own. Its words say you, never I or my.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. With no home, one with nothing in any currency reads `–`. The change nets each currency

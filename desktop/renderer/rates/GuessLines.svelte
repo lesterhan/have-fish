@@ -4,12 +4,12 @@
   import type { Guess, Missed } from '../../shared/commands'
   import { missedWords } from '../ledger/fetchRates'
   import { homeCurrency } from '../home.svelte'
-  import { guessWords, leadWords } from './cards'
+  import { type CardMark, fixedAs, guessLabel, leadWords } from './cards'
   import { missedOn, offerOf, offering } from './fills'
   import { guessKey } from './guesses'
   import GuessLine from './GuessLine.svelte'
   import type { LineSaves } from './lineSaves.svelte'
-  import { filledRate, noteOf, refusalOf } from './outcomes'
+  import { filledRate, type LineOutcome, noteOf, refusalOf } from './outcomes'
   import { fixingOf, showingOf, type View } from './view'
 
   type Props = {
@@ -40,6 +40,10 @@
   const showing = $derived(showingOf(view))
   const fixing = $derived(fixingOf(view))
 
+  /** A line's card's mark: fixed here as its outcome says, else missing or borrowed. */
+  const markOf = (line: Guess, outcome: LineOutcome | undefined): CardMark =>
+    fixedAs(outcome, undefined)?.mark ?? (line.from === null ? 'missing' : 'borrowed')
+
   /** A line's rate saved; while its field has the cursor, Undo then takes back the save. */
   async function saveLine(line: Guess, rate: string): Promise<void> {
     const key = guessKey(line)
@@ -59,18 +63,17 @@
       {@const key = guessKey(line)}
       {@const missed = missedOn(line, left)}
       {@const words = missed.length === 0 ? null : missedWords(missed, today)}
-      {@const field = guessWords(line, homeCurrency.code, today)}
+      {@const label = guessLabel(line, homeCurrency.code, today)}
       {@const savedLine = saved.has(key)}
       {@const outcome = saves.outcomes[key]}
       <!-- A line's input waits for its chip, unless something already stands in it. -->
-      {@const open =
-        fixing === key || outcome !== undefined || words !== null || savedLine}
+      {@const open = fixing === key || outcome !== undefined || savedLine}
       <li data-line={key} hidden={showing !== key}>
         <!-- A saved or filled line has no reason and no Use it; an older rate is a note. -->
         <GuessLine
           {key}
-          {field}
-          lead={{ ...leadWords(line, today), open, onfix }}
+          {label}
+          lead={{ ...leadWords(line, markOf(line, outcome), today), open, onfix }}
           error={savedLine
             ? null
             : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}

@@ -59,16 +59,9 @@ export function cardsOf(
 const whereFrom = (mark: UsedLine['mark'], currency: string): string =>
   mark === 'cost' ? copy.reports.used.cost(currency) : copy.reports.used[mark]
 
-/** A sure rate's line as the popover words it: what one of it is in home, and its source. */
-export function usedWords(
-  line: UsedLine,
-  home: string,
-  today: string,
-): { label: string; from: string } {
-  const label = copy.reports.guesses.rate(line.currency, home, day(line.date, today))
-  const from = whereFrom(line.mark, line.currency)
-  return { label, from }
-}
+/** A sure rate's line as its page words it: what one of it is in home, on its day. */
+export const usedLabel = (line: UsedLine, home: string, today: string): string =>
+  copy.reports.guesses.rate(line.currency, home, day(line.date, today))
 
 /** A card's icon, by its mark: one of `renderer/icons/`. */
 const MARK_ICON: Record<CardMark, string> = {
@@ -95,38 +88,36 @@ export function cardWords(card: RateCard): { icon: string; says: string } {
  *  what its input holds until a rate is typed. */
 export type LeadWords = { before: string; after: string; chip: string; name: string; hint?: string }
 
-/** A line's sentence: a borrowed one's says whose rate it uses; a missing one's, what to do. */
-export function leadWords(guess: Guess, today: string): LeadWords {
-  const { using, fix, enter } = copy.reports.guesses.page
-  if (guess.from === null) return { ...enter }
+/** A line's sentence, by its card's mark: a borrowed one says whose rate it uses, a missing one
+ *  what to do, and a fixed one whose rate its day now has. */
+export function leadWords(guess: Guess, mark: CardMark, today: string): LeadWords {
+  const { using, fix, enter, yours, rateFor } = copy.reports.guesses.page
+  if (mark === 'missing') return { ...enter }
+  const on = day(guess.date, today)
+  const own = mark === 'mine' ? yours(on) : rateFor(on)
+  if (guess.from === null) return { ...enter, before: own, after: '' }
   const { rate, date } = guess.from
-  return { before: using(day(date, today)), after: '', chip: rate, name: fix(rate), hint: rate }
+  const before = mark === 'borrowed' ? using(day(date, today)) : own
+  return { before, after: '', chip: rate, name: fix(rate), hint: rate }
 }
 
-/** A guessed line's label, and what its field holds until a rate is typed. */
-export function guessWords(
-  guess: Guess,
-  home: string,
-  today: string,
-): { label: string; hint: string } {
-  const { date, currency, from, came } = guess
-  const { rate, borrowed, missing } = copy.reports.guesses
-  const words = came === true ? copy.reports.guesses.came : rate
-  const label = words(currency, home, day(date, today))
-  if (from === null) return { label, hint: missing(currency, home) }
-  return { label, hint: borrowed(from.rate, day(from.date, today)) }
+/** A guessed line's label: its input's name, what its field takes. */
+export function guessLabel(guess: Guess, home: string, today: string): string {
+  const { date, currency, came } = guess
+  const words = came === true ? copy.reports.guesses.came : copy.reports.guesses.rate
+  return words(currency, home, day(date, today))
 }
 
-/** A borrowed card's page: that its day has no rate, and whose rate the figure uses; null else. */
-export function pageWords(
+/** A guessed card's page, its head: what kind of rate the card is now, and why it asked. */
+export function headWords(
   guess: Guess,
+  mark: CardMark,
   home: string,
   today: string,
-): { noRate: string; using: string } | null {
-  if (guess.from === null) return null
-  const { noRate, using } = copy.reports.guesses.page
-  return {
-    noRate: noRate(guess.currency, home, day(guess.date, today)),
-    using: using(day(guess.from.date, today)),
-  }
+): { title: string; why: string } {
+  const { missing, page } = copy.reports.guesses
+  const on = day(guess.date, today)
+  if (mark === 'missing') return { title: page.title.missing, why: missing(guess.currency, home) }
+  const why = mark === 'borrowed' ? page.noRate : page.had
+  return { title: page.title[mark], why: why(guess.currency, home, on) }
 }

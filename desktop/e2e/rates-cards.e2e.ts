@@ -597,7 +597,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
     expect(await fetchThatAsks(popover).isVisible()).toBe(false)
   })
 
-  test('← All rates sits at the page’s top left, above its card', async () => {
+  test('← All rates sits at the page’s top left, above its card, its words on the box’s', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
     await openCard(popover)
@@ -607,7 +607,8 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const why = await boxOf(page, '[data-why]')
 
     expect(back.y).toBeLessThan(card.y)
-    expect(Math.abs(back.x - card.x)).toBeLessThanOrEqual(1)
+    // A quiet button: its padding hangs left of the box, so its words start on the box's text.
+    expect(back.x).toBeLessThan(card.x)
     expect(why.y).toBeGreaterThan(card.y)
   })
 

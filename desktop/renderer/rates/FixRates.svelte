@@ -182,11 +182,7 @@
         {@const sure = lineOf(used, key)}
         {@const card = cards.find((one) => one.key === key)}
         <div class="back">
-          <Button
-            id="rates-back"
-            onclick={() => show(null, key)}
-            data-back
-          >
+          <Button id="rates-back" variant="quiet" onclick={() => show(null, key)} data-back>
             {copy.reports.cards.back}
           </Button>
         </div>
@@ -282,8 +278,9 @@
     grid-row: 1;
   }
 
+  /* The quiet button's own padding puts its words on the box's edge below. */
   .back {
-    padding: var(--space-2) var(--space-2) 0;
+    padding: var(--space-2) 0 0;
   }
 
   /* Scrolls only when the room is short: a thin bar, and the last line fading out while more is
