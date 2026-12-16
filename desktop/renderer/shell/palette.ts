@@ -4,7 +4,7 @@
 import { copy } from '../../copy'
 import { ACTIONS, type Action, type WindowActionId } from '../../shared/actions'
 
-export type Heading = 'actions' | 'goTo' | 'settings'
+type Heading = 'actions' | 'goTo' | 'settings'
 
 export type PaletteItem = {
   id: WindowActionId
