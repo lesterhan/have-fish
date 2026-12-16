@@ -108,7 +108,9 @@ describe('opening the rates a converted figure used', () => {
     await expect
       .poll(() => popover.locator('[data-label]').innerText())
       .toBe(`${copy.reports.guesses.rate('JPY', 'CAD', shownDay(today()))} 0.0091`)
-    await expect.poll(() => popover.locator('[data-from]').innerText()).toBe(copy.reports.used.mine)
+    await expect
+      .poll(() => popover.locator('[data-kind]').innerText())
+      .toBe(copy.reports.guesses.page.title.mine)
   })
 
   test('a sure figure’s page has no foot', async () => {
@@ -295,8 +297,8 @@ describe('the cards in a guessed figure’s popover', () => {
     await expect.poll(() => cardsIn(popover)).toHaveLength(1)
     const above = await popover.evaluate((dialog) => {
       const cards = dialog.querySelectorAll('[data-card]')
-      const field = dialog.querySelector('input')
-      if (field === null || cards.length === 0) throw new Error('a card and a field are needed')
+      const field = dialog.querySelector('[data-fix]')
+      if (field === null || cards.length === 0) throw new Error('a card and a line are needed')
       const last = cards[cards.length - 1]
       return (last.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
     })
@@ -534,7 +536,9 @@ describe('a card’s page in a guessed figure’s popover', () => {
 
     await openSure(popover, 'JPY', daysAgo(7))
 
-    await expect.poll(() => popover.locator('[data-from]').innerText()).toBe(copy.reports.used.mine)
+    await expect
+      .poll(() => popover.locator('[data-kind]').innerText())
+      .toBe(copy.reports.guesses.page.title.mine)
     expect(await popover.getByRole('textbox').count()).toBe(0)
     expect(await fetchThatAsks(popover).isVisible()).toBe(false)
   })
@@ -603,7 +607,8 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const why = await boxOf(page, '[data-why]')
 
     expect(back.y).toBeLessThan(card.y)
-    expect(Math.abs(back.x - why.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(back.x - card.x)).toBeLessThanOrEqual(1)
+    expect(why.y).toBeGreaterThan(card.y)
   })
 
   test('leaving Reports by its shortcut closes the popover', async () => {

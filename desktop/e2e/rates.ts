@@ -78,8 +78,11 @@ export async function writeRate(popover: Locator, rate: string, currency?: strin
   await field.press('Enter')
 }
 
-/** The popover's fields' labels, in order, the hidden ones too. */
-export const labelsOf = (popover: Locator) => popover.locator('label').allInnerTexts()
+/** The popover's fields' names, in order: each line whose chip has opened to its input. */
+export const labelsOf = (popover: Locator) =>
+  popover
+    .getByRole('textbox')
+    .evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''))
 
 /** The note under a line's field that says it was saved: one, or none. */
 export const savedUnder = (popover: Locator, currency?: string): Locator => {
@@ -171,7 +174,7 @@ export async function openSure(popover: Locator, currency?: string, on?: string)
   const folded = popover.locator('[data-section=certain] details:not([open]) > summary')
   if ((await folded.count()) > 0) await folded.click()
   await popover.locator(cardButton(currency, on)).click()
-  await expect.poll(() => popover.locator('[data-from]').count()).toBe(1)
+  await expect.poll(() => popover.locator('[data-kind]').count()).toBe(1)
 }
 
 /** Back from a card's page to the cards. */

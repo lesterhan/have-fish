@@ -138,8 +138,8 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await openSure(sure)
 
     await expect
-      .poll(() => sure.locator('[data-from]').innerText())
-      .toBe(copy.reports.used.estimate)
+      .poll(() => sure.locator('[data-kind]').innerText())
+      .toBe(copy.reports.guesses.page.title.estimate)
     expect(await sure.locator('[data-where]').count()).toBe(0)
   })
 

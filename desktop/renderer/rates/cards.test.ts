@@ -7,6 +7,7 @@ import {
   cardWords,
   type Fixed,
   guessWords,
+  leadWords,
   pageWords,
   type RateCard,
   usedWords,
@@ -25,9 +26,9 @@ describe('usedWords', () => {
   test('a line says what its rate is, and where it came from', () => {
     expect(usedWords(line('cost'), 'CAD', '2026-11-25')).toEqual({
       label: 'Rate of 1 JPY in CAD, on Thu 5 Nov:',
-      from: 'What my JPY cost me',
+      from: 'What your JPY cost you',
     })
-    expect(usedWords(line('mine'), 'CAD', '2026-11-25').from).toBe('I typed it')
+    expect(usedWords(line('mine'), 'CAD', '2026-11-25').from).toBe('You typed it')
     expect(usedWords(line('estimate'), 'CAD', '2026-11-25').from).toBe('Fetched')
   })
 })
@@ -215,8 +216,8 @@ describe('cardWords', () => {
     expect(marks.map((mark) => cardWords(card(mark)))).toEqual([
       { icon: 'question-mark', says: 'No rate' },
       { icon: 'arrows-left-right', says: 'Borrowed' },
-      { icon: 'receipt', says: 'What my EUR cost me' },
-      { icon: 'pencil', says: 'I typed it' },
+      { icon: 'receipt', says: 'What your EUR cost you' },
+      { icon: 'pencil', says: 'You typed it' },
       { icon: 'world', says: 'Fetched' },
     ])
   })
@@ -239,6 +240,32 @@ describe("pageWords: a borrowed card's page", () => {
     expect(
       pageWords({ date: '2026-10-25', currency: 'NTD', from: null }, 'CAD', '2026-11-25'),
     ).toBeNull()
+  })
+})
+
+describe("leadWords: a line's sentence on its page", () => {
+  test('a borrowed line says whose rate it uses, its chip the rate', () => {
+    const guess: Guess = {
+      date: '2026-10-23',
+      currency: 'EUR',
+      from: { date: '2026-10-22', rate: '1.5012' },
+    }
+    expect(leadWords(guess, '2026-11-25')).toEqual({
+      before: "Using Thu 22 Oct's rate:",
+      after: '',
+      chip: '1.5012',
+      name: '1.5012, enter your own rate',
+      hint: '1.5012',
+    })
+  })
+
+  test('a missing line asks for a rate, or a fetch, its chip a question', () => {
+    expect(leadWords({ date: '2026-10-25', currency: 'NTD', from: null }, '2026-11-25')).toEqual({
+      before: 'Enter a rate',
+      after: ', or fetch one.',
+      chip: '?',
+      name: 'Enter a rate',
+    })
   })
 })
 

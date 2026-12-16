@@ -1,22 +1,21 @@
 <script lang="ts">
-  // One guessed line. A borrowed one is a sentence on its page, its rate a caution chip that
-  // becomes the input when pressed, with what it says under it; any other, a Field in a Well.
-  // The button an older rate offers comes last.
+  // One guessed line, a sentence on its page: its rate, or a `?` for none, a caution chip that
+  // becomes the input when pressed, with what it says under it. The button an older rate
+  // offers comes last.
   import { tick } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
-  import Field from '../parts/Field.svelte'
-  import Well from '../parts/Well.svelte'
+  import type { LeadWords } from './cards'
   import FixChip from './FixChip.svelte'
   import RateInput, { type Typing } from './RateInput.svelte'
 
   type Props = {
     /** The line's key: its day and currency, as `guessKey` writes it. */
     key: string
-    /** What its label and placeholder say, from `guessWords`. */
-    field: { label: string; hint: string }
-    /** A borrowed line's sentence, its rate, whether its input shows, and the chip's press. */
-    lead: { words: string; rate: string; open: boolean; onfix: () => void } | null
+    /** What its input's name says, from `guessWords`. */
+    field: { label: string }
+    /** Its sentence and chip, whether its input shows in the chip's place, and the chip's press. */
+    lead: LeadWords & { open: boolean; onfix: () => void }
     /** Why its rate was refused, if it was. */
     error: string | null
     /** Under the field: saved or how it was filled, or the older rate's words; null for none. */
@@ -34,6 +33,11 @@
     [error ? `${id}-error` : '', note ? `${id}-note` : ''].filter(Boolean).join(' ') || undefined,
   )
 
+  /** Once the cursor is in the input, it stays: shut under the cursor, it would save. */
+  function keepOpen(event: FocusEvent): void {
+    if (event.target instanceof HTMLInputElement) lead.onfix()
+  }
+
   /** The chip pressed: its input shows, the cursor in it. */
   async function fix(onfix: () => void): Promise<void> {
     onfix()
@@ -42,42 +46,23 @@
   }
 </script>
 
-{#snippet noteText()}{note}{/snippet}
-
-{#if lead !== null}
-  <div class="sentence" class:refused={!!error}>
-    <p>
-      {lead.words}
-      <span data-fix>
-        {#if lead.open}
-          <RateInput {key} label={field.label} {describedby} placeholder={lead.rate} {typing} />
-        {:else}
-          <FixChip
-            rate={lead.rate}
-            label={copy.reports.guesses.page.fix(lead.rate)}
-            onfix={() => fix(lead.onfix)}
-          />
-        {/if}
-      </span>
-    </p>
-    {#if note}<p class="note" id={`${id}-note`}>{note}</p>{/if}
-    {#if error}<p class="error" id={`${id}-error`} role="alert">{error}</p>{/if}
-    {#if onuse !== null}
-      <Button onclick={onuse} disabled={busy}>{copy.reports.fetch.use}</Button>
-    {/if}
-  </div>
-{:else}
-  <Well>
-    <Field {id} label={field.label} {error} note={note === null ? undefined : noteText} figures>
-      {#snippet children(describedby)}
-        <RateInput {key} {describedby} placeholder={field.hint} {typing} />
-      {/snippet}
-    </Field>
-    {#if onuse !== null}
-      <Button onclick={onuse} disabled={busy}>{copy.reports.fetch.use}</Button>
-    {/if}
-  </Well>
-{/if}
+<div class="sentence" class:refused={!!error}>
+  <p>
+    {lead.before}
+    <span data-fix onfocusin={keepOpen}>
+      {#if lead.open}
+        <RateInput {key} label={field.label} {describedby} placeholder={lead.hint} {typing} />
+      {:else}
+        <FixChip rate={lead.chip} label={lead.name} onfix={() => fix(lead.onfix)} />
+      {/if}
+    </span>{lead.after}
+  </p>
+  {#if note}<p class="note" id={`${id}-note`}>{note}</p>{/if}
+  {#if error}<p class="error" id={`${id}-error`} role="alert">{error}</p>{/if}
+  {#if onuse !== null}
+    <Button onclick={onuse} disabled={busy}>{copy.reports.fetch.use}</Button>
+  {/if}
+</div>
 
 <style>
   /* The sentence and what it says under it, on the page's own edge: no box around them. */

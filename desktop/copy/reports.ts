@@ -19,11 +19,20 @@ export const reports = {
     nearest: 'Use nearest rates',
     /** The same, on a card's page: the borrowed rate it uses, saved as its day's own. */
     keep: 'Keep this rate',
-    /** A borrowed card's page: its title, why it borrows, and from when. */
+    /** A card's page: its title by its mark, why a borrowed one borrows, and from when. */
     page: {
-      borrowed: 'Borrowed rate',
+      title: {
+        missing: 'Missing rate',
+        borrowed: 'Borrowed rate',
+        mine: 'Your own rate',
+        estimate: 'Fetched rate',
+        cost: 'Rate you paid',
+      },
       noRate: (currency: string, home: string, day: string) =>
         `Ledger has no ${currency} → ${home} rate for ${day}.`,
+      /** A missing card's page: what to do, around its caution chip, `?`, which asks for the
+          rate in its place, and the chip's name. */
+      enter: { before: 'Enter a rate', after: ', or fetch one.', chip: '?', name: 'Enter a rate' },
       /** Before the caution chip: whose rate the figure uses now. */
       using: (from: string) => `Using ${from}'s rate:`,
       /** The caution chip's name: the borrowed rate, which opens the field to type one. */
@@ -43,12 +52,12 @@ export const reports = {
   /** A sure rate's words: the popover's label, and where each came from. */
   used: {
     label: 'The rates this amount used',
-    mine: 'I typed it',
+    mine: 'You typed it',
     estimate: 'Fetched',
     /** Where a rate from what I paid came from. */
-    cost: (currency: string) => `What my ${currency} cost me`,
+    cost: (currency: string) => `What your ${currency} cost you`,
     /** On a cost card's page: where the arrivals behind what I paid are listed. */
-    costsIn: (currency: string) => `See what my ${currency} cost me in Accounts → Currencies.`,
+    costsIn: (currency: string) => `See what your ${currency} cost you in Accounts → Currencies.`,
   },
   /** The cards of a figure's rates popover: its title, and how each card's rate stands. */
   cards: {

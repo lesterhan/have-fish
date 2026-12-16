@@ -91,6 +91,18 @@ export function cardWords(card: RateCard): { icon: string; says: string } {
   return { icon, says }
 }
 
+/** A line's sentence on its page, around its caution chip: what the chip shows, its name, and
+ *  what its input holds until a rate is typed. */
+export type LeadWords = { before: string; after: string; chip: string; name: string; hint?: string }
+
+/** A line's sentence: a borrowed one's says whose rate it uses; a missing one's, what to do. */
+export function leadWords(guess: Guess, today: string): LeadWords {
+  const { using, fix, enter } = copy.reports.guesses.page
+  if (guess.from === null) return { ...enter }
+  const { rate, date } = guess.from
+  return { before: using(day(date, today)), after: '', chip: rate, name: fix(rate), hint: rate }
+}
+
 /** A guessed line's label, and what its field holds until a rate is typed. */
 export function guessWords(
   guess: Guess,

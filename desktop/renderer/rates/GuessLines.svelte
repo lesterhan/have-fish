@@ -4,7 +4,7 @@
   import type { Guess, Missed } from '../../shared/commands'
   import { missedWords } from '../ledger/fetchRates'
   import { homeCurrency } from '../home.svelte'
-  import { guessWords, pageWords } from './cards'
+  import { guessWords, leadWords } from './cards'
   import { missedOn, offerOf, offering } from './fills'
   import { guessKey } from './guesses'
   import GuessLine from './GuessLine.svelte'
@@ -62,8 +62,7 @@
       {@const field = guessWords(line, homeCurrency.code, today)}
       {@const savedLine = saved.has(key)}
       {@const outcome = saves.outcomes[key]}
-      {@const said = pageWords(line, homeCurrency.code, today)}
-      <!-- A borrowed line's input waits for its chip, unless something already stands in it. -->
+      <!-- A line's input waits for its chip, unless something already stands in it. -->
       {@const open =
         fixing === key || outcome !== undefined || words !== null || savedLine}
       <li data-line={key} hidden={showing !== key}>
@@ -71,9 +70,7 @@
         <GuessLine
           {key}
           {field}
-          lead={said === null || line.from === null
-            ? null
-            : { words: said.using, rate: line.from.rate, open, onfix }}
+          lead={{ ...leadWords(line, today), open, onfix }}
           error={savedLine
             ? null
             : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}

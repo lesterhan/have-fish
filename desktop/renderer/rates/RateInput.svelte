@@ -8,7 +8,8 @@
     label?: string | undefined
     /** The ids of what is said under it. */
     describedby: string | undefined
-    placeholder: string
+    /** What it holds until a rate is typed; none when the label says enough. */
+    placeholder?: string | undefined
     /** What a call filled it with, and how many times an undo emptied it; how it saves. */
     typing: Typing
   }

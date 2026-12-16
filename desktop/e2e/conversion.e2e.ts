@@ -1053,8 +1053,8 @@ describe('free yen, whose rate must be the day it came', () => {
     await openSure(sure)
 
     await expect
-      .poll(() => sure.locator('[data-from]').innerText())
-      .toBe(copy.reports.used.cost('JPY'))
+      .poll(() => sure.locator('[data-kind]').innerText())
+      .toBe(copy.reports.guesses.page.title.cost)
     await expect
       .poll(() => sure.locator('[data-where]').innerText())
       .toBe(copy.reports.used.costsIn('JPY'))
