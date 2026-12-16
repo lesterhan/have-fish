@@ -6,6 +6,7 @@
   import AccountPane from './AccountPane.svelte'
   import { type AccountField, accountFieldOf, type Adding, CHOOSE, lockOf } from './accounts'
   import { accountRows } from './balances'
+  import { homeOffered, offerHome } from './homeOffer'
   import { homeCurrency } from '../../home.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
   import { NARROW } from '../../narrow'
@@ -19,8 +20,10 @@
     ledger: LedgerStore
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
+    /** Why main refused a yes to the home currency offer, for the place's notice. */
+    onrefused: (words: string) => void
   }
-  let { hidden, ledger, forgetTyping }: Props = $props()
+  let { hidden, ledger, forgetTyping, onrefused }: Props = $props()
 
   const accounts = $derived($ledger.accounts)
   let selectedId = $state<string | null>(null)
@@ -89,11 +92,14 @@
     if (saving) return
     if (fields.currency === CHOOSE)
       return refuse({ field: 'currency', words: copy.accounts.pane.notChosen })
+    // Read before the add: once the list reloads, it holds the new account too.
+    const currency = lockOf(fields.currency)
+    const offered = homeOffered(currency, accounts, homeCurrency.code)
     saving = true
     const added = await window.haveFish.invoke('account.add', {
       name: fields.name,
       kind: fields.kind,
-      currency: lockOf(fields.currency),
+      currency,
       start: fields.start,
       cost: fields.cost,
     })
@@ -103,6 +109,7 @@
     error = null
     open = false
     forgetTyping()
+    if (offered !== null) offerHome(window.haveFish, offered, () => homeCurrency.code, onrefused)
     await ledger.caughtUp()
     selectedId = added.value.id
     list.focus()

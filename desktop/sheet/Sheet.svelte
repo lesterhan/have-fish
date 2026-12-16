@@ -306,6 +306,17 @@
     <div class="frame">
       <Toast words={copy.reports.fetch.allowed} ondismiss={() => {}} />
     </div>
+    <div class="frame">
+      <Toast
+        words={copy.accounts.homeOffer.ask('CAD')}
+        answers={{
+          yes: copy.accounts.homeOffer.yes,
+          no: copy.accounts.homeOffer.no,
+          onyes: () => {},
+        }}
+        ondismiss={() => {}}
+      />
+    </div>
   </section>
 
   <section aria-label="Empty">

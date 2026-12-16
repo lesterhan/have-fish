@@ -603,7 +603,7 @@ export async function chooseHome(page: Page, code: string | null): Promise<void>
 }
 
 /** What main answers `home.get` now, asked through the page's bridge as the window asks it. */
-const keptHome = (page: Page) =>
+export const keptHome = (page: Page) =>
   page.evaluate(async () => {
     type Answer = { ok: boolean; value?: { currency?: string | null } }
     const { haveFish } = window as unknown as {
