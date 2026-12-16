@@ -62,6 +62,12 @@ export const accounts = {
   awaiting: 'awaiting statement',
   /** In place of a currency, for an account that can hold any. */
   anyCurrency: 'Any currency',
+  /** With a first account held to a currency, on a ledger with no home: a toast that asks. */
+  homeOffer: {
+    ask: (code: string) => `Make ${code} your home currency?`,
+    yes: 'Yes',
+    no: 'Not now',
+  },
   pane: {
     label: 'The account',
     adding: 'Add an account',

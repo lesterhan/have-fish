@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The window's one toast region: at its foot, heard, gone after a while or held.
+  // The window's one toast region: at its foot, heard; words go unless held, and an ask waits.
   import { onMount } from 'svelte'
   import { copy } from '../../copy'
-  import { onToast, TOAST_MS } from '../parts/toast'
+  import { type Ask, onToast, TOAST_MS } from '../parts/toast'
   import Toast from '../parts/Toast.svelte'
 
-  let words = $state<string | null>(null)
+  /** Words, which go after TOAST_MS unless held, or an ask, which waits; null for none. */
+  let shown = $state<string | Ask | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   // svelte-ignore non_reactive_update (a bound element, read only when hiding or taking focus)
   let box: HTMLDivElement | undefined
@@ -20,13 +21,13 @@
 
   function resume() {
     clear()
-    if (words !== null && !pointer && !cursor) timer = setTimeout(hide, TOAST_MS)
+    if (typeof shown === 'string' && !pointer && !cursor) timer = setTimeout(hide, TOAST_MS)
   }
 
   function hide() {
     clear()
     const inside = box?.contains(document.activeElement) ?? false
-    words = null
+    shown = null
     pointer = false
     cursor = false
     if (inside && before !== null && before.isConnected) before.focus()
@@ -60,7 +61,7 @@
 
   onMount(() => {
     const stop = onToast((next) => {
-      words = next
+      shown = next
       resume()
     })
     return () => {
@@ -71,7 +72,7 @@
 </script>
 
 <div class="region" role="status" aria-label={copy.app.toast.label}>
-  {#if words !== null}
+  {#if shown !== null}
     <!-- svelte-ignore a11y_no_static_element_interactions (holds the toast) -->
     <div
       class="box"
@@ -81,7 +82,11 @@
       onfocusin={focusIn}
       onfocusout={focusOut}
     >
-      <Toast {words} ondismiss={hide} />
+      {#if typeof shown === 'string'}
+        <Toast words={shown} ondismiss={hide} />
+      {:else}
+        <Toast words={shown.words} answers={shown} ondismiss={hide} />
+      {/if}
     </div>
   {/if}
 </div>

@@ -31,7 +31,7 @@
 
   /** Why the list couldn't load, until it next does. */
   const unloaded = $derived($ledger.failure && wordsFor($ledger.failure))
-  /** An undo or redo refused here, until I put it away. */
+  /** An undo, a redo or a yes to the home offer refused here, until I put it away. */
   let refusal = $state<string | null>(null)
   /** The load failure I put away; a different one shows again. */
   let dismissed = $state<string | null>(null)
@@ -52,7 +52,7 @@
     if (switched) body.focus()
   }
 
-  /** An undo or redo refused while this place is showing. */
+  /** An undo or redo refused while this place is showing, or a yes to the home offer. */
   export function refused(words: string) {
     refusal = words
   }
@@ -83,7 +83,13 @@
     {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
   </div>
 
-  <AccountsTab bind:this={body} hidden={chosen !== 'accounts'} {ledger} {forgetTyping} />
+  <AccountsTab
+    bind:this={body}
+    hidden={chosen !== 'accounts'}
+    {ledger}
+    {forgetTyping}
+    onrefused={refused}
+  />
 
   <div
     class="currencies"
