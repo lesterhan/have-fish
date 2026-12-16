@@ -147,7 +147,7 @@ export function needleOf(typed: string): string {
 }
 
 /** The root a typed path names, or null when it names none. */
-export function typedRootOf(typed: string): string | null {
+function typedRootOf(typed: string): string | null {
   const root = typed.trim().split(':')[0] ?? ''
   return ALL_ROOTS.includes(root) ? root : null
 }

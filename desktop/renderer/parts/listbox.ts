@@ -3,7 +3,7 @@
 // shorter than a row), so everything works from each item's top.
 
 /** Rows drawn beyond each edge of the view, so a fast scroll doesn't show a gap. */
-export const OVERSCAN = 6
+const OVERSCAN = 6
 
 /** A list the window holds only some of: its length, and the item at an index if it's here. */
 export type Paged<T> = {
