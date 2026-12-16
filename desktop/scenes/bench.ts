@@ -216,23 +216,31 @@ function listItem(line: string): HTMLLIElement {
   return item
 }
 
-/** Frames the bench's scene, reloading a frame only when its page changes. */
+/** Frames the bench's scene, or each of a sheet's, reloading a frame only when its page changes. */
 function show() {
   for (const [key, select] of selects) select.value = bench[key]
   const frames = framesOf(bench, lab)
+  shelf.toggleAttribute(
+    'data-sheet',
+    frames.some((frame) => frame.caption !== null),
+  )
   frames.forEach((frame, i) => {
-    const iframe = frameAt(i)
+    const { figure, caption, iframe } = frameAt(i)
     if (iframe.getAttribute('src') !== frame.src) iframe.setAttribute('src', frame.src)
+    // A lone scene's frame shares the shelf; a sheet's keeps its size and wraps.
     if (frame.width === null) {
-      iframe.style.width = ''
-      iframe.style.flex = '1 1 0'
-      iframe.style.minWidth = '0'
+      figure.style.width = ''
+      figure.style.flex = '1 1 0'
+      figure.style.minWidth = '0'
     } else {
-      iframe.style.width = `${frame.width}px`
-      iframe.style.flex = 'none'
-      iframe.style.minWidth = ''
+      figure.style.width = `${frame.width}px`
+      figure.style.flex = 'none'
+      figure.style.minWidth = ''
     }
-    iframe.title = `${bench.scene} · ${frame.theme.scheme}`
+    figure.style.height = frame.height === null ? '' : `${frame.height}px`
+    caption.textContent = frame.caption
+    caption.hidden = frame.caption === null
+    iframe.title = frame.caption ?? `${bench.scene} · ${frame.theme.scheme}`
     themes.set(iframe, frame.theme)
     paint(iframe)
   })
@@ -242,17 +250,28 @@ function show() {
   note.hidden = said === null
 }
 
-/** The shelf's frame at `i`, made if it isn't there yet, and painted on every load. */
-function frameAt(i: number): HTMLIFrameElement {
+/** The shelf's frame at `i`, in its figure under its caption, made if it isn't there yet. */
+function frameAt(i: number): {
+  figure: HTMLElement
+  caption: HTMLElement
+  iframe: HTMLIFrameElement
+} {
   const found = shelf.children[i]
-  if (found instanceof HTMLIFrameElement) return found
-  const made = document.createElement('iframe')
-  made.addEventListener('load', () => {
-    paint(made)
-    listen(made)
+  if (found instanceof HTMLElement) {
+    const caption = found.querySelector('figcaption')
+    const iframe = found.querySelector('iframe')
+    if (caption !== null && iframe !== null) return { figure: found, caption, iframe }
+  }
+  const figure = document.createElement('figure')
+  const caption = document.createElement('figcaption')
+  const iframe = document.createElement('iframe')
+  iframe.addEventListener('load', () => {
+    paint(iframe)
+    listen(iframe)
   })
-  shelf.append(made)
-  return made
+  figure.append(caption, iframe)
+  shelf.append(figure)
+  return { figure, caption, iframe }
 }
 
 /** Sets the frame's theme and the panel's tokens on the frame's root, and the grid over it. */

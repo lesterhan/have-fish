@@ -104,3 +104,17 @@ export function guessWords(
   if (from === null) return { label, hint: missing(currency, home) }
   return { label, hint: borrowed(from.rate, day(from.date, today)) }
 }
+
+/** A borrowed card's page: that its day has no rate, and whose rate the figure uses; null else. */
+export function pageWords(
+  guess: Guess,
+  home: string,
+  today: string,
+): { noRate: string; using: string } | null {
+  if (guess.from === null) return null
+  const { noRate, using } = copy.reports.guesses.page
+  return {
+    noRate: noRate(guess.currency, home, day(guess.date, today)),
+    using: using(day(guess.from.date, today)),
+  }
+}

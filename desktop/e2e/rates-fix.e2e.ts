@@ -47,19 +47,21 @@ import {
 } from './rates'
 
 /**
- * A borrowed line, as its label and the hint its field holds: its day, and where its rate
- * came from.
+ * A borrowed line, as its name and the hint its field holds: its day, and the rate it borrows.
  */
-const borrowedLine = (on: string, rate: string, from: string) => ({
+const borrowedLine = (on: string, rate: string) => ({
   label: copy.reports.guesses.rate('JPY', 'CAD', shownDay(on)),
-  hint: copy.reports.guesses.borrowed(rate, shownDay(from)),
+  // On its page a borrowed line's field holds the rate it borrows; the page says from when.
+  hint: rate,
 })
 
 /** The popover's fields, each as its label and the hint it holds until a rate is typed. */
 const fieldsOf = (popover: Locator) =>
   rateField(popover).evaluateAll((all) =>
     all.map((one) => ({
-      label: (one as HTMLInputElement).labels?.[0]?.innerText ?? '',
+      // A borrowed line's field is named by aria-label, standing in the page's sentence.
+      label:
+        (one as HTMLInputElement).labels?.[0]?.innerText ?? one.getAttribute('aria-label') ?? '',
       hint: (one as HTMLInputElement).placeholder,
     })),
   )
@@ -141,9 +143,7 @@ describe('fixing a guessed rate in Reports', () => {
     const popover = await figureOnceWritten(page, 'change', 'before', 'shown', 'JPY', daysAgo(7))
     await openCard(popover)
 
-    await expect
-      .poll(() => fieldsOf(popover))
-      .toEqual([borrowedLine(today(), '0.0091', daysAgo(7))])
+    await expect.poll(() => fieldsOf(popover)).toEqual([borrowedLine(today(), '0.0091')])
   })
 
   test('this week’s figure writes today, and last week borrows it', async () => {
@@ -152,9 +152,7 @@ describe('fixing a guessed rate in Reports', () => {
     const popover = await figureOnceWritten(page, 'shown', 'shown', 'before')
     await openCard(popover)
 
-    await expect
-      .poll(() => fieldsOf(popover))
-      .toEqual([borrowedLine(daysAgo(7), '0.0091', today())])
+    await expect.poll(() => fieldsOf(popover)).toEqual([borrowedLine(daysAgo(7), '0.0091')])
   })
 
   test('Enter writes the rate, and the figure stops being a guess', async () => {
@@ -186,9 +184,7 @@ describe('fixing a guessed rate in Reports', () => {
     const popover = await figureOnceWritten(page, 'before', 'before', 'shown')
     await openCard(popover)
 
-    await expect
-      .poll(() => fieldsOf(popover))
-      .toEqual([borrowedLine(today(), '0.0091', daysAgo(7))])
+    await expect.poll(() => fieldsOf(popover)).toEqual([borrowedLine(today(), '0.0091')])
   })
 
   test('Ctrl+Z takes the rate out, and the figure is a guess again', async () => {
@@ -831,7 +827,7 @@ describe('using the nearest rates in Reports', () => {
     const popover = await openFigure(page, 'shown')
     await openCard(popover)
     await expect
-      .poll(async () => (await fieldsOf(popover)).filter(({ hint }) => /^0\.009123 \(/.test(hint)))
+      .poll(async () => (await fieldsOf(popover)).filter(({ hint }) => hint === '0.009123'))
       .toHaveLength(1)
 
     await allRates(popover)

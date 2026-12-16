@@ -98,8 +98,15 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
   caution's orange and edged in it; one fixed while the popover is open keeps its place there, its
   look changed, so nothing moves under the cursor. The certain ones fold away under their heading, with their
-  count, while any are uncertain. A card's page shows its tile as the cards did. A long popover
-  scrolls with a thin bar, its last line fading while more is under it.
+  count, while any are uncertain. A long popover scrolls with a thin bar, its last line fading
+  while more is under it.
+- **A card's page says it in words, with no tile.** A borrowed one opens with its kind, the
+  borrowed icon and `Borrowed rate`, over what that means (`Ledger has no EUR → CAD rate for Fri
+  23 Oct.`), in one faint box with the tile's raised look. Under it one line says what the figure
+  does now, `Using Thu 22 Oct's rate:`, ending in the rate as an orange chip: an orange chip is
+  mine to fix. Pressed, the chip becomes the input in place, as a sentence's chip does; why a rate
+  was refused, or what a fetch found, takes a line of its own under the sentence, never beside
+  the chip. The page's foot says `Keep this rate`, which saves the borrowed rate as the day's own.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. With no home, one with nothing in any currency reads `–`. The change nets each currency

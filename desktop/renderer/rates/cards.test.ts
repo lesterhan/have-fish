@@ -7,6 +7,7 @@ import {
   cardWords,
   type Fixed,
   guessWords,
+  pageWords,
   type RateCard,
   usedWords,
 } from './cards'
@@ -218,6 +219,26 @@ describe('cardWords', () => {
       { icon: 'pencil', says: 'I typed it' },
       { icon: 'world', says: 'Fetched' },
     ])
+  })
+})
+
+describe("pageWords: a borrowed card's page", () => {
+  test('says the day has no rate, and whose rate the figure uses', () => {
+    const guess: Guess = {
+      date: '2026-10-23',
+      currency: 'EUR',
+      from: { date: '2026-10-22', rate: '1.5012' },
+    }
+    expect(pageWords(guess, 'CAD', '2026-11-25')).toEqual({
+      noRate: 'Ledger has no EUR → CAD rate for Fri 23 Oct.',
+      using: "Using Thu 22 Oct's rate:",
+    })
+  })
+
+  test('says nothing for a missing line, which borrows no rate', () => {
+    expect(
+      pageWords({ date: '2026-10-25', currency: 'NTD', from: null }, 'CAD', '2026-11-25'),
+    ).toBeNull()
   })
 })
 

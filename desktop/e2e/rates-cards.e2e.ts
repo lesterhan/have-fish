@@ -120,15 +120,13 @@ describe('opening the rates a converted figure used', () => {
     await expect.poll(() => footButtons(popover).count()).toBe(0)
   })
 
-  test('a sure page shows its card as the cards did', async () => {
+  test('a sure page says its rate in words, with no tile', async () => {
     const { page } = await aTypedWeek()
     const popover = await openUsed(page, 'shown')
     await openSure(popover)
 
-    const card = cardText('JPY', today())
-    await expect
-      .poll(async () => (await textsOf(popover.locator('[data-page]')))[0]?.startsWith(card))
-      .toBe(true)
+    await expect.poll(() => popover.locator('[data-page] [data-label]').count()).toBe(1)
+    expect(await popover.locator('[data-page] [data-rate]').count()).toBe(0)
   })
 
   test('a sure page takes the cursor on ← All rates', async () => {
@@ -390,7 +388,6 @@ describe('the cards in a guessed figure’s popover', () => {
     await field.press('End')
     await field.pressSequentially('5')
     await expect.poll(() => savedUnder(popover).count()).toBe(0)
-    await expect.poll(() => popover.locator('[data-page] [data-rate]').innerText()).toBe('0.0091')
 
     await field.fill('')
     await page.keyboard.press('Tab')
@@ -437,15 +434,13 @@ describe('a card’s page in a guessed figure’s popover', () => {
       .toBe(1)
   })
 
-  test('a page shows its card as the cards did', async () => {
+  test('a page says why its line asks, with no tile', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
     await openCard(popover)
 
-    const card = cardText('JPY', today())
-    await expect
-      .poll(async () => (await textsOf(popover.locator('[data-page]')))[0]?.startsWith(card))
-      .toBe(true)
+    await expect.poll(() => popover.locator('[data-page] [data-why]').count()).toBe(1)
+    expect(await popover.locator('[data-page] [data-rate]').count()).toBe(0)
   })
 
   test('a borrowed card’s page says the rate it borrowed and its day', async () => {
@@ -453,9 +448,13 @@ describe('a card’s page in a guessed figure’s popover', () => {
     const popover = await openFigure(page, 'change')
     await openCard(popover, 'JPY', today())
 
+    const { noRate, using } = copy.reports.guesses.page
     await expect
-      .poll(() => popover.locator('[data-why]').innerText())
-      .toBe(copy.reports.guesses.borrowed('0.0091', shownDay(daysAgo(7))))
+      .poll(() => popover.locator('[data-page]').innerText())
+      .toContain(noRate('JPY', 'CAD', shownDay(today())))
+    await expect
+      .poll(() => popover.locator('li:not([hidden]) p').first().innerText())
+      .toContain(using(shownDay(daysAgo(7))))
     await expect.poll(() => dayField(popover, 'JPY', today()).count()).toBe(1)
   })
 

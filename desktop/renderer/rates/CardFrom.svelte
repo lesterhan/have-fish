@@ -1,9 +1,8 @@
 <script lang="ts">
-  // A sure card's page, its head: the card, its rate as its day's label words it, and where
+  // A sure card's page, its head: its rate as its day's label words it, and where
   // it came from; a cost's says where to see what the currency cost me.
   import { copy } from '../../copy'
   import { homeCurrency } from '../home.svelte'
-  import CardFace from './CardFace.svelte'
   import { usedCard, usedWords } from './cards'
   import type { UsedLine } from './guesses'
 
@@ -21,7 +20,6 @@
 {#if homeCurrency.code !== null}
   {@const words = usedWords(line, homeCurrency.code, today)}
   <div data-page={card.key}>
-    <CardFace {card} {today} />
     <p data-label>{words.label} {line.rate}</p>
     <p data-from>{words.from}</p>
     {#if line.mark === 'cost'}<p data-where>{copy.reports.used.costsIn(line.currency)}</p>{/if}

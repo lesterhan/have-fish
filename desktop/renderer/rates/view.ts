@@ -4,8 +4,14 @@
 import type { Guess } from '../../shared/commands'
 import { guessKey } from './guesses'
 
-/** The cards; a card's page, by its key; or Fetch's ask, over the view it goes back to. */
-export type View = { at: 'cards' } | { at: 'page'; key: string } | { at: 'ask'; from: View }
+/**
+ * The cards; a card's page, by its key, its field opened by its caution chip or not yet; or
+ * Fetch's ask, over the view it goes back to.
+ */
+export type View =
+  | { at: 'cards' }
+  | { at: 'page'; key: string; fixing?: true }
+  | { at: 'ask'; from: View }
 
 /** The cards: where the popover opens, and where ← All rates goes. */
 export function toCards(): View {
@@ -15,6 +21,16 @@ export function toCards(): View {
 /** The page of the card `key`. */
 export function toPage(key: string): View {
   return { at: 'page', key }
+}
+
+/** The caution chip pressed: the page's field shows. Anywhere else, the view as it is. */
+export function toFixing(view: View): View {
+  return view.at === 'page' ? { ...view, fixing: true } : view
+}
+
+/** The key of the page whose field its chip opened; null on a page not yet, the cards, an ask. */
+export function fixingOf(view: View): string | null {
+  return view.at === 'page' && view.fixing === true ? view.key : null
 }
 
 /** Fetch's ask over `view`, which Allow and Nevermind go back to; asked again, the same ask. */

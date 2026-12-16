@@ -17,6 +17,18 @@ export const reports = {
     borrowed: (rate: string, from: string) => `${rate} (borrowed from ${from})`,
     missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}`,
     nearest: 'Use nearest rates',
+    /** The same, on a card's page: the borrowed rate it uses, saved as its day's own. */
+    keep: 'Keep this rate',
+    /** A borrowed card's page: its title, why it borrows, and from when. */
+    page: {
+      borrowed: 'Borrowed rate',
+      noRate: (currency: string, home: string, day: string) =>
+        `Ledger has no ${currency} → ${home} rate for ${day}.`,
+      /** Before the caution chip: whose rate the figure uses now. */
+      using: (from: string) => `Using ${from}'s rate:`,
+      /** The caution chip's name: the borrowed rate, which opens the field to type one. */
+      fix: (rate: string) => `${rate}, enter your own rate`,
+    },
     /** Under a line's field once its rate is saved, in place of what was typed means. */
     saved: 'Saved ✓',
     /** Under a line's field once a fetch filled it with its own day's rate. */
@@ -123,7 +135,10 @@ export const reports = {
     /** What went to a category itself, beside the ones under it. */
     own: (name: string) => `Just ${name}`,
     /** What a figure's tooltip says: a guess's rates are missing, a sure one's are there. */
-    look: { guessed: 'Currency rates missing', converted: 'See currency rates' },
+    look: {
+      guessed: 'Currency rates missing',
+      converted: 'See currency rates',
+    },
   },
   spends: {
     label: 'Its spends',

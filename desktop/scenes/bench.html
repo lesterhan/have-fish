@@ -62,7 +62,24 @@
         padding: 8px;
         overflow: auto;
       }
+      /* A sheet's frames wrap, each at its own size, and the shelf scrolls. */
+      main[data-sheet] {
+        flex-wrap: wrap;
+        align-content: flex-start;
+      }
+      main > figure {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      main > figure > figcaption {
+        font-size: 12px;
+        font-family: ui-monospace, monospace;
+      }
       iframe {
+        flex: 1;
+        min-height: 0;
         border: 1px solid GrayText;
         background: Canvas;
       }

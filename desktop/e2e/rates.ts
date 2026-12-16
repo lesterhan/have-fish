@@ -61,9 +61,11 @@ export const rateField = (popover: Locator, currency?: string): Locator =>
     ? popover.getByRole('textbox')
     : popover.getByRole('textbox', { name: asking(currency) })
 
-/** The button that writes every borrowed line at the figures the popover showed. */
+/** The button that writes the borrowed lines at the figures shown: all of them, or a page's own. */
 export const nearestButton = (popover: Locator) =>
-  popover.getByRole('button', { name: copy.reports.guesses.nearest })
+  popover.getByRole('button', {
+    name: new RegExp(`^(${copy.reports.guesses.nearest}|${copy.reports.guesses.keep})$`),
+  })
 
 /** A rate typed and Enter, in the field shown or `currency`'s on `on`, its page opened if none. */
 export async function writeRate(popover: Locator, rate: string, currency?: string, on?: string) {
@@ -157,6 +159,9 @@ const cardButton = (currency?: string, on?: string) =>
 /** A card's button clicked, by its currency and day, and its page's one field shown. */
 export async function openCard(popover: Locator, currency?: string, on?: string): Promise<void> {
   await popover.locator(cardButton(currency, on)).click()
+  // A borrowed card's page asks for its rate behind a caution chip: pressing it shows the field.
+  const chip = popover.locator('li:not([hidden]) [data-fix] button')
+  if ((await chip.count()) > 0) await chip.click()
   await expect.poll(() => popover.getByRole('textbox').count()).toBe(1)
 }
 
