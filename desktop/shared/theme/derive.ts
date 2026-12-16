@@ -6,8 +6,8 @@ import { hexToOklch, type Oklch, oklchToHex } from './oklch'
 import { BUILTINS, FOR_SCHEME, type Theme, type ThemeChoice } from './theme'
 
 /** The accent's chroma, and the selection's: constants, not inputs. */
-export const ACCENT_CHROMA = 0.17
-export const SELECTION_CHROMA = 0.06
+const ACCENT_CHROMA = 0.17
+const SELECTION_CHROMA = 0.06
 
 /** Lightness of each themed token, light / dark. */
 export const RUNGS = {
@@ -31,13 +31,13 @@ type Fixed = { hue: number; chroma: number; l: readonly [number, number] }
 const ROOT = { chroma: 0.13, l: [0.48, 0.78] } as const
 
 /** How much of the background a glass surface keeps; the blur behind it does the rest. */
-export const GLASS_OPACITY = 0.35
+const GLASS_OPACITY = 0.35
 
 /** A band's tint on glass: the sidebar, the darkest neutral in both schemes, at half. */
-export const GLASS_BAND_OPACITY = 0.5
+const GLASS_BAND_OPACITY = 0.5
 
 /** Money and the kinds of account aren't themed. A spend has no colour, so money out has none. */
-export const FIXED = {
+const FIXED = {
   in: { hue: 145, chroma: 0.12, l: [0.47, 0.77] },
   error: { hue: 27, chroma: 0.16, l: [0.5, 0.74] },
   assets: { hue: 255, ...ROOT },

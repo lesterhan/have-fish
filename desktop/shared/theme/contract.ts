@@ -13,7 +13,7 @@ export type Palette = Readonly<Record<string, string>>
 export type Schemes = Readonly<Record<Scheme, Palette>>
 
 /** WCAG 1.4.3 for text; 1.4.11 for a mark you need to see to use the screen. */
-export const MIN_RATIO = { text: 4.5, graphic: 3 } as const
+const MIN_RATIO = { text: 4.5, graphic: 3 } as const
 
 /** `under`: what a see-through `on` lies over, so the ink is judged on the two together. */
 export type Ink = { ink: string; on: string; use: keyof typeof MIN_RATIO; under?: string }
@@ -22,13 +22,13 @@ export type Ink = { ink: string; on: string; use: keyof typeof MIN_RATIO; under?
 export type Step = { from: string; to: string }
 
 /** Below this, two surfaces read as one with a seam. */
-export const MIN_STEP = 0.04
+const MIN_STEP = 0.04
 
 /** How far the schemes may disagree on a step's size: the dark end wants a little more. */
-export const MAX_DIVERGENCE = 2
+const MAX_DIVERGENCE = 2
 
 /** The surfaces the window reads from, each holding every ink below. */
-export const SURFACES = [
+const SURFACES = [
   '--color-background',
   '--color-sidebar',
   '--color-band',

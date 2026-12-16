@@ -26,7 +26,7 @@ const MAX_LEG_CENTS = 10 ** 11
 
 const deviceId = fc.stringMatching(/^[0-9a-f]{16}$/)
 
-export const version: fc.Arbitrary<Version> = fc.record({
+const version: fc.Arbitrary<Version> = fc.record({
   wallMs: fc.integer({ min: 0, max: MAX_WALL_MS }),
   counter: fc.integer({ min: 0, max: MAX_COUNTER }),
   deviceId,

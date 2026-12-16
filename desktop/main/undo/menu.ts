@@ -6,7 +6,7 @@ import type { Typing } from '../../shared/commands'
 import type { History } from './history'
 import type { Step } from './steps'
 
-export type Item = { label: string; enabled: boolean }
+type Item = { label: string; enabled: boolean }
 export type UndoItems = { undo: Item; redo: Item }
 
 export function undoItems(history: History<Step>, typing: Typing): UndoItems {

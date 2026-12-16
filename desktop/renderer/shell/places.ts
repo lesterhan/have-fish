@@ -29,7 +29,7 @@ export type SpendView = PlaceView & {
 }
 
 /** Reports, which opens the guessed rates behind its selected row too. */
-export type ReportsView = SpendView & {
+type ReportsView = SpendView & {
   /** The selected row's guessed rates, as a click on its change opens them; if none, says so. */
   fixGuesses(): void
   /** The spend list's amounts, as paid or in the home currency. */

@@ -1,21 +1,16 @@
 <script lang="ts">
-  // The Currencies tab: the home currency's line, or why there is none, a line for each currency I
-  // hold, and the arrivals the picked line's cost comes from.
-  import { onMount, untrack } from 'svelte'
+  // The Currencies tab: the home currency's line, or why there is none, and a line for each
+  // currency I hold, with the list and the picked one's pane beside them.
   import { copy } from '../../../copy'
   import { todayIn } from '../../format'
   import { homeCurrency } from '../../home.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
-  import { kept } from '../../ledger/selection'
-  import { NARROW } from '../../narrow'
   import Empty from '../../parts/Empty.svelte'
-  import Listbox from '../../parts/Listbox.svelte'
   import Notice from '../../parts/Notice.svelte'
-  import CurrencyPane from './CurrencyPane.svelte'
-  import Guessed from './Guessed.svelte'
-  import { type CurrencyLine, costWords, currencyLines, heldWords, loadCosts } from './currencies'
+  import CurrencyList from './CurrencyList.svelte'
+  import { currencyLines, loadCosts } from './currencies'
 
   type Props = {
     shown: boolean
@@ -40,47 +35,8 @@
   let dismissed = $state<string | null>(null)
   const notice = $derived(unloaded !== dismissed ? unloaded : null)
 
-  /** The currency picked, by its code, and in a narrow window whether the pane is over the list. */
-  let picked = $state<string | null>(null)
-  let open = $state(false)
-  let list = $state<ReturnType<typeof Listbox<CurrencyLine>>>()
-
-  const line = $derived(lines.find((one) => one.currency === picked))
-
-  // Each load of the rates: the pick stays where it can, and the first currency until one is.
-  $effect(() => {
-    const now = lines
-    untrack(() => {
-      picked = kept(
-        now.map((one) => ({ id: one.currency })),
-        picked,
-      )
-    })
-  })
-
-  onMount(() => {
-    const narrow = matchMedia(NARROW)
-    const widened = () => {
-      if (!narrow.matches) open = false
-    }
-    narrow.addEventListener('change', widened)
-    return () => narrow.removeEventListener('change', widened)
-  })
-
   function dismiss() {
     dismissed = unloaded
-  }
-
-  function onkey(event: KeyboardEvent): boolean {
-    if (event.key !== 'Enter') return false
-    event.preventDefault()
-    open = matchMedia(NARROW).matches
-    return true
-  }
-
-  function closePane() {
-    open = false
-    list?.focus()
   }
 </script>
 
@@ -95,36 +51,7 @@
     {/if}
   </div>
   {#if lines.length > 0}
-    <div class="list">
-      <Listbox
-        bind:this={list}
-        items={lines}
-        idOf={(one) => one.currency}
-        active={picked}
-        label={copy.accounts.currencies.label}
-        idPrefix="currency"
-        columns="minmax(0, 1fr)"
-        {onkey}
-        onactive={(code) => (picked = code)}
-        onpick={(code) => {
-          picked = code
-          open = matchMedia(NARROW).matches
-        }}
-      >
-        {#snippet row(one)}<span
-            >{heldWords(one)}{#if homeCurrency.code !== null}{' · '}<Guessed
-                when={one.borrowed === true}>{costWords(one, homeCurrency.code)}</Guessed
-              >{/if}</span
-          >{/snippet}
-      </Listbox>
-    </div>
-    <div class="pane">
-      {#if line}
-        {#key picked}
-          <CurrencyPane {line} {shown} {open} onback={closePane} {showInLedger} />
-        {/key}
-      {/if}
-    </div>
+    <CurrencyList {lines} {shown} {showInLedger} />
   {/if}
 </div>
 
@@ -148,18 +75,6 @@
     gap: var(--space-2);
   }
 
-  .list {
-    grid-area: list;
-    display: grid;
-    min-height: 0;
-  }
-
-  .pane {
-    grid-area: pane;
-    display: grid;
-    min-height: 0;
-  }
-
   /* NARROW in narrow.ts. */
   @media (max-width: 44rem) {
     .tab {
@@ -167,11 +82,6 @@
       grid-template-areas:
         'head'
         'list';
-    }
-
-    /* The pane slides over the list, out of the grid. */
-    .pane {
-      display: contents;
     }
   }
 </style>

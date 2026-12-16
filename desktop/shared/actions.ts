@@ -9,15 +9,7 @@ import type { ThemeChoice } from './theme/theme'
 export type MenuName = 'file' | 'edit' | 'view'
 
 /** Electron's menu roles that the list uses: done by Electron in main, never by the window. */
-export type Role =
-  | 'cut'
-  | 'copy'
-  | 'paste'
-  | 'selectAll'
-  | 'zoomIn'
-  | 'zoomOut'
-  | 'resetZoom'
-  | 'quit'
+type Role = 'cut' | 'copy' | 'paste' | 'selectAll' | 'zoomIn' | 'zoomOut' | 'resetZoom' | 'quit'
 
 export type Action = {
   readonly id: string

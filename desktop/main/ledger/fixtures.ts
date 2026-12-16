@@ -278,6 +278,7 @@ export function aLedgerOf(
   for (let i = 0; i < n; i++) {
     const date = day(i)
     const fields = { date, description: `Spend ${i}`, origin: { ...MANUAL, createdAt: NOW - i } }
+    // i % length is always in range; noUncheckedIndexedAccess can't see that.
     const category = categories[i % categories.length] as AccountDoc
     if (traveller === null) {
       const paid = i % 28 === 0

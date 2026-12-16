@@ -28,12 +28,14 @@ export function perConnection<T>(
 /** A placeholder for every column, named by its key, so `run(row)` inserts the whole row. */
 export function placeholderRow<T extends SQLiteTable>(table: T): SQLiteInsertValue<T> {
   const keys = Object.keys(getTableColumns(table))
+  // fromEntries only says { [k: string]: ... }; the generic T is what the table's columns fill.
   return Object.fromEntries(keys.map((key) => [key, sql.placeholder(key)])) as SQLiteInsertValue<T>
 }
 
 /** For an upsert: on conflict, every column takes the row that was being inserted. */
 export function excludedRow<T extends SQLiteTable>(table: T): SQLiteUpdateSetSource<T> {
   const columns = Object.entries(getTableColumns(table))
+  // fromEntries only says { [k: string]: ... }; the generic T is what the table's columns fill.
   return Object.fromEntries(
     columns.map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)]),
   ) as SQLiteUpdateSetSource<T>

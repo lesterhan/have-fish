@@ -218,7 +218,7 @@ export function changeFigureOf(
 export type TreeCell = 'name' | 'shown' | 'before' | 'change'
 
 /** Below this width of tree, in CSS pixels, Last week goes: the tree runs out first. */
-export const NARROW_TREE = 440
+const NARROW_TREE = 440
 
 const TREE_WIDTHS: Record<TreeCell, string> = {
   name: 'minmax(0,1fr)',

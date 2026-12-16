@@ -143,6 +143,7 @@ function writeLocal(ledger: Ledger, items: Item[], now: number): Applied {
     batch.push({ at, doc, previous })
   }
 
+  // Object.keys widens to string[]; the keys are STORED_TYPES's own.
   for (const type of Object.keys(STORED_TYPES) as DocumentTypeName[]) {
     const refused = checkBatch(type, db, batch)
     if (refused !== null) throw new Refused(refused)

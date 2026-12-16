@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { failure } from './outcome'
-import { convert, invert, type Rate, ratio, readRate, significant } from './rates'
+import { convert, gcd, invert, type Rate, ratio, readRate, significant } from './rates'
 
 /** The value of a rate that reads, as `rate('0.0091')` below says. */
 function rate(text: string): Rate {
@@ -272,5 +272,20 @@ describe('the sweeps', () => {
       if (!Object.is(convert(0, r), 0)) wrong.push(`zero at ${text}`)
     }
     expect(wrong).toEqual([])
+  })
+})
+
+describe('gcd', () => {
+  it('finds the largest number that divides both, whichever way round', () => {
+    expect(gcd(12n, 18n)).toBe(6n)
+    expect(gcd(18n, 12n)).toBe(6n)
+    expect(gcd(100n, 75n)).toBe(25n)
+    expect(gcd(7n, 7n)).toBe(7n)
+  })
+
+  it('is the other part when one of them is zero, and zero for zero', () => {
+    expect(gcd(0n, 5n)).toBe(5n)
+    expect(gcd(5n, 0n)).toBe(5n)
+    expect(gcd(0n, 0n)).toBe(0n)
   })
 })

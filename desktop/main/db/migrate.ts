@@ -137,6 +137,7 @@ function recorded(db: Database.Database): Set<string> {
 
 /** Throws, rolling the migration back, if it left a row pointing at nothing. */
 function checkForeignKeys(db: Database.Database, tag: string): void {
+  // better-sqlite3 types pragma's result unknown; the rows hold each broken row's table.
   const broken = db.pragma('foreign_key_check') as { table: string }[]
   if (broken.length === 0) return
   const tables = [...new Set(broken.map((row) => row.table))].join(', ')
