@@ -44,7 +44,7 @@
     "@have-fish/core": "workspace:*",
     "@sveltejs/vite-plugin-svelte": "6.2.4",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.5",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.4",
     "electron": "^44.7.2",
