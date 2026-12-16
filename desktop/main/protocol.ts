@@ -3,7 +3,7 @@
 
 import { extname, join, sep } from 'node:path'
 
-export const APP_HOST = 'have-fish'
+const APP_HOST = 'have-fish'
 export const APP_URL = `app://${APP_HOST}/`
 
 export const CSP = [
