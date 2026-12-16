@@ -6,6 +6,7 @@ import {
   MAX_WALL_MS,
   parseVersion,
   type Version,
+  VersionSchema,
 } from './version'
 
 const NOON = Date.UTC(2026, 9, 4, 12) // 2026-10-04T12:00:00.000Z
@@ -163,5 +164,38 @@ describe('parseVersion', () => {
       ok: false,
       failure: { code: 'VERSION_MALFORMED', details: { path: 'wallMs', issue: 'too_small' } },
     })
+  })
+})
+
+describe('VersionSchema', () => {
+  it('accepts a version at every bound', () => {
+    const ok = { wallMs: MAX_WALL_MS, counter: MAX_COUNTER, deviceId: 'a1b2c3d4e5f60718' }
+    expect(VersionSchema.safeParse(ok)).toStrictEqual({ success: true, data: ok })
+  })
+
+  it.each([
+    ['a negative time', { wallMs: -1, counter: 0, deviceId: 'a1b2c3d4e5f60718' }],
+    ['a time past 9999', { wallMs: MAX_WALL_MS + 1, counter: 0, deviceId: 'a1b2c3d4e5f60718' }],
+    [
+      'a counter past the maximum',
+      { wallMs: 0, counter: MAX_COUNTER + 1, deviceId: 'a1b2c3d4e5f60718' },
+    ],
+    ['a fractional time', { wallMs: 1.5, counter: 0, deviceId: 'a1b2c3d4e5f60718' }],
+  ])('refuses %s', (_title, version) => {
+    expect(VersionSchema.safeParse(version).success).toBe(false)
+  })
+
+  it.each([
+    ['an uppercase device id', 'A1B2C3D4E5F60718'],
+    ['a short device id', 'a1b2c3d4e5f6071'],
+    ['a long device id', 'a1b2c3d4e5f607189'],
+    ['a non-hex device id', 'a1b2c3d4e5f6071g'],
+  ])('refuses %s', (_title, deviceId) => {
+    expect(VersionSchema.safeParse({ wallMs: 0, counter: 0, deviceId }).success).toBe(false)
+  })
+
+  it('refuses a version with a key it does not know', () => {
+    const extra = { wallMs: 0, counter: 0, deviceId: 'a1b2c3d4e5f60718', extra: 1 }
+    expect(VersionSchema.safeParse(extra).success).toBe(false)
   })
 })

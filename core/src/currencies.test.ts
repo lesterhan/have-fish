@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CURRENCIES, fitsCurrency, minorUnits } from './currencies'
+import { CURRENCIES, fitsCurrency, isValidCurrency, minorUnits } from './currencies'
 
 describe('minor units', () => {
   test('the yen, the won and the króna have none; every other currency has two', () => {
@@ -24,5 +24,22 @@ describe('fitsCurrency', () => {
     [-150050, 'ISK', false],
   ])('%i cents in %s: %s', (cents, currency, fits) => {
     expect(fitsCurrency(cents, currency)).toBe(fits)
+  })
+})
+
+describe('isValidCurrency', () => {
+  test('accepts the codes the ledger carries', () => {
+    expect(isValidCurrency('USD')).toBe(true)
+    expect(isValidCurrency('NTD')).toBe(true)
+    expect(isValidCurrency('HRK')).toBe(true)
+    expect(CURRENCIES.every(isValidCurrency)).toBe(true)
+  })
+
+  test('refuses other casings, unknown codes and empty text', () => {
+    expect(isValidCurrency('usd')).toBe(false)
+    expect(isValidCurrency('Usd')).toBe(false)
+    expect(isValidCurrency('USD ')).toBe(false)
+    expect(isValidCurrency('XYZ')).toBe(false)
+    expect(isValidCurrency('')).toBe(false)
   })
 })
