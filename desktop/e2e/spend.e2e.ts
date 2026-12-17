@@ -70,6 +70,10 @@ describe('the line', () => {
     expect(await page.getAttribute(FROM, 'placeholder')).toBe('assets:wallet')
     expect(await page.getAttribute(DATE, 'placeholder')).toBe('today')
     expect(await page.getAttribute(AMOUNT, 'placeholder')).toBe('4.50')
+    expect(await page.locator(`${WRITE} [data-code]`).isVisible()).toBe(false)
+    const describedby = await page.getAttribute(AMOUNT, 'aria-describedby')
+    expect(describedby).not.toBeNull()
+    expect(await page.locator(`#${describedby}`).textContent()).toBe('')
     expect(await page.getAttribute(`${WRITE} input[name=description]`, 'placeholder')).toBe(
       'coffee',
     )

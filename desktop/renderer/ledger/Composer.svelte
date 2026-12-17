@@ -18,8 +18,10 @@
     partsShown,
     startPart,
     tabMark,
+    writtenIn,
   } from './composer'
   import { dayOf, todayIn } from '../format'
+  import { homeCurrency } from '../home.svelte'
   import Button from '../parts/Button.svelte'
   import Day from '../parts/Day.svelte'
   import { floating } from '../parts/floating'
@@ -98,6 +100,12 @@
   const chargedCode = $derived(chargedIn(accounts, fromRead, toOf(accounts, toText), amount))
   /** Whether the line asks what arrived, and in which code. */
   const arrival = $derived(arrivedIn(accounts, fromRead, toOf(accounts, toText), amount))
+  /** The code a bare amount is written in, shown in Amount after what's typed. */
+  const bareCode = $derived(
+    firstRun
+      ? null
+      : writtenIn(accounts, fromRead, toOf(accounts, toText), amount, homeCurrency.code),
+  )
   const shown = $derived(partsShown(chargedCode !== null, arrival !== null))
 
   const values = $derived<Record<Part, string>>({
@@ -380,6 +388,7 @@
         aria-label={copy.spends.composer.parts.amount}
         placeholder={word('amount')}
         aria-invalid={error?.part === 'amount'}
+        aria-describedby="composer-amount-code"
         inputmode="decimal"
         autocomplete="off"
         maxlength="64"
@@ -388,6 +397,13 @@
         onfocus={(event) => event.currentTarget.select()}
         oninput={() => clearError('amount')}
       />
+      <span
+        id="composer-amount-code"
+        class="code figures"
+        data-code
+        class:none={bareCode === null}
+        >{bareCode ?? ''}</span
+      >
     {/snippet}
     {@render part('amount', amountField)}
 
@@ -538,6 +554,7 @@
     align-items: center;
     gap: var(--space-1);
     min-block-size: 26px;
+    min-inline-size: 0;
     padding: 0 var(--space-2);
     border-bottom: calc(2 * var(--border-width)) dotted var(--color-border);
     border-radius: var(--radius-control) var(--radius-control) 0 0;
@@ -559,6 +576,19 @@
 
   .tab.shown {
     display: contents;
+  }
+
+  .code {
+    flex: none;
+    color: var(--color-muted);
+  }
+
+  .part.active .code {
+    color: inherit;
+  }
+
+  .code.none {
+    display: none;
   }
 
   .part.next {
