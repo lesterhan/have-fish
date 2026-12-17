@@ -48,6 +48,12 @@ describe('fixing a rate re-reads a currency’s other cards', () => {
     await allRates(popover)
 
     await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0091' },
+        { key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0091' },
+      ])
+    await expect
       .poll(() => textsOf(popover.locator('[data-section=uncertain] h3 ~ span')))
       .toEqual(['1'])
   })
@@ -88,9 +94,16 @@ describe('fixing a rate re-reads a currency’s other cards', () => {
   test('Ctrl+Z puts both cards back to missing', async () => {
     const page = await aYenWeekAndTheOneBefore()
     const popover = await yenFixedBack(page)
+    await allRates(popover)
+
+    await expect
+      .poll(() => cardsIn(popover))
+      .toEqual([
+        { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0091' },
+        { key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0091' },
+      ])
 
     await page.keyboard.press('Control+z')
-    await allRates(popover)
 
     await expect
       .poll(() => cardsIn(popover))

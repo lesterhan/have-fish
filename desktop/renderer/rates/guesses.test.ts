@@ -190,19 +190,23 @@ describe('guessesOf', () => {
 })
 
 describe('readAgain', () => {
-  const NONE = (date: string, currency: string): Guess => ({ date, currency, from: null })
+  const missing = (date: string, currency: string): Guess => ({ date, currency, from: null })
   const borrowed = (date: string, currency: string, from: string, rate: string): Guess => ({
     date,
     currency,
     from: { date: from, rate },
   })
-  const opened = [NONE('2026-11-19', 'JPY'), NONE('2026-11-26', 'JPY')]
+  const opened = [missing('2026-11-19', 'JPY'), missing('2026-11-26', 'JPY')]
   const guessed = new Map([
     ['2026-11-26-JPY', borrowed('2026-11-26', 'JPY', '2026-11-19', '0.0091')],
   ])
 
   test('the other day of a fixed currency as the week guesses it now', () => {
-    expect(readAgain(opened, guessed)).toEqual([opened[0], guessed.get('2026-11-26-JPY')])
+    expect(readAgain(opened, guessed)[1]).toEqual({
+      date: '2026-11-26',
+      currency: 'JPY',
+      from: { date: '2026-11-19', rate: '0.0091' },
+    })
   })
 
   test('the fixed line stays as it opened, though the week no longer guesses it', () => {
@@ -210,7 +214,7 @@ describe('readAgain', () => {
   })
 
   test('a currency with nothing fixed here stays as it opened', () => {
-    const lines = [...opened, NONE('2026-11-26', 'EUR')]
+    const lines = [...opened, missing('2026-11-26', 'EUR')]
     const guesses = new Map([
       ...guessed,
       ['2026-11-26-EUR', borrowed('2026-11-26', 'EUR', '2026-11-20', '1.5')],
@@ -219,9 +223,9 @@ describe('readAgain', () => {
     expect(readAgain(lines, guesses)[2]).toEqual(lines[2])
   })
 
-  test('a currency with no line left from the week stays as it opened', () => {
+  test('a currency the week still guesses on every day stays as it opened, though one guess moved', () => {
     const guesses = new Map([
-      ['2026-11-19-JPY', NONE('2026-11-19', 'JPY')],
+      ['2026-11-19-JPY', missing('2026-11-19', 'JPY')],
       ['2026-11-26-JPY', borrowed('2026-11-26', 'JPY', '2026-11-12', '0.0090')],
     ])
 
