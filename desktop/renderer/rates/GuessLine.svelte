@@ -6,6 +6,7 @@
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
   import type { LeadWords } from './cards'
+  import Hint from '../parts/Hint.svelte'
   import FixChip from './FixChip.svelte'
   import RateInput, { type Typing } from './RateInput.svelte'
 
@@ -51,7 +52,15 @@
     {lead.before}
     <span data-fix onfocusin={keepOpen}>
       {#if lead.open}
-        <RateInput {key} {label} {describedby} placeholder={lead.hint} {typing} />
+        <RateInput {key} {label} {describedby} placeholder={lead.hint} {typing} /><span
+          class="save"
+          ><Hint
+            key={copy.reports.guesses.page.save.key}
+            icon="check"
+            word={copy.reports.guesses.page.save.word}
+            small
+          /></span
+        >
       {:else}
         <FixChip rate={lead.chip} label={lead.name} onfix={() => fix(lead.onfix)} />
       {/if}
@@ -97,6 +106,17 @@
     font: inherit;
     font-family: var(--font-figures);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Enter's hint by the open field, as R's sits by To: only while the field has the cursor,
+     since saving on leaving it leaves no button to say so. */
+  .save {
+    display: none;
+    margin-inline-start: var(--space-1);
+  }
+
+  [data-fix]:focus-within .save {
+    display: inline;
   }
 
   .sentence.refused :global(input) {

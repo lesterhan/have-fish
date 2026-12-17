@@ -1,6 +1,6 @@
 <script lang="ts">
   // A key's hint on a row: its cap, then an icon for what it does. The word stays for a screen
-  // reader, the icon says it on screen.
+  // reader, the icon says it on screen; none where what it sits by says it already (← All rates).
   import type { KeyedActionId } from '../../shared/actions'
   import Icon from './Icon.svelte'
   import Keys from './Keys.svelte'
@@ -12,7 +12,7 @@
     word,
     small = false,
   }: ({ action: KeyedActionId; key?: never } | { action?: never; key: string }) & {
-    icon: string
+    icon?: string | undefined
     word: string
     /** Beside a cell's own text rather than at the row's end: a smaller icon. */
     small?: boolean
@@ -20,10 +20,10 @@
 </script>
 
 <span class="hint">
-  {#if action}<Keys {action} />{:else}<Keys key={key as string} />{/if}<Icon
-    name={icon}
-    size={small ? 12 : 14}
-  /><span
+  {#if action}<Keys {action} />{:else}<Keys key={key as string} />{/if}{#if icon}<Icon
+      name={icon}
+      size={small ? 12 : 14}
+    />{/if}<span
     class="word">{word}</span
   >
 </span>

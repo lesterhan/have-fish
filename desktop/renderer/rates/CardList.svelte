@@ -3,6 +3,7 @@
   // borrowed, marked as still to fix, and any fixed since the popover opened; then the certain
   // ones, folded away under a heading that opens them while there are uncertain ones. A card a day and currency, each opening its
   // page; a section with no cards isn't drawn.
+  import Hint from '../parts/Hint.svelte'
   import { copy } from '../../copy'
   import { homeCurrency } from '../home.svelte'
   import Icon from '../parts/Icon.svelte'
@@ -72,7 +73,10 @@
 {/snippet}
 
 {#if homeCurrency.code !== null}
-  <h2>{copy.reports.cards.title(homeCurrency.code)}</h2>
+  <div class="title">
+    <h2>{copy.reports.cards.title(homeCurrency.code)}</h2>
+    <Hint key={copy.reports.cards.esc.key} icon="x" word={copy.reports.cards.esc.close} small />
+  </div>
   {#each sections as section (section.id)}
     <section aria-labelledby={`cards-${section.id}`} data-section={section.id}>
       {#if section.folds}
@@ -96,9 +100,17 @@
 {/if}
 
 <style>
+  /* The title, and Escape's close at its right: the corner a page's back leaves alone. */
+  .title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) 0;
+  }
+
   h2 {
     margin: 0;
-    padding: var(--space-2) var(--space-2) 0;
     font-size: var(--text-sentence);
   }
 

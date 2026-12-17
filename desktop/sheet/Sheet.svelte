@@ -191,10 +191,11 @@
   </section>
 
   <section aria-label="Hint">
-    <h2>Hint: a row's Enter, then R beside its cell</h2>
+    <h2>Hint: a row's Enter, then R beside its cell, then Esc by ← All rates, with no icon</h2>
     <div class="line">
       <Hint key={copy.spends.list.enter} icon="chevron-down" word={copy.spends.list.details} />
       <Hint action="refile" icon="folder-symlink" word={copy.spends.list.refile} small />
+      <Hint key={copy.reports.cards.esc.key} word={copy.reports.cards.esc.back} small />
     </div>
   </section>
 

@@ -99,17 +99,19 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   caution's orange and edged in it; one fixed while the popover is open keeps its place there, its
   look changed, so nothing moves under the cursor. Its heading counts what is still to fix, and
   says `All fixed up.` once none are. The certain ones fold away under their heading, with their
-  count, while any are uncertain. A popover with nothing left to act on has no foot, no Done or
-  Close: Escape or a click away shuts it. A long popover scrolls with a thin bar, its last line
+  count, while any are uncertain. Its title carries Escape's hint at its right, `Esc ✕`. A popover
+  with nothing left to act on has no foot, no Done or Close: Escape or a click away shuts it. A long popover scrolls with a thin bar, its last line
   fading while more is under it.
-- **A card's page says it in words, with no tile.** Under a quiet `← All rates`, it opens with
+- **A card's page says it in words, with no tile.** Under a quiet `← All rates`, its `Esc` beside
+  it with no icon (the arrow says back), it opens with
   one faint box with the tile's raised look: the card's icon and its kind (`Borrowed rate`,
   `Missing rate`, `Your own rate`, `Fetched rate`, `Rate you paid`) over what that means (`Ledger
   has no EUR → CAD rate for Fri 23 Oct.`), warmed by the caution while the rate is still to fix
   and neutral once it is sure. A line still to fix is then one sentence ending in an orange chip,
   and an orange chip is mine to fix: `Using Thu 22 Oct's rate: 1.5012`, or `Enter a rate ?, or
   fetch one.` Pressed, the chip becomes the input in place, as a sentence's chip does, and stays
-  while the cursor is in it. Why a rate was refused takes a line of its own under the sentence,
+  while the cursor is in it, `Enter ✓` after it while it has the cursor: it saves on Enter or on
+  leaving, with no button to say so. Why a rate was refused takes a line of its own under the sentence,
   never beside the chip; an older rate a fetch found is said at the sentence's size, and its
   `Use it` is the page's one primary button. Saved, the page takes its new kind at once (`Your
   rate for Fri 23 Oct: 1.5`, `Saved ✓`). The page's foot says `Keep this rate`, which saves the
@@ -236,7 +238,7 @@ screen that needs it, not copied until a third copy forces it out.
 |---|---|---|
 | `Keys` | A cap a key, the same on every surface: a line icon in the ink around it, the face's outline with the skirt's under it; a word's letter smaller (Ctrl, Shift, Enter, Esc, Delete), a letter's the whole cap; or one key of its own | Buttons, places, rows, the composer, the palette |
 | `Icon` | One of Tabler's outline icons (`renderer/icons/`, MIT), drawn in the ink around it; decorative, so what it sits in says what it means | Hints, the sidebar |
-| `Hint` | A key's cap, then an icon for what it does; the word kept for a screen reader. At a row's end, or smaller beside the cell it acts on (R's refile, after To's path; on an open row, after the card's into chip instead) | Rows, the spend card |
+| `Hint` | A key's cap, then an icon for what it does; the word kept for a screen reader. No icon where what it sits by says it already (`← All rates`). At a row's end, or smaller beside the cell it acts on (R's refile, after To's path; on an open row, after the card's into chip instead) | Rows, the spend card, the guessed rates' popover |
 | `Button` | Rest, hover, focus, pressed, disabled; primary, plain or quiet; danger in the error's colour; with an action's keycap or a key of its own | Everywhere; one primary per place at most |
 | `Money`, `Day` | An amount with its code when it isn't the home currency, or always where a balance says it; in a column, a slot for its code and a whole currency's cents held blank; a sign that reads without colour; a short date with the year quiet | Everywhere |
 | `Path` | The root's initial in a square tinted by kind of account, standing in for its word (`l cibc:visa`), and equity's `q`, since `e` is expenses'; a screen reader hears the word; colons kept and quiet; the last part at 500. A picker's trail spells the root out | Rows, chips, pickers, the trail, Accounts, Reports |
