@@ -1052,7 +1052,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .toBe(1)
   })
 
-  test('Use it on a page fills its day, and the cursor stays in its field', async () => {
+  test('Use it on a page fills its day, and the cursor goes to Next →', async () => {
     const { page, popover } = await missedAfterAllow(
       { JPY: { end: '2022-02-28' }, EUR: { status: 500 } },
       aYenAndEuroWeek,
@@ -1061,7 +1061,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await popover.getByRole('button', { name: copy.reports.fetch.use }).click()
 
     await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
-    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
+    await expect.poll(() => focusedText(page)).toBe(copy.reports.cards.next)
 
     await allRates(popover)
     await expect
@@ -1441,7 +1441,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       .toBe(copy.errors.codes.RATES_NOT_FETCHED)
   })
 
-  test('after a page’s call the cursor is in its field', async () => {
+  test('after a page’s call the cursor is on Next →', async () => {
     const service = await aRateService()
     const page = await aYenWeekAndTheOneBefore(service.env)
     const popover = await openFigure(page, 'change')
@@ -1449,7 +1449,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
 
     await allowOnce(popover)
 
-    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
+    await expect.poll(() => focusedText(page)).toBe(copy.reports.cards.next)
   })
 
   test('a page’s Fetch with no day left sends nothing', async () => {

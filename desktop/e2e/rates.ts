@@ -67,6 +67,10 @@ export const nearestButton = (popover: Locator) =>
     name: new RegExp(`^(${copy.reports.guesses.nearest}|${copy.reports.guesses.keep})$`),
   })
 
+/** The page's button to the next card that still needs work. */
+export const nextButton = (popover: Locator) =>
+  popover.getByRole('button', { name: copy.reports.cards.next, exact: true })
+
 /** A rate typed and Enter, in the field shown or `currency`'s on `on`, its page opened if none. */
 export async function writeRate(popover: Locator, rate: string, currency?: string, on?: string) {
   if ((await popover.getByRole('textbox').count()) === 0) await openCard(popover, currency, on)

@@ -74,6 +74,8 @@ export const reports = {
     borrowed: 'Borrowed',
     /** A card's page: back to every card. */
     back: '← All rates',
+    /** A card's page: the next card that still needs work. */
+    next: 'Next →',
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {

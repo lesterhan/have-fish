@@ -9,6 +9,7 @@ import {
   guessLabel,
   headWords,
   leadWords,
+  nextToFix,
   type RateCard,
   usedLabel,
 } from './cards'
@@ -187,6 +188,58 @@ describe('cardsOf', () => {
         rate: '0.0742',
       },
     ])
+  })
+})
+
+describe('nextToFix', () => {
+  const card = (key: string, mark: CardMark): RateCard => ({
+    key,
+    date: '2026-10-25',
+    currency: 'JPY',
+    mark,
+    rate: null,
+  })
+
+  test('the first card below the key that still needs work', () => {
+    const cards = [card('A', 'mine'), card('B', 'missing'), card('C', 'missing')]
+
+    expect(nextToFix(cards, 'A')).toBe('B')
+  })
+
+  test('looks below the key before wrapping to the top', () => {
+    const cards = [card('A', 'missing'), card('B', 'mine'), card('C', 'missing')]
+
+    expect(nextToFix(cards, 'B')).toBe('C')
+  })
+
+  test('wraps to the top when no card below needs work', () => {
+    const cards = [card('A', 'missing'), card('B', 'mine')]
+
+    expect(nextToFix(cards, 'B')).toBe('A')
+  })
+
+  test('a borrowed card still needs work', () => {
+    const cards = [card('A', 'mine'), card('B', 'borrowed')]
+
+    expect(nextToFix(cards, 'A')).toBe('B')
+  })
+
+  test('skips sure cards to find none', () => {
+    const cards = [card('A', 'mine'), card('B', 'cost'), card('C', 'estimate')]
+
+    expect(nextToFix(cards, 'A')).toBeNull()
+  })
+
+  test('null when the key’s own card still needs work', () => {
+    const cards = [card('A', 'missing'), card('B', 'missing')]
+
+    expect(nextToFix(cards, 'A')).toBeNull()
+  })
+
+  test('null when the key’s card is absent', () => {
+    const cards = [card('A', 'mine'), card('B', 'missing')]
+
+    expect(nextToFix(cards, 'Z')).toBeNull()
   })
 })
 

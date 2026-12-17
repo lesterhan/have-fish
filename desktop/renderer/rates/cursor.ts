@@ -64,15 +64,29 @@ export function leavePage(
   return true
 }
 
-/** The cursor on the open page's field or ← All rates; on the cards, the first asking, or the first. */
+/** The cursor on the page's Next →, or on its ← All rates when there is no card to fix next. */
+export function focusOnward(from: Element | null | undefined): void {
+  const dialog = from?.closest('[role="dialog"]')
+  const to =
+    dialog?.querySelector<HTMLElement>('[data-next]') ??
+    dialog?.querySelector<HTMLElement>('[data-back]')
+  to?.focus()
+}
+
+/**
+ * The cursor on the open page's field or ← All rates, or with onward its Next → once fixed; on the
+ * cards, the first asking, or the first.
+ */
 export function focusAsking(
   dialog: HTMLElement | undefined,
   page: string | null,
   lines: readonly Guess[],
   saved: ReadonlySet<string>,
+  onward = false,
 ): void {
   if (page !== null) {
-    focusPage(dialog, page)
+    if (onward && saved.has(page)) focusOnward(dialog)
+    else focusPage(dialog, page)
     return
   }
   const [first] = unsavedLines(lines, saved)
