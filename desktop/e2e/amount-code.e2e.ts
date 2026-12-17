@@ -57,9 +57,7 @@ describe('the currency after Amount', () => {
     await page.keyboard.type('85')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('85')
     await expect.poll(() => shownCode(page)).toBe('EUR')
-    const input = await boxOf(page, AMOUNT)
-    const code = await boxOf(page, CODE)
-    expect(code.x).toBeGreaterThanOrEqual(input.x + input.width)
+    await expect.poll(() => codePlace(page)).toEqual({ rightOfInput: true, inLine: true })
   })
 
   test('shows the window’s home in Amount, not the CAD it starts from', async () => {
