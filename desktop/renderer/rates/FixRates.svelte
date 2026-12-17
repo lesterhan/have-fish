@@ -17,7 +17,7 @@
   import CardList from './CardList.svelte'
   import { cardsOf } from './cards'
   import CardWhy from './CardWhy.svelte'
-  import { afterAllow, backToFetch, focusAsking, showPage, typedIn } from './cursor'
+  import { afterAllow, backToFetch, focusAsking, leavePage, showPage, typedIn } from './cursor'
   import { dismiss } from './dismiss'
   import { nearestOf } from './fills'
   import { guessKey, lineOf, type UsedLine } from './guesses'
@@ -139,8 +139,8 @@
     gone = true
   })
 
-  // The cards take the cursor on the dialog, so Escape reaches it, until a card is chosen.
-  onMount(() => layer?.focus())
+  // The cursor on the first card still to fix, so the arrows and Escape start there.
+  onMount(() => focusAsking(layer, null, lines, savedKeys))
 
   /** Closing any way but Escape saves what each line has typed first. */
   function close(back: boolean): void {
@@ -161,6 +161,7 @@
     onclose: close,
     oncancel: () => saves.cancel(),
     onlost: () => focusAsking(layer, pageOf(view), lines, savedKeys),
+    onback: () => leavePage(pageOf(view), saves.outcomes, (key) => void show(null, key)),
   }}
 >
   <Popover glass>
