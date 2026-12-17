@@ -20,7 +20,7 @@
   import { afterAllow, backToFetch, focusAsking, showPage, typedIn } from './cursor'
   import { dismiss } from './dismiss'
   import { nearestOf } from './fills'
-  import { guessKey, lineOf, type UsedLine } from './guesses'
+  import { guessKey, lineOf, readAgain, type UsedLine } from './guesses'
   import GuessLines from './GuessLines.svelte'
   import { lineSaves } from './lineSaves.svelte'
   import { type Fills, rateOf, savedKeysOf, unsavedLines } from './outcomes'
@@ -28,7 +28,7 @@
   import { fromAsk, linesOn, pageOf, toAsk, toCards, toFixing, toPage, toRefused } from './view'
 
   type Props = {
-    /** The lines the amount guessed: a day and currency once each. */
+    /** The lines the amount guessed as it opened: a day and currency once each. */
     lines: Guess[]
     /** The sure rates the figure used: a day and currency once, oldest first. */
     used: UsedLine[]
@@ -36,14 +36,15 @@
     anchor: HTMLElement
     /** Today, so a day of another year says its year. */
     today: string
-    /** The week's caught-up guesses: a line an undo took back empties, a redo fills it. */
-    guessed: ReadonlySet<string>
+    /** The week's caught-up guesses, by key: an undo empties a line, a redo fills it. */
+    guessed: ReadonlyMap<string, Guess>
     /** Closed, written or not; `back` when the cursor goes back to the tree. */
     onclose: (back: boolean) => void
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
   }
-  let { lines, used, anchor, today, guessed, onclose, forgetTyping }: Props = $props()
+  let { lines: opened, used, anchor, today, guessed, onclose, forgetTyping }: Props = $props()
+  const lines = $derived(readAgain(opened, guessed))
 
   const saves = lineSaves((line, rate) => window.haveFish.invoke('rate.write', rateOf(line, rate)))
   let saving = $state(false)

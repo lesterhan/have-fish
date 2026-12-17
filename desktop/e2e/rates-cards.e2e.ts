@@ -316,23 +316,6 @@ describe('the cards in a guessed figure’s popover', () => {
       .toEqual([cardText('JPY', today(), '0.0091'), cardText('JPY', daysAgo(7), '0.0091')])
   })
 
-  test('a typed rate marks its card, and the other day stays as it opened', async () => {
-    const page = await aYenWeekAndTheOneBefore()
-    const popover = await openFigure(page, 'change')
-    await expect.poll(async () => (await cardsIn(popover)).length).toBe(2)
-
-    await writeRate(popover, '0.0095', 'JPY', daysAgo(7))
-    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
-
-    await allRates(popover)
-    await expect
-      .poll(() => cardsIn(popover))
-      .toEqual([
-        { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0095' },
-        { key: `${today()}-JPY`, mark: 'missing', rate: null },
-      ])
-  })
-
   test('Use nearest marks the cards it fills, and leaves a missing one', async () => {
     const page = await aBorrowedWeek('0.0091', [today()])
     const popover = await openFigure(page, 'shown')
@@ -471,7 +454,7 @@ describe('a card’s page in a guessed figure’s popover', () => {
       .poll(() => cardsIn(popover))
       .toEqual([
         { key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0095' },
-        { key: `${today()}-JPY`, mark: 'missing', rate: null },
+        { key: `${today()}-JPY`, mark: 'borrowed', rate: '0.0095' },
       ])
     await expect.poll(() => focusedId(page)).toBe(`card-${daysAgo(7)}-JPY`)
   })

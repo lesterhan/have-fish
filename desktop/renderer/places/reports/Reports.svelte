@@ -8,7 +8,7 @@
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import FixRates from '../../rates/FixRates.svelte'
-  import { type FigureAt, type FigureRates, guessedKeysOf, ratesFor } from '../../rates/guesses'
+  import { type FigureAt, type FigureRates, guessesOf, ratesFor } from '../../rates/guesses'
   import UsedRates from '../../rates/UsedRates.svelte'
   import {
     lastAfter,
@@ -83,13 +83,13 @@
   const picked = $derived(rows.find((r) => r.key === selectedKey))
   const shown = $derived(spendsBehind(transactions, spent, picked))
 
-  /** The week's guesses, once the report has caught up: what an undo took back, a redo gives. */
-  let guessedNow = $state.raw<ReadonlySet<string>>(new Set())
+  /** The week's guesses by key, once the report has caught up: undo, redo, and a fix's reach. */
+  let guessedNow = $state.raw(guessesOf([]))
   /** Runs only the latest load's then, once caught up: an older load never sets the guesses. */
   const afterLoads = lastAfter(() => spending.caughtUp())
   $effect(() => {
     const bothWeeks = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
-    void afterLoads(() => (guessedNow = guessedKeysOf(bothWeeks)))
+    void afterLoads(() => (guessedNow = guessesOf(bothWeeks)))
   })
 
   // A row the tree no longer shows, as when the week moves: nothing is selected.

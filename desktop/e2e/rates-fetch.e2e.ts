@@ -571,13 +571,13 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
       ])
   })
 
-  test('a fetch’s missed day stays, and the day that came is an estimate', async () => {
+  test('a fetch’s missed day borrows the day that came, an estimate', async () => {
     const { popover } = await fetchedOverTwoDays({ JPY: { start: daysAgo(3) } })
 
     await expect
       .poll(() => cardsIn(popover))
       .toEqual([
-        { key: `${daysAgo(7)}-JPY`, mark: 'missing', rate: null },
+        { key: `${daysAgo(7)}-JPY`, mark: 'borrowed', rate: '0.0091' },
         { key: `${today()}-JPY`, mark: 'estimate', rate: '0.0091' },
       ])
   })
@@ -1346,7 +1346,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     expect(await nearestButton(popover).count()).toBe(0)
   })
 
-  test('a page’s Fetch asks its own day, and leaves the other day missing', async () => {
+  test('a page’s Fetch asks its own day, and the other day borrows it', async () => {
     const service = await aRateService()
     const page = await aYenWeekAndTheOneBefore(service.env)
     const popover = await openFigure(page, 'change')
@@ -1358,7 +1358,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect
       .poll(() => cardsIn(popover))
       .toEqual([
-        { key: `${daysAgo(7)}-JPY`, mark: 'missing', rate: null },
+        { key: `${daysAgo(7)}-JPY`, mark: 'borrowed', rate: '0.0091' },
         { key: `${today()}-JPY`, mark: 'estimate', rate: '0.0091' },
       ])
   })

@@ -51,9 +51,20 @@ export type Fixing = { lines: Guess[] }
 /** One day and currency a fetch asks for. */
 export type AskedDay = InputOf<'rate.fetch'>['days'][number]
 
-/** The keys of every guessed day and currency behind `spent`, each once. */
-export const guessedKeysOf = (spent: readonly ReportedSpend[]): Set<string> =>
-  new Set(guessesIn(spent, null).map(guessKey))
+/** Each guessed day and currency behind `spent`, by its key to its guess. */
+export const guessesOf = (spent: readonly ReportedSpend[]): Map<string, Guess> =>
+  new Map(guessesIn(spent, null).map((guess) => [guessKey(guess), guess]))
+
+/** The lines as they opened, but a fixed currency's others as the week now guesses them. */
+export function readAgain(opened: readonly Guess[], guessed: ReadonlyMap<string, Guess>): Guess[] {
+  const fixed = new Set(
+    opened.filter((line) => !guessed.has(guessKey(line))).map((line) => line.currency),
+  )
+  return opened.map((line) => {
+    const now = guessed.get(guessKey(line))
+    return fixed.has(line.currency) && now !== undefined ? now : line
+  })
+}
 
 /** A sure rate's line in the popover that lists the rates a figure used. */
 export type UsedLine = Used & { mark: 'cost' | 'mine' | 'estimate' }

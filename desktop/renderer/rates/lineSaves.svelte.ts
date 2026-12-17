@@ -109,7 +109,7 @@ export function lineSaves(write: (line: Guess, rate: string) => Promise<Wire<{ i
      * The week's caught-up guesses: a line an undo took back goes, and one a redo gives back
      * comes again. Returns the keys it took back.
      */
-    follow(guessed: ReadonlySet<string>): string[] {
+    follow(guessed: Pick<ReadonlySet<string>, 'has'>): string[] {
       const now = followGuessed({ outcomes, kept, rates }, guessed)
       outcomes = now.outcomes
       kept = now.kept

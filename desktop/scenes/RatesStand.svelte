@@ -85,7 +85,7 @@
       {used}
       {anchor}
       today={SCENE_TODAY}
-      guessed={new Set(lines.map(guessKey))}
+      guessed={new Map(lines.map((line) => [guessKey(line), line]))}
       onclose={() => {}}
       forgetTyping={() => {}}
     />
