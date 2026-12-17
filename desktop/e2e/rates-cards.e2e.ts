@@ -13,6 +13,7 @@ import {
   fetchThatAsks,
   focusedId,
   focusedLabel,
+  focusedText,
   goTo,
   launch,
   REPORT_TREE,
@@ -25,6 +26,7 @@ import {
   aBorrowedWeek,
   allRates,
   aTypedWeek,
+  aWeekOfTwoGuesses,
   aYenWeek,
   aYenWeekAndTheOneBefore,
   cardsIn,
@@ -436,13 +438,28 @@ describe('a card’s page in a guessed figure’s popover', () => {
     await expect.poll(() => dayField(popover, 'JPY', today()).count()).toBe(1)
   })
 
-  test('Enter on a page saves and stays', async () => {
+  test('Enter on a page saves, the cursor on Next →', async () => {
     const page = await aYenWeekAndTheOneBefore()
     const popover = await openFigure(page, 'change')
     await writeRate(popover, '0.0095', 'JPY', daysAgo(7))
 
     await expect.poll(() => savedUnder(popover).count()).toBe(1)
-    await expect.poll(() => focusedId(page)).toBe(`guess-${daysAgo(7)}-JPY`)
+    await expect.poll(() => focusedText(page)).toBe(copy.reports.cards.next)
+  })
+
+  test('Next → sits on ← All rates’ row, at the page’s right', async () => {
+    const { page } = await aWeekOfTwoGuesses()
+    const popover = await openFigure(page, 'change')
+    await writeRate(popover, '0.0091', 'JPY')
+    await expect.poll(() => focusedText(page)).toBe(copy.reports.cards.next)
+
+    const next = await boxOf(page, '[data-next]')
+    const back = await boxOf(page, '[data-back]')
+    const card = await boxOf(page, '[data-page]')
+
+    expect(Math.abs(next.y - back.y)).toBeLessThanOrEqual(2)
+    expect(next.x).toBeGreaterThan(back.x + back.width)
+    expect(next.x + next.width).toBeGreaterThan(card.x + card.width)
   })
 
   test('← All rates brings the cards back, the one left where it was', async () => {

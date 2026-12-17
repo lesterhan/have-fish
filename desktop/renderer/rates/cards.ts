@@ -26,6 +26,15 @@ export type Fixed = Pick<RateCard, 'mark' | 'rate'>
 export const isUncertain = (card: Pick<RateCard, 'mark'>): boolean =>
   card.mark === 'missing' || card.mark === 'borrowed'
 
+/** The next card still to fix after `key`'s, wrapping; null when `key`'s own still needs work. */
+export function nextToFix(cards: readonly RateCard[], key: string): string | null {
+  const at = cards.findIndex((card) => card.key === key)
+  const own = cards[at]
+  if (own === undefined || isUncertain(own)) return null
+  const after = [...cards.slice(at + 1), ...cards.slice(0, at)]
+  return after.find(isUncertain)?.key ?? null
+}
+
 /** A sure rate's card: its mark and rate, as the figure used it. */
 export const usedCard = (line: UsedLine): RateCard => ({ ...line, key: guessKey(line) })
 

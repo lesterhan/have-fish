@@ -15,7 +15,7 @@
   import Popover from '../parts/Popover.svelte'
   import CardFrom from './CardFrom.svelte'
   import CardList from './CardList.svelte'
-  import { cardsOf } from './cards'
+  import { cardsOf, nextToFix } from './cards'
   import CardWhy from './CardWhy.svelte'
   import { afterAllow, backToFetch, focusAsking, leavePage, showPage, typedIn } from './cursor'
   import { dismiss } from './dismiss'
@@ -24,6 +24,7 @@
   import GuessLines from './GuessLines.svelte'
   import { lineSaves } from './lineSaves.svelte'
   import { type Fills, rateOf, savedKeysOf, unsavedLines } from './outcomes'
+  import PageNav from './PageNav.svelte'
   import { rateCalls, type Send } from './rateCalls'
   import { fromAsk, linesOn, pageOf, toAsk, toCards, toFixing, toPage, toRefused } from './view'
 
@@ -87,7 +88,7 @@
     saves.fill(fills, (key) => typedIn(key) === '')
     saves.clearRefusals()
     await tick()
-    focusAsking(layer, pageOf(view), lines, savedKeys)
+    focusAsking(layer, pageOf(view), lines, savedKeys, true)
   }
 
   /** An undo took lines back: the cursor goes where it belongs, unless the dialog has it. */
@@ -183,11 +184,12 @@
         {@const line = lineOf(lines, key)}
         {@const sure = lineOf(used, key)}
         {@const card = cards.find((one) => one.key === key)}
-        <div class="back">
-          <Button id="rates-back" variant="quiet" onclick={() => show(null, key)} data-back>
-            {copy.reports.cards.back}
-          </Button>
-        </div>
+        <PageNav
+          next={line !== null && card !== undefined ? nextToFix(cards, key) : null}
+          fixed={savedKeys.has(key)}
+          onback={() => show(null, key)}
+          onnext={(to) => show(to, to)}
+        />
         {#if line !== null && card !== undefined}
           <CardWhy {card} {line} {today} />
         {:else if sure !== null}
@@ -275,11 +277,6 @@
   .foot > :global([data-nearest]) {
     grid-column: 2;
     grid-row: 1;
-  }
-
-  /* The quiet button's own padding puts its words on the box's edge below. */
-  .back {
-    padding: var(--space-2) 0 0;
   }
 
   /* Scrolls only when the room is short: a thin bar, and the last line fading out while more is

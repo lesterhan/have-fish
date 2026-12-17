@@ -1,10 +1,12 @@
 <script lang="ts">
   // The popover's guessed lines, each a GuessLine, only the open page's shown: what a fetch
   // missed, a refused save and what a call filled stay with their line while it is hidden.
+  import { tick } from 'svelte'
   import type { Guess, Missed } from '../../shared/commands'
   import { missedWords } from '../ledger/fetchRates'
   import { homeCurrency } from '../home.svelte'
   import { type CardMark, fixedAs, guessLabel, leadWords } from './cards'
+  import { focusOnward } from './cursor'
   import { missedOn, offerOf, offering } from './fills'
   import { guessKey } from './guesses'
   import GuessLine from './GuessLine.svelte'
@@ -53,6 +55,8 @@
     // Only while its field still has the cursor: Enter's save, not one a Tab or a click began.
     if (document.activeElement?.id !== `guess-${key}`) return
     forgetTyping()
+    await tick()
+    focusOnward(document.getElementById(`guess-${key}`))
   }
 </script>
 
