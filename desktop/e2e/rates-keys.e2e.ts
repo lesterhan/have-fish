@@ -225,7 +225,10 @@ describe('walking the rates popover from the keyboard', () => {
       .poll(() => popover.getByRole('alert').innerText())
       .toBe(copy.errors.codes.RATE_INVALID)
   })
+})
 
+// A packaged build always asks frankfurter.dev, whatever HAVE_FISH_RATES_URL says.
+describe.skipIf(process.env.E2E_APP)('walking the rates popover with a rate service', () => {
   test('Escape keeps a fetched rate in its field', async () => {
     const service = await aRateService()
     const page = await aYenWeek(service.env)
