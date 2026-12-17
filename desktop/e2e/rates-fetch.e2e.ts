@@ -633,6 +633,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await field.focus()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
     await expect.poll(() => popover.count()).toBe(0)
     await page.keyboard.press('Control+z')
 
@@ -874,6 +875,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     const { page, popover } = await missedAfterAllow({ EUR: { status: 500 } }, aYenAndEuroWeek)
     await openCard(popover, 'JPY', today())
     await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
 
     await expect
@@ -1326,6 +1328,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect
       .poll(() => popover.getByRole('alert').innerText())
       .toBe(copy.errors.codes.RATES_NOT_FETCHED)
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await expect.poll(() => popover.count()).toBe(0)
 

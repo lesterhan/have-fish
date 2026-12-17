@@ -1,6 +1,7 @@
 <script lang="ts">
   // The rates a converted figure used, read-only: its title and a card a day and currency, each
-  // opening a page that says where its rate came from. Escape or a click away shuts it.
+  // opening a page that says where its rate came from. Escape on a page goes back to the cards;
+  // on the cards, Escape or a click away shuts it.
   import { onMount } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
@@ -10,7 +11,7 @@
   import CardFrom from './CardFrom.svelte'
   import CardList from './CardList.svelte'
   import { usedCard } from './cards'
-  import { showPage } from './cursor'
+  import { focusAsking, leavePage, showPage } from './cursor'
   import { dismiss } from './dismiss'
   import { lineOf, type UsedLine } from './guesses'
 
@@ -35,10 +36,8 @@
     await showPage(layer, to, from, (key) => (page = key))
   }
 
-  // The cards take the cursor on the dialog, so Escape reaches it, until a card is chosen.
-  onMount(() => {
-    layer?.focus()
-  })
+  // The cursor on the first card, so the arrows and Escape start there.
+  onMount(() => focusAsking(layer, null, [], new Set()))
 </script>
 
 <div
@@ -48,7 +47,11 @@
   tabindex="-1"
   bind:this={layer}
   use:floating={anchor}
-  use:dismiss={{ waiting: () => false, onclose }}
+  use:dismiss={{
+    waiting: () => false,
+    onclose,
+    onback: () => leavePage(page, {}, (key) => void show(null, key)),
+  }}
 >
   <Popover glass>
     <div class="body" data-body use:moreUnder>

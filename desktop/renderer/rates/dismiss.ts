@@ -1,6 +1,7 @@
-// How the guessed rates' popover closes, as an action on its layer: Escape, the cursor leaving
-// it, or a click outside while a write waits. A disabled control's blur, while it waits, comes
-// with no focusout of the click after it, so that click is caught on the window.
+// How the guessed rates' popover closes, as an action on its layer: Escape on a page goes back
+// first, then Escape, the cursor leaving it, or a click outside while a write waits. A disabled
+// control's blur, while it waits, comes with no focusout of the click after it, so that click is
+// caught on the window.
 // A control hidden under the cursor, as a page's foot is once its line saves, closes nothing: the
 // cursor goes where the popover's onlost puts it.
 
@@ -9,6 +10,8 @@ export type Dismissing = {
   waiting: () => boolean
   onclose: (back: boolean) => void
   oncancel?: () => void
+  /** Escape on a page: back to its cards, true; false where there is no page to leave. */
+  onback?: () => boolean
   /** A control holding the cursor was hidden: the cursor goes where it belongs. */
   onlost?: () => void
 }
@@ -48,6 +51,7 @@ export function dismiss(layer: HTMLElement, how: Dismissing) {
 
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      if (!current.waiting() && current.onback?.() === true) return
       current.oncancel?.()
       current.onclose(true)
     }

@@ -8,6 +8,7 @@
   import Icon from '../parts/Icon.svelte'
   import CardFace from './CardFace.svelte'
   import { isUncertain, type RateCard } from './cards'
+  import { walkCards } from './cursor'
 
   type Props = {
     /** The cards, in the order they show. */
@@ -57,7 +58,12 @@
   <ul>
     {#each list as card (card.key)}
       <li data-card={card.key} data-mark={card.mark}>
-        <button type="button" id={`card-${card.key}`} onclick={() => onopen(card.key)}>
+        <button
+          type="button"
+          id={`card-${card.key}`}
+          onclick={() => onopen(card.key)}
+          onkeydown={walkCards}
+        >
           <CardFace {card} {today} />
         </button>
       </li>
@@ -71,7 +77,7 @@
     <section aria-labelledby={`cards-${section.id}`} data-section={section.id}>
       {#if section.folds}
         <details bind:open={certainOpen}>
-          <summary>
+          <summary onkeydown={walkCards}>
             <h3 id={`cards-${section.id}`}>{section.title}</h3>
             <span class="count">{section.count}</span>
             <Icon name="chevron-down" />

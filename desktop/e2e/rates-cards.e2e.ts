@@ -153,15 +153,18 @@ describe('opening the rates a converted figure used', () => {
     await expect.poll(() => focusedId(page)).toBe(`card-${today()}-JPY`)
   })
 
-  test('Escape on a sure page closes the popover', async () => {
+  test('Escape on a sure page goes back to its card, the popover open', async () => {
     const { page } = await aTypedWeek()
     const popover = await openUsed(page, 'shown')
     await openSure(popover)
 
     await page.keyboard.press('Escape')
 
-    await expect.poll(() => popover.count()).toBe(0)
-    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.cards.back }).count())
+      .toBe(0)
+    await expect.poll(() => popover.count()).toBe(1)
+    await expect.poll(() => focusedId(page)).toBe(`card-${today()}-JPY`)
   })
 
   /** A home whose ledger has a yen and a euro spend on each of seven days, each rate typed. */

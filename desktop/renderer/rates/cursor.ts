@@ -3,8 +3,9 @@
 
 import { tick } from 'svelte'
 import type { Guess } from '../../shared/commands'
+import { movedTo, uniformOf } from '../parts/listbox'
 import { guessKey } from './guesses'
-import { unsavedLines } from './outcomes'
+import { type LineOutcome, unsavedLines } from './outcomes'
 
 /** What a line's field holds, as typed; '' when it holds nothing or isn't drawn. */
 export function typedIn(key: string): string {
@@ -29,7 +30,38 @@ function focusPage(dialog: HTMLElement | undefined, key: string): void {
 /** The cursor on the card of `key`, or on the first card in `dialog` when `key` is null. */
 function focusCard(dialog: HTMLElement | undefined, key: string | null): void {
   const at = key === null ? '[data-card] button' : `[data-card="${key}"] button`
-  dialog?.querySelector<HTMLElement>(at)?.focus()
+  const focus = dialog?.querySelector<HTMLElement>(at) ?? dialog
+  focus?.focus()
+}
+
+/** The arrows on the cards: the cursor to the next or previous stop; an end stays. */
+export function walkCards(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  const at = event.currentTarget
+  if (!(at instanceof HTMLElement)) return
+  const dialog = at.closest('[role="dialog"]')
+  if (!(dialog instanceof HTMLElement)) return
+  const stops = [
+    ...dialog.querySelectorAll<HTMLElement>('[data-card] button, [data-section] summary'),
+  ].filter((stop) => !stop.matches('details:not([open]) [data-card] button'))
+  const to = movedTo(uniformOf(stops.length, 1), stops.indexOf(at), event.key, 0)
+  event.preventDefault()
+  if (to !== undefined) stops[to]?.focus()
+}
+
+/** Back from a page: a rate typed there and not saved is dropped first, then `back` moves on. */
+export function leavePage(
+  page: string | null,
+  outcomes: Readonly<Record<string, LineOutcome>>,
+  back: (key: string) => void,
+): boolean {
+  if (page === null) return false
+  if (outcomes[page] === undefined) {
+    const input = document.getElementById(`guess-${page}`)
+    if (input instanceof HTMLInputElement) input.value = ''
+  }
+  back(page)
+  return true
 }
 
 /** The cursor on the open page's field or ← All rates; on the cards, the first asking, or the first. */
