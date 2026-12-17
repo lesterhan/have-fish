@@ -6,19 +6,20 @@
   type Props = {
     /** The key of the next card still to fix, or null when there is none. */
     next: string | null
-    /** Whether the page's own line is saved. */
-    fixed: boolean
+    /** How many times an undo emptied the page's line. */
+    undone: number
     /** Back to every card. */
     onback: () => void
     /** To the page of the next card to fix. */
     onnext: (key: string) => void
   }
-  let { next, fixed, onback, onnext }: Props = $props()
+  let { next, undone, onback, onnext }: Props = $props()
 </script>
 
 <div class="nav">
-  {#key fixed}
-    <!-- Drawn again as the fix comes or goes, so an undo with it focused drops the cursor. -->
+  {#key undone}
+    <!-- Drawn again only as an undo takes the fix back, so the cursor on it goes to the
+         field; a save leaves it drawn, so Shift+Tab or a click onto it keeps the cursor. -->
     <Button id="rates-back" variant="quiet" onclick={onback} data-back>
       {copy.reports.cards.back}
     </Button>
