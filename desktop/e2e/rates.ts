@@ -71,6 +71,10 @@ export const nearestButton = (popover: Locator) =>
 export const nextButton = (popover: Locator) =>
   popover.getByRole('button', { name: copy.reports.cards.next, exact: true })
 
+/** The key of the page a card's popover shows, or null on its cards. */
+export const pageKey = (popover: Locator) =>
+  popover.locator('[data-page]').getAttribute('data-page')
+
 /** A rate typed and Enter, in the field shown or `currency`'s on `on`, its page opened if none. */
 export async function writeRate(popover: Locator, rate: string, currency?: string, on?: string) {
   if ((await popover.getByRole('textbox').count()) === 0) await openCard(popover, currency, on)

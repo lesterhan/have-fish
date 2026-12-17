@@ -27,6 +27,7 @@ import {
   openFigure,
   openSure,
   openUsed,
+  pageKey,
   rateField,
   savedUnder,
   selectUnsorted,
@@ -266,9 +267,7 @@ describe('going to the next rate after a fix', () => {
 
     await page.keyboard.press('Enter')
 
-    await expect
-      .poll(() => popover.locator('[data-page]').getAttribute('data-page'))
-      .toBe(`${today()}-EUR`)
+    await expect.poll(() => pageKey(popover)).toBe(`${today()}-EUR`)
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.guesses.page.enter.name)
   })
 
@@ -281,18 +280,14 @@ describe('going to the next rate after a fix', () => {
 
     await page.keyboard.press('Enter')
 
-    await expect
-      .poll(() => popover.locator('[data-page]').getAttribute('data-page'))
-      .toBe(`${daysAgo(7)}-JPY`)
+    await expect.poll(() => pageKey(popover)).toBe(`${daysAgo(7)}-JPY`)
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.guesses.page.enter.name)
   })
 
   test('the last fix leaves no Next → and the cursor on ← All rates', async () => {
     const { page, popover } = await jpyFixed()
     await page.keyboard.press('Enter')
-    await expect
-      .poll(() => popover.locator('[data-page]').getAttribute('data-page'))
-      .toBe(`${today()}-EUR`)
+    await expect.poll(() => pageKey(popover)).toBe(`${today()}-EUR`)
     await page.keyboard.press('Enter')
 
     await writeRate(popover, '1.5', 'EUR')
@@ -366,6 +361,23 @@ describe('going to the next rate after a fix', () => {
     await expect.poll(() => focusedId(page)).toBe(`guess-${daysAgo(7)}-JPY`)
   })
 
+  test('undoing the last fix puts the cursor in the field from ← All rates', async () => {
+    const { page, popover } = await openTwo()
+    await writeRate(popover, '0.0091', 'JPY')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => pageKey(popover)).toBe(`${today()}-EUR`)
+    await page.keyboard.press('Enter')
+    await writeRate(popover, '1.5', 'EUR')
+    await expect.poll(() => focusedId(page)).toBe('rates-back')
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => savedUnder(popover, 'EUR').count()).toBe(0)
+    await expect.poll(() => rateField(popover, 'EUR').inputValue()).toBe('')
+    await expect.poll(() => nextButton(popover).count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-EUR`)
+  })
+
   test('Escape on Next → goes back to the cards, the cursor on the card left', async () => {
     const { page, popover } = await jpyFixed()
 
@@ -387,9 +399,7 @@ describe('going to the next rate after a fix', () => {
 
     await expect.poll(() => focusedText(page)).toBe(copy.reports.cards.next)
     await page.keyboard.press('Enter')
-    await expect
-      .poll(() => popover.locator('[data-page]').getAttribute('data-page'))
-      .toBe(`${today()}-EUR`)
+    await expect.poll(() => pageKey(popover)).toBe(`${today()}-EUR`)
   })
 })
 

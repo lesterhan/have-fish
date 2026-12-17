@@ -186,6 +186,7 @@
         {@const card = cards.find((one) => one.key === key)}
         <PageNav
           next={line !== null && card !== undefined ? nextToFix(cards, key) : null}
+          fixed={savedKeys.has(key)}
           onback={() => show(null, key)}
           onnext={(to) => show(to, to)}
         />

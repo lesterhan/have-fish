@@ -41,6 +41,7 @@ import {
   flip,
   footButtons,
   nearestButton,
+  nextButton,
   openCard,
   openFigure,
   openSure,
@@ -1400,6 +1401,21 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect
       .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
       .toBe(1)
+  })
+
+  test('a page’s Fetch that misses its day keeps the cursor in its field', async () => {
+    const service = await aRateService('0.0091', 200, { JPY: { end: '2022-02-28' } })
+    const page = await aYenWeek(service.env)
+    const popover = await openFigure(page, 'shown')
+    await openCard(popover)
+
+    await allowOnce(popover)
+
+    await expect
+      .poll(() => popover.getByRole('button', { name: copy.reports.fetch.use }).count())
+      .toBe(1)
+    await expect.poll(() => nextButton(popover).count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe(`guess-${today()}-JPY`)
   })
 
   test('after a page’s miss, the overview’s Fetch asks both days not saved', async () => {
