@@ -13,10 +13,35 @@ export const reports = {
     /** A line for money I didn't buy: its day is the day the money came. */
     came: (currency: string, home: string, day: string) =>
       `Rate of 1 ${currency} in ${home}, on ${day}, the day this ${currency} came:`,
-    /** In the field until a rate is typed: the rate the amount used, or that there is none. */
-    borrowed: (rate: string, from: string) => `${rate} (borrowed from ${from})`,
-    missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}`,
+    /** A missing card's page, under its title: that there is no rate at all. */
+    missing: (currency: string, home: string) => `Ledger has no rates for ${currency} → ${home}.`,
     nearest: 'Use nearest rates',
+    /** The same, on a card's page: the borrowed rate it uses, saved as its day's own. */
+    keep: 'Keep this rate',
+    /** A card's page: its title by its mark, why a borrowed one borrows, and from when. */
+    page: {
+      title: {
+        missing: 'Missing rate',
+        borrowed: 'Borrowed rate',
+        mine: 'Your own rate',
+        estimate: 'Fetched rate',
+        cost: 'Rate you paid',
+      },
+      noRate: (currency: string, home: string, day: string) =>
+        `Ledger has no ${currency} → ${home} rate for ${day}.`,
+      /** A missing card's page: what to do, around its caution chip, `?`, which asks for the
+          rate in its place, and the chip's name. */
+      enter: { before: 'Enter a rate', after: ', or fetch one.', chip: '?', name: 'Enter a rate' },
+      /** Once its line is fixed: what the day lacked, and the rate's lead, now its own. */
+      had: (currency: string, home: string, day: string) =>
+        `Ledger had no ${currency} → ${home} rate for ${day}.`,
+      yours: (day: string) => `Your rate for ${day}:`,
+      rateFor: (day: string) => `Rate for ${day}:`,
+      /** Before the caution chip: whose rate the figure uses now. */
+      using: (from: string) => `Using ${from}'s rate:`,
+      /** The caution chip's name: the borrowed rate, which opens the field to type one. */
+      fix: (rate: string) => `${rate}, enter your own rate`,
+    },
     /** Under a line's field once its rate is saved, in place of what was typed means. */
     saved: 'Saved ✓',
     /** Under a line's field once a fetch filled it with its own day's rate. */
@@ -31,12 +56,12 @@ export const reports = {
   /** A sure rate's words: the popover's label, and where each came from. */
   used: {
     label: 'The rates this amount used',
-    mine: 'I typed it',
+    mine: 'You typed it',
     estimate: 'Fetched',
     /** Where a rate from what I paid came from. */
-    cost: (currency: string) => `What my ${currency} cost me`,
+    cost: (currency: string) => `What your ${currency} cost you`,
     /** On a cost card's page: where the arrivals behind what I paid are listed. */
-    costsIn: (currency: string) => `See what my ${currency} cost me in Accounts → Currencies.`,
+    costsIn: (currency: string) => `See what your ${currency} cost you in Accounts → Currencies.`,
   },
   /** The cards of a figure's rates popover: its title, and how each card's rate stands. */
   cards: {
@@ -123,7 +148,10 @@ export const reports = {
     /** What went to a category itself, beside the ones under it. */
     own: (name: string) => `Just ${name}`,
     /** What a figure's tooltip says: a guess's rates are missing, a sure one's are there. */
-    look: { guessed: 'Currency rates missing', converted: 'See currency rates' },
+    look: {
+      guessed: 'Currency rates missing',
+      converted: 'See currency rates',
+    },
   },
   spends: {
     label: 'Its spends',

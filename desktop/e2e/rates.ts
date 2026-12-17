@@ -61,9 +61,11 @@ export const rateField = (popover: Locator, currency?: string): Locator =>
     ? popover.getByRole('textbox')
     : popover.getByRole('textbox', { name: asking(currency) })
 
-/** The button that writes every borrowed line at the figures the popover showed. */
+/** The button that writes the borrowed lines at the figures shown: all of them, or a page's own. */
 export const nearestButton = (popover: Locator) =>
-  popover.getByRole('button', { name: copy.reports.guesses.nearest })
+  popover.getByRole('button', {
+    name: new RegExp(`^(${copy.reports.guesses.nearest}|${copy.reports.guesses.keep})$`),
+  })
 
 /** A rate typed and Enter, in the field shown or `currency`'s on `on`, its page opened if none. */
 export async function writeRate(popover: Locator, rate: string, currency?: string, on?: string) {
@@ -76,8 +78,11 @@ export async function writeRate(popover: Locator, rate: string, currency?: strin
   await field.press('Enter')
 }
 
-/** The popover's fields' labels, in order, the hidden ones too. */
-export const labelsOf = (popover: Locator) => popover.locator('label').allInnerTexts()
+/** The popover's fields' names, in order: each line whose chip has opened to its input. */
+export const labelsOf = (popover: Locator) =>
+  popover
+    .getByRole('textbox')
+    .evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''))
 
 /** The note under a line's field that says it was saved: one, or none. */
 export const savedUnder = (popover: Locator, currency?: string): Locator => {
@@ -157,6 +162,9 @@ const cardButton = (currency?: string, on?: string) =>
 /** A card's button clicked, by its currency and day, and its page's one field shown. */
 export async function openCard(popover: Locator, currency?: string, on?: string): Promise<void> {
   await popover.locator(cardButton(currency, on)).click()
+  // A borrowed card's page asks for its rate behind a caution chip: pressing it shows the field.
+  const chip = popover.locator('li:not([hidden]) [data-fix] button')
+  if ((await chip.count()) > 0) await chip.click()
   await expect.poll(() => popover.getByRole('textbox').count()).toBe(1)
 }
 
@@ -166,7 +174,7 @@ export async function openSure(popover: Locator, currency?: string, on?: string)
   const folded = popover.locator('[data-section=certain] details:not([open]) > summary')
   if ((await folded.count()) > 0) await folded.click()
   await popover.locator(cardButton(currency, on)).click()
-  await expect.poll(() => popover.locator('[data-from]').count()).toBe(1)
+  await expect.poll(() => popover.locator('[data-kind]').count()).toBe(1)
 }
 
 /** Back from a card's page to the cards. */

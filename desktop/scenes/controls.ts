@@ -6,7 +6,7 @@ import { DENSITIES, type Density } from '../shared/density'
 import { deriveTokens } from '../shared/theme/derive'
 import type { Theme } from '../shared/theme/theme'
 import type { Lab } from './lab'
-import { SCENES, type Scene, sceneNamed } from './scenes'
+import { SCENES, type Scene, SHEETS, sceneNamed, sheetNamed } from './scenes'
 
 export const WIDTHS = ['full', 'narrow', 'minimum'] as const
 export type Width = (typeof WIDTHS)[number]
@@ -24,8 +24,20 @@ export type Control = {
   [K in keyof Bench]: { key: K; label: string; choices: readonly Choice<Bench[K]>[] }
 }[keyof Bench]
 
-/** One frame of the bench: its page, the theme painted on it, and its width (null for a share). */
-export type Frame = { src: string; theme: Theme; width: number | null }
+/**
+ * One frame of the bench: its page, the theme painted on it, its width (null for a share), its
+ * height (null for the shelf's), and what it says over it on a sheet (null for a lone scene).
+ */
+export type Frame = {
+  src: string
+  theme: Theme
+  width: number | null
+  height: number | null
+  caption: string | null
+}
+
+/** A sheet's frame at the Full width: room for a popover stand and the rows it hangs over. */
+export const SHEET_FRAME = { width: 480, height: 600 } as const
 
 /** DESIGN.md's row and base type, for the labels; the frame's own come from tokens.css. */
 export const DENSITY_STEPS: Record<Density, { row: number; type: number }> = {
@@ -49,7 +61,7 @@ export const CONTROLS: readonly Control[] = [
   {
     key: 'scene',
     label: 'Scene',
-    choices: SCENES.map((scene) => ({ value: scene.name, label: scene.name })),
+    choices: [...SHEETS, ...SCENES].map((one) => ({ value: one.name, label: one.name })),
   },
   {
     key: 'density',
@@ -79,7 +91,8 @@ export const CONTROLS: readonly Control[] = [
 /** The bench an address names, each field read alone: one it can't read is its default. */
 export function benchOf(search: string): Bench {
   const asked = new URLSearchParams(search)
-  const scene = sceneNamed(asked.get('scene')) ?? defaultScene()
+  const name = asked.get('scene')
+  const scene = sheetNamed(name) ?? sceneNamed(name) ?? defaultScene()
   return {
     scene: scene.name,
     density: densityFor(scene, asked.get('density')) ?? 'regular',
@@ -129,15 +142,24 @@ export function remOf(query: string): number {
   return Number.parseFloat(rem)
 }
 
-/** The frames the bench shows, in the lab's themes: light then dark for both. */
+/**
+ * The frames the bench shows, in the lab's themes: light then dark for both. A sheet frames each
+ * of its scenes so, captioned, at its own size unless the bar names a width.
+ */
 export function framesOf(bench: Bench, lab: Lab): Frame[] {
-  const { scene, density } = bench
+  const { density } = bench
   const schemes = bench.shown === 'both' ? (['light', 'dark'] as const) : [bench.shown]
-  return schemes.map((scheme) => ({
-    src: `./?${new URLSearchParams({ scene, density })}`,
-    theme: lab[scheme],
-    width: widthOf(bench.width),
-  }))
+  const sheet = sheetNamed(bench.scene)
+  const scenes = sheet === null ? [bench.scene] : sheet.scenes
+  return scenes.flatMap((scene) =>
+    schemes.map((scheme) => ({
+      src: `./?${new URLSearchParams({ scene, density })}`,
+      theme: lab[scheme],
+      width: widthOf(bench.width) ?? (sheet === null ? null : SHEET_FRAME.width),
+      height: sheet === null ? null : SHEET_FRAME.height,
+      caption: sheet === null ? null : `${scene} · ${scheme}`,
+    })),
+  )
 }
 
 /** What a frame's root is painted with: every colour token, and the scheme controls follow. */
@@ -151,6 +173,9 @@ export function noteOf(bench: Bench): string | null {
 }
 
 /** The density a scene opens at: the one asked for, else the scene's own. */
-export function densityFor(scene: Scene, asked: string | null): Density | undefined {
+export function densityFor(
+  scene: Pick<Scene, 'density'>,
+  asked: string | null,
+): Density | undefined {
   return DENSITIES.find((d) => d === asked) ?? scene.density
 }

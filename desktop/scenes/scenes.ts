@@ -60,6 +60,9 @@ export const COMPOSER = 'form[aria-label="Write down a spend"]'
 /** The rates popover, as a step's selector finds it. */
 const LAYER = '[role=dialog][aria-label="The rates this amount guessed"]'
 
+/** A borrowed card's page: its caution chip, which shows the field to type a rate in. */
+const FIX = `${LAYER} [data-fix] button`
+
 /** Fetch rates with lookup on: the foot's Fetch that fetches at once, before the nearest rates. */
 const FETCH = `${LAYER} .foot > button:first-child:not([data-asks])`
 
@@ -232,6 +235,41 @@ export const SCENES: readonly Scene[] = [
     steps: [{ click: FETCH }],
   },
   {
+    name: 'reports/rates-borrowed',
+    about: "A borrowed card's page: the rate it took from another day, and its field",
+    fixture: 'empty',
+    stand: 'rates',
+    steps: [{ click: `${LAYER} [data-card="2026-10-23-EUR"] button` }],
+  },
+  {
+    name: 'reports/rates-missing',
+    about: "A missing card's page: no rate on or before its day, and its field",
+    fixture: 'empty',
+    stand: 'rates',
+    steps: [{ click: `${LAYER} [data-card="2026-10-25-NTD"] button` }],
+  },
+  {
+    name: 'reports/rates-fetched',
+    about: "A fetched card's page, on a sure figure: where its rate came from",
+    fixture: 'empty',
+    stand: 'rates-sure',
+    steps: [{ click: '[role=dialog] [data-card="2026-10-20-EUR"] button' }],
+  },
+  {
+    name: 'reports/rates-typed',
+    about: "A typed card's page, on a sure figure: the rate I wrote",
+    fixture: 'empty',
+    stand: 'rates-sure',
+    steps: [{ click: '[role=dialog] [data-card="2026-10-21-EUR"] button' }],
+  },
+  {
+    name: 'reports/rates-cost',
+    about: "A cost card's page, on a sure figure: what the currency cost me, and where to see it",
+    fixture: 'empty',
+    stand: 'rates-sure',
+    steps: [{ click: '[role=dialog] [data-card="2026-10-22-MXN"] button' }],
+  },
+  {
     name: 'reports/rates-not-fetched',
     about: "A fetch that missed every day: a card's page saying not fetched",
     fixture: 'empty',
@@ -271,6 +309,7 @@ export const SCENES: readonly Scene[] = [
     rates: { typed: 'invalid' },
     steps: [
       { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
+      { click: FIX },
       { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: 'abc' },
       { key: 'Enter' },
     ],
@@ -283,6 +322,7 @@ export const SCENES: readonly Scene[] = [
     rates: { typed: 'saved' },
     steps: [
       { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
+      { click: FIX },
       { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' },
       { key: 'Enter' },
     ],
@@ -295,10 +335,12 @@ export const SCENES: readonly Scene[] = [
     rates: { typed: 'saved' },
     steps: [
       { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
+      { click: FIX },
       { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' },
       { key: 'Enter' },
       { click: `${LAYER} [data-back]` },
       { click: `${LAYER} [data-card="2026-10-25-NTD"] button` },
+      { click: `${LAYER} [data-line="2026-10-25-NTD"] [data-fix] button` },
       { fill: `${LAYER} [data-line="2026-10-25-NTD"] input`, text: '0.0432' },
       { key: 'Enter' },
       { click: `${LAYER} [data-back]` },
@@ -317,4 +359,53 @@ export function scenesByPlace(): { place: Place; scenes: Scene[] }[] {
 /** The scene called `name`; null for none, or for one that isn't. */
 export function sceneNamed(name: string | null): Scene | null {
   return SCENES.find((scene) => scene.name === name) ?? null
+}
+
+/** Scenes the design bench frames side by side, for a part whose states are many scenes. */
+export type Sheet = {
+  name: string
+  about: string
+  scenes: readonly string[]
+  /** None: a sheet keeps the density the bench has. */
+  density?: never
+}
+
+/** The bench's sheets, listed before the scenes in its Scene control. Shots and e2e never see them. */
+export const SHEETS: readonly Sheet[] = [
+  {
+    name: 'sheet/rates-popover',
+    about: 'The rates popover: its cards, the ask, a fetch, and Done',
+    scenes: [
+      'reports/rates-popover',
+      'reports/rates-many',
+      'reports/rates-sure',
+      'reports/rates-asking',
+      'reports/rates-on',
+      'reports/rates-waiting',
+      'reports/rates-refused',
+      'reports/rates-done',
+    ],
+  },
+  {
+    name: 'sheet/rates-pages',
+    about: "A rate's own page, for each way it stands",
+    scenes: [
+      'reports/rates-borrowed',
+      'reports/rates-missing',
+      'reports/rates-fetched',
+      'reports/rates-typed',
+      'reports/rates-cost',
+      'reports/rates-not-fetched',
+      'reports/rates-unreadable',
+      'reports/rates-none',
+      'reports/rates-offer',
+      'reports/rates-typed-refused',
+      'reports/rates-saved',
+    ],
+  },
+]
+
+/** The sheet called `name`; null for none. */
+export function sheetNamed(name: string | null): Sheet | null {
+  return SHEETS.find((sheet) => sheet.name === name) ?? null
 }

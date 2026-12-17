@@ -4,12 +4,13 @@
   import type { Guess, Missed } from '../../shared/commands'
   import { missedWords } from '../ledger/fetchRates'
   import { homeCurrency } from '../home.svelte'
-  import { guessWords } from './cards'
+  import { type CardMark, fixedAs, guessLabel, leadWords } from './cards'
   import { missedOn, offerOf, offering } from './fills'
   import { guessKey } from './guesses'
   import GuessLine from './GuessLine.svelte'
   import type { LineSaves } from './lineSaves.svelte'
-  import { filledRate, noteOf, refusalOf } from './outcomes'
+  import { filledRate, type LineOutcome, noteOf, refusalOf } from './outcomes'
+  import { fixingOf, showingOf, type View } from './view'
 
   type Props = {
     /** The guessed lines, in order: each held, and shown only on its page. */
@@ -24,14 +25,24 @@
     saves: LineSaves
     /** A call of the popover's waits: Use it waits with it. */
     busy: boolean
-    /** The key of the line whose page is open; null when no line shows, the overview or the ask. */
-    showing: string | null
+    /** The popover's view: the page whose line shows, and whether its chip opened its field. */
+    view: View
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
+    /** The page's caution chip pressed: its line's input shows. */
+    onfix: () => void
     /** Use it under a line: the older rate's days, for the popover to fetch. */
     onuse: (line: Guess, missed: readonly Missed[]) => void
   }
-  let { lines, saved, left, today, saves, busy, showing, forgetTyping, onuse }: Props = $props()
+  let { lines, saved, left, today, saves, busy, view, forgetTyping, onfix, onuse }: Props =
+    $props()
+
+  const showing = $derived(showingOf(view))
+  const fixing = $derived(fixingOf(view))
+
+  /** A line's card's mark: fixed here as its outcome says, else missing or borrowed. */
+  const markOf = (line: Guess, outcome: LineOutcome | undefined): CardMark =>
+    fixedAs(outcome, undefined)?.mark ?? (line.from === null ? 'missing' : 'borrowed')
 
   /** A line's rate saved; while its field has the cursor, Undo then takes back the save. */
   async function saveLine(line: Guess, rate: string): Promise<void> {
@@ -52,22 +63,28 @@
       {@const key = guessKey(line)}
       {@const missed = missedOn(line, left)}
       {@const words = missed.length === 0 ? null : missedWords(missed, today)}
-      {@const field = guessWords(line, homeCurrency.code, today)}
+      {@const label = guessLabel(line, homeCurrency.code, today)}
       {@const savedLine = saved.has(key)}
+      {@const outcome = saves.outcomes[key]}
+      <!-- A line's input waits for its chip, unless something already stands in it. -->
+      {@const open = fixing === key || outcome !== undefined || savedLine}
       <li data-line={key} hidden={showing !== key}>
         <!-- A saved or filled line has no reason and no Use it; an older rate is a note. -->
         <GuessLine
           {key}
-          {field}
+          {label}
+          lead={{ ...leadWords(line, markOf(line, outcome), today), open, onfix }}
           error={savedLine
             ? null
             : (refusalOf(saves.outcomes[key]) ?? (offering(missed) ? null : words))}
           note={savedLine ? noteOf(saves.outcomes[key]) : offering(missed) ? words : null}
-          filledWith={filledRate(saves.outcomes[key])}
-          emptied={saves.emptied[key] ?? 0}
+          typing={{
+            filledWith: filledRate(outcome),
+            emptied: saves.emptied[key] ?? 0,
+            onsave: (rate) => saveLine(line, rate),
+            onedit: () => saves.edit(key),
+          }}
           {busy}
-          onsave={(rate) => saveLine(line, rate)}
-          onedit={() => saves.edit(key)}
           onuse={savedLine || offerOf(missed).length === 0 ? null : () => onuse(line, missed)}
         />
       </li>

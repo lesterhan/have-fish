@@ -6,28 +6,19 @@ import {
   cardsOf,
   cardWords,
   type Fixed,
-  guessWords,
+  guessLabel,
+  headWords,
+  leadWords,
   type RateCard,
-  usedWords,
+  usedLabel,
 } from './cards'
 import { guessKey } from './guesses'
 import type { LineOutcome } from './outcomes'
 
-describe('usedWords', () => {
-  const line = (mark: 'cost' | 'mine' | 'estimate') => ({
-    date: '2026-11-05',
-    currency: 'JPY',
-    rate: '0.0091',
-    mark,
-  })
-
-  test('a line says what its rate is, and where it came from', () => {
-    expect(usedWords(line('cost'), 'CAD', '2026-11-25')).toEqual({
-      label: 'Rate of 1 JPY in CAD, on Thu 5 Nov:',
-      from: 'What my JPY cost me',
-    })
-    expect(usedWords(line('mine'), 'CAD', '2026-11-25').from).toBe('I typed it')
-    expect(usedWords(line('estimate'), 'CAD', '2026-11-25').from).toBe('Fetched')
+describe('usedLabel', () => {
+  test('a sure line says what one of it is in home, on its day', () => {
+    const line = { date: '2026-11-05', currency: 'JPY', rate: '0.0091', mark: 'cost' as const }
+    expect(usedLabel(line, 'CAD', '2026-11-25')).toBe('Rate of 1 JPY in CAD, on Thu 5 Nov:')
   })
 })
 
@@ -214,14 +205,82 @@ describe('cardWords', () => {
     expect(marks.map((mark) => cardWords(card(mark)))).toEqual([
       { icon: 'question-mark', says: 'No rate' },
       { icon: 'arrows-left-right', says: 'Borrowed' },
-      { icon: 'receipt', says: 'What my EUR cost me' },
-      { icon: 'pencil', says: 'I typed it' },
+      { icon: 'receipt', says: 'What your EUR cost you' },
+      { icon: 'pencil', says: 'You typed it' },
       { icon: 'world', says: 'Fetched' },
     ])
   })
 })
 
-describe('guessWords: the label', () => {
+describe("headWords: a guessed card's page, its head", () => {
+  const borrowed: Guess = {
+    date: '2026-10-23',
+    currency: 'EUR',
+    from: { date: '2026-10-22', rate: '1.5012' },
+  }
+  const missing: Guess = { date: '2026-10-25', currency: 'NTD', from: null }
+
+  test('a borrowed card says its day has no rate', () => {
+    expect(headWords(borrowed, 'borrowed', 'CAD', '2026-11-25')).toEqual({
+      title: 'Borrowed rate',
+      why: 'Ledger has no EUR → CAD rate for Fri 23 Oct.',
+    })
+  })
+
+  test('a missing card says the ledger has no rates for its currency', () => {
+    expect(headWords(missing, 'missing', 'CAD', '2026-11-25')).toEqual({
+      title: 'Missing rate',
+      why: 'Ledger has no rates for NTD → CAD.',
+    })
+  })
+
+  test('a card fixed here takes its new kind, and says what its day lacked', () => {
+    expect(headWords(borrowed, 'mine', 'CAD', '2026-11-25')).toEqual({
+      title: 'Your own rate',
+      why: 'Ledger had no EUR → CAD rate for Fri 23 Oct.',
+    })
+    expect(headWords(missing, 'estimate', 'CAD', '2026-11-25').title).toBe('Fetched rate')
+  })
+})
+
+describe("leadWords: a line's sentence on its page", () => {
+  test('a borrowed line says whose rate it uses, its chip the rate', () => {
+    const guess: Guess = {
+      date: '2026-10-23',
+      currency: 'EUR',
+      from: { date: '2026-10-22', rate: '1.5012' },
+    }
+    expect(leadWords(guess, 'borrowed', '2026-11-25')).toEqual({
+      before: "Using Thu 22 Oct's rate:",
+      after: '',
+      chip: '1.5012',
+      name: '1.5012, enter your own rate',
+      hint: '1.5012',
+    })
+  })
+
+  test('a missing line asks for a rate, or a fetch, its chip a question', () => {
+    expect(
+      leadWords({ date: '2026-10-25', currency: 'NTD', from: null }, 'missing', '2026-11-25'),
+    ).toEqual({
+      before: 'Enter a rate',
+      after: ', or fetch one.',
+      chip: '?',
+      name: 'Enter a rate',
+    })
+  })
+
+  test('a line fixed here says whose rate its day now has, and nothing after', () => {
+    const guess: Guess = { date: '2026-10-23', currency: 'EUR', from: null }
+    expect(leadWords(guess, 'mine', '2026-11-25')).toMatchObject({
+      before: 'Your rate for Fri 23 Oct:',
+      after: '',
+    })
+    expect(leadWords(guess, 'estimate', '2026-11-25').before).toBe('Rate for Fri 23 Oct:')
+  })
+})
+
+describe('guessLabel', () => {
   test('a borrowed line says what its field takes, on its day', () => {
     const guess = {
       date: '2026-11-05',
@@ -229,13 +288,13 @@ describe('guessWords: the label', () => {
       from: { date: '2026-11-02', rate: '1.71' },
     }
 
-    expect(guessWords(guess, 'CAD', '2026-11-25').label).toBe('Rate of 1 GBP in CAD, on Thu 5 Nov:')
+    expect(guessLabel(guess, 'CAD', '2026-11-25')).toBe('Rate of 1 GBP in CAD, on Thu 5 Nov:')
   })
 
   test('a missing currency names the day its rate is written for', () => {
     const guess = { date: '2026-11-05', currency: 'JPY', from: null }
 
-    expect(guessWords(guess, 'CAD', '2026-11-25').label).toBe('Rate of 1 JPY in CAD, on Thu 5 Nov:')
+    expect(guessLabel(guess, 'CAD', '2026-11-25')).toBe('Rate of 1 JPY in CAD, on Thu 5 Nov:')
   })
 
   test('a day of another year says its year', () => {
@@ -245,48 +304,14 @@ describe('guessWords: the label', () => {
       from: { date: '2025-12-26', rate: '0.0091' },
     }
 
-    expect(guessWords(guess, 'CAD', '2026-01-02').label).toBe(
-      'Rate of 1 JPY in CAD, on Mon 29 Dec 2025:',
-    )
+    expect(guessLabel(guess, 'CAD', '2026-01-02')).toBe('Rate of 1 JPY in CAD, on Mon 29 Dec 2025:')
   })
 
   test('money I didn’t buy says the day it came', () => {
     const guess = { date: '2025-12-09', currency: 'JPY', from: null, came: true as const }
 
-    expect(guessWords(guess, 'CAD', '2026-12-08').label).toBe(
+    expect(guessLabel(guess, 'CAD', '2026-12-08')).toBe(
       'Rate of 1 JPY in CAD, on Tue 9 Dec 2025, the day this JPY came:',
     )
-  })
-})
-
-describe('guessWords: the hint', () => {
-  test('a borrowed line shows the rate it used and the day it came from', () => {
-    const guess = {
-      date: '2026-11-05',
-      currency: 'GBP',
-      from: { date: '2026-11-02', rate: '1.71' },
-    }
-
-    expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('1.71 (borrowed from Mon 2 Nov)')
-  })
-
-  test('a borrowed line whose money came for free says the day it came, and its rate', () => {
-    const guess = {
-      date: '2025-12-09',
-      currency: 'JPY',
-      from: { date: '2026-12-08', rate: '0.0091' },
-      came: true as const,
-    }
-
-    expect(guessWords(guess, 'CAD', '2026-12-08')).toEqual({
-      label: 'Rate of 1 JPY in CAD, on Tue 9 Dec 2025, the day this JPY came:',
-      hint: '0.0091 (borrowed from Tue 8 Dec)',
-    })
-  })
-
-  test('a missing currency says the ledger has none', () => {
-    const guess = { date: '2026-11-05', currency: 'JPY', from: null }
-
-    expect(guessWords(guess, 'CAD', '2026-11-25').hint).toBe('Ledger has no rates for JPY → CAD')
   })
 })

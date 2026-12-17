@@ -12,11 +12,18 @@ export function typedIn(key: string): string {
   return input instanceof HTMLInputElement ? input.value : ''
 }
 
-/** The cursor in the field of `key`'s page, or on its ← All rates when it has none. */
+/**
+ * The cursor in the field of `key`'s page; on its caution chip while the field waits for it; or
+ * on its ← All rates when it has neither.
+ */
 function focusPage(dialog: HTMLElement | undefined, key: string): void {
   const field = document.getElementById(`guess-${key}`)
   if (field !== null) field.focus()
-  else dialog?.querySelector<HTMLElement>('[data-back]')?.focus()
+  else
+    (
+      dialog?.querySelector<HTMLElement>('li:not([hidden]) [data-fix] button') ??
+      dialog?.querySelector<HTMLElement>('[data-back]')
+    )?.focus()
 }
 
 /** The cursor on the card of `key`, or on Done in `dialog` when `key` is null. */

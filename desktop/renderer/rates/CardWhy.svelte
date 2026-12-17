@@ -1,14 +1,15 @@
 <script lang="ts">
-  // A card's page, its head: the card as it stands, and why its line asks.
+  // A guessed card's page, its head: what kind of rate it is now, and why its line asked. Its
+  // line's sentence and chip come under it, with the line.
   import type { Guess } from '../../shared/commands'
   import { homeCurrency } from '../home.svelte'
-  import CardFace from './CardFace.svelte'
-  import { guessWords, type RateCard } from './cards'
+  import { headWords, type RateCard } from './cards'
+  import PageHead from './PageHead.svelte'
 
   type Props = {
     /** The card, as it stands now. */
     card: RateCard
-    /** Its line, whose hint says why it asks. */
+    /** Its line, whose words say why it asks. */
     line: Guess
     /** Today, so a day of another year says its year. */
     today: string
@@ -17,20 +18,8 @@
 </script>
 
 {#if homeCurrency.code !== null}
-  <div data-page={card.key}>
-    <CardFace {card} {today} />
-    <p data-why>{guessWords(line, homeCurrency.code, today).hint}</p>
-  </div>
+  {@const head = headWords(line, card.mark, homeCurrency.code, today)}
+  <PageHead {card} title={head.title}>
+    <p data-why>{head.why}</p>
+  </PageHead>
 {/if}
-
-<style>
-  div {
-    display: grid;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-2) 0;
-  }
-
-  p {
-    margin: 0;
-  }
-</style>

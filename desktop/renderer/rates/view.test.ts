@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest'
 import type { Guess } from '../../shared/commands'
-import { fromAsk, linesOn, pageOf, showingOf, toAsk, toCards, toPage, toRefused } from './view'
+import {
+  fixingOf,
+  fromAsk,
+  linesOn,
+  pageOf,
+  showingOf,
+  toAsk,
+  toCards,
+  toFixing,
+  toPage,
+  toRefused,
+} from './view'
 
 const KEY = '2026-12-01-JPY'
 const REFUSED = '2026-12-02-EUR'
@@ -84,6 +95,22 @@ describe('showingOf', () => {
 
   test('no line is shown on an ask over a page', () => {
     expect(showingOf(toAsk(toPage(KEY)))).toBeNull()
+  })
+})
+
+describe('toFixing', () => {
+  test('on a page opens its field', () => {
+    expect(fixingOf(toFixing(toPage(KEY)))).toBe(KEY)
+  })
+
+  test('a page opens with its field shut, and none is open on the cards or an ask', () => {
+    expect(fixingOf(toPage(KEY))).toBeNull()
+    expect(fixingOf(toCards())).toBeNull()
+    expect(fixingOf(toAsk(toFixing(toPage(KEY))))).toBeNull()
+  })
+
+  test('on the cards leaves them as they are', () => {
+    expect(toFixing(toCards())).toEqual(toCards())
   })
 })
 

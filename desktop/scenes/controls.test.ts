@@ -22,13 +22,14 @@ import {
   noteOf,
   remOf,
   rootStyleOf,
+  SHEET_FRAME,
   SHOWN,
   searchOf,
   WIDTHS,
   widthOf,
 } from './controls'
 import { BUILT_IN_LAB, type Lab } from './lab'
-import { SCENES, type Scene, sceneNamed } from './scenes'
+import { SCENES, type Scene, SHEETS, sceneNamed } from './scenes'
 
 const DESKTOP = join(import.meta.dirname, '..')
 const read = (file: string) => readFileSync(join(DESKTOP, file), 'utf8')
@@ -100,6 +101,8 @@ describe('framesOf frames the scene once per theme shown', () => {
         src: './?scene=ledger%2Fyear&density=compact',
         theme: BUILTINS['catppuccin-mocha'],
         width: 704,
+        height: null,
+        caption: null,
       },
     ])
   })
@@ -129,6 +132,8 @@ describe('framesOf frames the scene once per theme shown', () => {
         src: './?scene=accounts%2Fyear&density=large',
         theme: BUILTINS['catppuccin-latte'],
         width: 360,
+        height: null,
+        caption: null,
       },
     ])
   })
@@ -240,7 +245,7 @@ describe('the bar', () => {
     const values = (key: string) =>
       CONTROLS.find((control) => control.key === key)?.choices.map((choice) => choice.value)
     expect(CONTROLS.map((control) => control.key)).toEqual(['scene', 'density', 'width', 'shown'])
-    expect(values('scene')).toEqual(SCENES.map((scene) => scene.name))
+    expect(values('scene')).toEqual([...SHEETS, ...SCENES].map((one) => one.name))
     expect(values('density')).toEqual([...DENSITIES])
     expect(values('width')).toEqual([...WIDTHS])
     expect(values('shown')).toEqual([...SHOWN])
@@ -273,5 +278,42 @@ describe('densityFor', () => {
     expect(densityFor(named('ledger/compact'), 'huge')).toBe('compact')
     expect(densityFor(named('ledger/year'), null)).toBeUndefined()
     expect(densityFor(named('ledger/year'), 'compact')).toBe('compact')
+  })
+})
+
+describe('a sheet frames each of its scenes, once per theme shown', () => {
+  test('every scene a sheet names is a scene', () => {
+    for (const sheet of SHEETS)
+      for (const name of sheet.scenes) expect(sceneNamed(name)).not.toBeNull()
+  })
+
+  test('the address names a sheet as it does a scene, and reads back', () => {
+    const bench: Bench = { ...DEFAULTS, scene: 'sheet/rates-pages' }
+    expect(benchOf(searchOf(bench))).toEqual(bench)
+  })
+
+  test('both themes put light then dark of each scene, captioned, at the sheet width', () => {
+    const frames = framesOf(
+      { scene: 'sheet/rates-pages', density: 'regular', width: 'full', shown: 'both' },
+      BUILT_IN_LAB,
+    )
+    const sheet = SHEETS.find((one) => one.name === 'sheet/rates-pages')
+    expect(frames).toHaveLength((sheet?.scenes.length ?? 0) * 2)
+    expect(frames[0]).toEqual({
+      src: './?scene=reports%2Frates-borrowed&density=regular',
+      theme: BUILT_IN_LAB.light,
+      width: SHEET_FRAME.width,
+      height: SHEET_FRAME.height,
+      caption: 'reports/rates-borrowed · light',
+    })
+    expect(frames[1]?.caption).toBe('reports/rates-borrowed · dark')
+  })
+
+  test('a width the bar names holds for each frame', () => {
+    const frames = framesOf(
+      { scene: 'sheet/rates-pages', density: 'regular', width: 'minimum', shown: 'light' },
+      BUILT_IN_LAB,
+    )
+    for (const frame of frames) expect(frame.width).toBe(MINIMUM_WIDTH)
   })
 })

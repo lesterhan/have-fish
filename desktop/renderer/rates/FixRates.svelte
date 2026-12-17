@@ -25,7 +25,7 @@
   import { lineSaves } from './lineSaves.svelte'
   import { allSaved, type Fills, rateOf, savedKeysOf, unsavedLines } from './outcomes'
   import { rateCalls, type Send } from './rateCalls'
-  import { fromAsk, linesOn, pageOf, showingOf, toAsk, toCards, toPage, toRefused } from './view'
+  import { fromAsk, linesOn, pageOf, toAsk, toCards, toFixing, toPage, toRefused } from './view'
 
   type Props = {
     /** The lines the amount guessed: a day and currency once each. */
@@ -182,11 +182,7 @@
         {@const sure = lineOf(used, key)}
         {@const card = cards.find((one) => one.key === key)}
         <div class="back">
-          <Button
-            id="rates-back"
-            onclick={() => show(null, key)}
-            data-back
-          >
+          <Button id="rates-back" variant="quiet" onclick={() => show(null, key)} data-back>
             {copy.reports.cards.back}
           </Button>
         </div>
@@ -211,7 +207,8 @@
         {today}
         {saves}
         busy={saving}
-        showing={showingOf(view)}
+        {view}
+        onfix={() => (view = toFixing(view))}
         {forgetTyping}
         onuse={calls.useOffer}
       />
@@ -232,7 +229,9 @@
             />
             {#if nearest.length > 0}
               <Button onclick={calls.useNearest} disabled={saving} data-nearest
-                >{copy.reports.guesses.nearest}</Button
+                >{pageOf(view) === null
+                  ? copy.reports.guesses.nearest
+                  : copy.reports.guesses.keep}</Button
               >
             {/if}
           {/if}
@@ -279,8 +278,9 @@
     grid-row: 1;
   }
 
+  /* The quiet button's own padding puts its words on the box's edge below. */
   .back {
-    padding: var(--space-2) var(--space-2) 0;
+    padding: var(--space-2) 0 0;
   }
 
   /* Scrolls only when the room is short: a thin bar, and the last line fading out while more is
