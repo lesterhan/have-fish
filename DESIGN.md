@@ -97,9 +97,11 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   is lit from above and bevelled, with no shadow, its radius twice a card's so it is as round as
   its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
   caution's orange and edged in it; one fixed while the popover is open keeps its place there, its
-  look changed, so nothing moves under the cursor. The certain ones fold away under their heading, with their
-  count, while any are uncertain. A long popover scrolls with a thin bar, its last line fading
-  while more is under it.
+  look changed, so nothing moves under the cursor. Its heading counts what is still to fix, and
+  says `All fixed up.` once none are. The certain ones fold away under their heading, with their
+  count, while any are uncertain. A popover with nothing left to act on has no foot, no Done or
+  Close: Escape or a click away shuts it. A long popover scrolls with a thin bar, its last line
+  fading while more is under it.
 - **A card's page says it in words, with no tile.** Under a quiet `← All rates`, it opens with
   one faint box with the tile's raised look: the card's icon and its kind (`Borrowed rate`,
   `Missing rate`, `Your own rate`, `Fetched rate`, `Rate you paid`) over what that means (`Ledger
@@ -189,7 +191,11 @@ lightness, light / dark:
 - **Glass is a layer the window shows through**, blurred: the palette, a `Popover` given
   `glass` (a figure's rates, the toast), and any floating layer that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
   `--glass-filter` (a 12px blur, saturated), and the window behind it is left as it is, with no
-  scrim. On glass, rows draw no rule (the window's own show through), a band's head is tinted
+  scrim. In light it is the band's grey rather than the background's white, so it shows over a white
+  window. Its edge is never the accent: a hairline of `--color-glass-edge` (the border at 40% in
+  light, white at 14% in dark), and light glinting off its top, a line of `--color-glass-shine`
+  brightest at the middle and gone by the corners. Under reduced transparency the edge is the
+  border and there is no glint. On glass, rows draw no rule (the window's own show through), a band's head is tinted
   darker (`--color-glass-band`, the sidebar at half) and blurs what scrolls under it, and a
   group's first row fills only under its head. The contract checks ink on glass laid over every
   surface it can float above. `prefers-reduced-transparency` makes it the solid background and
@@ -244,7 +250,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Pane` | Beside its list, a rule at its start, a heading and what's selected; below the narrow width it slides over the list with a way back; its last part takes the height under the heading, a list there scrolling itself | Accounts, the Currencies tab |
 | `Tabs` | A place's views across its top: the chosen one a folder open onto the work, capped in the accent laid over the background (70% in light, 60% in dark, 3:1 on it); the others muted, the band under the pointer; ← → move and choose, Home and End; the place's title heard, not shown | Accounts |
 | `Chip` | Rest (the band over a 2px dotted line, as a `Field`'s text input), hover, focus, changing (it becomes its own editor, as wide as what's in it, its line solid in the accent and heavier), refused (the line red), just saved (an accent flash, a tick), locked (a dashed box, no line) | The card's sentence |
-| `Popover` | Opaque, or glass where the place asks for it; edged in the accent, fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used, the toast |
+| `Popover` | Opaque and edged in the accent, or glass with glass's edge where the place asks for it; fades in 4px down | Pickers, the date list, the guessed rates' popover, the rates a figure used, the toast |
 | `Tooltip` | A control's name, and its shortcut's caps when it has one, or what a Reports figure that opens says of its rates, beside the pointer and following it; flipped and slid to stay in the window. It waits 600ms for the first, then shows at once for the next within 500ms; at once from the keyboard, beside the control; gone on leave or press. Popover's look at the small type; for the eye, so a screen reader hears the control's own label, a figure its amount | The sidebar, Reports' tree figures |
 | `Notice` | Under a place's header or its tabs, where you were looking; an action and ✕; stays until acted on | Every place |
 | `Toast` | Words and ✕ on glass at the window's foot, centred, for what a choice did that shows nowhere else; gone after 4 seconds, held while the pointer or the cursor is on it; heard, never taking the cursor. An ask puts Yes and Not now in place of ✕ and waits for its answer: the app's one way to offer a setting where you are. What stopped something is a `Notice` | Always allow, Fix guessed rates with nothing to fix, the home currency offered with a first account |

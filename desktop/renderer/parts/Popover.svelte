@@ -28,9 +28,23 @@
     animation: pop var(--duration-pop) var(--ease-out);
   }
 
+  /* Glass's edge: a faint hairline, and the light catching along its top. */
   .popover[data-glass] {
+    position: relative;
+    border-color: var(--color-glass-edge);
     background: var(--color-glass);
     backdrop-filter: var(--glass-filter);
+  }
+
+  /* The light glinting off glass's top edge: brightest at the middle, gone by the corners. */
+  .popover[data-glass]::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 1px;
+    background: linear-gradient(to right, transparent, var(--color-glass-shine), transparent);
+    pointer-events: none;
   }
 
   @keyframes pop {

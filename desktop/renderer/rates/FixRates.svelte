@@ -2,7 +2,7 @@
   // The cards a figure's rates stand on, each opening its page: a guessed line's holds its field,
   // saved by Enter or leaving it; a sure rate's says where it came from. Use nearest writes, and
   // Fetch (lookup off, once its ask allows) fetches, only the lines not saved, then fills each
-  // line it wrote; a line it missed keeps its reason on its page. Done once every line is saved.
+  // line it wrote; a line it missed keeps its reason on its page. The foot goes once all are saved.
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { copy } from '../../copy'
   import type { Guess } from '../../shared/commands'
@@ -23,7 +23,7 @@
   import { guessKey, lineOf, type UsedLine } from './guesses'
   import GuessLines from './GuessLines.svelte'
   import { lineSaves } from './lineSaves.svelte'
-  import { allSaved, type Fills, rateOf, savedKeysOf, unsavedLines } from './outcomes'
+  import { type Fills, rateOf, savedKeysOf, unsavedLines } from './outcomes'
   import { rateCalls, type Send } from './rateCalls'
   import { fromAsk, linesOn, pageOf, toAsk, toCards, toFixing, toPage, toRefused } from './view'
 
@@ -216,24 +216,16 @@
         <div
           class="foot"
           data-foot
-          hidden={pageOf(view) !== null && unsavedLines(shown, savedKeys).length === 0}
+          hidden={unsavedLines(shown, savedKeys).length === 0}
         >
-          <!-- A page keeps Fetch mounted as the foot hides: a removed control drops the cursor. -->
-          {#if pageOf(view) === null && allSaved(lines, savedKeys)}
-            <Button onclick={() => close(true)} data-done>{copy.reports.guesses.done}</Button>
-          {:else}
-            <FetchRates
-              busy={saving}
-              onfetch={calls.fetchOnce}
-              onask={() => (view = toAsk(view))}
-            />
-            {#if nearest.length > 0}
-              <Button onclick={calls.useNearest} disabled={saving} data-nearest
-                >{pageOf(view) === null
-                  ? copy.reports.guesses.nearest
-                  : copy.reports.guesses.keep}</Button
-              >
-            {/if}
+          <!-- Fetch stays mounted as the foot hides: a removed control drops the cursor. -->
+          <FetchRates busy={saving} onfetch={calls.fetchOnce} onask={() => (view = toAsk(view))} />
+          {#if nearest.length > 0}
+            <Button onclick={calls.useNearest} disabled={saving} data-nearest
+              >{pageOf(view) === null
+                ? copy.reports.guesses.nearest
+                : copy.reports.guesses.keep}</Button
+            >
           {/if}
         </div>
       {/if}
@@ -271,6 +263,11 @@
 
   .foot[hidden] {
     display: none;
+  }
+
+  /* With the foot gone, the cards or the page keep the room it left under them. */
+  .body:has(> .foot[hidden]) {
+    padding-block-end: var(--space-2);
   }
 
   .foot > :global([data-nearest]) {

@@ -26,13 +26,13 @@ function focusPage(dialog: HTMLElement | undefined, key: string): void {
     )?.focus()
 }
 
-/** The cursor on the card of `key`, or on Done in `dialog` when `key` is null. */
+/** The cursor on the card of `key`, or on the first card in `dialog` when `key` is null. */
 function focusCard(dialog: HTMLElement | undefined, key: string | null): void {
-  const at = key === null ? '[data-done]' : `[data-card="${key}"] button`
+  const at = key === null ? '[data-card] button' : `[data-card="${key}"] button`
   dialog?.querySelector<HTMLElement>(at)?.focus()
 }
 
-/** The cursor on the open page's field or ← All rates; on the cards, the first asking, or Done. */
+/** The cursor on the open page's field or ← All rates; on the cards, the first asking, or the first. */
 export function focusAsking(
   dialog: HTMLElement | undefined,
   page: string | null,

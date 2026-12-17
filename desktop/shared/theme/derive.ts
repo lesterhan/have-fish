@@ -36,6 +36,12 @@ const GLASS_OPACITY = 0.35
 /** A band's tint on glass: the sidebar, the darkest neutral in both schemes, at half. */
 const GLASS_BAND_OPACITY = 0.5
 
+/** Glass's edge: in light the border, so white glass shows where it ends; in dark, white. */
+const GLASS_EDGE_OPACITY = [0.4, 0.14] as const
+
+/** Glass's shine along its top, white: brighter in dark, as light glinting off its edge. */
+const GLASS_SHINE_OPACITY = [0.7, 0.4] as const
+
 /** Money and the kinds of account aren't themed. A spend has no colour, so money out has none. */
 const FIXED = {
   in: { hue: 145, chroma: 0.12, l: [0.47, 0.77] },
@@ -101,8 +107,17 @@ export function deriveTokens(theme: Theme): Palette {
     Math.round(opacity * 255)
       .toString(16)
       .padStart(2, '0')
-  tokens['--color-glass'] = `${tokens['--color-background']}${alpha(GLASS_OPACITY)}`
+  // In light it's the band's grey, not the background's white, so it shows over a white window.
+  const glassUnder = scheme === 'light' ? tokens['--color-band'] : tokens['--color-background']
+  tokens['--color-glass'] = `${glassUnder}${alpha(GLASS_OPACITY)}`
   tokens['--color-glass-band'] = `${tokens['--color-sidebar']}${alpha(GLASS_BAND_OPACITY)}`
+  const white = oklchToHex({ l: 1, c: 0, h: 0 })
+  const shine = `${white}${alpha(GLASS_SHINE_OPACITY[scheme === 'light' ? 0 : 1])}`
+  tokens['--color-glass-shine'] = shine
+  tokens['--color-glass-edge'] =
+    scheme === 'light'
+      ? `${tokens['--color-border']}${alpha(GLASS_EDGE_OPACITY[0])}`
+      : `${white}${alpha(GLASS_EDGE_OPACITY[1])}`
   return tokens
 }
 

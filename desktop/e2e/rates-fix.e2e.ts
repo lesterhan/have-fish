@@ -440,7 +440,7 @@ describe('fixing a guessed rate in Reports', () => {
       ])
   })
 
-  test('every line saved: the foot is one Done', async () => {
+  test('every line saved: the foot goes and the cards stay', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
 
@@ -449,13 +449,11 @@ describe('fixing a guessed rate in Reports', () => {
 
     await allRates(popover)
 
-    await expect.poll(() => footButtons(popover).count()).toBe(1)
-    await expect
-      .poll(() => footButtons(popover).first().innerText())
-      .toBe(copy.reports.guesses.done)
+    await expect.poll(() => footButtons(popover).count()).toBe(0)
+    expect(await popover.locator(`[data-card="${today()}-JPY"]`).count()).toBe(1)
   })
 
-  test('Enter on Done closes the popover and the tree takes the cursor', async () => {
+  test('every line saved: Escape on the card just fixed closes, the tree takes the cursor', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
     await writeRate(popover, '0.0091')
@@ -463,10 +461,8 @@ describe('fixing a guessed rate in Reports', () => {
 
     await allRates(popover)
     await expect.poll(() => focusedId(page)).toBe(`card-${today()}-JPY`)
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('')
 
-    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
 
     await expect.poll(() => popover.count()).toBe(0)
     await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
@@ -490,12 +486,9 @@ describe('fixing a guessed rate in Reports', () => {
     await allRates(popover)
 
     await expect.poll(() => fetchThatAsks(popover).count()).toBe(1)
-    await expect
-      .poll(() => popover.getByRole('button', { name: copy.reports.guesses.done }).count())
-      .toBe(0)
   })
 
-  test('Ctrl+Z after Done took the cursor gives it to the card asking again', async () => {
+  test('Ctrl+Z with every line saved keeps the cursor on the card, asking again', async () => {
     const page = await aYenWeek()
     const popover = await openFigure(page, 'shown')
     await writeRate(popover, '0.0091')
@@ -503,15 +496,10 @@ describe('fixing a guessed rate in Reports', () => {
 
     await allRates(popover)
     await expect.poll(() => focusedId(page)).toBe(`card-${today()}-JPY`)
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} BUTTON`)
-    await expect.poll(() => focusedId(page)).toBe('')
 
     await page.keyboard.press('Control+z')
 
-    await expect
-      .poll(() => popover.getByRole('button', { name: copy.reports.guesses.done }).count())
-      .toBe(0)
+    await expect.poll(() => fetchThatAsks(popover).count()).toBe(1)
     await expect.poll(() => focusedId(page)).toBe(`card-${today()}-JPY`)
   })
 
@@ -813,13 +801,13 @@ describe('using the nearest rates in Reports', () => {
     await expect.poll(() => popover.count()).toBe(1)
   })
 
-  test('Done takes the cursor once the button fills the last line', async () => {
+  test('the first card takes the cursor once the button fills the last line', async () => {
     const page = await aBorrowedWeek()
     const popover = await openFigure(page, 'shown')
 
     await nearestButton(popover).click()
 
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} BUTTON`)
+    await expect.poll(() => focusedId(page)).toMatch(/^card-/)
   })
 
   test('the button writes the figures the label showed, not the borrowed day’s whole rate', async () => {

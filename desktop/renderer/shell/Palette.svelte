@@ -174,13 +174,24 @@
     margin: 12vh auto 0;
     padding: 0;
     color: inherit;
-    border: var(--border-width) solid var(--color-border);
+    border: var(--border-width) solid var(--color-glass-edge);
     border-radius: var(--radius-card);
     background: var(--color-glass);
     backdrop-filter: var(--glass-filter);
     box-shadow: var(--shadow-palette);
     overflow: hidden;
     animation: open var(--duration-open) var(--ease-out);
+  }
+
+  /* The light glinting off glass's top edge: brightest at the middle, gone by the corners. */
+  .panel::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 1px;
+    background: linear-gradient(to right, transparent, var(--color-glass-shine), transparent);
+    pointer-events: none;
   }
 
   @keyframes open {
