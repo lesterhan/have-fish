@@ -174,11 +174,13 @@
     margin: 12vh auto 0;
     padding: 0;
     color: inherit;
-    border: var(--border-width) solid var(--color-border);
+    border: var(--border-width) solid var(--color-glass-edge);
     border-radius: var(--radius-card);
     background: var(--color-glass);
     backdrop-filter: var(--glass-filter);
-    box-shadow: var(--shadow-palette);
+    box-shadow:
+      var(--shadow-palette),
+      inset 0 1px 0 var(--color-glass-edge);
     overflow: hidden;
     animation: open var(--duration-open) var(--ease-out);
   }

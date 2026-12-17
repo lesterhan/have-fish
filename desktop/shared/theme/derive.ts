@@ -36,6 +36,9 @@ const GLASS_OPACITY = 0.35
 /** A band's tint on glass: the sidebar, the darkest neutral in both schemes, at half. */
 const GLASS_BAND_OPACITY = 0.5
 
+/** Glass's edge, light / dark: white, as the light catching it, faint where glass is dark. */
+const GLASS_EDGE_OPACITY = [0.7, 0.14] as const
+
 /** Money and the kinds of account aren't themed. A spend has no colour, so money out has none. */
 const FIXED = {
   in: { hue: 145, chroma: 0.12, l: [0.47, 0.77] },
@@ -103,6 +106,8 @@ export function deriveTokens(theme: Theme): Palette {
       .padStart(2, '0')
   tokens['--color-glass'] = `${tokens['--color-background']}${alpha(GLASS_OPACITY)}`
   tokens['--color-glass-band'] = `${tokens['--color-sidebar']}${alpha(GLASS_BAND_OPACITY)}`
+  const white = oklchToHex({ l: 1, c: 0, h: 0 })
+  tokens['--color-glass-edge'] = `${white}${alpha(GLASS_EDGE_OPACITY[scheme === 'light' ? 0 : 1])}`
   return tokens
 }
 

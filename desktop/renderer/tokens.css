@@ -151,6 +151,7 @@
   --color-accent-cap: #8f77c8;
   --color-glass: #fafcff59;
   --color-glass-band: #dbdee580;
+  --color-glass-edge: #ffffffb3;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -184,6 +185,7 @@
     --color-accent-cap: #7a5da0;
     --color-glass: #18182659;
     --color-glass-band: #0a091680;
+    --color-glass-edge: #ffffff24;
   }
 }
 /* End of the colours. */
@@ -193,6 +195,7 @@
   :root {
     --color-glass: var(--color-background);
     --color-glass-band: var(--color-band);
+    --color-glass-edge: var(--color-border);
     --glass-filter: none;
   }
 }

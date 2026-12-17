@@ -28,7 +28,12 @@
     animation: pop var(--duration-pop) var(--ease-out);
   }
 
+  /* Glass's edge catches the light: a pale hairline, and a highlight along its top. */
   .popover[data-glass] {
+    border-color: var(--color-glass-edge);
+    box-shadow:
+      var(--shadow-pop),
+      inset 0 1px 0 var(--color-glass-edge);
     background: var(--color-glass);
     backdrop-filter: var(--glass-filter);
   }
