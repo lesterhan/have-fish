@@ -54,7 +54,7 @@ export type Followed = {
  * kept line the week guesses no longer is redone; one typed again is not. A line on its way or
  * refused stays.
  */
-export function followGuessed(now: LinesNow, guessed: ReadonlySet<string>): Followed {
+export function followGuessed(now: LinesNow, guessed: Pick<ReadonlySet<string>, 'has'>): Followed {
   const outcomes: Record<string, LineOutcome> = {}
   const kept: Record<string, Fill> = {}
   const reset: string[] = []

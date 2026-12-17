@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import type { ReportedSpend } from '../../shared/commands'
+import type { Guess, ReportedSpend } from '../../shared/commands'
 import {
   fixingFor,
-  guessedKeysOf,
   guessesBehind,
+  guessesOf,
   guessKey,
   lineOf,
   ratesFor,
+  readAgain,
   usedFor,
 } from './guesses'
 
@@ -166,18 +167,73 @@ describe('guessesBehind', () => {
   })
 })
 
-describe('guessedKeysOf', () => {
-  test('every guessed day and currency behind the week, each once', () => {
+describe('guessesOf', () => {
+  test('every guessed day and currency behind the week, mapped to its guess', () => {
     const spends = [
       reported('food', '2026-11-26', 'JPY', { date: '2026-11-19', rate: '0.0091' }),
       reported('fun', '2026-11-24', 'EUR'),
       reported('food', '2026-11-25', 'EUR'),
     ]
 
-    expect(guessedKeysOf(spends)).toEqual(
-      new Set(['2026-11-26-JPY', '2026-11-24-EUR', '2026-11-25-EUR']),
+    expect(guessesOf(spends)).toEqual(
+      new Map([
+        [
+          '2026-11-26-JPY',
+          { date: '2026-11-26', currency: 'JPY', from: { date: '2026-11-19', rate: '0.0091' } },
+        ],
+        ['2026-11-24-EUR', { date: '2026-11-24', currency: 'EUR', from: null }],
+        ['2026-11-25-EUR', { date: '2026-11-25', currency: 'EUR', from: null }],
+      ]),
     )
-    expect(guessedKeysOf([sure('food', '2026-11-26', 'CAD', 'mine', '1')])).toEqual(new Set())
+    expect(guessesOf([sure('food', '2026-11-26', 'CAD', 'mine', '1')])).toEqual(new Map())
+  })
+})
+
+describe('readAgain', () => {
+  const missing = (date: string, currency: string): Guess => ({ date, currency, from: null })
+  const borrowed = (date: string, currency: string, from: string, rate: string): Guess => ({
+    date,
+    currency,
+    from: { date: from, rate },
+  })
+  const opened = [missing('2026-11-19', 'JPY'), missing('2026-11-26', 'JPY')]
+  const guessed = new Map([
+    ['2026-11-26-JPY', borrowed('2026-11-26', 'JPY', '2026-11-19', '0.0091')],
+  ])
+
+  test('the other day of a fixed currency as the week guesses it now', () => {
+    expect(readAgain(opened, guessed)[1]).toEqual({
+      date: '2026-11-26',
+      currency: 'JPY',
+      from: { date: '2026-11-19', rate: '0.0091' },
+    })
+  })
+
+  test('the fixed line stays as it opened, though the week no longer guesses it', () => {
+    expect(readAgain(opened, guessed)[0]).toEqual(opened[0])
+  })
+
+  test('a currency with nothing fixed here stays as it opened', () => {
+    const lines = [...opened, missing('2026-11-26', 'EUR')]
+    const guesses = new Map([
+      ...guessed,
+      ['2026-11-26-EUR', borrowed('2026-11-26', 'EUR', '2026-11-20', '1.5')],
+    ])
+
+    expect(readAgain(lines, guesses)[2]).toEqual(lines[2])
+  })
+
+  test('a currency the week still guesses on every day stays as it opened, though one guess moved', () => {
+    const guesses = new Map([
+      ['2026-11-19-JPY', missing('2026-11-19', 'JPY')],
+      ['2026-11-26-JPY', borrowed('2026-11-26', 'JPY', '2026-11-12', '0.0090')],
+    ])
+
+    expect(readAgain(opened, guesses)).toEqual(opened)
+  })
+
+  test('with no guesses loaded yet, every line stays as it opened', () => {
+    expect(readAgain(opened, new Map())).toEqual(opened)
   })
 })
 

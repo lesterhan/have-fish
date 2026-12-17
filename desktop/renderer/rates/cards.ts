@@ -40,7 +40,7 @@ export function cardsOf(
   lines: readonly Guess[],
   used: readonly UsedLine[],
   now: Pick<LinesNow, 'outcomes' | 'rates'> & { fixed: Readonly<Record<string, Fixed>> },
-  guessed: ReadonlySet<string>,
+  guessed: Pick<ReadonlySet<string>, 'has'>,
 ): RateCard[] {
   const lineCards = lines.map((line): RateCard => {
     const key = guessKey(line)
