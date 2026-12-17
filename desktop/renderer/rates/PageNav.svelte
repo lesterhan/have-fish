@@ -1,7 +1,9 @@
 <script lang="ts">
-  // A card's page's top row: ← All rates, and Next → once fixed and another card needs work.
+  // A card's page's top row: ← All rates and Escape's hint, and Next → once fixed and another
+  // card needs work.
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
+  import Hint from '../parts/Hint.svelte'
 
   type Props = {
     /** The key of the next card still to fix, or null when there is none. */
@@ -17,12 +19,15 @@
 </script>
 
 <div class="nav">
-  {#key fixed}
-    <!-- Drawn again as the fix comes or goes, so an undo with it focused drops the cursor. -->
-    <Button id="rates-back" variant="quiet" onclick={onback} data-back>
-      {copy.reports.cards.back}
-    </Button>
-  {/key}
+  <span class="back">
+    {#key fixed}
+      <!-- Drawn again as the fix comes or goes, so an undo with it focused drops the cursor. -->
+      <Button id="rates-back" variant="quiet" onclick={onback} data-back>
+        {copy.reports.cards.back}
+      </Button>
+    {/key}
+    <Hint key={copy.reports.cards.esc.key} word={copy.reports.cards.esc.back} small />
+  </span>
   {#if next !== null}
     <Button variant="quiet" onclick={() => onnext(next)} data-next>
       {copy.reports.cards.next}
@@ -37,5 +42,12 @@
     justify-content: space-between;
     align-items: center;
     padding: var(--space-2) 0 0;
+  }
+
+  /* Back and its Esc together on the left, so Next → keeps the right. */
+  .back {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
   }
 </style>

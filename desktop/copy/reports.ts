@@ -41,6 +41,8 @@ export const reports = {
       using: (from: string) => `Using ${from}'s rate:`,
       /** The caution chip's name: the borrowed rate, which opens the field to type one. */
       fix: (rate: string) => `${rate}, enter your own rate`,
+      /** Beside a line's open field, while it has the cursor: the key that saves it. */
+      save: { key: 'Enter', word: 'Save' },
     },
     /** Under a line's field once its rate is saved, in place of what was typed means. */
     saved: 'Saved ✓',
@@ -76,6 +78,8 @@ export const reports = {
     back: '← All rates',
     /** A card's page: the next card that still needs work. */
     next: 'Next →',
+    /** Escape's hints: back, beside ← All rates on a page; close, at the cards' top right. */
+    esc: { key: 'Esc', back: 'Back', close: 'Close' },
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {
