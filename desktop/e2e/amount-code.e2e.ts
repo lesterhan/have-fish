@@ -25,6 +25,25 @@ async function lineFrom(page: Page, from: string): Promise<void> {
   await page.locator(AMOUNT).focus()
 }
 
+/** The code [data-code] shows, or null while it is hidden. */
+const shownCode = (page: Page) =>
+  page.locator(CODE).evaluate((element) => (element.checkVisibility() ? element.textContent : null))
+
+/** Where the code sits beside Amount: right of the input, and wholly inside the line. */
+async function codePlace(page: Page) {
+  const input = await boxOf(page, AMOUNT)
+  const code = await boxOf(page, CODE)
+  const line = await boxOf(page, WRITE)
+  return {
+    rightOfInput: code.x >= input.x + input.width,
+    inLine:
+      code.x >= line.x &&
+      code.x + code.width <= line.x + line.width &&
+      code.y >= line.y &&
+      code.y + code.height <= line.y + line.height,
+  }
+}
+
 const colourOf = (page: Page, selector: string) =>
   page.locator(selector).evaluate((element) => getComputedStyle(element).color)
 
@@ -34,10 +53,10 @@ describe('the currency after Amount', () => {
     await addAccount(page, 'eur', 'bank', 'EUR')
     await lineFrom(page, 'eur')
 
-    await expect.poll(() => page.locator(CODE).innerText()).toBe('EUR')
+    await expect.poll(() => shownCode(page)).toBe('EUR')
     await page.keyboard.type('85')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('85')
-    await expect.poll(() => page.locator(CODE).innerText()).toBe('EUR')
+    await expect.poll(() => shownCode(page)).toBe('EUR')
     const input = await boxOf(page, AMOUNT)
     const code = await boxOf(page, CODE)
     expect(code.x).toBeGreaterThanOrEqual(input.x + input.width)
@@ -49,7 +68,7 @@ describe('the currency after Amount', () => {
     await lineFrom(page, 'cash')
 
     await page.keyboard.type('85')
-    await expect.poll(() => page.locator(CODE).innerText()).toBe('JPY')
+    await expect.poll(() => shownCode(page)).toBe('JPY')
   })
 
   test('follows From’s currency when From changes', async () => {
@@ -59,9 +78,9 @@ describe('the currency after Amount', () => {
     await lineFrom(page, 'cash')
 
     await page.keyboard.type('85')
-    await expect.poll(() => page.locator(CODE).innerText()).toBe('JPY')
+    await expect.poll(() => shownCode(page)).toBe('JPY')
     await pickPath(page, `${WRITE} input[name=from]`, 'eur')
-    await expect.poll(() => page.locator(CODE).innerText()).toBe('EUR')
+    await expect.poll(() => shownCode(page)).toBe('EUR')
   })
 
   test('hides once a code is typed and comes back when it is taken out', async () => {
@@ -71,11 +90,10 @@ describe('the currency after Amount', () => {
 
     await page.keyboard.type('85 usd')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('85 usd')
-    await expect.poll(() => page.locator(CODE).isVisible()).toBe(false)
+    await expect.poll(() => shownCode(page)).toBeNull()
     for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('85')
-    await expect.poll(() => page.locator(CODE).isVisible()).toBe(true)
-    await expect.poll(() => page.locator(CODE).innerText()).toBe('EUR')
+    await expect.poll(() => shownCode(page)).toBe('EUR')
   })
 
   test('names the code in Amount’s aria-describedby', async () => {
@@ -95,7 +113,7 @@ describe('the currency after Amount', () => {
     await lineFrom(page, 'eur')
 
     await page.keyboard.type('85')
-    await expect.poll(() => page.locator(CODE).isVisible()).toBe(true)
+    await expect.poll(() => shownCode(page)).toBe('EUR')
     const text = await colourOf(page, AMOUNT_PART)
     await expect.poll(() => colourOf(page, CODE)).toBe(text)
     const muted = await paintOf(page, '--color-muted')
@@ -111,7 +129,7 @@ describe('the currency after Amount', () => {
 
     await page.keyboard.type('85')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('85')
-    await expect.poll(() => page.locator(CODE).isVisible()).toBe(false)
+    await expect.poll(() => shownCode(page)).toBeNull()
   })
 
   test('keeps a long amount from covering the code', async () => {
@@ -121,21 +139,7 @@ describe('the currency after Amount', () => {
 
     await page.keyboard.type('1234567890123.45')
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('1234567890123.45')
-    await expect
-      .poll(async () => {
-        const input = await boxOf(page, AMOUNT)
-        const code = await boxOf(page, CODE)
-        const line = await boxOf(page, WRITE)
-        return {
-          rightOfInput: code.x >= input.x + input.width,
-          inLine:
-            code.x >= line.x &&
-            code.x + code.width <= line.x + line.width &&
-            code.y >= line.y &&
-            code.y + code.height <= line.y + line.height,
-        }
-      })
-      .toEqual({ rightOfInput: true, inLine: true })
+    await expect.poll(() => codePlace(page)).toEqual({ rightOfInput: true, inLine: true })
   })
 
   test('keeps the code inside the line and shrinks Amount at the narrowest window', async () => {
@@ -146,21 +150,7 @@ describe('the currency after Amount', () => {
 
     await page.keyboard.type('1'.repeat(40))
     await expect.poll(() => page.inputValue(AMOUNT)).toBe('1'.repeat(40))
-    await expect
-      .poll(async () => {
-        const input = await boxOf(page, AMOUNT)
-        const code = await boxOf(page, CODE)
-        const line = await boxOf(page, WRITE)
-        return {
-          rightOfInput: code.x >= input.x + input.width,
-          inLine:
-            code.x >= line.x &&
-            code.x + code.width <= line.x + line.width &&
-            code.y >= line.y &&
-            code.y + code.height <= line.y + line.height,
-        }
-      })
-      .toEqual({ rightOfInput: true, inLine: true })
+    await expect.poll(() => codePlace(page)).toEqual({ rightOfInput: true, inLine: true })
     await expect
       .poll(() => page.locator(AMOUNT).evaluate((el) => el.clientWidth < el.scrollWidth))
       .toBe(true)

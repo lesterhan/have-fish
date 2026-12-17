@@ -102,7 +102,9 @@
   const arrival = $derived(arrivedIn(accounts, fromRead, toOf(accounts, toText), amount))
   /** The code a bare amount is written in, shown in Amount after what's typed. */
   const bareCode = $derived(
-    writtenIn(accounts, fromRead, toOf(accounts, toText), amount, homeCurrency.code),
+    firstRun
+      ? null
+      : writtenIn(accounts, fromRead, toOf(accounts, toText), amount, homeCurrency.code),
   )
   const shown = $derived(partsShown(chargedCode !== null, arrival !== null))
 
@@ -399,7 +401,7 @@
         id="composer-amount-code"
         class="code figures"
         data-code
-        class:none={firstRun || bareCode === null}
+        class:none={bareCode === null}
         >{bareCode ?? ''}</span
       >
     {/snippet}
@@ -603,7 +605,6 @@
 
   input {
     min-inline-size: 2ch;
-    flex: 0 1 auto;
     max-inline-size: min(32rem, 100%);
     field-sizing: content;
     padding: 0;
