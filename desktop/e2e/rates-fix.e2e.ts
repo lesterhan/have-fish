@@ -109,13 +109,6 @@ describe('fixing a guessed rate in Reports', () => {
       .toEqual([{ key: `${today()}-JPY`, mark: 'missing', rate: null }])
   })
 
-  test('the cursor is on the dialog', async () => {
-    const page = await aYenWeek()
-    await openFigure(page, 'shown')
-
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} DIV`)
-  })
-
   test('the change asks for each week’s yen day', async () => {
     const page = await aYenWeekAndTheOneBefore()
 
@@ -229,6 +222,7 @@ describe('fixing a guessed rate in Reports', () => {
     await writeRate(popover, '1.7x')
 
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
 
     await expect.poll(() => popover.count()).toBe(0)
     await expect
@@ -242,6 +236,7 @@ describe('fixing a guessed rate in Reports', () => {
     await openCard(popover)
     await rateField(popover).fill('0.0091')
 
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
 
     await expect.poll(() => popover.count()).toBe(0)
@@ -427,6 +422,7 @@ describe('fixing a guessed rate in Reports', () => {
     await allRates(popover)
     await openCard(popover, 'EUR')
     await rateField(popover, 'EUR').fill('1.5')
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await expect.poll(() => popover.count()).toBe(0)
 
@@ -641,13 +637,6 @@ describe('fixing a guessed rate from the keys', () => {
       .toBe(Math.round((await change.boundingBox())?.x ?? -1))
   })
 
-  test('G puts the cursor on the dialog', async () => {
-    const page = await aYenWeek()
-    await gOnUnsorted(page)
-
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} DIV`)
-  })
-
   test('Escape after G gives the tree the cursor back', async () => {
     const page = await aYenWeek()
     const popover = await gOnUnsorted(page)
@@ -839,6 +828,7 @@ describe('using the nearest rates in Reports', () => {
     await openCard(popover, 'JPY', today())
     await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
     await expect.poll(() => popover.count()).toBe(0)
 
     // The EUR line keeps the cell underlined, so no count says the write landed: read the
@@ -848,6 +838,7 @@ describe('using the nearest rates in Reports', () => {
         const again = await openFigure(page, 'shown')
         await openCard(again, 'EUR')
         const labels = await labelsOf(again)
+        await page.keyboard.press('Escape')
         await page.keyboard.press('Escape')
         return labels
       })

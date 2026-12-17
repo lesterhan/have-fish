@@ -100,7 +100,7 @@ export const dayField = (popover: Locator, currency: string, on: string) =>
     exact: true,
   })
 
-/** A rate written as writeRate does, then, once saved, the popover closed with Escape. */
+/** A rate written as writeRate does, then, once saved, Escape to the cards and again to close. */
 export async function writeAndClose(
   popover: Locator,
   rate: string,
@@ -109,6 +109,7 @@ export async function writeAndClose(
 ): Promise<void> {
   await writeRate(popover, rate, currency, on)
   await expect.poll(() => savedUnder(popover, currency).count()).toBe(1)
+  await popover.page().keyboard.press('Escape')
   await popover.page().keyboard.press('Escape')
   await expect.poll(() => popover.count()).toBe(0)
 }
