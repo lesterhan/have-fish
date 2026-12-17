@@ -9,18 +9,18 @@
     /** The key of the next card still to fix, or null when there is none. */
     next: string | null
     /** How many times an undo emptied the page's line. */
-    undone: number
+    emptied: number
     /** Back to every card. */
     onback: () => void
     /** To the page of the next card to fix. */
     onnext: (key: string) => void
   }
-  let { next, undone, onback, onnext }: Props = $props()
+  let { next, emptied, onback, onnext }: Props = $props()
 </script>
 
 <div class="nav">
   <span class="back">
-    {#key undone}
+    {#key emptied}
       <!-- Drawn again only as an undo takes the fix back, so the cursor on it goes to the
            field; a save leaves it drawn, so Shift+Tab or a click onto it keeps the cursor. -->
       <Button id="rates-back" variant="quiet" onclick={onback} data-back>

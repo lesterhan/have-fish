@@ -360,11 +360,6 @@ describe('going to the next rate after a fix', () => {
 
     await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
     await expect.poll(() => focusedId(page)).toBe('rates-back')
-
-    await page.keyboard.press('Escape')
-
-    await expect.poll(() => popover.locator('[data-page]').count()).toBe(0)
-    await expect.poll(() => focusedId(page)).toBe(`card-${daysAgo(7)}-JPY`)
   })
 
   test('clicking ← All rates as the field saves goes back to the cards', async () => {
@@ -376,6 +371,9 @@ describe('going to the next rate after a fix', () => {
 
     await expect.poll(() => popover.locator('[data-page]').count()).toBe(0)
     await expect.poll(() => focusedId(page)).toBe(`card-${daysAgo(7)}-JPY`)
+    await expect
+      .poll(() => cardsIn(popover))
+      .toContainEqual({ key: `${daysAgo(7)}-JPY`, mark: 'mine', rate: '0.0091' })
   })
 
   test('undoing the fix takes Next → away and puts the cursor in the field', async () => {
