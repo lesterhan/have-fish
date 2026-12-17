@@ -11,6 +11,7 @@ import {
   partsShown,
   startPart,
   tabMark,
+  writtenIn,
 } from './composer'
 
 const values = (over: Partial<Record<Part, string>> = {}): Record<Part, string> => ({
@@ -41,6 +42,17 @@ const CASH_LISTED: ListedAccount = {
   name: 'cash',
   kind: 'cash',
   currency: null,
+  start: null,
+  balance: [],
+  awaiting: [],
+}
+
+/** A bank account kept to EUR. */
+const EUR_LISTED: ListedAccount = {
+  id: 'e',
+  name: 'eur',
+  kind: 'bank',
+  currency: 'EUR',
   start: null,
   balance: [],
   awaiting: [],
@@ -228,6 +240,54 @@ describe('the date list', () => {
 
   test('what it cannot read offers nothing', () => {
     expect(dateSuggestions('soon', today)).toEqual([])
+  })
+})
+
+describe('the currency a bare amount is written in', () => {
+  test('is the account paying’s currency when it is kept to one', () => {
+    expect(writtenIn([EUR_LISTED], 'e', FOOD, '85', 'JPY')).toBe('EUR')
+  })
+
+  test('is still the account paying’s currency when the amount is empty', () => {
+    expect(writtenIn([EUR_LISTED], 'e', FOOD, '', 'JPY')).toBe('EUR')
+  })
+
+  test('is the home currency when the account paying holds any and To is a category', () => {
+    expect(writtenIn([CASH_LISTED], 'c', FOOD, '85', 'JPY')).toBe('JPY')
+  })
+
+  test('is the account To is kept to when From holds any currency', () => {
+    expect(writtenIn([CASH_LISTED, EUR_LISTED], 'c', { account: 'e' }, '85', 'JPY')).toBe('EUR')
+  })
+
+  test('is From’s currency over the account To is kept to', () => {
+    expect(writtenIn([VISA_LISTED, EUR_LISTED], 'v', { account: 'e' }, '85', 'JPY')).toBe('CAD')
+  })
+
+  test('is the account To is kept to when the money comes from income', () => {
+    expect(writtenIn([EUR_LISTED], { income: 'salary' }, { account: 'e' }, '85', 'JPY')).toBe('EUR')
+  })
+
+  test('is the home currency when income goes to an account holding any', () => {
+    expect(writtenIn([CASH_LISTED], { income: 'salary' }, { account: 'c' }, '85', 'JPY')).toBe(
+      'JPY',
+    )
+  })
+
+  test('is the home currency with no From and To a category', () => {
+    expect(writtenIn([], null, FOOD, '85', 'JPY')).toBe('JPY')
+  })
+
+  test('is null when the amount carries a currency code', () => {
+    expect(writtenIn([EUR_LISTED], 'e', FOOD, '85 usd', 'JPY')).toBeNull()
+  })
+
+  test('is null when the amount carries only a letter of a code', () => {
+    expect(writtenIn([EUR_LISTED], 'e', FOOD, '85 u', 'JPY')).toBeNull()
+  })
+
+  test('is null when there is no code to give', () => {
+    expect(writtenIn([CASH_LISTED], 'c', FOOD, '85', null)).toBeNull()
   })
 })
 

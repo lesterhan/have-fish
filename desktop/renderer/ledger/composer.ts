@@ -93,6 +93,20 @@ export function arrivedIn(
   return keptTo !== null && keptTo !== currency ? { code: keptTo } : null
 }
 
+/** The currency a bare amount is in, as main reads it: From's, else To's, else home. */
+export function writtenIn(
+  accounts: readonly ListedAccount[],
+  from: From,
+  to: To,
+  amount: string,
+  home: string | null,
+): string | null {
+  const paying = typeof from === 'string' ? accounts.find((a) => a.id === from) : undefined
+  const getting = 'account' in to ? accounts.find((a) => a.id === to.account) : undefined
+  if (splitCode(amount).currency !== undefined) return null
+  return paying?.currency ?? getting?.currency ?? home
+}
+
 /** A day the date list offers: the shorthand, and the day it means. */
 export type DayChoice = { typed: string; date: string }
 
