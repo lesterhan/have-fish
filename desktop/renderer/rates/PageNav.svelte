@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A card's page's top row: ← All rates, and Next → once its line is fixed and another card needs work.
+  // A card's page's top row: ← All rates, and Next → once fixed and another card needs work.
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
 
