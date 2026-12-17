@@ -350,6 +350,34 @@ describe('going to the next rate after a fix', () => {
     await expect.poll(() => focusedId(page)).toBe(`guess-${daysAgo(7)}-JPY`)
   })
 
+  test('Shift+Tab saves the rate and leaves the cursor on ← All rates', async () => {
+    const { page, popover } = await openTwo()
+    await openCard(popover, 'JPY')
+    const field = rateField(popover, 'JPY')
+    await field.fill('0.0091')
+
+    await field.press('Shift+Tab')
+
+    await expect.poll(() => savedUnder(popover, 'JPY').count()).toBe(1)
+    await expect.poll(() => focusedId(page)).toBe('rates-back')
+
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => popover.locator('[data-page]').count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe(`card-${daysAgo(7)}-JPY`)
+  })
+
+  test('clicking ← All rates as the field saves goes back to the cards', async () => {
+    const { page, popover } = await openTwo()
+    await openCard(popover, 'JPY')
+    await rateField(popover, 'JPY').fill('0.0091')
+
+    await popover.getByRole('button', { name: copy.reports.cards.back }).click({ delay: 150 })
+
+    await expect.poll(() => popover.locator('[data-page]').count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe(`card-${daysAgo(7)}-JPY`)
+  })
+
   test('undoing the fix takes Next → away and puts the cursor in the field', async () => {
     const { page, popover } = await jpyFixed()
 

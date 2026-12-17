@@ -71,7 +71,7 @@ export const nearestButton = (popover: Locator) =>
 export const nextButton = (popover: Locator) =>
   popover.getByRole('button', { name: copy.reports.cards.next, exact: true })
 
-/** The key of the page a card's popover shows, or null on its cards. */
+/** The key of the page a card's popover shows, once one shows. */
 export const pageKey = (popover: Locator) =>
   popover.locator('[data-page]').getAttribute('data-page')
 
