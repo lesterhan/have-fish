@@ -178,11 +178,20 @@
     border-radius: var(--radius-card);
     background: var(--color-glass);
     backdrop-filter: var(--glass-filter);
-    box-shadow:
-      var(--shadow-palette),
-      inset 0 1px 0 var(--color-glass-edge);
+    box-shadow: var(--shadow-palette);
     overflow: hidden;
     animation: open var(--duration-open) var(--ease-out);
+  }
+
+  /* The light glinting off glass's top edge: brightest at the middle, gone by the corners. */
+  .panel::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 1px;
+    background: linear-gradient(to right, transparent, var(--color-glass-shine), transparent);
+    pointer-events: none;
   }
 
   @keyframes open {

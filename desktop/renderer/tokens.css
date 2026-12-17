@@ -149,9 +149,10 @@
   --color-expenses-tint: #ede0e9;
   --color-income-tint: #dbe8e1;
   --color-accent-cap: #8f77c8;
-  --color-glass: #fafcff59;
+  --color-glass: #eaeef559;
   --color-glass-band: #dbdee580;
-  --color-glass-edge: #ffffffb3;
+  --color-glass-shine: #ffffffb3;
+  --color-glass-edge: #7d808666;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -185,6 +186,7 @@
     --color-accent-cap: #7a5da0;
     --color-glass: #18182659;
     --color-glass-band: #0a091680;
+    --color-glass-shine: #ffffff66;
     --color-glass-edge: #ffffff24;
   }
 }
@@ -196,6 +198,7 @@
     --color-glass: var(--color-background);
     --color-glass-band: var(--color-band);
     --color-glass-edge: var(--color-border);
+    --color-glass-shine: transparent;
     --glass-filter: none;
   }
 }

@@ -191,9 +191,11 @@ lightness, light / dark:
 - **Glass is a layer the window shows through**, blurred: the palette, a `Popover` given
   `glass` (a figure's rates, the toast), and any floating layer that marks itself `data-glass`. It wears `--color-glass` (the background at 35%) under
   `--glass-filter` (a 12px blur, saturated), and the window behind it is left as it is, with no
-  scrim. Its edge catches the light, never the accent: a hairline of `--color-glass-edge` (white,
-  70% in light and 14% in dark, the border under reduced transparency) and the same along the
-  inside of its top. On glass, rows draw no rule (the window's own show through), a band's head is tinted
+  scrim. In light it is the band's grey rather than the background's white, so it shows over a white
+  window. Its edge is never the accent: a hairline of `--color-glass-edge` (the border at 40% in
+  light, white at 14% in dark), and light glinting off its top, a line of `--color-glass-shine`
+  brightest at the middle and gone by the corners. Under reduced transparency the edge is the
+  border and there is no glint. On glass, rows draw no rule (the window's own show through), a band's head is tinted
   darker (`--color-glass-band`, the sidebar at half) and blurs what scrolls under it, and a
   group's first row fills only under its head. The contract checks ink on glass laid over every
   surface it can float above. `prefers-reduced-transparency` makes it the solid background and
