@@ -78,25 +78,15 @@ describe('opening the rates a converted figure used', () => {
       ])
   })
 
-  test('a sure figure’s foot is Close, and no Fetch or nearest', async () => {
+  test('a sure figure has no foot: no Close, Fetch or nearest', async () => {
     const { page } = await aTypedWeek()
 
     const popover = await openUsed(page, 'shown')
 
-    await expect.poll(() => textsOf(footButtons(popover))).toEqual([copy.reports.cards.close])
+    await expect.poll(() => popover.locator('[data-card]').count()).toBeGreaterThan(0)
+    expect(await footButtons(popover).count()).toBe(0)
     expect(await fetchThatAsks(popover).count()).toBe(0)
     expect(await nearestButton(popover).count()).toBe(0)
-  })
-
-  test('Close on a sure figure shuts it and the tree takes the cursor', async () => {
-    const { page } = await aTypedWeek()
-    const popover = await openUsed(page, 'shown')
-    await expect.poll(() => footButtons(popover).count()).toBe(1)
-
-    await popover.getByRole('button', { name: copy.reports.cards.close }).click()
-
-    await expect.poll(() => popover.count()).toBe(0)
-    await expect.poll(() => focusedLabel(page)).toBe(copy.reports.tree.label)
   })
 
   test('a typed rate’s page says the rate and that I typed it', async () => {

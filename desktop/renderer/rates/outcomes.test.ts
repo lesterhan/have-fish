@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../../copy'
 import { guessKey } from './guesses'
 import {
-  allSaved,
   filledRate,
   followGuessed,
   type LinesNow,
@@ -204,24 +203,6 @@ describe('unsavedLines', () => {
     const jpy = { date: '2026-11-23', currency: 'JPY', from: null }
 
     expect(unsavedLines([eur, jpy], new Set([guessKey(eur)]))).toEqual([jpy])
-  })
-})
-
-describe('allSaved', () => {
-  const A = { date: '2026-11-23', currency: 'EUR', from: null }
-  const B = { date: '2026-11-24', currency: 'EUR', from: null }
-  const keys = (...lines: (typeof A)[]) => new Set(lines.map(guessKey))
-
-  test('every line saved, so the foot is Done', () => {
-    expect(allSaved([A, B], keys(A, B))).toBe(true)
-  })
-
-  test('one still asking', () => {
-    expect(allSaved([A, B], keys(A))).toBe(false)
-  })
-
-  test('none shown', () => {
-    expect(allSaved([], new Set())).toBe(false)
   })
 })
 

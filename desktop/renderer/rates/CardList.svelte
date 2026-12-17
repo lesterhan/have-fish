@@ -30,14 +30,23 @@
   const firsts = (card: RateCard) =>
     openedUncertain === undefined ? isUncertain(card) : openedUncertain.has(card.key)
   const uncertain = $derived(cards.filter(firsts))
+  /** The first section's cards still to fix: its count, or All fixed up once none are. */
+  const left = $derived(uncertain.filter(isUncertain).length)
   /** The sections with cards: the certain folded away under the uncertain, which need you. */
   const sections = $derived(
     [
-      { id: 'uncertain', title: copy.reports.cards.uncertain, cards: uncertain, folds: false },
+      {
+        id: 'uncertain',
+        title: left > 0 ? copy.reports.cards.uncertain : copy.reports.cards.allFixed,
+        count: left,
+        cards: uncertain,
+        folds: false,
+      },
       {
         id: 'certain',
         title: copy.reports.cards.certain,
         cards: cards.filter((card) => !firsts(card)),
+        count: cards.filter((card) => !firsts(card)).length,
         folds: uncertain.length > 0,
       },
     ].filter((section) => section.cards.length > 0),
@@ -64,13 +73,16 @@
         <details bind:open={certainOpen}>
           <summary>
             <h3 id={`cards-${section.id}`}>{section.title}</h3>
-            <span class="count">{section.cards.length}</span>
+            <span class="count">{section.count}</span>
             <Icon name="chevron-down" />
           </summary>
           {@render pages(section.cards)}
         </details>
       {:else}
-        <h3 id={`cards-${section.id}`}>{section.title}</h3>
+        <div class="heading">
+          <h3 id={`cards-${section.id}`}>{section.title}</h3>
+          {#if section.count > 0}<span class="count">{section.count}</span>{/if}
+        </div>
         {@render pages(section.cards)}
       {/if}
     </section>
@@ -116,6 +128,14 @@
   details[open]::details-content {
     block-size: auto;
     transition: block-size var(--duration-open) var(--ease-out);
+  }
+
+  /* A heading and its count, as the certain fold's summary sets them. */
+  .heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-muted);
   }
 
   /* The heading opens them: its count and a chevron beside it, which turns when open. */

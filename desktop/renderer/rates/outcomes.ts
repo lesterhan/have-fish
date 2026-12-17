@@ -80,10 +80,6 @@ export function followGuessed(now: LinesNow, guessed: ReadonlySet<string>): Foll
 export const unsavedLines = (lines: readonly Guess[], saved: ReadonlySet<string>): Guess[] =>
   lines.filter((line) => !saved.has(guessKey(line)))
 
-/** Whether every shown line is saved, so the foot is Done. */
-export const allSaved = (shown: readonly Guess[], saved: ReadonlySet<string>): boolean =>
-  shown.length > 0 && shown.every((line) => saved.has(guessKey(line)))
-
 /** A line's rate as I typed it, as rate.write takes it. */
 export function rateOf(line: Guess, rate: string): InputOf<'rate.write'> {
   return { date: line.date, currency: line.currency, rate }

@@ -50,8 +50,6 @@ export const reports = {
     fetchedOf: (day: string) => `Fetched rate of ${day} ✓`,
     /** Under a line's field once Use nearest rates or Use it filled it: the day the rate is of. */
     savedFrom: (day: string) => `Saved rate from ${day} ✓`,
-    /** The foot's one button once every line is saved. */
-    done: 'Done',
   },
   /** A sure rate's words: the popover's label, and where each came from. */
   used: {
@@ -68,14 +66,14 @@ export const reports = {
     title: (home: string) => `Currency rates vs. ${home}`,
     /** The cards' two sections: the rates still to fix, then the sure ones. */
     uncertain: 'Uncertain rates',
+    /** The first section's heading once every rate in it has been fixed here. */
+    allFixed: 'All fixed up.',
     certain: 'Certain rates',
     /** What a missing or a borrowed card's icon says; a sure one's says `used`'s words. */
     missing: 'No rate',
     borrowed: 'Borrowed',
     /** A card's page: back to every card. */
     back: '← All rates',
-    /** A sure figure's cards: the one button under them, which closes the popover. */
-    close: 'Close',
   },
   /** Fetching the published rates, in the guessed figure's popover. */
   fetch: {

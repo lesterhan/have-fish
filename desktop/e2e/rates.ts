@@ -181,7 +181,7 @@ export async function openSure(popover: Locator, currency?: string, on?: string)
 export const allRates = (popover: Locator) =>
   popover.getByRole('button', { name: copy.reports.cards.back }).click()
 
-/** The foot's buttons: Fetch's, Use nearest, Done or Close, never a card. */
+/** The foot's buttons: Fetch's and Use nearest, never a card. */
 export const footButtons = (popover: Locator) => popover.locator('[data-foot]').getByRole('button')
 
 /** How `figure` is underlined: its line, its style and its colour, as painted. */

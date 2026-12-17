@@ -328,8 +328,22 @@ export const SCENES: readonly Scene[] = [
     ],
   },
   {
+    name: 'reports/rates-some-fixed',
+    about: 'One line saved, one still to fix: the Uncertain heading counts what is left',
+    fixture: 'empty',
+    stand: 'rates',
+    rates: { typed: 'saved' },
+    steps: [
+      { click: `${LAYER} [data-card="2026-10-23-EUR"] button` },
+      { click: FIX },
+      { fill: `${LAYER} [data-line="2026-10-23-EUR"] input`, text: '1.5' },
+      { key: 'Enter' },
+      { click: `${LAYER} [data-back]` },
+    ],
+  },
+  {
     name: 'reports/rates-done',
-    about: 'Every line saved: the foot is Done',
+    about: 'Every line saved: All fixed up., and no foot',
     fixture: 'empty',
     stand: 'rates',
     rates: { typed: 'saved' },
@@ -374,7 +388,7 @@ export type Sheet = {
 export const SHEETS: readonly Sheet[] = [
   {
     name: 'sheet/rates-popover',
-    about: 'The rates popover: its cards, the ask, a fetch, and Done',
+    about: 'The rates popover: its cards, the ask, a fetch, and all fixed',
     scenes: [
       'reports/rates-popover',
       'reports/rates-many',
@@ -383,6 +397,7 @@ export const SHEETS: readonly Sheet[] = [
       'reports/rates-on',
       'reports/rates-waiting',
       'reports/rates-refused',
+      'reports/rates-some-fixed',
       'reports/rates-done',
     ],
   },

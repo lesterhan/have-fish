@@ -97,9 +97,11 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   is lit from above and bevelled, with no shadow, its radius twice a card's so it is as round as
   its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
   caution's orange and edged in it; one fixed while the popover is open keeps its place there, its
-  look changed, so nothing moves under the cursor. The certain ones fold away under their heading, with their
-  count, while any are uncertain. A long popover scrolls with a thin bar, its last line fading
-  while more is under it.
+  look changed, so nothing moves under the cursor. Its heading counts what is still to fix, and
+  says `All fixed up.` once none are. The certain ones fold away under their heading, with their
+  count, while any are uncertain. A popover with nothing left to act on has no foot, no Done or
+  Close: Escape or a click away shuts it. A long popover scrolls with a thin bar, its last line
+  fading while more is under it.
 - **A card's page says it in words, with no tile.** Under a quiet `← All rates`, it opens with
   one faint box with the tile's raised look: the card's icon and its kind (`Borrowed rate`,
   `Missing rate`, `Your own rate`, `Fetched rate`, `Rate you paid`) over what that means (`Ledger

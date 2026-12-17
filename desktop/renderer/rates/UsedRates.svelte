@@ -1,6 +1,6 @@
 <script lang="ts">
   // The rates a converted figure used, read-only: its title and a card a day and currency, each
-  // opening a page that says where its rate came from. Close, Escape or a click away shuts it.
+  // opening a page that says where its rate came from. Escape or a click away shuts it.
   import { onMount } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
@@ -53,9 +53,8 @@
   <Popover glass>
     <div class="body" data-body use:moreUnder>
       {#if page === null}
-        <CardList {cards} {today} onopen={(key) => show(key, key)} />
-        <div class="foot" data-foot>
-          <Button onclick={() => onclose(true)} data-close>{copy.reports.cards.close}</Button>
+        <div class="cards">
+          <CardList {cards} {today} onopen={(key) => show(key, key)} />
         </div>
       {:else}
         {@const key = page}
@@ -90,8 +89,9 @@
     min-block-size: 0;
   }
 
-  .foot {
-    padding: 0 var(--space-2) var(--space-2);
+  /* No foot: nothing here to act on, so a click away or Escape shuts it. */
+  .cards {
+    padding-block-end: var(--space-2);
   }
 
   .back {

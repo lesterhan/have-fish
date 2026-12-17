@@ -18,7 +18,6 @@ import {
   focusedAsks,
   focusedDescription,
   focusedId,
-  focusedIn,
   focusedLabel,
   focusedText,
   goTo,
@@ -451,24 +450,24 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => popover.count()).toBe(1)
   })
 
-  test('a fetch that fills the last line leaves only Done', async () => {
+  test('a fetch that fills the last line leaves no foot', async () => {
     const service = await aRateService()
     const page = await aYenWeek(service.env)
     const popover = await openFigure(page, 'shown')
 
     await allowOnce(popover)
 
-    await expect.poll(() => textsOf(footButtons(popover))).toEqual([copy.reports.guesses.done])
+    await expect.poll(() => footButtons(popover).count()).toBe(0)
   })
 
-  test('Done takes the cursor once a fetch fills the last line', async () => {
+  test('the first card takes the cursor once a fetch fills the last line', async () => {
     const service = await aRateService()
     const page = await aYenWeek(service.env)
     const popover = await openFigure(page, 'shown')
 
     await allowOnce(popover)
 
-    await expect.poll(() => focusedIn(page)).toBe(`${copy.reports.guesses.label} BUTTON`)
+    await expect.poll(() => focusedId(page)).toBe(`card-${today()}-JPY`)
   })
 
   test('a fetch fills a line with the rate it fetched', async () => {
@@ -498,10 +497,10 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     expect(await savedUnder(popover, 'EUR').count()).toBe(1)
   })
 
-  test('a line typed and a line fetched leave only Done', async () => {
+  test('a line typed and a line fetched leave no foot', async () => {
     const { popover } = await fetchedBesideTyped()
 
-    await expect.poll(() => textsOf(footButtons(popover))).toEqual([copy.reports.guesses.done])
+    await expect.poll(() => footButtons(popover).count()).toBe(0)
   })
 
   test('a rate published the day before says the day it is of', async () => {
@@ -944,7 +943,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     await expect.poll(() => service.bases().slice(already).sort()).toEqual(['EUR', 'JPY'])
   })
 
-  test('a try again that fills the last line leaves only Done', async () => {
+  test('a try again that fills the last line leaves no foot', async () => {
     const { popover, service } = await missedAfterAllow({ EUR: { status: 500 } }, aYenAndEuroWeek)
     await openCard(popover, 'JPY', today())
     await expect.poll(() => dayField(popover, 'JPY', today()).inputValue()).toBe('0.0091')
@@ -953,7 +952,7 @@ describe.skipIf(process.env.E2E_APP)('fetching the rates a figure guessed', () =
     service.answer({})
     await allowOnce(popover)
 
-    await expect.poll(() => textsOf(footButtons(popover))).toEqual([copy.reports.guesses.done])
+    await expect.poll(() => footButtons(popover).count()).toBe(0)
   })
 
   test('a day with nothing published in its week offers the last rate before it', async () => {
