@@ -89,32 +89,34 @@ export function sizeOf(source: string): Size {
   return { lines: scriptLinesIn(source), props: propsIn(source), states: statesIn(source) }
 }
 
-const NUMBERS = ['lines', 'props', 'states'] as const
-
-/** One line per problem, each naming its file; none when every component holds. */
-export function grownIn(
-  sizes: Record<string, Size>,
-  held: Record<string, Size>,
-  limits: Size,
+/** One line per problem, each naming its file; none when every file holds. */
+export function grownIn<N extends string>(
+  sizes: Record<string, Record<N, number>>,
+  held: Record<string, Record<N, number>>,
+  limits: Record<N, number>,
 ): string[] {
+  // Object.keys answers string[]; the keys of limits are N.
+  const numbers = Object.keys(limits) as N[]
   const missing = Object.keys(held)
     .filter((file) => !(file in sizes))
     .map((file) => `${file}: held in the table, but there is no such file`)
   const grown = Object.entries(sizes).flatMap(([file, size]) => {
     const at = held[file]
     if (!at) {
-      return NUMBERS.filter((n) => size[n] > limits[n]).map(
-        (n) => `${file}: ${n} ${size[n]}, over the limit of ${limits[n]}`,
-      )
+      return numbers
+        .filter((n) => size[n] > limits[n])
+        .map((n) => `${file}: ${n} ${size[n]}, over the limit of ${limits[n]}`)
     }
-    if (NUMBERS.every((n) => size[n] <= limits[n])) {
+    if (numbers.every((n) => size[n] <= limits[n])) {
       return [`${file}: within every limit, so take it out of the table`]
     }
-    return NUMBERS.filter((n) => size[n] !== at[n]).map((n) =>
-      size[n] > at[n]
-        ? `${file}: ${n} ${size[n]}, grown past the ${at[n]} it is held at`
-        : `${file}: ${n} ${size[n]}, below the ${at[n]} it is held at, so bring the table down`,
-    )
+    return numbers
+      .filter((n) => size[n] !== at[n])
+      .map((n) =>
+        size[n] > at[n]
+          ? `${file}: ${n} ${size[n]}, grown past the ${at[n]} it is held at`
+          : `${file}: ${n} ${size[n]}, below the ${at[n]} it is held at, so bring the table down`,
+      )
   })
   return [...missing, ...grown]
 }

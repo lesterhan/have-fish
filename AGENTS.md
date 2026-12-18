@@ -117,6 +117,8 @@ It is built one piece at a time, foundations first. Until a rule lands here,
 - **A file holds one topic**, which a module names in its top comment and a test file takes from
   what it tests. A change that brings another topic moves it to a file of its own first, and a
   file past 400 lines (1,000 for a unit test, 1,500 for an e2e file) is split before it grows.
+  `desktop/tools/lengths.ts` holds each source and test file in `core/src` and `desktop/` to it,
+  and "Code design" below says how to cut one.
 - **The security baseline** comes with the first story, not later: `planning/desktop-rewrite.md`,
   "Security baseline".
 
@@ -125,6 +127,25 @@ Hono and `app.request` tests, Better Auth, `userId` scoping, `numeric(12,2)` str
 Prettier and the copy rules do. The current app's look does not: the rewrite's UI system is
 `DESIGN.md`, "The system", built from the parts it lists, and a screen not yet moved onto it
 stays plain.
+
+### Code design
+
+How a file is cut, so a change finds what it needs in one place:
+
+- **Cut along a reason to change.** What moves out of a file is a noun or a rule with its own
+  tests and its own top comment.
+- **Keep data with the behaviour that uses it.** No helpers, utils or types-only file, and no
+  file that only passes calls on. A module whose functions all take another's state first is cut
+  in the wrong place.
+- **Logic a component holds that needs no markup** goes in a `.ts` beside it, tested there.
+  Markup used twice, or a part `DESIGN.md` names, goes in `desktop/renderer/parts/`; markup
+  repeated inside one component is a `{#snippet}` first.
+- **A choice that varies by kind** is a table of handlers once there is a second kind, not a
+  growing `switch`; not before.
+- **A test file splits by behaviour**: one `describe` area a file, its builders in a fixtures
+  file beside them.
+- **Leave each file you touch at least as tidy as you found it.** A change that would grow one
+  past its size moves something out first, in a commit of its own that changes no behaviour.
 
 ## Formatting and linting
 
