@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ListedTransaction } from '../../shared/commands'
-import { changeOf, destinationOf, paymentsOf, savedValues } from './sentence'
+import { changeOf, chipIdOf, destinationOf, IN_FIGURES, paymentsOf, savedValues } from './sentence'
 
 const listed = (fields: Partial<ListedTransaction> = {}): ListedTransaction => ({
   id: 'a',
@@ -227,5 +227,15 @@ describe('a spend paid from more than one account', () => {
   test('where the money went: the first leg in, with a path', () => {
     expect(destinationOf(split.legs)).toBe('expenses:food')
     expect(destinationOf([{ amount: '5.00', currency: 'CAD', path: null }])).toBeNull()
+  })
+})
+
+describe('the sentence’s chips', () => {
+  test('a chip’s id spells the prefix and the part alike', () => {
+    expect(chipIdOf('pane', 'amount')).toBe('pane-chip-amount')
+  })
+
+  test('only the amount, the day and the charge read in figures', () => {
+    expect([...IN_FIGURES].sort()).toEqual(['amount', 'charged', 'date'])
   })
 })

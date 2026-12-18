@@ -144,6 +144,24 @@ describe('100 from wise:cad to wise:eur', () => {
     await expect.poll(() => page.locator(chip('charged')).isDisabled()).toBe(true)
     await expect.poll(() => page.locator(chip('to')).isDisabled()).toBe(true)
   })
+
+  test('its card reads its figures in tabular figures, however its chips are drawn', async () => {
+    const page = await anExchange()
+
+    await openSelected(page)
+
+    await expect
+      .poll(() =>
+        Promise.all(
+          ['amount', 'date', 'charged', 'description', 'to'].map((part) =>
+            page
+              .locator(chip(part))
+              .evaluate((button) => getComputedStyle(button).fontVariantNumeric),
+          ),
+        ),
+      )
+      .toEqual(['tabular-nums', 'tabular-nums', 'tabular-nums', 'normal', 'normal'])
+  })
 })
 
 describe('100 cad inside wise, which holds any currency', () => {

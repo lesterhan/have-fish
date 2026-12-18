@@ -21,6 +21,7 @@ const LAYOUT_ONLY = [
   'shell/App.svelte',
   'ledger/SpendList.svelte',
   'ledger/SpendCard.svelte',
+  'ledger/SpendSentence.svelte',
   'places/accounts/Accounts.svelte',
   'places/accounts/AccountsTab.svelte',
   'places/accounts/Currencies.svelte',
