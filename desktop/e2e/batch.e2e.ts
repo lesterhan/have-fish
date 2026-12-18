@@ -17,7 +17,7 @@ import {
   shownDay,
   WRITE,
 } from './app'
-import { lit, litThenRests } from './light'
+import { lights, lit, litThenRests } from './light'
 
 const DAY = 86_400_000
 const here = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -224,6 +224,26 @@ describe('closing it', () => {
     expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Coffee')
     const [whileLit, atRest] = await litThenRests(page)
     expect(whileLit).not.toBe(atRest)
+  })
+
+  test('moving the cursor while rows light restarts no light', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await writeLine(page, '12', 'Lunch')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WRITE, { state: 'detached' })
+
+    await expect.poll(() => lit(page)).toBe(2)
+    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Lunch')
+    const before = await lights(page)
+    await page.keyboard.press('ArrowDown')
+    await expect
+      .poll(() => page.locator(`${LIST} li[aria-selected=true]`).innerText())
+      .toContain('Coffee')
+    const after = await lights(page)
+    expect(after).toEqual(before)
+    expect(before.join()).toContain('land-selected')
+    await expect.poll(() => lit(page), { timeout: 4000 }).toBe(0)
   })
 
   test('Done closes it too, and the amount typed after is a draft, not a third spend', async () => {

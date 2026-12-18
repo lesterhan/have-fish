@@ -4,7 +4,7 @@
   // landed, lit where it lands; open, lifted with its details under it, while the rest of the
   // list steps back. A row that starts a day carries the day's band above it. In a tree it is an
   // item of it, at its level and open or closed (#640).
-  import type { Snippet } from 'svelte'
+  import { type Snippet, untrack } from 'svelte'
   import { roomForHint, type TreeSpot } from './listbox'
 
   type Props = {
@@ -16,7 +16,7 @@
     disabled?: boolean
     /** Its page hasn't arrived: an empty row, so the rows below don't move. */
     busy?: boolean
-    /** Landing on its day: the selection tint and the accent edge, fading where it lands. */
+    /** Lit where it lands: the tint and accent edge, or a ring if it lands selected, fading. */
     landed?: boolean
     /** Its landing light has faded. */
     onlanded?: (() => void) | undefined
@@ -55,6 +55,8 @@
     hint,
     children,
   }: Props = $props()
+  /** Its look as it lands, kept through its light, so a cursor moving on doesn't restart it. */
+  const landedAs = $derived(landed ? (untrack(() => selected) ? 'selected' : 'row') : undefined)
 </script>
 
 <li
@@ -68,7 +70,7 @@
   aria-setsize={spot?.setsize ?? setsize}
   aria-posinset={spot?.posinset ?? posinset}
   data-id={dataId}
-  data-landed={landed || undefined}
+  data-landed={landedAs}
   class:banded={band !== undefined && group !== undefined}
   class:open={room > 0}
   style:grid-template-columns={columns}
@@ -209,8 +211,8 @@
     }
   }
 
-  /* Selected, a row has land's tint already, so its light is a ring round it, fading. */
-  li[data-landed][aria-selected='true'] {
+  /* Selected as it lands, a row has land's tint already, so its light is a ring round it. */
+  li[data-landed='selected'] {
     animation-name: land-selected;
   }
 

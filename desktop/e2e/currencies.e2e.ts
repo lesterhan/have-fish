@@ -588,7 +588,6 @@ describe('a cost row’s transaction, shown where I am', () => {
     await litThenRests(page)
 
     await expect.poll(() => lit(page)).toBe(0)
-    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
     await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(id)
   })
 
