@@ -2,10 +2,12 @@
 // undo takes it back, and a refusal keeps the chip open saying why. Entry-18's acceptance, and
 // Entry-21's, which opened the details where the spend sits.
 
+import { randomUUID } from 'node:crypto'
 import { calendarDateAt } from '@have-fish/core/calendar-date'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import { anAccount, MANUAL } from '../main/ledger/fixtures'
 import { postingsText } from '../renderer/ledger/postings'
 import {
   aHome,
@@ -25,6 +27,7 @@ import {
   shownDay,
   WRITE,
   writeDown,
+  writeInto,
 } from './app'
 
 const today = () => calendarDateAt(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -97,6 +100,29 @@ async function escapeCloses(page: Page) {
   await page.keyboard.press('Escape')
   await expect.poll(() => isOpen(page)).toBe(false)
   await expect.poll(() => focusedName(page)).toBe('OL')
+}
+
+/** Groceries paid from wallet and visa into food: a spend of more than one amount. */
+function aSplitSpend(): string {
+  const home = aHome()
+  const wallet = anAccount({ path: 'assets:cash:wallet', kind: 'cash' })
+  const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
+  const food = anAccount({ path: 'expenses:food', kind: 'category' })
+  const groceries = {
+    type: 'transaction',
+    id: randomUUID(),
+    date: today(),
+    description: 'Groceries',
+    postings: [
+      { accountId: wallet.id, amount: '-30.00', currency: 'CAD' },
+      { accountId: visa.id, amount: '-20.00', currency: 'CAD' },
+      { accountId: food.id, amount: '50.00', currency: 'CAD' },
+    ],
+    deletedAt: null,
+    origin: MANUAL,
+  }
+  writeInto(home, [wallet, visa, food, groceries])
+  return home
 }
 
 describe('fix a spend', () => {
@@ -257,6 +283,35 @@ describe('fix a spend', () => {
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await rows(page))[0]).toContain('Coffee and cake')
     expect(await chipText(page, 'description')).toBe('Coffee and cake')
+  })
+
+  test('a spend paid from two accounts reads as before, each From named', async () => {
+    const { page } = await launch(aSplitSpend())
+    await openSelected(page)
+
+    const from = page.locator(`${PANE} button[aria-label=From]:visible`)
+    await expect.poll(() => from.count()).toBe(2)
+    const words = await from.evaluateAll((buttons) =>
+      buttons.map((button) => (button.textContent ?? '').replace(/\s+/g, ' ').trim()),
+    )
+    expect(words).toEqual(['assets cash:wallet', 'liabilities visa'])
+    await expect
+      .poll(() => page.locator(PANE).getByText(copy.spends.card.notSimple).isVisible())
+      .toBe(true)
+  })
+
+  test('a spend paid from two accounts locks every chip in both sentences', async () => {
+    const { page } = await launch(aSplitSpend())
+    await openSelected(page)
+
+    const first = page.locator(`${PANE} p:has([aria-label="What for"]) button`)
+    const second = page.locator(`${PANE} p:has([aria-label=From]) button`)
+    await expect.poll(() => first.count()).toBe(4)
+    await expect.poll(() => second.count()).toBe(4)
+    const disabled = (buttons: Element[]) =>
+      buttons.every((button) => (button as HTMLButtonElement).disabled)
+    expect(await first.evaluateAll(disabled)).toBe(true)
+    expect(await second.evaluateAll(disabled)).toBe(true)
   })
 })
 

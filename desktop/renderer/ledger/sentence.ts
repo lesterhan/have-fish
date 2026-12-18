@@ -107,3 +107,9 @@ export function paymentsOf(legs: readonly ListedLeg[]): { path: string; money: M
 /** Where the money arrived, for a spend paid from more than one account. */
 export const destinationOf = (legs: readonly ListedLeg[]): string | null =>
   legs.find((leg) => !leg.amount.startsWith('-') && leg.path !== null)?.path ?? null
+
+/** A chip's element id, so focus finds it again: the card's and the sentence's. */
+export const chipIdOf = (idPrefix: string, part: string): string => `${idPrefix}-chip-${part}`
+
+/** The parts that read in figures: an amount, a day. */
+export const IN_FIGURES: ReadonlySet<Changable> = new Set(['amount', 'date', 'charged'])
