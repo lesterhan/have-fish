@@ -161,4 +161,6 @@ export const spends = {
     /** What a posting calls an account that isn't in this ledger yet. */
     missingAccount: 'an account not here yet',
   },
+  /** A transaction shown where I am, from a row that stands for it. */
+  peek: { label: 'The transaction', ledger: 'Show in the Ledger' },
 }

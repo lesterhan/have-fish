@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import { copy } from '../../copy'
   import Button from '../parts/Button.svelte'
+  import { dismiss } from '../parts/dismiss'
   import Popover from '../parts/Popover.svelte'
   import { floating } from '../parts/floating'
   import { moreUnder } from '../parts/moreUnder'
@@ -12,7 +13,6 @@
   import CardList from './CardList.svelte'
   import { usedCard } from './cards'
   import { focusAsking, leavePage, showPage } from './cursor'
-  import { dismiss } from './dismiss'
   import { lineOf, type UsedLine } from './guesses'
 
   type Props = {

@@ -265,6 +265,10 @@ describe('an exchange refused or taken back', () => {
     await goTo(page, 'Accounts')
     await chooseCurrencies(page)
     await currencyRows(page).first().click()
+    await page
+      .getByRole('dialog', { name: copy.spends.peek.label })
+      .getByRole('button', { name: copy.spends.peek.ledger })
+      .click()
 
     await expect.poll(() => focusedIn(page)).toMatch(/^Write down a spend/)
     await expect.poll(() => page.locator(`${BATCH} li`).count()).toBe(1)

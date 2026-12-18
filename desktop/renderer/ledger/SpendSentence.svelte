@@ -23,8 +23,8 @@
     transaction: ListedTransaction
     /** Starts its chips' ids, as the card's. */
     idPrefix: string
-    /** A part that opens on this spend: its chip, drawn by the card, round what it reads. */
-    openable: Snippet<[Changable, Snippet]>
+    /** A part that opens on this spend: its chip, drawn by the card; none, every part locked. */
+    openable?: Snippet<[Changable, Snippet]> | undefined
   }
   let { transaction, idPrefix, openable }: Props = $props()
 
@@ -37,7 +37,7 @@
 
 {#if values}
   {#snippet part(name: Changable, face: Snippet)}
-    {#if canOpen(transaction, name)}{@render openable(name, face)}{:else}<Chip
+    {#if openable && canOpen(transaction, name)}{@render openable(name, face)}{:else}<Chip
         id={chipIdOf(idPrefix, name)}
         label={words.chip[name]}
         figures={IN_FIGURES.has(name)}
