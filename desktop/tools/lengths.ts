@@ -60,7 +60,10 @@ export function longIn(counts: Record<string, number>, held: Record<string, numb
   )
 }
 
-/** The .ts, .mjs and .svelte files git keeps or would add under dirs, from root; never an ignored one. */
+/**
+ * The .ts, .mjs and .svelte files git keeps or would add under dirs, from root;
+ * never an ignored one.
+ */
 export function filesIn(root: string, dirs: string[]): string[] {
   const listed = execFileSync(
     'git',
