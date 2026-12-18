@@ -158,10 +158,10 @@ taller than Compact's rows in Large.
   opens it. Esc puts back what was typed and closes them; reaching for another row closes them
   and keeps what was typed. They stay open however far the list scrolls, and taller than the
   list, their row stays in view and they run on below it. A row that stands for a transaction the
-  Ledger lists, as a cost's on the Currencies tab, opens nothing in place: a click or Enter shows
-  it on glass under the row, its sentence read only, with Show in the Ledger, which shows it
-  there, selected as after an undo, with the cursor there. Pickers open under their field, and the
-  palette opens near the top of the window, as glass over a window left as it is.
+  Ledger lists, as a cost's on the Currencies tab, opens no details: a click or Enter shows the
+  transaction on glass under the row, its sentence read only, with Show in the Ledger, which
+  shows it there, selected as after an undo, with the cursor there. Pickers open under their
+  field, and the palette opens near the top of the window, as glass over a window left as it is.
 - **The ledger's columns** read left to right as what happened: From (a fifth of the list,
   120px to 240px, since an account's name is short), Amount (134px), To, then Description, To
   given a little more than Description. The list runs to the window's edges; only the header

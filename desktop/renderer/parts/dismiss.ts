@@ -1,7 +1,6 @@
-// How a popover closes, as an action on its layer: Escape on a page goes back
-// first, then Escape, the cursor leaving it, or a click outside while a write waits. A disabled
-// control's blur, while it waits, comes with no focusout of the click after it, so that click is
-// caught on the window.
+// How a popover closes, as an action on its layer: Escape on a page goes back first, then Escape,
+// the cursor leaving it, or a click outside while a write waits. A disabled control's blur, while
+// it waits, comes with no focusout of the click after it, so that click is caught on the window.
 // A control hidden under the cursor, as a page's foot is once its line saves, closes nothing: the
 // cursor goes where the popover's onlost puts it.
 

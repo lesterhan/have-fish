@@ -1,8 +1,9 @@
 <script lang="ts">
   // The arrivals the picked currency's cost comes from, beside the list: each with its day, what
-  // arrived and what it cost or was worth, marked where that is a guess.
-  // A click or Enter on one shows its transaction under it, with a way on to the Ledger.
-  // Under them, the rates the ledger holds for it, by day. With no home currency, only its code.
+  // arrived and what it cost or was worth, marked where that is a guess. A click or Enter on one
+  // shows its transaction under it, with a way on to the Ledger. Under them, the rates the ledger
+  // holds for it, by day. With no home currency, only its code.
+  import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { CostRowWire } from '../../../shared/commands'
   import { todayIn } from '../../format'
@@ -61,8 +62,13 @@
   /** The cost row whose transaction shows under it, and that row; none while it's closed. */
   let peeking = $state<{ id: string; anchor: HTMLElement } | null>(null)
 
-  /** A cost row's transaction, shown under its row. */
-  function peek(id: string) {
+  /**
+   * A cost row's transaction, shown under its row, brought into view first: a wheel may have
+   * scrolled it out of what the list draws.
+   */
+  async function peek(id: string) {
+    costs?.reveal()
+    await tick()
     const anchor = document.getElementById(`cost-${id}`)
     if (anchor !== null) peeking = { id, anchor }
   }

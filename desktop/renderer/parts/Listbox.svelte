@@ -174,8 +174,7 @@
 
   /** The top of the list: the newest rows, where a new line opens above today. */
   export function toTop() {
-    scroller.scrollTop = 0
-    scrollTop = 0
+    scroller.scrollTop = scrollTop = 0
   }
 
   /**
@@ -205,18 +204,19 @@
     }
   })
 
-  // The keys move the active item past what's drawn; the list scrolls to keep it in view. Only
-  // when the active item changes: a page arriving with it in mustn't pull the list back to it.
-  // Opened, the row scrolls so its details show too, once they've drawn.
+  /** The active item scrolled into view, as the keys do; for a row a wheel scrolled away. */
+  export function reveal() {
+    const height = viewport || scroller.clientHeight
+    const to = scrolledTo(offsets, at, scroller.scrollTop, height, covered)
+    if (to !== scroller.scrollTop) scroller.scrollTop = scrollTop = to
+  }
+
+  // Only when the active item changes, not as a page arrives with it in; and opened, so its
+  // details show too, once they've drawn.
   $effect(() => {
     void active
     void room
-    untrack(() => {
-      const index = at
-      const height = viewport || scroller.clientHeight
-      const to = scrolledTo(offsets, index, scroller.scrollTop, height, covered)
-      if (to !== scroller.scrollTop) scroller.scrollTop = scrollTop = to
-    })
+    untrack(reveal)
   })
 
   $effect(() => {

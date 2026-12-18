@@ -1,8 +1,10 @@
 // What each currency I hold cost me: the Currencies tab's acceptance, in the built app.
 
-import type { Page } from 'playwright-core'
+import { randomUUID } from 'node:crypto'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import { anAccount, MANUAL } from '../main/ledger/fixtures'
 import { todayIn } from '../renderer/format'
 import {
   addAccountStarting,
@@ -38,6 +40,7 @@ import {
   twoFrames,
   typedRate,
   WRITE,
+  writeInto,
 } from './app'
 
 /** Whether the pane `label` is what shows at the first line's middle: it is drawn over the list. */
@@ -74,6 +77,33 @@ async function twoEuroStarts(): Promise<Running> {
   await addAccountStarting(page, 'wise:eur', 'bank', 'EUR', '70', '100.00')
   await chooseCurrencies(page)
   return running
+}
+
+/** Forty euro arrivals, one a day back from yesterday: more than the cost list draws. */
+function manyEuroArrivals(): string {
+  const home = aHome()
+  const cad = anAccount({ path: 'assets:cash:cad', kind: 'cash', currency: 'CAD' })
+  const eur = anAccount({ path: 'assets:cash:eur', kind: 'cash', currency: 'EUR' })
+  const via = anAccount({ path: 'equity:conversion', kind: 'conversion' })
+  const docs: object[] = [cad, eur, via]
+  for (let n = 1; n <= 40; n++) {
+    docs.push({
+      type: 'transaction' as const,
+      id: randomUUID(),
+      date: daysAgo(n),
+      description: '',
+      postings: [
+        { accountId: cad.id, amount: '-10.00', currency: 'CAD' },
+        { accountId: via.id, amount: '10.00', currency: 'CAD' },
+        { accountId: via.id, amount: '-7.00', currency: 'EUR' },
+        { accountId: eur.id, amount: '7.00', currency: 'EUR' },
+      ],
+      deletedAt: null,
+      origin: MANUAL,
+    })
+  }
+  writeInto(home, docs)
+  return home
 }
 
 /** 130 EUR for 162.50 CAD, and rates typed for today, 1.5, and a week back, 1.45. */
@@ -144,6 +174,25 @@ const peekAmount = (page: Page) => peekOf(page).locator('[id$="-chip-amount"]').
 /** Show in the Ledger, in the popover. */
 const ledgerButton = (page: Page) =>
   peekOf(page).getByRole('button', { name: copy.spends.peek.ledger })
+
+/** The two cost amounts, 130.00 EUR and 70.00 EUR, in the order they draw. */
+async function costAmountsInOrder(page: Page): Promise<[string, string]> {
+  const firstId = await currencyRows(page).first().getAttribute('data-id')
+  const first = (await rowId(page, '130.00 EUR')) === firstId ? '130.00 EUR' : '70.00 EUR'
+  return first === '130.00 EUR' ? ['130.00 EUR', '70.00 EUR'] : ['70.00 EUR', '130.00 EUR']
+}
+
+/** Whether the popover hangs under `row`: at its bottom within 8px, its right edge within 1px. */
+async function hangsUnder(page: Page, row: Locator): Promise<boolean> {
+  const popover = await peekOf(page).boundingBox()
+  const box = await row.boundingBox()
+  if (popover === null || box === null) return false
+  return (
+    popover.y >= box.y + box.height &&
+    popover.y <= box.y + box.height + 8 &&
+    Math.abs(popover.x + popover.width - (box.x + box.width)) <= 1
+  )
+}
 
 /** A cost row's transaction shown by a click on the row reading `text`. */
 async function peekAt(page: Page, text: string): Promise<void> {
@@ -343,6 +392,9 @@ describe('a cost row’s transaction, shown where I am', () => {
 
     await expect.poll(() => peekOf(page).isVisible()).toBe(true)
     await expect.poll(() => peekAmount(page)).toBe('70.00 EUR')
+    await expect
+      .poll(() => hangsUnder(page, currencyRows(page).filter({ hasText: '70.00 EUR' })))
+      .toBe(true)
   })
 
   test('a click on a cost row puts the cursor on Show in the Ledger', async () => {
@@ -372,9 +424,7 @@ describe('a cost row’s transaction, shown where I am', () => {
 
   test('clicking the other cost row swaps one popover for that row’s', async () => {
     const { page } = await twoEuroStarts()
-    const firstId = await currencyRows(page).first().getAttribute('data-id')
-    const first = (await rowId(page, '130.00 EUR')) === firstId ? '130.00 EUR' : '70.00 EUR'
-    const other = first === '130.00 EUR' ? '70.00 EUR' : '130.00 EUR'
+    const [first, other] = await costAmountsInOrder(page)
 
     await peekAt(page, other)
     await peekAt(page, first)
@@ -385,9 +435,7 @@ describe('a cost row’s transaction, shown where I am', () => {
 
   test('the keys open the active cost row, and the next after Escape', async () => {
     const { page } = await twoEuroStarts()
-    const firstId = await currencyRows(page).first().getAttribute('data-id')
-    const first = (await rowId(page, '130.00 EUR')) === firstId ? '130.00 EUR' : '70.00 EUR'
-    const second = first === '130.00 EUR' ? '70.00 EUR' : '130.00 EUR'
+    const [first, second] = await costAmountsInOrder(page)
 
     await peekByKeys(page)
     await expect.poll(() => peekAmount(page)).toBe(first)
@@ -397,6 +445,25 @@ describe('a cost row’s transaction, shown where I am', () => {
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     await expect.poll(() => peekAmount(page)).toBe(second)
+  })
+
+  test('Enter on a cost row a wheel scrolled away shows it and brings the row back', async () => {
+    const { page, press } = await launch(manyEuroArrivals())
+    press('ctrl+2')
+    await chooseCurrencies(page)
+    await listedCurrencies(page).first().click()
+    await page.keyboard.press('Tab')
+    const first = await currencyRows(page).first().getAttribute('data-id')
+    await currencyRows(page).first().hover()
+    await page.mouse.wheel(0, 5000)
+    await expect.poll(() => page.locator(`#cost-${first}`).count()).toBe(0)
+
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => peekOf(page).isVisible()).toBe(true)
+    const row = page.locator(`#cost-${first}`)
+    await expect.poll(() => row.isVisible()).toBe(true)
+    await expect.poll(() => hangsUnder(page, row)).toBe(true)
   })
 
   test('Enter on a cost row puts the cursor on Show in the Ledger', async () => {
@@ -419,12 +486,16 @@ describe('a cost row’s transaction, shown where I am', () => {
 
   test('a click on nothing closes the popover and gives the cost rows the cursor', async () => {
     const { page } = await twoEuroStarts()
+    const [, second] = await costAmountsInOrder(page)
 
-    await peekAt(page, '70.00 EUR')
+    await peekAt(page, second)
     await homeLine(page).click()
 
     await expect.poll(() => peekOf(page).count()).toBe(0)
     await expect.poll(() => focusedLabel(page)).toBe(copy.accounts.currencies.pane.rows)
+    await expect
+      .poll(() => currencyRows(page).filter({ hasText: second }).getAttribute('aria-selected'))
+      .toBe('true')
   })
 
   test('a click on another control closes the popover and leaves the cursor there', async () => {
@@ -441,21 +512,12 @@ describe('a cost row’s transaction, shown where I am', () => {
     const { page } = await twoEuroStarts()
 
     await peekAt(page, '70.00 EUR')
-    const buttons = peekOf(page).getByRole('button')
+    const all = peekOf(page).getByRole('button')
+    const enabled = peekOf(page).getByRole('button', { disabled: false })
 
-    await expect.poll(() => buttons.count()).toBeGreaterThan(1)
-    await expect
-      .poll(() =>
-        buttons.evaluateAll(
-          (all, ledger) =>
-            all.every(
-              (button) =>
-                (button as HTMLButtonElement).disabled || button.textContent?.trim() === ledger,
-            ),
-          copy.spends.peek.ledger,
-        ),
-      )
-      .toBe(true)
+    await expect.poll(() => all.count()).toBeGreaterThan(1)
+    await expect.poll(() => enabled.count()).toBe(1)
+    await expect.poll(() => enabled.innerText()).toBe(copy.spends.peek.ledger)
   })
 
   test('a click on a locked part leaves the popover open as it was', async () => {

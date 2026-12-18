@@ -53,7 +53,7 @@
 </div>
 
 <style>
-  /* Laid over the row it stands for; floating.ts places it. */
+  /* Hangs under its row, over the rows below; floating.ts places it. */
   .layer {
     position: absolute;
     inset-inline-start: 0;
