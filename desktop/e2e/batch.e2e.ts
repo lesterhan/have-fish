@@ -17,6 +17,7 @@ import {
   shownDay,
   WRITE,
 } from './app'
+import { lit, litThenRests } from './light'
 
 const DAY = 86_400_000
 const here = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -44,9 +45,6 @@ const lines = (page: Page) =>
 
 /** What each line of the batch is for, newest first. */
 const what = async (page: Page) => (await lines(page)).map((line) => line.said.split(' ')[0])
-
-/** How many ledger rows are lit where they land. */
-const lit = (page: Page) => page.locator(`${LIST} li[data-landed]`).count()
 
 /** Esc: the line closes, its `count` lines land lit, and the list has the cursor. */
 async function escapeLands(page: Page, count: number) {
@@ -215,6 +213,17 @@ describe('closing it', () => {
       .poll(() => rows(page))
       .toEqual([`${shownDay(today())} | Coffee | 4.50`, `${shownDay(daysAgo(1))} | Lunch | 12.00`])
     expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Lunch')
+  })
+
+  test('Esc lands the newest row selected, its ring fading to its edge', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WRITE, { state: 'detached' })
+
+    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Coffee')
+    const [whileLit, atRest] = await litThenRests(page)
+    expect(whileLit).not.toBe(atRest)
   })
 
   test('Done closes it too, and the amount typed after is a draft, not a third spend', async () => {

@@ -244,7 +244,7 @@ screen that needs it, not copied until a third copy forces it out.
 | `Money`, `Day` | An amount with its code when it isn't the home currency, or always where a balance says it; in a column, a slot for its code and a whole currency's cents held blank; a sign that reads without colour; a short date with the year quiet | Everywhere |
 | `Path` | The root's initial in a square tinted by kind of account, standing in for its word (`l cibc:visa`), and equity's `q`, since `e` is expenses'; a screen reader hears the word; colons kept and quiet; the last part at 500. A picker's trail spells the root out | Rows, chips, pickers, the trail, Accounts, Reports |
 | `Listbox` | Windowed, keyboard, active option; a tree's rows at their levels, open or closed; empty | The ledger, Accounts, Reports, pickers, the palette |
-| `Row` | Rest; hover a lighter step; selected in a focused list (tint, accent edge, its keys as `Hint`s at its end, the last cell cut short before them; a path's tag lifted onto the card colour so the tint doesn't wash it out); selected elsewhere (plain tint); being rewritten (●); landed where it lands (the selection tint and the accent edge, fading); on glass, no rule, and a band's row filled only under its band | Every list |
+| `Row` | Rest; hover a lighter step; selected in a focused list (tint, accent edge, its keys as `Hint`s at its end, the last cell cut short before them; a path's tag lifted onto the card colour so the tint doesn't wash it out); selected elsewhere (plain tint); being rewritten (●); landed where it lands (the selection tint and the accent edge, fading; a selected row, an accent ring round it, fading); on glass, no rule, and a band's row filled only under its band | Every list |
 | `Band` | A day, or a root of accounts by its `Path`, with what its rows come to, saying its code on Accounts; on glass, tinted darker and blurring the rows that pass under | The ledger, the batch, Accounts, Reports |
 | `Card` | Attached to its row and lifted with it: the list's full width, a space below the row above, radius 9px, the accent ring; a foot band for where it came from and the actions | The ledger, Reports' spends |
 | `Field` | Its label (and a keycap), the control (an input, a select, or what it says as an output), and under it what was typed means or why it was refused; in figures for an amount or a day; a checkbox, for now, where a setting is on or off. A text input is no box: the band behind its text over a 2px dotted line in the border's colour; focused, the line solid in the accent and heavier; refused, the line red, dotted or solid. A select keeps its box | Accounts' pane, Settings, the guessed rates' popover |
@@ -301,6 +301,7 @@ and nothing moves under a number you are reading. A wash changes colour, never p
 | The palette opens | Fades in from 98% | 160ms |
 | A line is saved in the batch | Drops 38px into it; the fresh line fades in | 420ms, 250ms |
 | The batch closes | Each row lit where it lands | 2.4s |
+| A transaction is shown from another place | Its row lit where it lands | 2.4s |
 | A chip is saved | An accent flash, then a tick | 1.4s |
 | An import row is confirmed | 40px right, faded by halfway, then folds | 500ms |
 | A tooltip shows | Fades in where it is, after the pointer rests 600ms, or at once from the keyboard or just after another | 120ms |

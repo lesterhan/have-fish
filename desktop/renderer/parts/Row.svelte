@@ -209,6 +209,17 @@
     }
   }
 
+  /* Selected, a row has land's tint already, so its light is a ring round it, fading. */
+  li[data-landed][aria-selected='true'] {
+    animation-name: land-selected;
+  }
+
+  @keyframes land-selected {
+    from {
+      box-shadow: inset 0 0 0 2px var(--color-accent);
+    }
+  }
+
   .hint {
     position: absolute;
     inset-inline-end: var(--space-2);

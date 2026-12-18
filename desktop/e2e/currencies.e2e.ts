@@ -42,6 +42,7 @@ import {
   WRITE,
   writeInto,
 } from './app'
+import { lit, litThenRests } from './light'
 
 /** Whether the pane `label` is what shows at the first line's middle: it is drawn over the list. */
 const overTheList = (page: Page, label: string) =>
@@ -564,6 +565,47 @@ describe('a cost row’s transaction, shown where I am', () => {
     await ledgerButton(page).click()
 
     await expect.poll(() => focusedLabel(page)).toBe(copy.spends.list.label)
+  })
+
+  test('Show in the Ledger lights the row it selects, a ring that fades', async () => {
+    const { page } = await twoEuroStarts()
+    const id = await rowId(page, '130.00 EUR')
+
+    await peekAt(page, '130.00 EUR')
+    await ledgerButton(page).click()
+
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(id)
+    const [whileLit, atRest] = await litThenRests(page)
+    expect(whileLit).not.toBe(atRest)
+  })
+
+  test('Show in the Ledger lights its row once, then no row is lit', async () => {
+    const { page } = await twoEuroStarts()
+    const id = await rowId(page, '130.00 EUR')
+
+    await peekAt(page, '130.00 EUR')
+    await ledgerButton(page).click()
+    await litThenRests(page)
+
+    await expect.poll(() => lit(page)).toBe(0)
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(id)
+  })
+
+  test('Show in the Ledger lights the same row again once its light has gone', async () => {
+    const { page, press } = await twoEuroStarts()
+    const id = await rowId(page, '130.00 EUR')
+
+    await peekAt(page, '130.00 EUR')
+    await ledgerButton(page).click()
+    await litThenRests(page)
+    await expect.poll(() => lit(page)).toBe(0)
+
+    press('ctrl+2')
+    await peekAt(page, '130.00 EUR')
+    await ledgerButton(page).click()
+    await expect.poll(() => lit(page)).toBe(1)
+    await expect.poll(() => selectedRow(page).getAttribute('data-id')).toBe(id)
   })
 
   test('Enter in the Ledger after Show in the Ledger opens the spend', async () => {

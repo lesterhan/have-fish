@@ -17,6 +17,7 @@ import {
   WRITE,
   writeDown,
 } from './app'
+import { lit } from './light'
 
 const today = () => calendarDateAt(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
 
@@ -44,6 +45,21 @@ describe('undo and redo', () => {
     press('ctrl+shift+z')
     await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50`])
     await expect.poll(() => selected(page)).toEqual([expect.stringContaining('Coffee')])
+  })
+
+  test('a redo that brings a spend back selected does not light its row', async () => {
+    const { page, press } = await launch(aHome())
+    await writeDown(page, '4.50', 'Coffee')
+    await expect.poll(() => lit(page)).toBe(1)
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+    await expect.poll(() => lit(page)).toBe(0)
+
+    press('ctrl+z')
+    await expect.poll(() => rows(page)).toEqual([])
+    press('ctrl+shift+z')
+    await expect.poll(() => rows(page)).toEqual([`${shownDay(today())} | Coffee | 4.50`])
+    await expect.poll(() => selected(page)).toEqual([expect.stringContaining('Coffee')])
+    expect(await lit(page)).toBe(0)
   })
 
   test('Ctrl+Y redoes too, off macOS', async () => {

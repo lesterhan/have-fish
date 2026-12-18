@@ -64,7 +64,7 @@
     void batch
     return todayIn()
   })
-  /** The rows a batch landed on, lit until the first one's light fades: they share one fade. */
+  /** The rows a batch landed on, or one shown from elsewhere, lit till the first light fades. */
   let landed = $state<ReadonlySet<string>>(new Set())
   /** The spend whose details I opened; they stay open while it's the one selected. */
   let openedId = $state<string | null>(null)
@@ -138,12 +138,14 @@
     void move('cameHere')
   }
 
-  /** The list as it is, `id` selected: after an undo or redo (`stepped`), or from elsewhere. */
+  /** `id` selected as the list is: after an undo or redo (`stepped`), or from elsewhere, lit. */
   export async function show(id: string, stepped: boolean) {
     await ledger.caughtUp()
     // With the line open, an undo or redo moves its newest line, out of the batch or back in.
     if (composing && stepped) batch = movedBy(batch, id)
-    if ((await ledger.locate(id)) !== null) selectedId = id
+    if ((await ledger.locate(id)) === null) return
+    selectedId = id
+    if (!stepped) landed = new Set([id])
   }
 
   /** An undo or redo refused while this place is showing. */
