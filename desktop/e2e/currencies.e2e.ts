@@ -178,8 +178,9 @@ const ledgerButton = (page: Page) =>
 /** The two cost amounts, 130.00 EUR and 70.00 EUR, in the order they draw. */
 async function costAmountsInOrder(page: Page): Promise<[string, string]> {
   const firstId = await currencyRows(page).first().getAttribute('data-id')
-  const first = (await rowId(page, '130.00 EUR')) === firstId ? '130.00 EUR' : '70.00 EUR'
-  return first === '130.00 EUR' ? ['130.00 EUR', '70.00 EUR'] : ['70.00 EUR', '130.00 EUR']
+  return (await rowId(page, '130.00 EUR')) === firstId
+    ? ['130.00 EUR', '70.00 EUR']
+    : ['70.00 EUR', '130.00 EUR']
 }
 
 /** Whether the popover hangs under `row`: at its bottom within 8px, its right edge within 1px. */
@@ -387,13 +388,14 @@ describe('the Currencies tab', () => {
 describe('a cost row’s transaction, shown where I am', () => {
   test('a click on a cost row shows its transaction on glass under it', async () => {
     const { page } = await twoEuroStarts()
+    const [, second] = await costAmountsInOrder(page)
 
-    await peekAt(page, '70.00 EUR')
+    await peekAt(page, second)
 
     await expect.poll(() => peekOf(page).isVisible()).toBe(true)
-    await expect.poll(() => peekAmount(page)).toBe('70.00 EUR')
+    await expect.poll(() => peekAmount(page)).toBe(second)
     await expect
-      .poll(() => hangsUnder(page, currencyRows(page).filter({ hasText: '70.00 EUR' })))
+      .poll(() => hangsUnder(page, currencyRows(page).filter({ hasText: second })))
       .toBe(true)
   })
 

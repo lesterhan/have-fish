@@ -83,7 +83,7 @@
   function onkey(event: KeyboardEvent): boolean {
     if (event.key !== 'Enter' || active === null) return false
     event.preventDefault()
-    peek(active)
+    void peek(active)
     return true
   }
 </script>
@@ -108,7 +108,7 @@
         onactive={(id) => (chosen = id)}
         onpick={(id) => {
           chosen = id
-          peek(id)
+          void peek(id)
         }}
       >
         {#snippet row(cost)}
