@@ -75,47 +75,46 @@ for amounts and dates, the code mono for account paths and a bank's own text.
   Accounts' rows and their totals. A transaction's details always say the code.
 - **A row's sign reads without colour**: a spend has none, money in has `+` and the money-in
   colour, a transfer has ⇄ before it.
-- **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or
-  none at all, has a wavy line in the error's colour, and opens a card for each day and currency
-  behind it, on a click or, for a selected row's change, with G. Resting on a figure that opens
-  says so: `Currency rates missing` on a guess, `See currency rates` on a sure one. One from a sure
-  rate, fetched, typed or what I paid, has a dotted line, muted, and opens cards like a guess's,
-  each card's page saying where its rate came from. One in the home currency, or at the card's own
-  charge, has none. A row or total takes the least sure of its spends, and a change the less sure
-  of its two weeks. A spend's line in Reports' list, read in the home currency, is marked the same
-  way, and is never a button: the cards open from the tree. Money of unknown cost in a currency's
-  pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it is the money a
-  rate can't yet speak for. Money I didn't buy, worth another day's rate there, takes it on
-  `rate of` and that day, and the currency's rate in its line and its pane's title takes it while
+- **A converted figure says how sure it is.** A guess, from a rate borrowed from another day or none
+  at all, has a wavy line in the error's colour, and opens a card for each day and currency behind
+  it, on a click or, for a selected row's change, with G. Resting on a figure that opens says so:
+  `Currency rates missing` on a guess, `See currency rates` on a sure one. One from a sure rate,
+  fetched, typed or the currency's average, has a dotted line, muted, and opens cards like a
+  guess's, each card's page saying where its rate came from. One in the home currency, or at the
+  card's own charge, has none. A row or total takes the least sure of its spends, and a change the
+  less sure of its two weeks. A spend's line in Reports' list, read in the home currency, is marked
+  the same way, and is never a button: the cards open from the tree. Money of unknown cost in a
+  currency's pane on the Currencies tab takes the same wavy line, its words `cost unknown`: it is
+  the money a rate can't yet speak for. Money I didn't buy, worth another day's rate there, takes it
+  on `rate of` and that day, and the currency's rate in its line and its pane's title takes it while
   the average holds such money. A day rate's row for a day that had none takes it on `no rate`, or
   on `rate of` and the day it borrowed; `Guessed` draws each.
 - **A figure's rates are tiles**, one size, in a glass popover: a disc ringed in its state's ink
   holding the mark's icon (a question mark missing, two arrows borrowed, a pencil typed, a globe
-  fetched, a receipt what I paid), then the currency and its symbol, the month and day as words
-  (`Oct · 23`, never a lone number, which reads as maths), and the rate when there is one. A day
-  of another year wears its year in a pill on the disc's foot, as a skill wears its level. A tile
-  is lit from above and bevelled, with no shadow, its radius twice a card's so it is as round as
-  its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
+  fetched, a receipt the currency's average), then the currency and its symbol, the month and day as
+  words (`Oct · 23`, never a lone number, which reads as maths), and the rate when there is one. A
+  day of another year wears its year in a pill on the disc's foot, as a skill wears its level. A
+  tile is lit from above and bevelled, with no shadow, its radius twice a card's so it is as round
+  as its disc. Missing and borrowed come first, under Uncertain rates, the tile warmed by the
   caution's orange and edged in it; one fixed while the popover is open keeps its place there, its
-  look changed, so nothing moves under the cursor. Its heading counts what is still to fix, and
-  says `All fixed up.` once none are. The certain ones fold away under their heading, with their
-  count, while any are uncertain. Its title carries Escape's hint at its right, `Esc ✕`. A popover
-  with nothing left to act on has no foot, no Done or Close: Escape or a click away shuts it. A long popover scrolls with a thin bar, its last line
-  fading while more is under it.
-- **A card's page says it in words, with no tile.** Under a quiet `← All rates`, its `Esc` beside
-  it with no icon (the arrow says back), it opens with
-  one faint box with the tile's raised look: the card's icon and its kind (`Borrowed rate`,
-  `Missing rate`, `Your own rate`, `Fetched rate`, `Rate you paid`) over what that means (`Ledger
-  has no EUR → CAD rate for Fri 23 Oct.`), warmed by the caution while the rate is still to fix
-  and neutral once it is sure. A line still to fix is then one sentence ending in an orange chip,
-  and an orange chip is mine to fix: `Using Thu 22 Oct's rate: 1.5012`, or `Enter a rate ?, or
-  fetch one.` Pressed, the chip becomes the input in place, as a sentence's chip does, and stays
-  while the cursor is in it, `Enter ✓` after it while it has the cursor: it saves on Enter or on
-  leaving, with no button to say so. Why a rate was refused takes a line of its own under the sentence,
-  never beside the chip; an older rate a fetch found is said at the sentence's size, and its
-  `Use it` is the page's one primary button. Saved, the page takes its new kind at once (`Your
-  rate for Fri 23 Oct: 1.5`, `Saved ✓`). The page's foot says `Keep this rate`, which saves the
-  borrowed rate as the day's own. Its words say you, never I or my.
+  look changed, so nothing moves under the cursor. Its heading counts what is still to fix, and says
+  `All fixed up.` once none are. The certain ones fold away under their heading, with their count,
+  while any are uncertain. Its title carries Escape's hint at its right, `Esc ✕`. A popover with
+  nothing left to act on has no foot, no Done or Close: Escape or a click away shuts it. A long
+  popover scrolls with a thin bar, its last line fading while more is under it.
+- **A card's page says it in words, with no tile.** Under a quiet `← All rates`, its `Esc` beside it
+  with no icon (the arrow says back), it opens with one faint box with the tile's raised look: the
+  card's icon and its kind (`Borrowed rate`, `Missing rate`, `Your own rate`, `Fetched rate`,
+  `Average rate`) over what that means (`Ledger has no EUR → CAD rate for Fri 23 Oct.`), warmed by
+  the caution while the rate is still to fix and neutral once it is sure. A line still to fix is
+  then one sentence ending in an orange chip, and an orange chip is mine to fix: `Using Thu 22 Oct's
+  rate: 1.5012`, or `Enter a rate ?, or fetch one.` Pressed, the chip becomes the input in place, as
+  a sentence's chip does, and stays while the cursor is in it, `Enter ✓` after it while it has the
+  cursor: it saves on Enter or on leaving, with no button to say so. Why a rate was refused takes a
+  line of its own under the sentence, never beside the chip; an older rate a fetch found is said at
+  the sentence's size, and its `Use it` is the page's one primary button. Saved, the page takes its
+  new kind at once (`Your rate for Fri 23 Oct: 1.5`, `Saved ✓`). The page's foot says `Keep this
+  rate`, which saves the borrowed rate as the day's own. Its words say you, never I or my.
 - **What a figure couldn't count goes under it**, a line per currency by code, small and
   quiet: `36.20`, then `+ 1,500 JPY`. A figure with nothing counted reads that alone, never
   `0.00`. With no home, one with nothing in any currency reads `–`. The change nets each currency

@@ -1030,7 +1030,7 @@ describe('free yen, whose rate must be the day it came', () => {
       .toEqual([copy.reports.guesses.came('JPY', 'CAD', shownDay(daysAgo(30)))])
   })
 
-  test('one rate typed there makes the figure what my yen cost me', async () => {
+  test('one rate typed there makes the figure sure, its card saying an average rate', async () => {
     const page = await aFreeYenWeek()
     const popover = await openFigure(page, 'shown')
 
@@ -1042,9 +1042,12 @@ describe('free yen, whose rate must be the day it came', () => {
 
     const sure = await openUsed(page, 'shown')
     await expect.poll(async () => (await cardsIn(sure)).map((card) => card.mark)).toEqual(['cost'])
+    await expect
+      .poll(() => sure.getByRole('img', { name: "Your JPY's average rate" }).count())
+      .toBe(1)
   })
 
-  test('a cost card’s page says what my yen cost me, and where to see it', async () => {
+  test('a cost card’s page says an average rate, and what it blends', async () => {
     const page = await aFreeYenWeek()
     const popover = await openFigure(page, 'shown')
     await writeAndClose(popover, '0.0091')
@@ -1052,11 +1055,11 @@ describe('free yen, whose rate must be the day it came', () => {
     const sure = await openUsed(page, 'shown')
     await openSure(sure)
 
-    await expect
-      .poll(() => sure.locator('[data-kind]').innerText())
-      .toBe(copy.reports.guesses.page.title.cost)
+    await expect.poll(() => sure.locator('[data-kind]').innerText()).toBe('Average rate')
     await expect
       .poll(() => sure.locator('[data-where]').innerText())
-      .toBe(copy.reports.used.costsIn('JPY'))
+      .toBe(
+        'Blends what your JPY cost with their rate on arrival. Details in Accounts → Currencies.',
+      )
   })
 })

@@ -258,7 +258,7 @@ describe('cardWords', () => {
     expect(marks.map((mark) => cardWords(card(mark)))).toEqual([
       { icon: 'question-mark', says: 'No rate' },
       { icon: 'arrows-left-right', says: 'Borrowed' },
-      { icon: 'receipt', says: 'What your EUR cost you' },
+      { icon: 'receipt', says: "Your EUR's average rate" },
       { icon: 'pencil', says: 'You typed it' },
       { icon: 'world', says: 'Fetched' },
     ])

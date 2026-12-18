@@ -264,7 +264,7 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: 'reports/rates-cost',
-    about: "A cost card's page, on a sure figure: what the currency cost me, and where to see it",
+    about: "A cost card's page, on a sure figure: its average rate, and what it blends",
     fixture: 'empty',
     stand: 'rates-sure',
     steps: [{ click: '[role=dialog] [data-card="2026-10-22-MXN"] button' }],
