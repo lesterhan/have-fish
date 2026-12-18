@@ -391,7 +391,7 @@ function placeLastWeek(book: Book, lastWeek: string) {
     {
       week,
       state: 'cost: what the euros cost',
-      look: 'A dotted line, muted; clicked, what the euros cost',
+      look: "A dotted line, muted; clicked, the euros' average rate",
     },
   )
   placeSpend(
