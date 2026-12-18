@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
   aHome,
+  chip,
   focusedIn,
   launch,
   offeredPaths,
@@ -119,5 +120,23 @@ describe('refiling a spend from the list', () => {
       .toContain('expenses:transport:transit')
     await page.keyboard.press('Enter')
     await expect.poll(() => row(page, 'Coffee').innerText()).toContain('transport:transit')
+  })
+
+  test('R’s hint sits after the To chip, and leaves when a chip opens', async () => {
+    const { page } = await launch(aHome())
+    await writeIn(page, '4', 'Coffee', 'food:coffee')
+    await openSelected(page)
+
+    await expect
+      .poll(() =>
+        page.locator(chip('to')).evaluate((to) => to.nextElementSibling?.textContent ?? ''),
+      )
+      .toContain(copy.spends.list.refile)
+    const hint = () =>
+      page.locator(PANE).getByText(copy.spends.list.refile, { exact: true }).count()
+    await expect.poll(hint).toBe(1)
+
+    await page.keyboard.press('Enter')
+    await expect.poll(hint).toBe(0)
   })
 })

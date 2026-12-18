@@ -285,16 +285,18 @@ describe('fix a spend', () => {
     expect(await chipText(page, 'description')).toBe('Coffee and cake')
   })
 
-  test('a spend paid from two accounts reads as before, each From named', async () => {
+  test('a split spend names each From account in order, and says it can’t be changed here', async () => {
     const { page } = await launch(aSplitSpend())
     await openSelected(page)
 
     const from = page.locator(`${PANE} button[aria-label=From]:visible`)
-    await expect.poll(() => from.count()).toBe(2)
-    const words = await from.evaluateAll((buttons) =>
-      buttons.map((button) => (button.textContent ?? '').replace(/\s+/g, ' ').trim()),
-    )
-    expect(words).toEqual(['assets cash:wallet', 'liabilities visa'])
+    await expect
+      .poll(() =>
+        from.evaluateAll((buttons) =>
+          buttons.map((button) => (button.textContent ?? '').replace(/\s+/g, ' ').trim()),
+        ),
+      )
+      .toEqual(['assets cash:wallet', 'liabilities visa'])
     await expect
       .poll(() => page.locator(PANE).getByText(copy.spends.card.notSimple).isVisible())
       .toBe(true)
@@ -306,12 +308,9 @@ describe('fix a spend', () => {
 
     const first = page.locator(`${PANE} p:has([aria-label="What for"]) button`)
     const second = page.locator(`${PANE} p:has([aria-label=From]) button`)
-    await expect.poll(() => first.count()).toBe(4)
-    await expect.poll(() => second.count()).toBe(4)
-    const disabled = (buttons: Element[]) =>
-      buttons.every((button) => (button as HTMLButtonElement).disabled)
-    expect(await first.evaluateAll(disabled)).toBe(true)
-    expect(await second.evaluateAll(disabled)).toBe(true)
+    const disabled = (buttons: HTMLButtonElement[]) => buttons.map((button) => button.disabled)
+    await expect.poll(() => first.evaluateAll(disabled)).toEqual([true, true, true, true])
+    await expect.poll(() => second.evaluateAll(disabled)).toEqual([true, true, true, true])
   })
 })
 

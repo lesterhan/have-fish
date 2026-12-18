@@ -237,7 +237,5 @@ describe('the sentence’s chips', () => {
 
   test('only the amount, the day and the charge read in figures', () => {
     expect([...IN_FIGURES].sort()).toEqual(['amount', 'charged', 'date'])
-    expect(IN_FIGURES.has('description')).toBe(false)
-    expect(IN_FIGURES.has('to')).toBe(false)
   })
 })
