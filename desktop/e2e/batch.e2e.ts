@@ -241,9 +241,13 @@ describe('closing it', () => {
       .poll(() => page.locator(`${LIST} li[aria-selected=true]`).innerText())
       .toContain('Coffee')
     const after = await lights(page)
+    expect(before).toEqual([
+      expect.stringMatching(/-land-selected$/),
+      expect.stringMatching(/-land$/),
+    ])
     expect(after).toEqual(before)
-    expect(before.join()).toContain('land-selected')
-    await expect.poll(() => lit(page), { timeout: 4000 }).toBe(0)
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+    await expect.poll(() => lit(page)).toBe(0)
   })
 
   test('Done closes it too, and the amount typed after is a draft, not a third spend', async () => {
