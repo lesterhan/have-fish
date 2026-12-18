@@ -17,6 +17,7 @@ import {
   shownDay,
   WRITE,
 } from './app'
+import { lights, lit, litThenRests } from './light'
 
 const DAY = 86_400_000
 const here = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -44,9 +45,6 @@ const lines = (page: Page) =>
 
 /** What each line of the batch is for, newest first. */
 const what = async (page: Page) => (await lines(page)).map((line) => line.said.split(' ')[0])
-
-/** How many ledger rows are lit where they land. */
-const lit = (page: Page) => page.locator(`${LIST} li[data-landed]`).count()
 
 /** Esc: the line closes, its `count` lines land lit, and the list has the cursor. */
 async function escapeLands(page: Page, count: number) {
@@ -215,6 +213,41 @@ describe('closing it', () => {
       .poll(() => rows(page))
       .toEqual([`${shownDay(today())} | Coffee | 4.50`, `${shownDay(daysAgo(1))} | Lunch | 12.00`])
     expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Lunch')
+  })
+
+  test('Esc lands the newest row selected, its ring fading to its edge', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WRITE, { state: 'detached' })
+
+    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Coffee')
+    const [whileLit, atRest] = await litThenRests(page)
+    expect(whileLit).not.toBe(atRest)
+  })
+
+  test('moving the cursor while rows light restarts no light', async () => {
+    const { page } = await launch(aHome())
+    await writeLine(page, '4.50', 'Coffee')
+    await writeLine(page, '12', 'Lunch')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WRITE, { state: 'detached' })
+
+    await expect.poll(() => lit(page)).toBe(2)
+    expect(await page.locator(`${LIST} li[aria-selected=true]`).innerText()).toContain('Lunch')
+    const before = await lights(page)
+    await page.keyboard.press('ArrowDown')
+    await expect
+      .poll(() => page.locator(`${LIST} li[aria-selected=true]`).innerText())
+      .toContain('Coffee')
+    const after = await lights(page)
+    expect(before).toEqual([
+      expect.stringMatching(/-land-selected$/),
+      expect.stringMatching(/-land$/),
+    ])
+    expect(after).toEqual(before)
+    await page.waitForFunction(() => document.getAnimations().length === 0)
+    await expect.poll(() => lit(page)).toBe(0)
   })
 
   test('Done closes it too, and the amount typed after is a draft, not a third spend', async () => {

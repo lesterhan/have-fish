@@ -42,7 +42,7 @@
     /** The list took the cursor: close what's open, as reaching for it does. */
     onstepback?: () => void
     selectedId: string | null
-    /** The rows a batch landed on, lit where they land. */
+    /** The rows a batch landed on, or one shown from elsewhere, lit where they land. */
     landed?: ReadonlySet<string>
     /** One of them has finished lighting: it goes back to rest. */
     onlanded?: (id: string) => void
