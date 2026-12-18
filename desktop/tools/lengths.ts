@@ -1,10 +1,14 @@
 // A guard on each source and test file's lines (AGENTS.md, "A file holds one topic").
 // `lengths.test.ts` runs it over `core/src` and `desktop/`.
 
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { grownIn } from './components'
 
 /** What a file is held to by its kind: an e2e file, a unit test, or any other source. */
-export type Kind = 'source' | 'test' | 'e2e'
+export const KINDS = ['source', 'test', 'e2e'] as const
+export type Kind = (typeof KINDS)[number]
 
 /** What a file not in `HELD_LINES` is held to, by its kind. A count at the limit passes. */
 export const LINE_LIMITS: Record<Kind, number> = { source: 400, test: 1000, e2e: 1500 }
@@ -42,18 +46,38 @@ export function kindOf(file: string): Kind {
   return 'source'
 }
 
+const ofKind = (table: Record<string, number>, kind: Kind) =>
+  Object.fromEntries(
+    Object.entries(table)
+      .filter(([file]) => kindOf(file) === kind)
+      .map(([file, n]) => [file, { lines: n }]),
+  )
+
 /** One line per problem, each naming its file; none when every file holds. */
 export function longIn(counts: Record<string, number>, held: Record<string, number>): string[] {
-  const kinds: Kind[] = ['source', 'test', 'e2e']
-  const problems: string[] = []
-  for (const kind of kinds) {
-    const ofKind = (table: Record<string, number>) =>
-      Object.fromEntries(
-        Object.entries(table)
-          .filter(([file]) => kindOf(file) === kind)
-          .map(([file, n]) => [file, { lines: n }]),
-      )
-    problems.push(...grownIn(ofKind(counts), ofKind(held), { lines: LINE_LIMITS[kind] }))
-  }
-  return problems
+  return KINDS.flatMap((kind) =>
+    grownIn(ofKind(counts, kind), ofKind(held, kind), { lines: LINE_LIMITS[kind] }),
+  )
+}
+
+/** The .ts, .mjs and .svelte files git keeps or would add under dirs, from root; never an ignored one. */
+export function filesIn(root: string, dirs: string[]): string[] {
+  const listed = execFileSync(
+    'git',
+    [
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '--deduplicate',
+      '--',
+      ...dirs,
+    ],
+    { cwd: root, encoding: 'utf8' },
+  )
+  return listed
+    .split('\0')
+    .filter((file) => /\.(ts|mjs|svelte)$/.test(file))
+    .filter((file) => existsSync(join(root, file)))
 }

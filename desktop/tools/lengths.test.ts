@@ -1,7 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, test } from 'vitest'
-import { HELD_LINES, kindOf, linesIn, longIn } from './lengths'
+import { afterAll, beforeAll, describe, expect, it, test } from 'vitest'
+import { filesIn, HELD_LINES, kindOf, linesIn, longIn } from './lengths'
 
 describe('linesIn', () => {
   it('counts each newline, not a split or a non-empty line', () => {
@@ -82,23 +84,45 @@ describe('longIn', () => {
   })
 })
 
+describe('filesIn', () => {
+  let dir: string
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'lengths-'))
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+    mkdirSync(join(dir, 'src'))
+    mkdirSync(join(dir, 'out'))
+    writeFileSync(join(dir, '.gitignore'), 'out/\n')
+    writeFileSync(join(dir, 'src/a.ts'), '')
+    writeFileSync(join(dir, 'src/b.svelte'), '')
+    writeFileSync(join(dir, 'out/c.mjs'), '')
+    writeFileSync(join(dir, 'src/d.ts'), '')
+    execFileSync('git', ['add', 'src/a.ts', 'src/d.ts'], { cwd: dir })
+    unlinkSync(join(dir, 'src/d.ts'))
+  })
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('never reads a file .gitignore names', () => {
+    const found = filesIn(dir, ['src', 'out'])
+    expect(found).toContain('src/a.ts')
+    expect(found).not.toContain('out/c.mjs')
+  })
+
+  it('reads a file not yet added to git', () => {
+    expect(filesIn(dir, ['src', 'out'])).toContain('src/b.svelte')
+  })
+
+  it('skips a tracked file gone from disk', () => {
+    expect(filesIn(dir, ['src', 'out'])).not.toContain('src/d.ts')
+  })
+})
+
 describe('every file holds to its size', () => {
   const ROOT = join(import.meta.dirname, '../..')
-  const files = ['core/src', 'desktop'].flatMap((dir) => {
-    const gathered: string[] = []
-    const walk = (from: string) => {
-      for (const entry of readdirSync(join(ROOT, from), { withFileTypes: true })) {
-        const path = `${from}/${entry.name}`
-        if (entry.isDirectory()) {
-          if (entry.name !== 'node_modules' && !entry.name.startsWith('.')) walk(path)
-        } else if (/\.(ts|mjs|svelte)$/.test(entry.name)) {
-          gathered.push(path)
-        }
-      }
-    }
-    walk(dir)
-    return gathered
-  })
+  const files = filesIn(ROOT, ['core/src', 'desktop'])
   const counts = Object.fromEntries(
     files.map((file) => [file, linesIn(readFileSync(join(ROOT, file), 'utf8'))]),
   )
