@@ -1,6 +1,6 @@
 <script lang="ts">
   // A sure card's page, its head: where its rate came from, as its title, and the rate as its
-  // day's label words it; a cost's says where to see what the currency cost me.
+  // day's label words it; a cost's says what its average blends, and where to see it.
   import { copy } from '../../copy'
   import { homeCurrency } from '../home.svelte'
   import { usedCard, usedLabel } from './cards'
@@ -23,7 +23,7 @@
     <PageHead {card} title={copy.reports.guesses.page.title[line.mark]}>
       <p data-label>{usedLabel(line, homeCurrency.code, today)} {line.rate}</p>
     </PageHead>
-    {#if line.mark === 'cost'}<p data-where>{copy.reports.used.costsIn(line.currency)}</p>{/if}
+    {#if line.mark === 'cost'}<p data-where>{copy.reports.used.blend(line.currency)}</p>{/if}
   </div>
 {/if}
 

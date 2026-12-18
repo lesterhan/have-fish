@@ -25,7 +25,7 @@ export const reports = {
         borrowed: 'Borrowed rate',
         mine: 'Your own rate',
         estimate: 'Fetched rate',
-        cost: 'Rate you paid',
+        cost: 'Average rate',
       },
       noRate: (currency: string, home: string, day: string) =>
         `Ledger has no ${currency} → ${home} rate for ${day}.`,
@@ -58,10 +58,12 @@ export const reports = {
     label: 'The rates this amount used',
     mine: 'You typed it',
     estimate: 'Fetched',
-    /** Where a rate from what I paid came from. */
-    cost: (currency: string) => `What your ${currency} cost you`,
-    /** On a cost card's page: where the arrivals behind what I paid are listed. */
-    costsIn: (currency: string) => `See what your ${currency} cost you in Accounts → Currencies.`,
+    /** The words for a rate from the pool: an average of what it cost and what money I didn't
+        buy was worth. */
+    cost: (currency: string) => `Your ${currency}'s average rate`,
+    /** On a cost card's page: what the average blends, and where its rows are listed. */
+    blend: (currency: string) =>
+      `Blends what your ${currency} cost with their rate on arrival. Details in Accounts → Currencies.`,
   },
   /** The cards of a figure's rates popover: its title, and how each card's rate stands. */
   cards: {
