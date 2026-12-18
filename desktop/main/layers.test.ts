@@ -210,9 +210,9 @@ function domTouchesIn(source: string): string[] {
 const TOUCH_DOM = [
   'renderer/density.ts',
   'renderer/main.ts',
+  'renderer/parts/dismiss.ts',
   'renderer/parts/floating.ts',
   'renderer/rates/cursor.ts',
-  'renderer/rates/dismiss.ts',
 ]
 
 describe('the boundaries', () => {

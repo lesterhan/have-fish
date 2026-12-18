@@ -1,12 +1,13 @@
 <script lang="ts">
   // The arrivals the picked currency's cost comes from, beside the list: each with its day, what
-  // arrived and what it cost or was worth, marked where that is a guess. A click or Enter on one
-  // shows its transaction in the Ledger. Under them, the rates the ledger holds for it, by day.
-  // With no home currency, only its code.
+  // arrived and what it cost or was worth, marked where that is a guess.
+  // A click or Enter on one shows its transaction under it, with a way on to the Ledger.
+  // Under them, the rates the ledger holds for it, by day. With no home currency, only its code.
   import { copy } from '../../../copy'
   import type { CostRowWire } from '../../../shared/commands'
   import { todayIn } from '../../format'
   import { homeCurrency } from '../../home.svelte'
+  import Peek from '../../ledger/Peek.svelte'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
   import { kept } from '../../ledger/selection'
@@ -57,11 +58,26 @@
   /** The cost rows' list: it takes the cursor when the last day rate is removed. */
   let costs = $state<ReturnType<typeof Listbox<CostRowWire>>>()
 
-  /** Enter: the active row's transaction, shown in the Ledger as a click on it shows it. */
+  /** The cost row whose transaction shows under it, and that row; none while it's closed. */
+  let peeking = $state<{ id: string; anchor: HTMLElement } | null>(null)
+
+  /** A cost row's transaction, shown under its row. */
+  function peek(id: string) {
+    const anchor = document.getElementById(`cost-${id}`)
+    if (anchor !== null) peeking = { id, anchor }
+  }
+
+  /** Closed from inside or to nothing: the cost rows take the cursor back. */
+  function unpeek(back: boolean) {
+    peeking = null
+    if (back) costs?.focus()
+  }
+
+  /** Enter: the active row's transaction, shown under it as a click on it shows it. */
   function onkey(event: KeyboardEvent): boolean {
     if (event.key !== 'Enter' || active === null) return false
     event.preventDefault()
-    showInLedger(active)
+    peek(active)
     return true
   }
 </script>
@@ -86,7 +102,7 @@
         onactive={(id) => (chosen = id)}
         onpick={(id) => {
           chosen = id
-          showInLedger(id)
+          peek(id)
         }}
       >
         {#snippet row(cost)}
@@ -102,6 +118,17 @@
           >
         {/snippet}
       </Listbox>
+      {#if peeking}
+        <Peek
+          id={peeking.id}
+          anchor={peeking.anchor}
+          onclose={unpeek}
+          onledger={(id) => {
+            peeking = null
+            showInLedger(id)
+          }}
+        />
+      {/if}
       <DayRates home={homeCurrency.code} {code} {shown} onemptied={() => costs?.focus()} />
     </div>
   {/if}

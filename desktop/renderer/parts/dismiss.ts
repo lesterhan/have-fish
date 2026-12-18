@@ -1,4 +1,4 @@
-// How the guessed rates' popover closes, as an action on its layer: Escape on a page goes back
+// How a popover closes, as an action on its layer: Escape on a page goes back
 // first, then Escape, the cursor leaving it, or a click outside while a write waits. A disabled
 // control's blur, while it waits, comes with no focusout of the click after it, so that click is
 // caught on the window.
@@ -34,7 +34,8 @@ type Leaving = 'stay' | 'lost' | 'back' | 'away'
  * What a cursor leaving `layer` means, with `target` what had it and `next` where it went: stay
  * while it went into the popover, or while an answer took the control away or disabled it; lost
  * while a save hid it in a popover still shown, so the cursor is handed on rather than the
- * popover closed. A place hidden whole hides the popover too, and that is leaving it.
+ * popover closed. A place hidden whole hides the popover too, and that is leaving it. Back when
+ * it went to nothing, or to what holds the popover, as a panel takes a click on its blank.
  */
 function leaveOf(target: EventTarget | null, next: EventTarget | null, layer: Element): Leaving {
   if (next instanceof Node && layer.contains(next)) return 'stay'
@@ -42,7 +43,7 @@ function leaveOf(target: EventTarget | null, next: EventTarget | null, layer: El
   const hid = target instanceof Element && !target.checkVisibility()
   if (hid && layer.checkVisibility()) return 'lost'
   if (target instanceof HTMLElement && target.matches(':disabled')) return 'stay'
-  return next === null ? 'back' : 'away'
+  return next === null || (next instanceof Node && next.contains(layer)) ? 'back' : 'away'
 }
 
 /** How a popover closes: Escape, the cursor leaving it, or a click outside while a write waits. */
@@ -57,7 +58,7 @@ export function dismiss(layer: HTMLElement, how: Dismissing) {
     }
   }
 
-  // A click on another control keeps the cursor there, one on nothing gives the tree the cursor,
+  // A click on another control keeps the cursor there, one on nothing gives its opener the cursor,
   // and a window that lost the cursor keeps the popover as it was.
   function focusout(event: FocusEvent) {
     if (!document.hasFocus()) return
@@ -70,7 +71,7 @@ export function dismiss(layer: HTMLElement, how: Dismissing) {
     if (!current.waiting()) return
     const click = clickOf(event.target, layer)
     if (click === 'in') return
-    // Nothing takes the cursor: the click mustn't put it on the page after the tree has it.
+    // Nothing takes the cursor: the click mustn't put it on the page after its opener has it.
     if (click === 'nothing') event.preventDefault()
     current.onclose(click === 'nothing')
   }
