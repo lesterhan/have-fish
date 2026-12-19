@@ -142,6 +142,9 @@ How a file is cut, so a change finds what it needs in one place:
   repeated inside one component is a `{#snippet}` first.
 - **A choice that varies by kind** is a table of handlers once there is a second kind, not a
   growing `switch`; not before.
+- **A read the types can't prove is there goes through `present`** (`desktop/shared/present.ts`),
+  never an `as T` that only strips `undefined`: a wrong belief then fails where it is made,
+  naming the read. Its `what` is a literal, never a template built per call.
 - **A test file splits by behaviour**: one `describe` area a file, its builders in a fixtures
   file beside them.
 - **Leave each file you touch at least as tidy as you found it.** A change that would grow one
