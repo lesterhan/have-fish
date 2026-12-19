@@ -66,6 +66,9 @@ const EDGES = FILES.flatMap((file) => edgesOf(file, readFileSync(join(DESKTOP, f
 
 const isTest = (file: string) => /\.test\.ts$/.test(file)
 
+/** Test-only builders live beside the tests that use them; like tests, they are free of the layers. */
+const isFixture = (file: string) => file.endsWith('.fixtures.ts')
+
 /** Where a relative import lands, from desktop's root; undefined for a package. */
 const target = ({ file, imports }: Edge) =>
   imports.startsWith('.') ? posix.join(posix.dirname(file), imports) : undefined
@@ -153,7 +156,7 @@ function breaksLayers(file: string, to: string): boolean {
 
 function breaks(edge: Edge): boolean {
   const to = target(edge)
-  if (isTest(edge.file) || to === undefined) return false
+  if (isTest(edge.file) || isFixture(edge.file) || to === undefined) return false
   if (breaksLayers(edge.file, to)) return true
   const from = featureOf(edge.file)
   const into = featureOf(`${to}/`)
