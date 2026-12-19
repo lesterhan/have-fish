@@ -14,6 +14,7 @@ import {
 } from '@have-fish/core/spending'
 import { copy } from '../../../copy'
 import type { ListedTransaction, Money, Values, Wire } from '../../../shared/commands'
+import { present } from '../../../shared/present'
 import { money } from '../../format'
 import type { HomeFigure } from '../../ledger/amounts'
 import type { Ask } from '../../ledger/query'
@@ -167,7 +168,7 @@ export type TreeMove = { toggle: string } | { active: string } | null
 export function treeKey(rows: readonly TreeRow[], active: string | null, key: string): TreeMove {
   const at = rows.findIndex((r) => r.key === active)
   if (at < 0) return null
-  const row = rows[at] as TreeRow
+  const row = present(rows[at], 'rows[at]')
   if (key === 'Enter') return row.opens ? { toggle: row.category } : null
   if (key === 'ArrowRight') {
     if (!row.opens) return null

@@ -7,6 +7,7 @@ import { cents } from '@have-fish/core/money'
 import { ratio, significant } from '@have-fish/core/rates'
 import { dateFrom } from '@have-fish/core/typed-date'
 import { HOME_CURRENCY, type Money } from '../shared/currency'
+import { present } from '../shared/present'
 
 /** Grouped thousands, by the currency's decimals: at least its own, and any the amount carries. */
 const AMOUNT = new Map(
@@ -49,7 +50,7 @@ export function moneyParts(
     home = HOME_CURRENCY,
   }: { code?: boolean; way?: Way; home?: string | null } = {},
 ): { sign: '+' | '⇄' | null; figure: string; code: string | null; whole: boolean } {
-  const format = AMOUNT.get(minorUnits(currency)) as Intl.NumberFormat
+  const format = present(AMOUNT.get(minorUnits(currency)), 'AMOUNT.get(minorUnits(currency))')
   const figure = format.format(amount as Intl.StringNumericLiteral).replace('-', '−')
   return {
     sign: SIGN[way],
@@ -113,7 +114,7 @@ export type DayParts = {
 export function dayParts(date: string): DayParts {
   const parts = DAY.formatToParts(new Date(`${date}T00:00:00Z`))
   const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)?.value as string
+    present(parts.find((p) => p.type === type)?.value, type)
   return { weekday: part('weekday'), day: part('day'), month: part('month'), year: part('year') }
 }
 

@@ -5,6 +5,7 @@ import { addDays } from '@have-fish/core/calendar-date'
 import { splitCode } from '@have-fish/core/money'
 import { dateFrom } from '@have-fish/core/typed-date'
 import type { From, ListedAccount, To } from '../../shared/commands'
+import { present } from '../../shared/present'
 
 /** The parts, in the order you think of them. */
 export const PARTS = ['from', 'date', 'amount', 'charged', 'description', 'to', 'arrived'] as const
@@ -141,7 +142,7 @@ export function dateSuggestions(typed: string, today: string): DayChoice[] {
   for (let n = 1; n <= 7; n++) if (`-${n}`.startsWith(text)) add(`-${n}`)
   for (let back = 0; back < 7; back++) {
     const date = addDays(today, -back)
-    const shorthand = WEEKDAYS[weekdayOf(date)] as string
+    const shorthand = present(WEEKDAYS[weekdayOf(date)], 'WEEKDAYS[weekdayOf(date)]')
     if (shorthand.startsWith(text)) add(shorthand)
   }
   for (let back = 0; back < 366; back++) {

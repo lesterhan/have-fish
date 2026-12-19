@@ -11,10 +11,10 @@ import type {
   ListedPath,
   ListedTransaction,
   Money,
-  Values,
   Wire,
   WireFailure,
 } from '../../shared/commands'
+import { present } from '../../shared/present'
 
 /** Rows per page: a few views' worth, so a scroll asks again rarely. */
 export const PAGE = 100
@@ -79,8 +79,6 @@ function netsInto(into: Map<string, readonly Money[]>, nets: readonly DayNet[]) 
 
 export type LedgerStore = ReturnType<typeof ledgerStore>
 
-type Page = Values['transaction.page']
-
 /** The store over `bridge`. Nothing loads until `start`. */
 export function ledgerStore(bridge: Pick<Bridge, 'invoke' | 'onChanged'>) {
   let state = EMPTY
@@ -133,7 +131,7 @@ export function ledgerStore(bridge: Pick<Bridge, 'invoke' | 'onChanged'>) {
     const nets = new Map<string, readonly Money[]>()
     let total = state.total
     pages.forEach((page, i) => {
-      const answer = answers[i] as Wire<Page>
+      const answer = present(answers[i], 'answers[i]')
       if (answer.ok) {
         held.set(page, answer.value.rows)
         total = answer.value.total
