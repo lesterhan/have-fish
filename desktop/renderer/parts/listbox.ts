@@ -2,6 +2,8 @@
 // the active item, and how far to scroll to show it. Items may differ in height (a day's band is
 // shorter than a row), so everything works from each item's top.
 
+import { present } from '../../shared/present'
+
 /** Rows drawn beyond each edge of the view, so a fast scroll doesn't show a gap. */
 const OVERSCAN = 6
 
@@ -30,9 +32,9 @@ export type Layout = { readonly count: number; top(i: number): number; indexAt(y
 export function offsetsOf(heights: readonly number[]): Layout {
   const offsets = new Float64Array(heights.length + 1)
   for (let i = 0; i < heights.length; i++)
-    offsets[i + 1] = (offsets[i] as number) + (heights[i] as number)
+    offsets[i + 1] = present(offsets[i], 'offsets[i]') + present(heights[i], 'heights[i]')
   const count = heights.length
-  const top = (i: number) => offsets[i] as number
+  const top = (i: number) => present(offsets[i], 'offsets[i]')
   return {
     count,
     top,
@@ -81,10 +83,10 @@ export type Grouped = Layout & { groupAt(row: number): number; starts(row: numbe
 export function groupedOf(sizes: readonly number[], row: number, band: number): Grouped {
   const firsts = new Float64Array(sizes.length + 1)
   for (let g = 0; g < sizes.length; g++)
-    firsts[g + 1] = (firsts[g] as number) + (sizes[g] as number)
+    firsts[g + 1] = present(firsts[g], 'firsts[g]') + present(sizes[g], 'sizes[g]')
   const groups = sizes.length
-  const count = firsts[groups] as number
-  const startOf = (g: number) => firsts[g] as number
+  const count = present(firsts[groups], 'firsts[groups]')
+  const startOf = (g: number) => present(firsts[g], 'firsts[g]')
   /** The last group whose value from `at` is at or below `x`: a binary search. */
   const lastAtOrBelow = (x: number, at: (g: number) => number) => {
     let low = 0

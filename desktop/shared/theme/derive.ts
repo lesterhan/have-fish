@@ -1,6 +1,7 @@
 // Every colour token, derived from a theme's inputs. Each sits on a fixed rung of OKLCH lightness
 // per scheme, so a theme changes the colours and never the hierarchy (DESIGN.md, "Themes").
 
+import { present } from '../present'
 import type { Palette, Scheme } from './contract'
 import { hexToOklch, type Oklch, oklchToHex } from './oklch'
 import { BUILTINS, FOR_SCHEME, type Theme, type ThemeChoice } from './theme'
@@ -82,21 +83,22 @@ export function deriveTokens(theme: Theme): Palette {
   for (const [name, { hue, chroma, l }] of Object.entries(FIXED)) {
     colours[name] = { l: l[scheme === 'light' ? 0 : 1], c: chroma, h: hue }
   }
+  const background = present(colours.background, 'colours.background')
   // The selection's tint at a third over the background: a details card, lifted with its row.
-  colours.card = mix(colours.background as Oklch, colours.selected as Oklch, 1 / 3)
+  colours.card = mix(background, present(colours.selected, 'colours.selected'), 1 / 3)
   // A notice's surface: the error's tint, faint, so its words stay text on a near-background.
-  colours.notice = mix(colours.background as Oklch, colours.error as Oklch, 0.07)
+  colours.notice = mix(background, present(colours.error, 'colours.error'), 0.07)
   // What is still to fix: the caution's tint, as a root's, for the surface it marks.
-  colours['caution-tint'] = mix(colours.background as Oklch, colours.caution as Oklch, 0.24)
+  colours['caution-tint'] = mix(background, present(colours.caution, 'colours.caution'), 0.24)
   // A path's tag: its root's tint, with the root's initial on it in the root's colour.
   for (const root of ['assets', 'liabilities', 'expenses', 'income']) {
-    colours[`${root}-tint`] = mix(colours.background as Oklch, colours[root] as Oklch, 0.14)
+    colours[`${root}-tint`] = mix(background, present(colours[root], 'colours[root]'), 0.14)
   }
   // The chosen tab's cap: the accent over the background, 70% in light and 60% in dark,
   // mixed as shown, since the accent's OKLCH is past sRGB and a raw mix comes out louder.
   const capShare = scheme === 'light' ? 0.7 : 0.6
-  const shown = hexToOklch(oklchToHex(colours.accent as Oklch))
-  colours['accent-cap'] = mix(colours.background as Oklch, shown, capShare)
+  const shown = hexToOklch(oklchToHex(present(colours.accent, 'colours.accent')))
+  colours['accent-cap'] = mix(background, shown, capShare)
 
   const tokens: Record<string, string> = Object.fromEntries(
     Object.entries(colours).map(([name, colour]) => [`--color-${name}`, oklchToHex(colour)]),
@@ -141,5 +143,6 @@ export function schemesOf(light: Theme, dark: Theme): Record<Scheme, Palette> {
 /** The window's own background before the page paints: what the stylesheet will show. */
 export function backgroundFor(choice: ThemeChoice, systemDark: boolean): string {
   const scheme = choice === 'system' ? (systemDark ? 'dark' : 'light') : BUILTINS[choice].scheme
-  return deriveTokens(BUILTINS[FOR_SCHEME[scheme]])['--color-background'] as string
+  const tokens = deriveTokens(BUILTINS[FOR_SCHEME[scheme]])
+  return present(tokens['--color-background'], '--color-background')
 }

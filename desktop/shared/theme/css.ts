@@ -1,6 +1,7 @@
 // Reads a tokens file into the theme the contract checks: the colours of `:root` as light, and
 // the `prefers-color-scheme: dark` block over them as dark, the way the page resolves them.
 
+import { present } from '../present'
 import type { Palette, Schemes } from './contract'
 
 type Block = { prelude: string; body: string }
@@ -38,10 +39,10 @@ function colours(found: Block[]): Palette {
   const palette: Record<string, string> = {}
   for (const { body } of found.filter((b) => b.prelude === ':root')) {
     for (const [, name, value] of body.matchAll(/(--color-[\w-]+)\s*:\s*([^;]+);/g)) {
-      const hex = (value as string).trim().toLowerCase()
+      const hex = present(value, 'value').trim().toLowerCase()
       if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(hex))
         throw new Error(`${name} is not a #rrggbb or #rrggbbaa colour: ${hex}`)
-      palette[name as string] = hex
+      palette[present(name, 'name')] = hex
     }
   }
   return palette

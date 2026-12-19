@@ -2,6 +2,8 @@
 // a lightness step for surfaces. Copied from the web app (frontend/src/lib/oklch.ts), which
 // ported it from Björn Ottosson's reference implementation.
 
+import { present } from '../present'
+
 /** l: lightness, 0 to 1, perceptually even. c: chroma, 0 is grey. h: hue in degrees. */
 export type Oklch = { l: number; c: number; h: number }
 
@@ -18,7 +20,7 @@ function fromLinear(value: number): number {
 function parseHex(hex: string): [number, number, number] {
   const match = /^#([0-9a-f]{6})$/i.exec(hex.trim())
   if (!match) throw new Error(`expected a 6-digit hex colour, got "${hex}"`)
-  const n = Number.parseInt(match[1] as string, 16)
+  const n = Number.parseInt(present(match[1], 'match[1]'), 16)
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]
 }
 
@@ -95,10 +97,12 @@ export function oklchToHex(colour: Oklch): string {
 export function composite(top: string, under: string): string {
   const match = /^#([0-9a-f]{6})([0-9a-f]{2})$/i.exec(top.trim())
   if (!match) throw new Error(`expected an 8-digit hex colour, got "${top}"`)
-  const alpha = Number.parseInt(match[2] as string, 16) / 255
+  const alpha = Number.parseInt(present(match[2], 'match[2]'), 16) / 255
   const over = parseHex(`#${match[1]}`)
   const base = parseHex(under)
-  const channels = over.map((c, i) => Math.round(c * alpha + (base[i] as number) * (1 - alpha)))
+  const channels = over.map((c, i) =>
+    Math.round(c * alpha + present(base[i], 'base[i]') * (1 - alpha)),
+  )
   return `#${channels.map((c) => c.toString(16).padStart(2, '0')).join('')}`
 }
 
