@@ -22,7 +22,6 @@ export const HELD_LINES: Record<string, number> = {
   'desktop/main/features/accounts/accounts.ts': 447,
   'desktop/main/features/rates/rates.test.ts': 1851,
   'desktop/main/features/reports/reports.test.ts': 1889,
-  'desktop/main/features/spends/spends.test.ts': 2844,
   'desktop/main/features/spends/spends.ts': 407,
   'desktop/renderer/ledger/Composer.svelte': 680,
   'desktop/renderer/ledger/PathPicker.svelte': 461,
