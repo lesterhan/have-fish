@@ -31,7 +31,7 @@
         "@floating-ui/dom": "1.8.0",
         "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
         "@fontsource-variable/fira-code": "^5.3.1",
-        "@fontsource-variable/ibm-plex-sans": "^5.3.0",
+        "@fontsource-variable/ibm-plex-sans": "^5.3.1",
         "@fontsource-variable/source-serif-4": "^5.3.0",
         "@have-fish/core": "workspace:*",
         "@sveltejs/vite-plugin-svelte": "6.2.4",
@@ -195,7 +195,7 @@
 
     "@fontsource-variable/fira-code": ["@fontsource-variable/fira-code@5.3.1", "", {}, "sha512-oAo260uOuppbU9jM3fHISk7EFMiV2Rl9s1Lfd5NGVS9yJIUAjdtraTTz1iCL/glrum7T8oWOuiqj2MnoSdBIrg=="],
 
-    "@fontsource-variable/ibm-plex-sans": ["@fontsource-variable/ibm-plex-sans@5.3.0", "", {}, "sha512-agG8tXFEo0hD9+J7npa4vbbWult52eMLVaQ6WQRlhs/iCAojrMAoejru85W9HTVXHfyUj96KM7gp/KGAS87XaQ=="],
+    "@fontsource-variable/ibm-plex-sans": ["@fontsource-variable/ibm-plex-sans@5.3.1", "", {}, "sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw=="],
 
     "@fontsource-variable/source-serif-4": ["@fontsource-variable/source-serif-4@5.3.1", "", {}, "sha512-4Rtay22SC4lMvw11r/+9kxANB6P3M0X8s1NudBC2v0J1KU2y3DcMoNcT3lBoZ/CqLirzf+StlO6UlJilyrvaUg=="],
 
