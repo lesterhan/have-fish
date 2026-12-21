@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { dialogs } from './dialogs'
 
-const { cannotOpen } = dialogs
+const { cannotOpen, ledgerMissing } = dialogs
 
 test('a ledger from a newer build says to update, and that nothing changed', () => {
   const words = cannotOpen({
@@ -25,4 +25,12 @@ test('any other refusal still gets a title and its code', () => {
   const words = cannotOpen({ code: 'TOO_FEW_POSTINGS', details: undefined })
   expect(words.title).not.toBe('')
   expect(words.message).toContain('TOO_FEW_POSTINGS')
+})
+
+test('a missing ledger names its path and offers Quit or a new ledger', () => {
+  const words = ledgerMissing('/data/have-fish/ledger.sqlite')
+  expect(words.message).toContain('/data/have-fish/ledger.sqlite')
+  expect(words.message).toContain('Nothing was changed')
+  expect(words.quit).toBe('Quit')
+  expect(words.start).toBe('Start a new ledger')
 })

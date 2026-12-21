@@ -19,13 +19,14 @@ import { backgroundFor } from '../shared/theme/derive'
 import { type ThemeChoice, themeSourceOf } from '../shared/theme/theme'
 import { runCommand } from './commands/run'
 import { type Context, contextFor } from './context'
-import { type Ledger, openLedger } from './db/ledger'
+import type { Ledger } from './db/ledger'
 import { readOrCreateInstallId } from './install-id'
 import { settingsIn } from './machine'
 import { menuTemplate } from './menu'
 import { appName, ledgerDir } from './paths'
 import { APP_URL, CSP, contentTypeOf, devServerFor, fileFor, isAppUrl } from './protocol'
 import { ratesFrom, ratesUrlFor } from './rate-source'
+import { type Answer, startLedger } from './start'
 import { typingFrom, undoItems } from './undo/menu'
 import { createWindow, denyPermissions } from './window'
 
@@ -119,7 +120,7 @@ if (!app.requestSingleInstanceLock()) {
 /** The ledger, or undefined once the person has been told why not. */
 function open(): Ledger | undefined {
   const userData = app.getPath('userData')
-  const opened = openLedger({
+  const opened = startLedger({
     dir: ledgerDir({
       env: process.env,
       platform: process.platform,
@@ -129,11 +130,29 @@ function open(): Ledger | undefined {
     }),
     installId: readOrCreateInstallId(userData),
     now: Date.now(),
+    configDir: userData,
+    ask: askToStartNew,
   })
+  if (opened === 'quit') return undefined
   if (opened.ok) return opened.value
   const { title, message } = copy.dialogs.cannotOpen(opened.failure)
   dialog.showErrorBox(title, message)
   return undefined
+}
+
+function askToStartNew(path: string): Answer {
+  const { title, message, quit, start } = copy.dialogs.ledgerMissing(path)
+  return dialog.showMessageBoxSync({
+    type: 'warning',
+    title,
+    message,
+    buttons: [quit, start],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  }) === 1
+    ? 'new'
+    : 'quit'
 }
 
 function serveRenderer(root: string): void {

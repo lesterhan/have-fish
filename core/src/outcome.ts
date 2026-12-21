@@ -12,6 +12,8 @@ export interface FailureDetails {
   CLOCK_DRIFT: { remoteWallMs: number; now: number }
   LEDGER_UNREADABLE: { path: string }
   LEDGER_TOO_NEW: { path: string; unknown: string[] }
+  /** A ledger this install opened before is gone, or an empty file stands in its place. */
+  LEDGER_MISSING: { path: string }
   ACCOUNT_NOT_FOUND: { accountId: string }
   ACCOUNT_DELETED: { accountId: string }
   /** `transactions`: how many live transactions post to it. */

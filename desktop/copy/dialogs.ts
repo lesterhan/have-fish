@@ -25,9 +25,26 @@ function cannotOpen(failure: Failure): { title: string; message: string } {
   }
 }
 
+function ledgerMissing(path: string): {
+  title: string
+  message: string
+  quit: string
+  start: string
+} {
+  return {
+    title: "Your ledger isn't here",
+    message:
+      `have-fish opened a ledger at ${path} before, and now it's missing or empty. ` +
+      `If it's on a disk that isn't mounted, or in a folder that moved, quit and put it back. ` +
+      `Nothing was changed.`,
+    quit: 'Quit',
+    start: 'Start a new ledger',
+  }
+}
+
 const failedToStart = {
   title: "have-fish couldn't start",
   message: 'Something went wrong opening your ledger. Start have-fish from a terminal to see why.',
 }
 
-export const dialogs = { cannotOpen, failedToStart }
+export const dialogs = { cannotOpen, ledgerMissing, failedToStart }
