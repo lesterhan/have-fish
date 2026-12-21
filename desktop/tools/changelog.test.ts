@@ -1,14 +1,19 @@
-// The changelog's shape, the cut of one version's section and the command that writes it.
+// The changelog's shape, the cut of one version's section, the command that writes it and CI.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { sectionOf, shapeProblems } from './changelog'
 
 const REPO = join(import.meta.dirname, '..', '..')
 const DESKTOP = join(import.meta.dirname, '..')
+
+const workflow = (name: string) => readFileSync(join(REPO, '.github', 'workflows', name), 'utf8')
+
+/** A file as its trimmed lines, so a rule commented out no longer matches its line. */
+const linesOf = (text: string) => text.split('\n').map((line) => line.trim())
 
 const SECTIONS = [
   '# Changelog',
@@ -32,29 +37,41 @@ const SECTIONS = [
 
 describe('the changelog shape', () => {
   test('the real CHANGELOG.md passes the shape check', () => {
-    const text = readFileSync(join(REPO, 'CHANGELOG.md'), 'utf8')
+    expect(shapeProblems(readFileSync(join(REPO, 'CHANGELOG.md'), 'utf8'))).toEqual([])
+  })
+
+  test('accepts a pre-release version heading', () => {
+    const text = SECTIONS.replace('## [2.0.0] - 2027-01-01', '## [2.0.0-rc.1] - 2026-12-30')
+    expect(text).toContain('## [2.0.0-rc.1] - 2026-12-30')
     expect(shapeProblems(text)).toEqual([])
   })
 
-  test('refuses an unbracketed version, a short date and an unknown change kind', () => {
-    const valid = [
-      '# Changelog',
-      '',
-      '## [Unreleased]',
-      '',
-      '### Added',
-      '- new',
-      '',
-      '## [2.0.0] - 2027-01-01',
-      '',
-      '### Added',
-      '- thing',
-      '',
-    ].join('\n')
-    expect(shapeProblems(valid)).toEqual([])
-    expect(shapeProblems(valid.replace('## [2.0.0]', '## 2.0.0'))).not.toEqual([])
-    expect(shapeProblems(valid.replace('2027-01-01', '2027-1-1'))).not.toEqual([])
-    expect(shapeProblems(valid.replace('### Added\n- thing', '### New\n- thing'))).not.toEqual([])
+  test('refuses a version heading without brackets', () => {
+    const text = SECTIONS.replace('## [2.0.0]', '## 2.0.0')
+    expect(shapeProblems(text)).not.toEqual([])
+  })
+
+  test('refuses a version date that is not four-two-two digits', () => {
+    const text = SECTIONS.replace('2027-01-01', '2027-1-1')
+    expect(shapeProblems(text)).not.toEqual([])
+  })
+
+  test('refuses a change kind outside the six', () => {
+    const text = SECTIONS.replace('### Added\n- two point oh', '### New\n- two point oh')
+    expect(shapeProblems(text)).not.toEqual([])
+  })
+
+  test('refuses a first line other than # Changelog', () => {
+    const text = SECTIONS.replace('# Changelog', '# Change log')
+    expect(shapeProblems(text)).not.toEqual([])
+  })
+
+  test('refuses [Unreleased] after a version heading', () => {
+    const text = SECTIONS.replace(
+      '## [Unreleased]\n\n### Added\n- unreleased thing\n\n## [2.0.0] - 2027-01-01\n\n### Added\n- two point oh\n',
+      '## [2.0.0] - 2027-01-01\n\n### Added\n- two point oh\n\n## [Unreleased]\n\n### Added\n- unreleased thing\n',
+    )
+    expect(shapeProblems(text)).not.toEqual([])
   })
 })
 
@@ -71,7 +88,7 @@ describe('a version section', () => {
   })
 
   test('a heading starting with the version is not a section for it', () => {
-    const text = '# Changelog\n\n## [2.0.0-rc.1] - 2026-12-30\n\n### Added\n- rc\n'
+    const text = SECTIONS.replace('## [2.0.0] - 2027-01-01', '## [2.0.0-rc.1] - 2026-12-30')
     expect(sectionOf(text, '2.0.0')).toBeNull()
   })
 
@@ -82,54 +99,43 @@ describe('a version section', () => {
 })
 
 describe('the command', () => {
-  test('fails on a missing section without writing, and writes a found one', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'have-fish-changelog-'))
-    const changelog = join(dir, 'CHANGELOG.md')
-    const out = join(dir, 'notes.md')
-    const run = (version: string) =>
-      spawnSync('bun', ['tools/changelog.ts', version, out, changelog], {
-        cwd: DESKTOP,
-        encoding: 'utf8',
-      })
-    try {
-      writeFileSync(changelog, '# Changelog\n\n## [Unreleased]\n\n### Added\n- new\n')
-      const failed = run('2.0.1')
-      const said = `${failed.stdout}${failed.stderr}`
-      expect(failed.status).toBe(1)
-      expect(said).toContain('::error::')
-      expect(said).toContain('2.0.1')
-      expect(said).toContain('CHANGELOG.md')
-      expect(existsSync(out)).toBe(false)
+  let dir: string
+  let changelog: string
+  let out: string
 
-      writeFileSync(
-        changelog,
-        [
-          '# Changelog',
-          '',
-          '## [Unreleased]',
-          '',
-          '### Added',
-          '- new',
-          '',
-          '## [2.0.1] - 2027-02-01',
-          '',
-          '### Fixed',
-          '- a bug',
-          '',
-        ].join('\n'),
-      )
-      const ok = run('2.0.1')
-      expect(ok.status).toBe(0)
-      expect(readFileSync(out, 'utf8')).toBe('### Fixed\n- a bug')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'have-fish-changelog-'))
+    changelog = join(dir, 'CHANGELOG.md')
+    out = join(dir, 'notes.md')
+    writeFileSync(changelog, SECTIONS)
+  })
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  const run = (version: string) =>
+    spawnSync('bun', ['tools/changelog.ts', version, out, changelog], {
+      cwd: DESKTOP,
+      encoding: 'utf8',
+    })
+
+  test('fails on a missing section without writing', () => {
+    const failed = run('2.0.1')
+    const said = `${failed.stdout}${failed.stderr}`
+    expect(failed.status).toBe(1)
+    expect(said).toContain('::error::')
+    expect(said).toContain('2.0.1')
+    expect(said).toContain('CHANGELOG.md')
+    expect(existsSync(out)).toBe(false)
   })
 
-  test('CI runs the desktop suite when only CHANGELOG.md changes', () => {
-    const lines = readFileSync(join(REPO, '.github/workflows/ci.yml'), 'utf8')
-      .split('\n')
-      .map((line) => line.trim())
-    expect(lines).toContain(`touches '^CHANGELOG\\.md$' && desktop=true`)
+  test('writes a found section to the path', () => {
+    const ok = run('2.0.0')
+    expect(ok.status).toBe(0)
+    expect(readFileSync(out, 'utf8')).toBe('### Added\n- two point oh')
+  })
+})
+
+describe('CI', () => {
+  test('a change to CHANGELOG.md runs the desktop suite', () => {
+    expect(linesOf(workflow('ci.yml'))).toContain(`touches '^CHANGELOG\\.md$' && desktop=true`)
   })
 })

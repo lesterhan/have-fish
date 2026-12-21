@@ -212,6 +212,9 @@ before any work that touches the UI.
 
 ## PR workflow
 
+**Changelog** — a PR that changes what the desktop app does adds its line under `[Unreleased]` in
+`CHANGELOG.md` in the same PR.
+
 ### Naming
 
 Uniform titles and branches: both lead with the work's key.
@@ -255,9 +258,6 @@ title convention is what holds in every case.
 
 **Body** — `.github/pull_request_template.md` is the shape, and short enough to read on a phone.
 A rewrite PR has a Worth your read section.
-
-A PR that changes what the desktop app does adds its line under `[Unreleased]` in `CHANGELOG.md`
-in the same PR.
 
 ### Normal feature flow
 

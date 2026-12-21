@@ -1,6 +1,7 @@
 name: Release the app
 # A vX.Y.Z tag publishes the desktop app's AppImage, latest-linux.yml and SHA256SUMS as a Release.
 # A tag that isn't desktop/package.json's version fails before the build, so nothing is published.
+# The notes are the tag's CHANGELOG.md section; a tag with none fails after the build, publishing nothing.
 # Only the publish job can write, and it runs no build tool: it takes the package job's files.
 
 on:

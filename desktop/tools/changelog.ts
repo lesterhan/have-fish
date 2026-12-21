@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const KINDS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security']
-const VERSION = /^## \[\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\] - \d{4}-\d{2}-\d{2}$/
+const VERSION_HEADING =
+  /^## \[\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\] - \d{4}-\d{2}-\d{2}$/
 
 /** What in `text` breaks Keep-a-Changelog's shape; empty when it holds. */
 export function shapeProblems(text: string): string[] {
@@ -15,7 +16,7 @@ export function shapeProblems(text: string): string[] {
     problems.push('first ## heading must be ## [Unreleased]')
   }
   for (const line of lines) {
-    if (line.startsWith('## ') && line !== '## [Unreleased]' && !VERSION.test(line)) {
+    if (line.startsWith('## ') && line !== '## [Unreleased]' && !VERSION_HEADING.test(line)) {
       problems.push(`not a version heading: ${line}`)
     }
     if (line.startsWith('### ') && !KINDS.includes(line.slice(4))) {
