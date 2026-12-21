@@ -15,7 +15,6 @@ export const LINE_LIMITS: Record<Kind, number> = { source: 400, test: 1000, e2e:
 
 /** Each file over its limit, by its path from the repository's root, at the lines it has. */
 export const HELD_LINES: Record<string, number> = {
-  'core/src/pool.test.ts': 1706,
   'core/src/pool.ts': 623,
   'desktop/e2e/app.ts': 761,
   'desktop/main/features/accounts/accounts.test.ts': 1221,
