@@ -108,7 +108,7 @@ describe('Settings, this computer’s own', () => {
     await expect.poll(() => theSwitch(page).isChecked()).toBe(false)
   })
 
-  test('its last line says which version this is', async () => {
+  test('says which version this is', async () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Settings')
 
