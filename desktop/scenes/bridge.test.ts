@@ -225,6 +225,13 @@ describe('settings and the clipboard', () => {
     })
   })
 
+  test('a scene checks for updates', async () => {
+    await expect(replayBridge(aFixture()).invoke('settings.updates.get', {})).resolves.toEqual({
+      ok: true,
+      value: { on: true },
+    })
+  })
+
   test('a scene’s home.get answers the fixture’s currency', async () => {
     await expect(replayBridge(aFixture()).invoke('home.get', {})).resolves.toEqual({
       ok: true,
@@ -279,6 +286,7 @@ describe('writes', () => {
     'ledger.undo',
     'ledger.redo',
     'settings.rates.set',
+    'settings.updates.set',
   ] as const
 
   test.each(WRITES)('%s is refused as unknown, and the fixture is as it was', async (name) => {

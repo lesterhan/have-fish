@@ -22,6 +22,9 @@ export type Machine = {
   /** Whether this machine looks rates up online without asking; off until it is turned on. */
   lookUpRates(): boolean
   chooseLookUpRates(on: boolean): void
+  /** Whether this machine asks GitHub for a newer version at launch; on until it is turned off. */
+  checkUpdates(): boolean
+  chooseCheckUpdates(on: boolean): void
 }
 
 /** For tests, and for a run that can't keep a file: remembered until the app quits. */
@@ -30,6 +33,7 @@ export function forgetful(): Machine {
   let theme: ThemeChoice = 'system'
   let density: Density = 'regular'
   let lookUp = false
+  let checkUpdates = true
   return {
     lastFrom: () => last,
     usedFrom: (id) => {
@@ -46,6 +50,10 @@ export function forgetful(): Machine {
     lookUpRates: () => lookUp,
     chooseLookUpRates: (on) => {
       lookUp = on
+    },
+    checkUpdates: () => checkUpdates,
+    chooseCheckUpdates: (on) => {
+      checkUpdates = on
     },
   }
 }
@@ -84,6 +92,10 @@ export function settingsIn(configDir: string): Machine {
     lookUpRates: () => saved.lookUpRates === true,
     chooseLookUpRates(on) {
       if (saved.lookUpRates !== on) keep({ ...saved, lookUpRates: on })
+    },
+    checkUpdates: () => saved.checkUpdates !== false,
+    chooseCheckUpdates(on) {
+      if (saved.checkUpdates !== on) keep({ ...saved, checkUpdates: on })
     },
   }
 }

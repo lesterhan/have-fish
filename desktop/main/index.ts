@@ -1,4 +1,5 @@
-// Main's entry: one instance, the ledger opened, the commands wired, then the window.
+// Main's entry: one instance, the ledger opened, the commands wired, then the window,
+// and once it shows, the update check.
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -21,13 +22,22 @@ import { runCommand } from './commands/run'
 import { type Context, contextFor } from './context'
 import type { Ledger } from './db/ledger'
 import { readOrCreateInstallId } from './install-id'
-import { settingsIn } from './machine'
+import { type Machine, settingsIn } from './machine'
 import { menuTemplate } from './menu'
 import { appName, ledgerDir } from './paths'
 import { APP_URL, CSP, contentTypeOf, devServerFor, fileFor, isAppUrl } from './protocol'
 import { ratesFrom, ratesUrlFor } from './rate-source'
 import { type Answer, startLedger } from './start'
 import { typingFrom, undoItems } from './undo/menu'
+import {
+  choiceOf,
+  failedDialog,
+  offerDialog,
+  readyDialog,
+  restartOf,
+  updateAtLaunch,
+  updaterOver,
+} from './updates'
 import { createWindow, denyPermissions } from './window'
 
 /** Set by `electron-vite dev`: the renderer comes from Vite's dev server, with hot reload. */
@@ -114,6 +124,8 @@ if (!app.requestSingleInstanceLock()) {
       devServer ?? APP_URL,
       backgroundFor(machine.theme(), nativeTheme.shouldUseDarkColors),
     )
+    const created = window
+    created.once('ready-to-show', () => void checkAtLaunch(machine, created))
   })
 }
 
@@ -186,4 +198,27 @@ function handleCommands(ctx: Context, showMenu: () => void): void {
 
 function announce(changed: Changed[]): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(CHANGED, changed)
+}
+
+/** Once the window shows, asks GitHub for a newer version when this machine allows it. */
+function checkAtLaunch(machine: Machine, window: BrowserWindow): Promise<void> {
+  return updateAtLaunch({
+    on: machine.checkUpdates(),
+    packaged: app.isPackaged,
+    appImage: process.env.APPIMAGE,
+    // CommonJS: its exports are the import's default.
+    load: async () => updaterOver((await import('electron-updater')).default.autoUpdater),
+    ask: async (offer) =>
+      choiceOf((await dialog.showMessageBox(window, offerDialog(offer))).response),
+    downloading: (version) => window.setTitle(copy.updates.downloading(version)),
+    ready: async (version) => {
+      window.setTitle(copy.app.name)
+      return restartOf((await dialog.showMessageBox(window, readyDialog(version))).response)
+    },
+    failed: (step) => {
+      window.setTitle(copy.app.name)
+      void dialog.showMessageBox(window, failedDialog(step))
+    },
+    log,
+  })
 }

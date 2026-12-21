@@ -40,6 +40,7 @@ const ANSWERED = [
   'settings.density.get',
   'settings.density.set',
   'settings.rates.get',
+  'settings.updates.get',
   'settings.theme.set',
   'clipboard.copy',
 ] as const satisfies readonly CommandName[]
@@ -61,6 +62,7 @@ const REFUSED = [
   'ledger.undo',
   'ledger.redo',
   'settings.rates.set',
+  'settings.updates.set',
 ] as const satisfies readonly CommandName[]
 type Refused = (typeof REFUSED)[number]
 
@@ -113,6 +115,7 @@ export function replayBridge(
     },
     'settings.theme.set': ({ theme }) => ({ ok: true, value: { theme } }),
     'settings.rates.get': () => ({ ok: true, value: { on: rates.on ?? false } }),
+    'settings.updates.get': () => ({ ok: true, value: { on: true } }),
     'clipboard.copy': () => ({ ok: true, value: null }),
   }
 
