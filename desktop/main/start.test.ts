@@ -146,16 +146,9 @@ test('a refused first start does not write the marker', () => {
 
 test('a marker that cannot be written closes the ledger and rethrows', () => {
   mkdirSync(dir)
-  const missingConfig = join(root, 'no-such-config')
 
   expect(() =>
-    startLedger({
-      dir,
-      installId: INSTALL,
-      now: NOW,
-      configDir: missingConfig,
-      ask: neverAsked,
-    }),
+    startLedger({ ...options(neverAsked), configDir: join(root, 'no-such-config') }),
   ).toThrow(/ENOENT/)
   expect(existsSync(join(dir, 'ledger.sqlite'))).toBe(true)
   expect(existsSync(join(dir, 'ledger.sqlite-wal'))).toBe(false)
