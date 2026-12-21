@@ -21,6 +21,6 @@ export function undoItems(history: History<Step>, typing: Typing): UndoItems {
 
 /** What the window says about its typing, trusted only as far as two booleans. */
 export function typingFrom(said: unknown): Typing {
-  const { undo, redo } = (typeof said === 'object' && said !== null ? said : {}) as Partial<Typing>
+  const { undo, redo }: Partial<Typing> = typeof said === 'object' && said !== null ? said : {}
   return { undo: undo === true, redo: redo === true }
 }

@@ -348,11 +348,13 @@ type Ran = { sql: string; args: unknown[]; ms: number }
 export function recorded(during: () => void): Ran[] {
   const ran: Ran[] = []
   const probe = new Database(':memory:')
-  const proto = Object.getPrototypeOf(probe.prepare('SELECT 1')) as Record<string, unknown>
+  const methods = ['all', 'get', 'run', 'iterate'] as const
+  const proto: Record<(typeof methods)[number], (...args: unknown[]) => unknown> =
+    Object.getPrototypeOf(probe.prepare('SELECT 1'))
   probe.close()
-  const kept = new Map<string, unknown>()
-  for (const method of ['all', 'get', 'run', 'iterate']) {
-    const original = proto[method] as (this: Database.Statement, ...args: unknown[]) => unknown
+  const kept = new Map<(typeof methods)[number], (...args: unknown[]) => unknown>()
+  for (const method of methods) {
+    const original = proto[method]
     kept.set(method, original)
     proto[method] = function (this: Database.Statement, ...args: unknown[]) {
       const started = performance.now()

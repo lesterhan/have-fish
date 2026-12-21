@@ -3,6 +3,7 @@
 import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
 import { expect } from 'vitest'
 import type { Changed } from '../../../shared/commands'
+import { present } from '../../../shared/present'
 import type { Time } from '../../context'
 import { contextFor } from '../../context'
 import type { Ledger } from '../../db/ledger'
@@ -26,11 +27,12 @@ export const count = (ledger: Ledger, table: string) =>
 /** The live account at `path`, as stored. */
 export function accountAt(ledger: Ledger, path: string): AccountDoc {
   const ids = ledger.db
-    .prepare('SELECT id FROM accounts WHERE path = ? AND deletedAt IS NULL')
+    .prepare<[string], string>('SELECT id FROM accounts WHERE path = ? AND deletedAt IS NULL')
     .pluck()
-    .all(path) as string[]
+    .all(path)
   expect(ids).toHaveLength(1)
-  const stored = getDocument(ledger.db, 'account', ids[0] as string)
+  const id = present(ids[0], 'ids[0]')
+  const stored = getDocument(ledger.db, 'account', id)
   if (stored === null) throw new Error(`no account at ${path}`)
   return stored.doc
 }
