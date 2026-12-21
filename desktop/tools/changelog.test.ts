@@ -67,10 +67,7 @@ describe('the changelog shape', () => {
   })
 
   test('refuses [Unreleased] after a version heading', () => {
-    const text = SECTIONS.replace(
-      '## [Unreleased]\n\n### Added\n- unreleased thing\n\n## [2.0.0] - 2027-01-01\n\n### Added\n- two point oh\n',
-      '## [2.0.0] - 2027-01-01\n\n### Added\n- two point oh\n\n## [Unreleased]\n\n### Added\n- unreleased thing\n',
-    )
+    const text = SECTIONS.replace('## [Unreleased]', '## [2.0.1] - 2027-02-01\n\n## [Unreleased]')
     expect(shapeProblems(text)).not.toEqual([])
   })
 })
