@@ -29,7 +29,7 @@ import { APP_URL, CSP, contentTypeOf, devServerFor, fileFor, isAppUrl } from './
 import { ratesFrom, ratesUrlFor } from './rate-source'
 import { type Answer, startLedger } from './start'
 import { typingFrom, undoItems } from './undo/menu'
-import { offerDialog, updateAtLaunch, updaterOver } from './updates'
+import { choiceOf, failedDialog, offerDialog, updateAtLaunch, updaterOver } from './updates'
 import { createWindow, denyPermissions } from './window'
 
 /** Set by `electron-vite dev`: the renderer comes from Vite's dev server, with hot reload. */
@@ -193,25 +193,19 @@ function announce(changed: Changed[]): void {
 }
 
 /** Once the window shows, asks GitHub for a newer version when this machine allows it. */
-function checkAtLaunch(machine: Machine, window: BrowserWindow): void {
-  void updateAtLaunch({
+function checkAtLaunch(machine: Machine, window: BrowserWindow): Promise<void> {
+  return updateAtLaunch({
     on: machine.checkUpdates(),
     packaged: app.isPackaged,
     appImage: process.env.APPIMAGE,
     // CommonJS: its exports are the import's default.
     load: async () => updaterOver((await import('electron-updater')).default.autoUpdater),
     ask: async (offer) =>
-      (await dialog.showMessageBox(offerDialog(offer))).response === 0 ? 'update' : 'later',
+      choiceOf((await dialog.showMessageBox(window, offerDialog(offer))).response),
     downloading: (version) => window.setTitle(copy.updates.downloading(version)),
-    failed: () => {
+    failed: (step) => {
       window.setTitle(copy.app.name)
-      void dialog.showMessageBox({
-        type: 'error',
-        title: copy.updates.failed.title,
-        message: copy.updates.failed.title,
-        detail: copy.updates.failed.message,
-        noLink: true,
-      })
+      void dialog.showMessageBox(window, failedDialog(step))
     },
     log,
   })

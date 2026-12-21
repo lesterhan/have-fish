@@ -9,7 +9,9 @@ export const updates = {
   downloading: (version: string) => `have-fish: downloading ${version}…`,
   failed: {
     title: "have-fish couldn't update",
-    message:
+    download:
       "The new version didn't download. Nothing was changed, and have-fish will ask again at the next launch.",
+    install:
+      "The new version downloaded, but have-fish couldn't put it in place of this one. It will ask again at the next launch.",
   },
 }

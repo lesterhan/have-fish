@@ -13,7 +13,7 @@ export const settings = {
   updates: 'Check for updates',
   /** What an update check sends, and to whom. */
   updatesNote:
-    'Ask GitHub, where have-fish is released, for a newer version at each launch. Data sent for each check: your IP address and a random id, made once on this computer.',
+    'Ask GitHub, where have-fish is released, for a newer version at each launch. Data sent for each check: your IP address.',
   /** The last line of Settings: which build this is, package.json's version. */
   version: (release: string) => `Version ${release}`,
 }

@@ -115,6 +115,7 @@ describe('Settings, this computer’s own', () => {
     const { page } = await launch(aHome())
     await goTo(page, 'Settings')
 
+    await expect.poll(() => updatesSwitch(page).isEnabled()).toBe(true)
     await expect.poll(() => updatesSwitch(page).isChecked()).toBe(true)
   })
 
@@ -136,6 +137,7 @@ describe('Settings, this computer’s own', () => {
     const { page } = await launch(home)
     await goTo(page, 'Settings')
 
+    await expect.poll(() => updatesSwitch(page).isEnabled()).toBe(true)
     await expect.poll(() => updatesSwitch(page).isChecked()).toBe(false)
   })
 

@@ -19,11 +19,19 @@ export type UpdaterLike = Pick<
   AppUpdater,
   | 'autoDownload'
   | 'autoInstallOnAppQuit'
+  | 'requestHeaders'
   | 'checkForUpdates'
   | 'downloadUpdate'
   | 'quitAndInstall'
   | 'on'
+  | 'off'
 >
+
+/**
+ * Sent in place of the id electron-updater keeps on this computer, so no check says which one
+ * it is.
+ */
+const NO_ID = '00000000-0000-0000-0000-000000000000'
 
 /** How many lines of release notes the offer shows before cutting it short. */
 const NOTES_LINES = 15
@@ -45,7 +53,7 @@ export async function updateAtLaunch({
   load(): Promise<Updater>
   ask(offer: Offer): Promise<'update' | 'later'>
   downloading(version: string): void
-  failed(): void
+  failed(step: 'download' | 'install'): void
   log: { error(message: string, error: unknown): void }
 }): Promise<void> {
   if (!on || !packaged || !appImage) return
@@ -58,10 +66,15 @@ export async function updateAtLaunch({
     try {
       await updater.download()
     } catch {
-      failed()
+      failed('download')
       return
     }
-    updater.install()
+    try {
+      updater.install()
+    } catch (e) {
+      log.error('the update did not install', e)
+      failed('install')
+    }
   } catch (e) {
     log.error('the update check failed', e)
   }
@@ -71,6 +84,7 @@ export async function updateAtLaunch({
 export function updaterOver(au: UpdaterLike): Updater {
   au.autoDownload = false
   au.autoInstallOnAppQuit = false
+  au.requestHeaders = { 'x-user-staging-id': NO_ID }
   au.on('error', () => {})
   return {
     async check() {
@@ -87,7 +101,17 @@ export function updaterOver(au: UpdaterLike): Updater {
       await au.downloadUpdate()
     },
     install() {
-      au.quitAndInstall(true, true)
+      let failure: unknown
+      const capture = (error: unknown) => {
+        failure = error
+      }
+      au.on('error', capture)
+      try {
+        au.quitAndInstall(true, true)
+      } finally {
+        au.off('error', capture)
+      }
+      if (failure !== undefined) throw failure
     },
   }
 }
@@ -102,6 +126,23 @@ export function offerDialog(offer: Offer): MessageBoxOptions {
     buttons: [copy.updates.update, copy.updates.later],
     defaultId: 0,
     cancelId: 1,
+    noLink: true,
+  }
+}
+
+/** What the offer box's answer means: Update is its button's index, anything else Later. */
+export function choiceOf(response: number): 'update' | 'later' {
+  const buttons = [copy.updates.update, copy.updates.later]
+  return response === buttons.indexOf(copy.updates.update) ? 'update' : 'later'
+}
+
+/** The message box saying a download or an install failed, changing nothing. */
+export function failedDialog(step: 'download' | 'install'): MessageBoxOptions {
+  return {
+    type: 'error',
+    title: copy.updates.failed.title,
+    message: copy.updates.failed.title,
+    detail: copy.updates.failed[step],
     noLink: true,
   }
 }
@@ -145,8 +186,14 @@ const ENTITIES: Record<string, string> = {
 
 /** Decodes the character entities GitHub puts in release notes. */
 function decodeEntities(text: string): string {
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
+  return text.replace(
+    /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi,
+    (whole, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
+      if (hex !== undefined || dec !== undefined) {
+        const code = hex !== undefined ? parseInt(hex, 16) : Number(dec)
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole
+      }
+      return ENTITIES[(name ?? '').toLowerCase()] ?? whole
+    },
+  )
 }

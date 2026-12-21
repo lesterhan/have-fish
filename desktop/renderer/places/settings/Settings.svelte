@@ -15,8 +15,8 @@
 
   /** What main kept: off until it is turned on, and anything it can't read is off. */
   let lookUp = $state(false)
-  /** What main kept: on until it is turned off. */
-  let checkUpdates = $state(true)
+  /** What main kept, null until it answers: on until it is turned off. */
+  let checkUpdates = $state<boolean | null>(null)
   /** Why a set was refused, until I put it away. */
   let error = $state<string | null>(null)
   let box: HTMLInputElement | undefined
@@ -74,7 +74,7 @@
       }),
     )
     if (on === null) {
-      if (updatesBox !== undefined) updatesBox.checked = checkUpdates
+      if (updatesBox !== undefined) updatesBox.checked = checkUpdates === true
       return
     }
     checkUpdates = on
@@ -161,7 +161,8 @@
         type="checkbox"
         role="switch"
         aria-describedby={describedby}
-        checked={checkUpdates}
+        checked={checkUpdates === true}
+        disabled={checkUpdates === null}
         onchange={changeUpdates}
         bind:this={updatesBox}
       />

@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, test, vi } from 'vitest'
+import { copy } from '../copy'
 import {
+  choiceOf,
+  failedDialog,
   notesText,
   type Offer,
   offerDialog,
@@ -11,11 +14,20 @@ import {
 } from './updates'
 
 type Deps = Parameters<typeof updateAtLaunch>[0]
+type CheckAnswer = NonNullable<Awaited<ReturnType<UpdaterLike['checkForUpdates']>>>
+type FakeCheck = Pick<CheckAnswer, 'isUpdateAvailable'> & {
+  updateInfo: Pick<CheckAnswer['updateInfo'], 'version' | 'releaseNotes'>
+}
 
 /** A stand-in updater that records each call it gets in `calls`. */
 function fakeUpdater(
   calls: string[] = [],
-  options: { offer?: Offer | null; checkError?: Error; downloadError?: Error } = {},
+  options: {
+    offer?: Offer | null
+    checkError?: Error
+    downloadError?: Error
+    installError?: Error
+  } = {},
 ) {
   const check = vi.fn(async () => {
     calls.push('check')
@@ -28,6 +40,7 @@ function fakeUpdater(
   })
   const install = vi.fn(() => {
     calls.push('install')
+    if (options.installError !== undefined) throw options.installError
   })
   const updater: Updater = { check, download, install }
   return { updater, check, download, install }
@@ -37,7 +50,6 @@ function fakeUpdater(
 function depsWith(
   overrides: {
     updater?: Updater
-    record?: string[]
     on?: boolean
     packaged?: boolean
     appImage?: string | undefined
@@ -45,12 +57,10 @@ function depsWith(
     downloading?: Deps['downloading']
   } = {},
 ) {
-  const load = vi.fn<() => Promise<Updater>>(
-    async () => overrides.updater ?? fakeUpdater(overrides.record).updater,
-  )
+  const load = vi.fn<() => Promise<Updater>>(async () => overrides.updater ?? fakeUpdater().updater)
   const ask = vi.fn<Deps['ask']>(overrides.ask ?? (async () => 'later' as const))
   const downloading = vi.fn<Deps['downloading']>(overrides.downloading ?? (() => {}))
-  const failed = vi.fn<() => void>()
+  const failed = vi.fn<Deps['failed']>()
   const log = { error: vi.fn<(message: string, error: unknown) => void>() }
   const deps: Deps = {
     on: overrides.on ?? true,
@@ -66,18 +76,22 @@ function depsWith(
 }
 
 /** An EventEmitter standing in for electron-updater's AppUpdater. */
-function fakeAppUpdater(result: unknown = null) {
-  const checkForUpdates = vi.fn(async () => result)
+function fakeAppUpdater(result: FakeCheck | null = null, options: { installError?: Error } = {}) {
+  const emitter = new EventEmitter()
+  const checkForUpdates = vi.fn(async () => result as CheckAnswer | null)
   const downloadUpdate = vi.fn(async () => [])
-  const quitAndInstall = vi.fn()
-  const au = Object.assign(new EventEmitter(), {
+  const quitAndInstall = vi.fn(() => {
+    if (options.installError !== undefined) emitter.emit('error', options.installError)
+  })
+  const au = Object.assign(emitter, {
     autoDownload: true,
     autoInstallOnAppQuit: true,
+    requestHeaders: null,
     checkForUpdates,
     downloadUpdate,
     quitAndInstall,
-  }) as unknown as UpdaterLike & EventEmitter
-  return { au, checkForUpdates, downloadUpdate, quitAndInstall }
+  }) as unknown as UpdaterLike // EventEmitter's on and off return itself, not AppUpdater.
+  return { au, emitter, checkForUpdates, downloadUpdate, quitAndInstall }
 }
 
 describe('updateAtLaunch', () => {
@@ -207,7 +221,27 @@ describe('updateAtLaunch', () => {
 
     expect(downloading).toHaveBeenCalledWith('2.0.1')
     expect(failed).toHaveBeenCalledOnce()
+    expect(failed).toHaveBeenCalledWith('download')
     expect(fake.install).not.toHaveBeenCalled()
+  })
+
+  test('says an install failure failed and logs it', async () => {
+    const error = new Error('EACCES')
+    const fake = fakeUpdater([], {
+      offer: { version: '2.0.1', notes: 'Fixes' },
+      installError: error,
+    })
+    const { deps, failed, log } = depsWith({
+      updater: fake.updater,
+      ask: async () => 'update',
+    })
+
+    await expect(updateAtLaunch(deps)).resolves.toBeUndefined()
+
+    expect(failed).toHaveBeenCalledOnce()
+    expect(failed).toHaveBeenCalledWith('install')
+    expect(log.error).toHaveBeenCalledOnce()
+    expect(log.error).toHaveBeenCalledWith('the update did not install', error)
   })
 })
 
@@ -221,12 +255,23 @@ describe('updaterOver', () => {
     expect([au.autoDownload, au.autoInstallOnAppQuit]).toEqual([false, false])
   })
 
-  test('keeps an error event from throwing', () => {
+  test('sends a zero id in place of the one electron-updater keeps', () => {
     const { au } = fakeAppUpdater()
+    expect(au.requestHeaders).toBeNull()
 
     updaterOver(au)
 
-    expect(() => au.emit('error', new Error('x'))).not.toThrow()
+    expect(au.requestHeaders).toEqual({
+      'x-user-staging-id': '00000000-0000-0000-0000-000000000000',
+    })
+  })
+
+  test('keeps an error event from throwing', () => {
+    const { au, emitter } = fakeAppUpdater()
+
+    updaterOver(au)
+
+    expect(() => emitter.emit('error', new Error('x'))).not.toThrow()
   })
 
   test('names the newer release and its plain-text notes', async () => {
@@ -261,6 +306,18 @@ describe('updaterOver', () => {
     expect(quitAndInstall).toHaveBeenCalledOnce()
     expect(quitAndInstall).toHaveBeenCalledWith(true, true)
   })
+
+  test('reports an install error from the error event, once', () => {
+    const error = new Error('EACCES')
+    const failing = fakeAppUpdater(null, { installError: error })
+    const updater = updaterOver(failing.au)
+
+    expect(() => updater.install()).toThrow(error)
+    expect(() => failing.emitter.emit('error', new Error('x'))).not.toThrow()
+
+    const quiet = fakeAppUpdater()
+    expect(() => updaterOver(quiet.au).install()).not.toThrow()
+  })
 })
 
 describe('notesText', () => {
@@ -281,6 +338,18 @@ describe('notesText', () => {
 
   test('keeps escaped markup as plain text', () => {
     expect(notesText('<p>&lt;img src=x&gt;</p>')).toBe('<img src=x>')
+  })
+
+  test('decodes an entity only once', () => {
+    expect(notesText('<p>&#38;lt;b&#38;gt;</p>')).toBe('&lt;b&gt;')
+  })
+
+  test('keeps an out-of-range entity as written', () => {
+    expect(notesText('<p>a &#1114112; b</p>')).toBe('a &#1114112; b')
+  })
+
+  test('breaks lines on a br tag', () => {
+    expect(notesText('<p>one<br>two<br/>three</p>')).toBe('one\ntwo\nthree')
   })
 
   test('joins a list of release notes with a blank line', () => {
@@ -333,5 +402,25 @@ describe('offerDialog', () => {
     expect(offerDialog({ version: '2.0.1', notes: '' }).detail).toBe(
       "This release doesn't say what changed.",
     )
+  })
+
+  test('reads Update from its button index, and Later otherwise', () => {
+    const o = offerDialog({ version: '2.0.1', notes: '' })
+    expect(choiceOf(o.buttons?.indexOf('Update and restart') ?? -1)).toBe('update')
+    expect(choiceOf(o.cancelId ?? 0)).toBe('later')
+  })
+
+  test('says a failed download failed with its own words', () => {
+    expect(failedDialog('download')).toMatchObject({
+      type: 'error',
+      message: "have-fish couldn't update",
+      detail: copy.updates.failed.download,
+    })
+  })
+
+  test('says a failed install failed with its own words', () => {
+    const dialog = failedDialog('install')
+    expect(dialog.detail).toBe(copy.updates.failed.install)
+    expect(dialog.detail).not.toBe(copy.updates.failed.download)
   })
 })
