@@ -234,12 +234,11 @@ only this machine's addon, so a target is built on its own architecture. `PUBLIC
 stamped in, and `havefish --version` prints it without opening the data directory. CI's
 `local-binary` job builds it and starts it twice (`local/binary.test.ts`).
 
-**Releasing it** (`.github/workflows/release-desktop.yml`, #335). A tag `vX.Y.Z` (plain `v`;
-the APK's are `android-v*`, #493) builds both targets on their own runners with
-`PUBLIC_VERSION=X.Y.Z`, runs `binary.test.ts` against each with the version it must print, and
-publishes `havefish-linux-x64`, `havefish-linux-arm64` and `SHA256SUMS` as a GitHub Release. A
-tag with a `-` in it is a pre-release. Run by hand, the workflow builds and tests without
-publishing.
+**Building it by hand** (`.github/workflows/release-desktop.yml`, #335). Run by hand, the workflow
+builds both targets on their own runners, stamped `0.0.0-<sha>` (or `X.Y.Z` when run on a tag), runs
+`binary.test.ts` against each with the version it must print, and keeps the files as workflow
+artifacts. It publishes nothing: plain `v*` tags release the desktop app, and the binary's `v0.1.x`
+releases stay.
 
 **Leaving the hosted edition** (#289, #508). The two people on hosted each move over once:
 - `bun run export:local --email … --out …` runs inside the hosted container. `local/hosted-export-service.ts` reads that person's rows from Postgres and writes them into a fresh SQLite file made by the migrator above, ids unchanged, with the `local_profile` row pointing at their hosted user. It carries the ledger, the parsers, the rules, the settings, the coverage and the FX cache. It leaves Fish Pie behind: a rule that splits into a group is dropped, and a transaction's `groupExpenseId` is cleared.
