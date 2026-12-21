@@ -193,6 +193,40 @@ describe('the rates', () => {
   })
 })
 
+describe('the update check', () => {
+  test('is on at first', () => {
+    expect(settingsIn(aDir()).checkUpdates()).toBe(true)
+  })
+
+  test('turning it off is kept', () => {
+    const dir = aDir()
+    settingsIn(dir).chooseCheckUpdates(false)
+
+    expect(settingsIn(dir).checkUpdates()).toBe(false)
+  })
+
+  test('turning it on again is kept', () => {
+    const dir = aDir()
+    settingsIn(dir).chooseCheckUpdates(false)
+    settingsIn(dir).chooseCheckUpdates(true)
+
+    expect(settingsIn(dir).checkUpdates()).toBe(true)
+  })
+
+  test('a file holding anything but false checks for updates', () => {
+    const dir = aDir()
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'settings.json')
+    writeFileSync(file, JSON.stringify({ checkUpdates: 'no' }))
+    const machine = settingsIn(dir)
+
+    expect(machine.checkUpdates()).toBe(true)
+    machine.chooseTheme('catppuccin-mocha')
+
+    expect(JSON.parse(readFileSync(file, 'utf8')).checkUpdates).toBe('no')
+  })
+})
+
 describe('forgetful', () => {
   test('remembers until it is gone', () => {
     const machine = forgetful()
@@ -210,5 +244,13 @@ describe('forgetful', () => {
     expect(machine.lookUpRates()).toBe(false)
     machine.chooseLookUpRates(true)
     expect(machine.lookUpRates()).toBe(true)
+  })
+
+  test('checks for updates until it is told not to', () => {
+    const machine = forgetful()
+
+    expect(machine.checkUpdates()).toBe(true)
+    machine.chooseCheckUpdates(false)
+    expect(machine.checkUpdates()).toBe(false)
   })
 })

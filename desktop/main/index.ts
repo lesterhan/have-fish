@@ -1,4 +1,5 @@
-// Main's entry: one instance, the ledger opened, the commands wired, then the window.
+// Main's entry: one instance, the ledger opened, the commands wired, then the window,
+// and once it shows, the update check.
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -21,12 +22,13 @@ import { runCommand } from './commands/run'
 import { type Context, contextFor } from './context'
 import { type Ledger, openLedger } from './db/ledger'
 import { readOrCreateInstallId } from './install-id'
-import { settingsIn } from './machine'
+import { type Machine, settingsIn } from './machine'
 import { menuTemplate } from './menu'
 import { appName, ledgerDir } from './paths'
 import { APP_URL, CSP, contentTypeOf, devServerFor, fileFor, isAppUrl } from './protocol'
 import { ratesFrom, ratesUrlFor } from './rate-source'
 import { typingFrom, undoItems } from './undo/menu'
+import { offerDialog, updateAtLaunch, updaterOver } from './updates'
 import { createWindow, denyPermissions } from './window'
 
 /** Set by `electron-vite dev`: the renderer comes from Vite's dev server, with hot reload. */
@@ -113,6 +115,8 @@ if (!app.requestSingleInstanceLock()) {
       devServer ?? APP_URL,
       backgroundFor(machine.theme(), nativeTheme.shouldUseDarkColors),
     )
+    const created = window
+    created.once('ready-to-show', () => void checkAtLaunch(machine, created))
   })
 }
 
@@ -166,4 +170,29 @@ function handleCommands(ctx: Context, showMenu: () => void): void {
 
 function announce(changed: Changed[]): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(CHANGED, changed)
+}
+
+/** Once the window shows, asks GitHub for a newer version when this machine allows it. */
+function checkAtLaunch(machine: Machine, window: BrowserWindow): void {
+  void updateAtLaunch({
+    on: machine.checkUpdates(),
+    packaged: app.isPackaged,
+    appImage: process.env.APPIMAGE,
+    // CommonJS: its exports are the import's default.
+    load: async () => updaterOver((await import('electron-updater')).default.autoUpdater),
+    ask: async (offer) =>
+      (await dialog.showMessageBox(offerDialog(offer))).response === 0 ? 'update' : 'later',
+    downloading: (version) => window.setTitle(copy.updates.downloading(version)),
+    failed: () => {
+      window.setTitle(copy.app.name)
+      void dialog.showMessageBox({
+        type: 'error',
+        title: copy.updates.failed.title,
+        message: copy.updates.failed.title,
+        detail: copy.updates.failed.message,
+        noLink: true,
+      })
+    },
+    log,
+  })
 }

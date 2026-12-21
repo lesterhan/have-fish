@@ -1,8 +1,16 @@
-// This machine's settings' commands: its theme, its density and its rates, never the ledger's.
+// This machine's settings' commands: its theme, density, rates and updates, never the ledger's.
 
 import type { settingsInputs } from '../../../shared/commands'
 import type { HandlersFor } from '../../commands/handlers'
-import { getDensity, getLookUp, setDensity, setLookUp, setTheme } from './settings'
+import {
+  getDensity,
+  getLookUp,
+  getUpdates,
+  setDensity,
+  setLookUp,
+  setTheme,
+  setUpdates,
+} from './settings'
 
 export const handlers: HandlersFor<keyof typeof settingsInputs> = {
   'settings.theme.set': setTheme,
@@ -10,4 +18,6 @@ export const handlers: HandlersFor<keyof typeof settingsInputs> = {
   'settings.density.set': setDensity,
   'settings.rates.get': getLookUp,
   'settings.rates.set': setLookUp,
+  'settings.updates.get': getUpdates,
+  'settings.updates.set': setUpdates,
 }

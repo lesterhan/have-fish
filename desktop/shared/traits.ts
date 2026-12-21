@@ -72,6 +72,8 @@ const TRAITS = {
   'settings.density.set': { writes: false, reads: [] },
   'settings.rates.get': { writes: false, reads: [] },
   'settings.rates.set': { writes: false, reads: [] },
+  'settings.updates.get': { writes: false, reads: [] },
+  'settings.updates.set': { writes: false, reads: [] },
 
   'clipboard.copy': { writes: false, reads: [] },
 } satisfies TraitsTable

@@ -1,0 +1,337 @@
+import { EventEmitter } from 'node:events'
+import { describe, expect, test, vi } from 'vitest'
+import {
+  notesText,
+  type Offer,
+  offerDialog,
+  type Updater,
+  type UpdaterLike,
+  updateAtLaunch,
+  updaterOver,
+} from './updates'
+
+type Deps = Parameters<typeof updateAtLaunch>[0]
+
+/** A stand-in updater that records each call it gets in `calls`. */
+function fakeUpdater(
+  calls: string[] = [],
+  options: { offer?: Offer | null; checkError?: Error; downloadError?: Error } = {},
+) {
+  const check = vi.fn(async () => {
+    calls.push('check')
+    if (options.checkError !== undefined) throw options.checkError
+    return options.offer ?? null
+  })
+  const download = vi.fn(async () => {
+    calls.push('download')
+    if (options.downloadError !== undefined) throw options.downloadError
+  })
+  const install = vi.fn(() => {
+    calls.push('install')
+  })
+  const updater: Updater = { check, download, install }
+  return { updater, check, download, install }
+}
+
+/** The launch's deps, each callback a spy, with only what a test names overridden. */
+function depsWith(
+  overrides: {
+    updater?: Updater
+    record?: string[]
+    on?: boolean
+    packaged?: boolean
+    appImage?: string | undefined
+    ask?: Deps['ask']
+    downloading?: Deps['downloading']
+  } = {},
+) {
+  const load = vi.fn<() => Promise<Updater>>(
+    async () => overrides.updater ?? fakeUpdater(overrides.record).updater,
+  )
+  const ask = vi.fn<Deps['ask']>(overrides.ask ?? (async () => 'later' as const))
+  const downloading = vi.fn<Deps['downloading']>(overrides.downloading ?? (() => {}))
+  const failed = vi.fn<() => void>()
+  const log = { error: vi.fn<(message: string, error: unknown) => void>() }
+  const deps: Deps = {
+    on: overrides.on ?? true,
+    packaged: overrides.packaged ?? true,
+    appImage: 'appImage' in overrides ? overrides.appImage : '/apps/have-fish.AppImage',
+    load,
+    ask,
+    downloading,
+    failed,
+    log,
+  }
+  return { deps, load, ask, downloading, failed, log }
+}
+
+/** An EventEmitter standing in for electron-updater's AppUpdater. */
+function fakeAppUpdater(result: unknown = null) {
+  const checkForUpdates = vi.fn(async () => result)
+  const downloadUpdate = vi.fn(async () => [])
+  const quitAndInstall = vi.fn()
+  const au = Object.assign(new EventEmitter(), {
+    autoDownload: true,
+    autoInstallOnAppQuit: true,
+    checkForUpdates,
+    downloadUpdate,
+    quitAndInstall,
+  }) as unknown as UpdaterLike & EventEmitter
+  return { au, checkForUpdates, downloadUpdate, quitAndInstall }
+}
+
+describe('updateAtLaunch', () => {
+  test('does nothing when checking is off', async () => {
+    const { deps, load, ask } = depsWith({ on: false })
+
+    await updateAtLaunch(deps)
+
+    expect(load).not.toHaveBeenCalled()
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  test('does nothing when APPIMAGE is empty', async () => {
+    const { deps, load } = depsWith({ appImage: '' })
+
+    await updateAtLaunch(deps)
+
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  test('does nothing when the app is not packaged', async () => {
+    const { deps, load } = depsWith({ packaged: false })
+
+    await updateAtLaunch(deps)
+
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  test('does nothing when APPIMAGE is unset', async () => {
+    const { deps, load } = depsWith({ appImage: undefined })
+
+    await updateAtLaunch(deps)
+
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  test('asks nothing when no newer version is found', async () => {
+    const fake = fakeUpdater([], { offer: null })
+    const { deps, ask, downloading, failed, log } = depsWith({ updater: fake.updater })
+
+    await updateAtLaunch(deps)
+
+    expect(fake.check).toHaveBeenCalledOnce()
+    expect(ask).not.toHaveBeenCalled()
+    expect(fake.download).not.toHaveBeenCalled()
+    expect(fake.install).not.toHaveBeenCalled()
+    expect(downloading).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
+    expect(log.error).not.toHaveBeenCalled()
+  })
+
+  test('logs a failed check and shows nothing', async () => {
+    const fake = fakeUpdater([], { checkError: new Error('net::ERR_INTERNET_DISCONNECTED') })
+    const { deps, ask, failed, log } = depsWith({ updater: fake.updater })
+
+    await expect(updateAtLaunch(deps)).resolves.toBeUndefined()
+
+    expect(ask).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
+    expect(log.error).toHaveBeenCalledOnce()
+  })
+
+  test('offers a newer version and stops when Later is chosen', async () => {
+    const offer = { version: '2.0.1', notes: 'Fixes' }
+    const fake = fakeUpdater([], { offer })
+    const { deps, ask, downloading } = depsWith({
+      updater: fake.updater,
+      ask: async () => 'later',
+    })
+
+    await updateAtLaunch(deps)
+
+    expect(ask).toHaveBeenCalledOnce()
+    expect(ask).toHaveBeenCalledWith(offer)
+    expect(fake.download).not.toHaveBeenCalled()
+    expect(fake.install).not.toHaveBeenCalled()
+    expect(downloading).not.toHaveBeenCalled()
+  })
+
+  test('checks once at launch, never on a timer', async () => {
+    vi.useFakeTimers()
+    try {
+      const fake = fakeUpdater([], { offer: { version: '2.0.1', notes: 'Fixes' } })
+      const { deps, ask } = depsWith({ updater: fake.updater, ask: async () => 'later' })
+
+      await updateAtLaunch(deps)
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+
+      expect(fake.check).toHaveBeenCalledOnce()
+      expect(ask).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('downloads and installs in order when Update and restart is chosen', async () => {
+    const calls: string[] = []
+    const fake = fakeUpdater(calls, { offer: { version: '2.0.1', notes: 'Fixes' } })
+    const { deps, downloading } = depsWith({
+      updater: fake.updater,
+      ask: async () => 'update',
+      downloading: (version) => {
+        calls.push(`downloading ${version}`)
+      },
+    })
+
+    await updateAtLaunch(deps)
+
+    expect(downloading).toHaveBeenCalledOnce()
+    expect(downloading).toHaveBeenCalledWith('2.0.1')
+    expect(fake.download).toHaveBeenCalledOnce()
+    expect(fake.install).toHaveBeenCalledOnce()
+    expect(calls).toEqual(['check', 'downloading 2.0.1', 'download', 'install'])
+  })
+
+  test('says a failed download failed and installs nothing', async () => {
+    const fake = fakeUpdater([], {
+      offer: { version: '2.0.1', notes: 'Fixes' },
+      downloadError: new Error('offline'),
+    })
+    const { deps, downloading, failed } = depsWith({
+      updater: fake.updater,
+      ask: async () => 'update',
+    })
+
+    await expect(updateAtLaunch(deps)).resolves.toBeUndefined()
+
+    expect(downloading).toHaveBeenCalledWith('2.0.1')
+    expect(failed).toHaveBeenCalledOnce()
+    expect(fake.install).not.toHaveBeenCalled()
+  })
+})
+
+describe('updaterOver', () => {
+  test('never downloads or installs on its own', () => {
+    const { au } = fakeAppUpdater()
+    expect([au.autoDownload, au.autoInstallOnAppQuit]).toEqual([true, true])
+
+    updaterOver(au)
+
+    expect([au.autoDownload, au.autoInstallOnAppQuit]).toEqual([false, false])
+  })
+
+  test('keeps an error event from throwing', () => {
+    const { au } = fakeAppUpdater()
+
+    updaterOver(au)
+
+    expect(() => au.emit('error', new Error('x'))).not.toThrow()
+  })
+
+  test('names the newer release and its plain-text notes', async () => {
+    const { au } = fakeAppUpdater({
+      isUpdateAvailable: true,
+      updateInfo: { version: '2.0.1', releaseNotes: '<p>Fixes</p>' },
+    })
+
+    await expect(updaterOver(au).check()).resolves.toEqual({ version: '2.0.1', notes: 'Fixes' })
+  })
+
+  test('answers null when the release is not newer', async () => {
+    const { au } = fakeAppUpdater({
+      isUpdateAvailable: false,
+      updateInfo: { version: '2.0.0' },
+    })
+
+    await expect(updaterOver(au).check()).resolves.toBeNull()
+  })
+
+  test('answers null when the check finds nothing', async () => {
+    const { au } = fakeAppUpdater(null)
+
+    await expect(updaterOver(au).check()).resolves.toBeNull()
+  })
+
+  test('quits to install, running the new version', () => {
+    const { au, quitAndInstall } = fakeAppUpdater()
+
+    updaterOver(au).install()
+
+    expect(quitAndInstall).toHaveBeenCalledOnce()
+    expect(quitAndInstall).toHaveBeenCalledWith(true, true)
+  })
+})
+
+describe('notesText', () => {
+  test('turns GitHub HTML release notes into text', () => {
+    const html =
+      '<h2>What\'s Changed</h2>\n<ul>\n<li>Fix the total by <a href="https://github.com/lesterhan">@lesterhan</a> in <a href="https://github.com/lesterhan/have-fish/pull/801">#801</a></li>\n</ul>\n<p><strong>Full Changelog</strong>: <a href="https://github.com/lesterhan/have-fish/compare/v2.0.0...v2.0.1">v2.0.0...v2.0.1</a></p>'
+
+    expect(notesText(html)).toBe(
+      "What's Changed\n- Fix the total by @lesterhan in #801\nFull Changelog: v2.0.0...v2.0.1",
+    )
+  })
+
+  test('decodes HTML entities', () => {
+    expect(notesText('<p>Tom &amp; Jerry &lt;3 &quot;hi&quot; it&#39;s &#x27;ok&#x27;</p>')).toBe(
+      `Tom & Jerry <3 "hi" it's 'ok'`,
+    )
+  })
+
+  test('keeps escaped markup as plain text', () => {
+    expect(notesText('<p>&lt;img src=x&gt;</p>')).toBe('<img src=x>')
+  })
+
+  test('joins a list of release notes with a blank line', () => {
+    expect(
+      notesText([
+        { version: '2.0.1', note: '<p>B</p>' },
+        { version: '2.0.0', note: '<p>A</p>' },
+      ]),
+    ).toBe('B\n\nA')
+  })
+
+  test('answers nothing for a release with no note', () => {
+    expect(notesText([{ version: '2.0.1', note: null }])).toBe('')
+  })
+
+  test('answers nothing for absent or empty notes', () => {
+    expect(notesText(null)).toBe('')
+    expect(notesText(undefined)).toBe('')
+    expect(notesText('')).toBe('')
+  })
+
+  test('cuts notes past fifteen lines with an ellipsis', () => {
+    const items = Array.from({ length: 30 }, (_, i) => `<li>Item ${i + 1}</li>`).join('')
+    const expected = [...Array.from({ length: 15 }, (_, i) => `- Item ${i + 1}`), '…'].join('\n')
+
+    expect(notesText(`<ul>${items}</ul>`)).toBe(expected)
+  })
+
+  test('keeps fifteen lines without an ellipsis', () => {
+    const items = Array.from({ length: 15 }, (_, i) => `<li>Item ${i + 1}</li>`).join('')
+    const expected = Array.from({ length: 15 }, (_, i) => `- Item ${i + 1}`).join('\n')
+
+    expect(notesText(`<ul>${items}</ul>`)).toBe(expected)
+    expect(notesText(`<ul>${items}</ul>`)).not.toContain('…')
+  })
+})
+
+describe('offerDialog', () => {
+  test('offers the version and what changed with two buttons', () => {
+    expect(offerDialog({ version: '2.0.1', notes: 'Fixes' })).toMatchObject({
+      buttons: ['Update and restart', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'have-fish 2.0.1 is out.',
+      detail: 'Fixes',
+    })
+  })
+
+  test('says a release does not say what changed', () => {
+    expect(offerDialog({ version: '2.0.1', notes: '' }).detail).toBe(
+      "This release doesn't say what changed.",
+    )
+  })
+})

@@ -3,6 +3,7 @@
   import { CURRENCIES } from '@have-fish/core/currencies'
   import { copy } from '../../../copy'
   import { version } from '../../../package.json'
+  import type { Wire } from '../../../shared/commands'
   import { homeCurrency } from '../../home.svelte'
   import { wordsFor } from '../../ledger/refusals'
   import Field from '../../parts/Field.svelte'
@@ -14,15 +15,19 @@
 
   /** What main kept: off until it is turned on, and anything it can't read is off. */
   let lookUp = $state(false)
+  /** What main kept: on until it is turned off. */
+  let checkUpdates = $state(true)
   /** Why a set was refused, until I put it away. */
   let error = $state<string | null>(null)
   let box: HTMLInputElement | undefined
+  let updatesBox: HTMLInputElement | undefined
   let picker: HTMLSelectElement | undefined
 
-  // Asked each time it shows, so the switch is this computer's, as main keeps it.
+  // Asked each time it shows, so the switches are this computer's, as main keeps them.
   $effect(() => {
     if (hidden) return
     void ask()
+    void askUpdates()
   })
 
   /** Whether main keeps this computer looking rates up. */
@@ -31,18 +36,48 @@
     if (asked.ok) lookUp = asked.value.on
   }
 
-  /** Sets it, then shows what main kept; a refusal says why and puts the box back. */
-  async function change(event: Event & { currentTarget: HTMLInputElement }) {
-    const asked = await window.haveFish.invoke('settings.rates.set', {
-      on: event.currentTarget.checked,
-    })
+  /** Whether main keeps this computer checking for updates. */
+  async function askUpdates(): Promise<void> {
+    const asked = await window.haveFish.invoke('settings.updates.get', {})
+    if (asked.ok) checkUpdates = asked.value.on
+  }
+
+  /** What main kept; a refusal says why in the notice, and answers null. */
+  function kept(asked: Wire<{ on: boolean }>): boolean | null {
     if (!asked.ok) {
       error = wordsFor(asked)
+      return null
+    }
+    error = null
+    return asked.value.on
+  }
+
+  /** Sets it, then shows what main kept; a refusal says why and puts the box back. */
+  async function change(event: Event & { currentTarget: HTMLInputElement }) {
+    const on = kept(
+      await window.haveFish.invoke('settings.rates.set', {
+        on: event.currentTarget.checked,
+      }),
+    )
+    if (on === null) {
       if (box !== undefined) box.checked = lookUp
       return
     }
-    error = null
-    lookUp = asked.value.on
+    lookUp = on
+  }
+
+  /** Sets it, then shows what main kept; a refusal says why and puts the box back. */
+  async function changeUpdates(event: Event & { currentTarget: HTMLInputElement }) {
+    const on = kept(
+      await window.haveFish.invoke('settings.updates.set', {
+        on: event.currentTarget.checked,
+      }),
+    )
+    if (on === null) {
+      if (updatesBox !== undefined) updatesBox.checked = checkUpdates
+      return
+    }
+    checkUpdates = on
   }
 
   function dismiss() {
@@ -115,6 +150,20 @@
         checked={lookUp}
         onchange={change}
         bind:this={box}
+      />
+    {/snippet}
+  </Field>
+  <Field id="settings-updates" label={copy.settings.updates}>
+    {#snippet note()}{copy.settings.updatesNote}{/snippet}
+    {#snippet children(describedby)}
+      <input
+        id="settings-updates"
+        type="checkbox"
+        role="switch"
+        aria-describedby={describedby}
+        checked={checkUpdates}
+        onchange={changeUpdates}
+        bind:this={updatesBox}
       />
     {/snippet}
   </Field>

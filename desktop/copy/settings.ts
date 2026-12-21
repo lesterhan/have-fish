@@ -10,6 +10,10 @@ export const settings = {
   /** Under the list while none is chosen. */
   noneNote: 'With none, reports keep each currency apart, on every computer with this ledger.',
   rates: 'Look up rates online',
+  updates: 'Check for updates',
+  /** What an update check sends, and to whom. */
+  updatesNote:
+    'Ask GitHub, where have-fish is released, for a newer version at each launch. Data sent for each check: your IP address and a random id, made once on this computer.',
   /** The last line of Settings: which build this is, package.json's version. */
   version: (release: string) => `Version ${release}`,
 }
