@@ -2,7 +2,7 @@ name: Build Android APK
 # Builds a signed release APK entirely on the runner (no EAS/Expo cloud):
 # prebuild -> gradle assembleRelease -> attach to a GitHub Release for Obtainium.
 #
-# The APK's tags are android-v* (#493): plain v* belongs to the desktop binary, whose releases
+# The APK's tags are android-v* (#493): plain v* belongs to the desktop app, whose releases
 # share this repo's Releases list. Obtainium on the phone filters release titles by ^android-v,
 # so every release this workflow makes is titled with its tag.
 
