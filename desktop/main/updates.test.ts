@@ -194,7 +194,7 @@ describe('updateAtLaunch', () => {
     }
   })
 
-  test('downloads and installs in order when Update and restart is chosen', async () => {
+  test('downloads, asks again and installs in order when Update and restart, then Restart now, are chosen', async () => {
     const calls: string[] = []
     const fake = fakeUpdater(calls, { offer: { version: '2.0.1', notes: 'Fixes' } })
     const { deps, downloading, ready } = depsWith({
@@ -420,7 +420,7 @@ describe('notesText', () => {
   })
 })
 
-describe('offerDialog', () => {
+describe('the boxes and their answers', () => {
   test('offers the version and what changed with two buttons', () => {
     expect(offerDialog({ version: '2.0.1', notes: 'Fixes' })).toMatchObject({
       buttons: ['Update and restart', 'Later'],
