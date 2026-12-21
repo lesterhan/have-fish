@@ -1,7 +1,8 @@
 <script lang="ts">
-  // This computer's own settings, and the ledger's home currency.
+  // This computer's own settings, the ledger's home currency, and which version this is.
   import { CURRENCIES } from '@have-fish/core/currencies'
   import { copy } from '../../../copy'
+  import { version } from '../../../package.json'
   import { homeCurrency } from '../../home.svelte'
   import { wordsFor } from '../../ledger/refusals'
   import Field from '../../parts/Field.svelte'
@@ -117,6 +118,7 @@
       />
     {/snippet}
   </Field>
+  <p class="version">{copy.settings.version(version)}</p>
 </main>
 
 <style>
@@ -135,6 +137,11 @@
   .top {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .version {
+    margin: 0;
+    color: var(--color-muted);
   }
 
   /* NARROW in narrow.ts. */

@@ -38,4 +38,4 @@ bun run lint:tokens   # fails on a raw colour outside lib/theme.ts
 
 Signed release APKs are built in CI (`.github/workflows/build-android.yml`) and published as
 GitHub Releases for Obtainium. Cut an `android-v*` tag to trigger a build (plain `v*` is the
-desktop binary's, #493). See `README.md` for the local prebuild + `gradle assembleRelease` flow.
+desktop app's, #493). See `README.md` for the local prebuild + `gradle assembleRelease` flow.

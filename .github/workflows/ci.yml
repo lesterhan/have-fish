@@ -45,6 +45,8 @@ jobs:
           workspace=$all; touches '^(package\.json|bun\.lock)$' && workspace=true
           core=$workspace; touches '^core/' && core=true
           desktop=$core; touches '^desktop/' && desktop=true
+          # desktop/tools/release.test.ts reads the release workflows, so a change to one runs it.
+          touches '^\.github/workflows/(release-(app|desktop)|build-android)\.yml$' && desktop=true
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "desktop=$desktop" >> "$GITHUB_OUTPUT"

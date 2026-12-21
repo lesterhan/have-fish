@@ -10,7 +10,7 @@
     "dev:debug": "electron-vite dev --watch --sourcemap --inspect=9229",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "package": "electron-vite build && electron-builder",
+    "package": "electron-vite build && electron-builder --publish never",
     "test": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run",
     "test:core": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run --root ../core",
     "test:watch": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs",

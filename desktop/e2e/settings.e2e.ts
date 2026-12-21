@@ -1,11 +1,12 @@
-// This computer's switch that looks rates up, driven in the built app: the Places nav, the keys
-// through xdotool as the menu's are, and settings.json under a throwaway home.
+// Settings in the built app, its rates switch and version line: driven through the Places nav,
+// the keys through xdotool as the menu's are, and settings.json under a throwaway home.
 
 import { cpSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import { version } from '../package.json'
 import { aHome, descriptionOf, focusedId, goTo, launch, ledgerDirIn, settingsDirIn } from './app'
 
 const NAV = 'nav[aria-label=Places]'
@@ -105,5 +106,14 @@ describe('Settings, this computer’s own', () => {
     await goTo(page, 'Settings')
 
     await expect.poll(() => theSwitch(page).isChecked()).toBe(false)
+  })
+
+  test('says which version this is', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Settings')
+
+    await expect
+      .poll(() => page.getByText(copy.settings.version(version), { exact: true }).isVisible())
+      .toBe(true)
   })
 })

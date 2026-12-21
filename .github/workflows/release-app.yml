@@ -1,0 +1,83 @@
+name: Release the app
+# A vX.Y.Z tag publishes the desktop app's AppImage, latest-linux.yml and SHA256SUMS as a Release.
+# A tag that isn't desktop/package.json's version fails before the build, so nothing is published.
+# Only the publish job can write, and it runs no build tool: it takes the package job's files.
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the tag is the app's version
+        run: |
+          version=$(jq -r .version package.json)
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error::$GITHUB_REF_NAME is not desktop/package.json's version, $version"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install desktop dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Package
+        run: bun run package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: have-fish-release
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/latest-linux.yml
+
+  publish:
+    name: Publish the release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: have-fish-release
+          path: dist
+
+      - name: Checksum
+        working-directory: dist
+        run: |
+          sha256sum *.AppImage > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: have-fish ${{ github.ref_name }}
+          generate_release_notes: true
+          # v2.1.0-rc.1 and the like are marked as pre-releases.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.AppImage
+            dist/latest-linux.yml
+            dist/SHA256SUMS

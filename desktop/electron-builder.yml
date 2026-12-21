@@ -17,8 +17,11 @@ files:
   - "!node_modules/node-addon-api/**"
 # better-sqlite3 ships prebuilt N-API binaries, which load in Electron as they are.
 npmRebuild: false
-# No releases until the rewrite replaces the current app, so nothing to update from.
-publish: null
+# GitHub Releases, the update feed: the package writes latest-linux.yml and app-update.yml.
+publish:
+  provider: github
+  owner: lesterhan
+  repo: have-fish
 # Turned off in the shipped binary: running it as plain Node, NODE_OPTIONS or --inspect
 # reaching into it, and file:// pages' extra powers (the window loads from app://). The app loads
 # only from its own archive.

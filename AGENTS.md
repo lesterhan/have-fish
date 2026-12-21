@@ -65,7 +65,7 @@ over one SQLite file, and the Svelte UI in a real window. This was decided in #5
 | | Current app | Rewrite |
 |---|---|---|
 | Folders | `backend/`, `frontend/`, `mobile/` | `core/`, `desktop/` |
-| Role | The real ledger, until the rewrite replaces it | Built one story at a time; no releases yet |
+| Role | The real ledger, until the rewrite replaces it | Built one story at a time; a `v*` tag releases it |
 | Takes | Fixes, and the work already in flight | New features, as stories |
 | Its rules | An `AGENTS.md` in each of its folders | This file, "The rewrite" |
 
@@ -272,6 +272,22 @@ git push -u origin <key>/<short-description>
 git checkout main
 git pull origin main
 ```
+
+### Cutting a release
+
+A tag on `main` releases the desktop app (`.github/workflows/release-app.yml`):
+
+```bash
+# 1. in a PR of its own, set desktop/package.json's "version" to the release's, and merge it
+# 2. tag main with that version, a v in front, and push the tag
+git checkout main && git pull origin main
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+The run fails, publishing nothing, when the tag isn't `package.json`'s version. A tag with a
+`-` in it (`v2.1.0-rc.1`) is a pre-release. The release holds the AppImage,
+`latest-linux.yml` and `SHA256SUMS`, under GitHub's generated notes.
 
 ## The maintainer's conventions
 

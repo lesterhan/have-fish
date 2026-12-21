@@ -191,8 +191,8 @@ change to what sync sends.
   rewrite as stories, unless the owner says otherwise.
 - **Separate data.** Until the rewrite replaces the current app, it keeps its ledger in its own
   directory, so neither app can open the other's file.
-- **No releases until it replaces the current app.** `v*` tags stay the Bun binary's, and the
-  Flatpak (#518) keeps installing it.
+- **Released from `v2.0.0`.** A `v*` tag on `main` publishes the AppImage (`release-app.yml`);
+  the Bun binary is built by hand, and the Flatpak (#518) keeps its last release.
 - **Two sets of conventions.** The root `AGENTS.md` holds what both apps share and the
   rewrite's rules; the current app's live in `backend/`, `frontend/` and `mobile/AGENTS.md`, so
   work in `core/` and `desktop/` never loads them.

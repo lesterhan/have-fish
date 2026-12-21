@@ -1,4 +1,4 @@
-// Settings' words: this computer's own, and the ledger's home currency.
+// Settings' words: this computer's own, the ledger's home currency, and the version line.
 
 export const settings = {
   title: 'Settings',
@@ -10,4 +10,6 @@ export const settings = {
   /** Under the list while none is chosen. */
   noneNote: 'With none, reports keep each currency apart, on every computer with this ledger.',
   rates: 'Look up rates online',
+  /** The last line of Settings: which build this is, package.json's version. */
+  version: (release: string) => `Version ${release}`,
 }
