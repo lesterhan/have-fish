@@ -1,5 +1,6 @@
-// This computer's switch that looks rates up, driven in the built app: the Places nav, the keys
-// through xdotool as the menu's are, and settings.json under a throwaway home.
+// Settings in the built app: the switch that looks rates up and the version line, driven through
+// the Places nav, the keys through xdotool as the menu's are, and settings.json under a throwaway
+// home.
 
 import { cpSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
