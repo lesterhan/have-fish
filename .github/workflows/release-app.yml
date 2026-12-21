@@ -42,7 +42,7 @@ jobs:
       - name: Package
         run: bun run package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: have-fish-release
           if-no-files-found: error
@@ -58,7 +58,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: have-fish-release
           path: dist
