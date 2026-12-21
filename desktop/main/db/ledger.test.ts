@@ -67,6 +67,21 @@ test('creates a ledger db file', () => {
   expect(existsSync(join(dir, 'ledger.sqlite'))).toBeTruthy()
 })
 
+test('a zero-byte ledger file opens as a new ledger', () => {
+  const dir = join(root, 'ledger')
+  mkdirSync(dir)
+  writeFileSync(join(dir, 'ledger.sqlite'), '')
+
+  const ledger = open({ dir })
+
+  expect(ledger.meta).toEqual({
+    ledgerId: expect.stringMatching(/^[0-9a-f]{32}$/),
+    deviceId: expect.stringMatching(/^[0-9a-f]{16}$/),
+    installId: INSTALL,
+    createdAt: NOW,
+  })
+})
+
 test('pragmas are set properly', () => {
   const ledger = open({ dir: join(root, 'ledger') })
   expect(ledger.db.pragma('journal_mode', { simple: true })).toBe('wal')
@@ -153,6 +168,52 @@ test('refuses a file that is not SQLite, and leaves it as it was', () => {
     failure('LEDGER_UNREADABLE', { path: file }),
   )
   expect(readFileSync(file).equals(garbage)).toBe(true)
+})
+
+describe('mustExist', () => {
+  test('a ledger that was removed is refused as missing and not remade', () => {
+    const dir = join(root, 'ledger')
+    const file = join(dir, 'ledger.sqlite')
+    open({ dir }).close()
+    for (const suffix of ['', '-wal', '-shm']) rmSync(`${file}${suffix}`, { force: true })
+
+    expect(openLedger({ dir, installId: INSTALL, now: NOW, mustExist: true })).toEqual(
+      failure('LEDGER_MISSING', { path: file }),
+    )
+    expect(existsSync(file)).toBe(false)
+  })
+
+  test('a missing directory is refused as missing and never made', () => {
+    const dir = join(root, 'ledger')
+
+    expect(openLedger({ dir, installId: INSTALL, now: NOW, mustExist: true })).toEqual(
+      failure('LEDGER_MISSING', { path: join(dir, 'ledger.sqlite') }),
+    )
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  test('a zero-byte ledger file is refused as missing and stays 0 bytes', () => {
+    const dir = join(root, 'ledger')
+    mkdirSync(dir)
+    const file = join(dir, 'ledger.sqlite')
+    writeFileSync(file, '')
+
+    expect(openLedger({ dir, installId: INSTALL, now: NOW, mustExist: true })).toEqual(
+      failure('LEDGER_MISSING', { path: file }),
+    )
+    expect(statSync(file).size).toBe(0)
+  })
+
+  test('a ledger that is there opens with the same id', () => {
+    const dir = join(root, 'ledger')
+    const first = open({ dir })
+    const ledgerId = first.meta.ledgerId
+    first.close()
+
+    const reopened = open({ dir, mustExist: true })
+
+    expect(reopened.meta.ledgerId).toBe(ledgerId)
+  })
 })
 
 describe('migrations', () => {

@@ -51,6 +51,7 @@ const codes: { [C in FailureCode]: string } = {
   CLOCK_DRIFT: "Another device's clock is far ahead. Check its date and time.",
   LEDGER_TOO_NEW: 'Your ledger was saved by a newer version of have-fish.',
   LEDGER_UNREADABLE: "Your ledger can't be read.",
+  LEDGER_MISSING: "Your ledger isn't where it was.",
 
   // Fetching published rates.
   RATES_NOT_FETCHED:
