@@ -1,6 +1,7 @@
 name: Release the app
 # A vX.Y.Z tag publishes the desktop app's AppImage, latest-linux.yml and SHA256SUMS as a Release.
 # A tag that isn't desktop/package.json's version fails before the build, so nothing is published.
+# Only the publish job can write, and it runs no build tool: it takes the package job's files.
 
 on:
   push:
@@ -11,17 +12,17 @@ permissions:
   contents: read
 
 jobs:
-  release:
-    name: Package and publish
+  package:
+    name: Package
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     defaults:
       run:
         working-directory: desktop
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check the tag is the app's version
         run: |
@@ -41,8 +42,29 @@ jobs:
       - name: Package
         run: bun run package
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: have-fish-release
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/latest-linux.yml
+
+  publish:
+    name: Publish the release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: have-fish-release
+          path: dist
+
       - name: Checksum
-        working-directory: desktop/dist
+        working-directory: dist
         run: |
           sha256sum *.AppImage > SHA256SUMS
           cat SHA256SUMS
@@ -56,6 +78,6 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
-            desktop/dist/*.AppImage
-            desktop/dist/latest-linux.yml
-            desktop/dist/SHA256SUMS
+            dist/*.AppImage
+            dist/latest-linux.yml
+            dist/SHA256SUMS
