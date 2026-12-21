@@ -133,3 +133,5 @@ jobs:
           name: ${{ steps.tag.outputs.tag }} (Android)
           files: have-fish.apk
           generate_release_notes: true
+          # Never the repo's latest: the desktop app's updater and Gear Lever read releases/latest.
+          make_latest: false
