@@ -1,12 +1,23 @@
-// The release's rules that live in config: who publishes, with what token, and as which latest.
+// The release's rules that live in config: who publishes, on which tag, with what token, as
+// which latest, and that CI runs these tests when a release workflow changes.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { scripts } from '../package.json'
 
 const REPO = join(import.meta.dirname, '..', '..')
 
 const workflow = (name: string) => readFileSync(join(REPO, '.github', 'workflows', name), 'utf8')
+
+/** A file as its trimmed lines, so a rule commented out no longer matches its line. */
+const linesOf = (text: string) => text.split('\n').map((line) => line.trim())
+
+/** release-app.yml's two jobs, split where the publish job starts. */
+const appJobs = () => {
+  const [packageJob = '', publishJob = ''] = workflow('release-app.yml').split('\n  publish:')
+  return { packageJob, publishJob }
+}
 
 describe('the release', () => {
   test('the local edition only runs by hand', () => {
@@ -18,37 +29,39 @@ describe('the release', () => {
   })
 
   test('an APK release never takes the latest', () => {
-    expect(workflow('build-android.yml')).toContain('make_latest: false')
+    expect(linesOf(workflow('build-android.yml'))).toContain('make_latest: false')
   })
 
   test('only the job that runs no build tool can write', () => {
-    const [packageJob = '', publishJob = ''] = workflow('release-app.yml').split('\n  publish:')
+    const { packageJob, publishJob } = appJobs()
 
     expect(packageJob).not.toContain('contents: write')
-    expect(packageJob).toContain('persist-credentials: false')
-    expect(publishJob).toContain('contents: write')
+    expect(linesOf(packageJob)).toContain('persist-credentials: false')
+    expect(linesOf(publishJob)).toContain('contents: write')
     expect(publishJob).not.toMatch(/\bbun\b/)
     expect(publishJob).not.toContain('actions/checkout')
   })
 
   test('packaging never publishes on its own', () => {
-    const { scripts } = JSON.parse(readFileSync(join(REPO, 'desktop', 'package.json'), 'utf8'))
-
     expect(scripts.package).toContain('--publish never')
   })
 
   test('the tag must be the app version before anything is built', () => {
-    const [packageJob = '', publishJob = ''] = workflow('release-app.yml').split('\n  publish:')
-    const setUp = packageJob.indexOf('oven-sh/setup-bun')
-    const beforeSetUp = packageJob.slice(0, setUp)
+    const { packageJob, publishJob } = appJobs()
+    const lines = linesOf(packageJob)
+    const setUp = lines.indexOf('- uses: oven-sh/setup-bun@v2')
+    const beforeSetUp = lines.slice(0, setUp)
 
     expect(setUp).toBeGreaterThan(-1)
-    expect(beforeSetUp).toContain(`\${GITHUB_REF_NAME#v}`)
-    expect(beforeSetUp).toContain('jq -r .version package.json')
-    expect(publishJob).toContain('needs: package')
+    expect(beforeSetUp).toContain('version=$(jq -r .version package.json)')
+    expect(beforeSetUp).toContain(`if [ "\${GITHUB_REF_NAME#v}" != "$version" ]; then`)
+    expect(beforeSetUp).toContain('exit 1')
+    expect(linesOf(publishJob)).toContain('needs: package')
   })
 
   test('a change to a release workflow runs these tests', () => {
-    expect(workflow('ci.yml')).toContain('(release-(app|desktop)|build-android)')
+    expect(linesOf(workflow('ci.yml'))).toContain(
+      `touches '^\\.github/workflows/(release-(app|desktop)|build-android)\\.yml$' && desktop=true`,
+    )
   })
 })
