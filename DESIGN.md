@@ -354,12 +354,14 @@ the other windows on the machine before it has any look of its own.
   to use it, and the minimum size is a layout, not a clipping.
 - **Zoom is the person's.** Ctrl+= and Ctrl+− work everywhere, and nothing breaks at 200% or at
   fractional scaling.
-- **Nothing is fetched unless I allow it.** Fonts, icons and themes ship inside the app, and it
-  opens with the network off. The one request it makes is for published rates, from the guessed
-  rates' popover or a currency's day rates, both through `FetchRates`: it says first what it
-  sends and to whom, and sends nothing until I allow it; Always allow in one holds in the other.
-  The window shows once the page is ready, on the theme's background colour, so a launch never
-  flashes white.
+- **Nothing is fetched behind my back.** Fonts, icons and themes ship inside the app, and it
+  opens with the network off. It makes two requests. Published rates, from the guessed rates'
+  popover or a currency's day rates, both through `FetchRates`: it says first what it sends and
+  to whom, and sends nothing until I allow it; Always allow in one holds in the other. And once
+  at each launch, whether a newer version is out, from GitHub: on until I turn it off in
+  Settings, which says what it sends and to whom, and nothing is downloaded until I choose
+  Update and restart. The window shows once the page is ready, on the theme's background colour,
+  so a launch never flashes white.
 - **It reopens where it was left**: the window's size and place, and in time the screen and
   anything half-typed.
 - **The OS's furniture where it has some.** Native file and message dialogs (they order their

@@ -1,4 +1,4 @@
-// Settings in the built app, its rates switch and version line: driven through the Places nav,
+// Settings in the built app, its two switches and version line: driven through the Places nav,
 // the keys through xdotool as the menu's are, and settings.json under a throwaway home.
 
 import { cpSync, readFileSync } from 'node:fs'
@@ -13,6 +13,9 @@ const NAV = 'nav[aria-label=Places]'
 
 /** The switch on this computer's settings page. */
 const theSwitch = (page: Page) => page.getByRole('switch', { name: copy.settings.rates })
+
+/** The Check for updates switch on this computer's settings page. */
+const updatesSwitch = (page: Page) => page.getByRole('switch', { name: copy.settings.updates })
 
 /** The place button showing now, by its words: `Settings Ctrl ,`. */
 const current = (page: Page) => page.locator(`${NAV} [aria-current=page]`).innerText()
@@ -106,6 +109,36 @@ describe('Settings, this computer’s own', () => {
     await goTo(page, 'Settings')
 
     await expect.poll(() => theSwitch(page).isChecked()).toBe(false)
+  })
+
+  test('a new home checks for updates', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => updatesSwitch(page).isEnabled()).toBe(true)
+    await expect.poll(() => updatesSwitch(page).isChecked()).toBe(true)
+  })
+
+  test('the updates switch says what a check sends, and to whom', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => descriptionOf(updatesSwitch(page))).toBe(copy.settings.updatesNote)
+  })
+
+  test('turning updates off is kept across a restart', async () => {
+    const home = aHome()
+    const first = await launch(home)
+    await goTo(first.page, 'Settings')
+    await updatesSwitch(first.page).click()
+    await expect.poll(() => keptIn(home).checkUpdates).toBe(false)
+    await first.quit()
+
+    const { page } = await launch(home)
+    await goTo(page, 'Settings')
+
+    await expect.poll(() => updatesSwitch(page).isEnabled()).toBe(true)
+    await expect.poll(() => updatesSwitch(page).isChecked()).toBe(false)
   })
 
   test('says which version this is', async () => {

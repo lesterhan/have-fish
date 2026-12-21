@@ -20,6 +20,7 @@ import { palette } from './palette'
 import { reports } from './reports'
 import { settings } from './settings'
 import { spends } from './spends'
+import { updates } from './updates'
 
 export type { OriginPart } from './spends'
 
@@ -36,4 +37,5 @@ export const copy = {
   settings,
   spends,
   steps,
+  updates,
 } as const

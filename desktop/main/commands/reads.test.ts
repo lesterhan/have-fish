@@ -15,6 +15,8 @@ const SAMPLES: { [N in CommandName]?: InputOf<N> } = {
   'settings.density.set': { density: 'large' },
   'settings.rates.get': {},
   'settings.rates.set': { on: true },
+  'settings.updates.get': {},
+  'settings.updates.set': { on: false },
   'home.get': {},
   'clipboard.copy': { text: 'Groceries 12.50' },
 }

@@ -1,4 +1,4 @@
-// The app's one call out: the rates the ECB published, from frankfurter.dev, when I allow it.
+// The rates the ECB published, from frankfurter.dev, when I allow it: one of two calls out.
 // Ported from the current app's backend/src/fx/rate-source.ts, onto Frankfurter's v2.
 
 import { isCalendarDate } from '@have-fish/core/calendar-date'

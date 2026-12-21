@@ -39,3 +39,14 @@ export function setLookUp(ctx: Context, { on }: { on: boolean }): Outcome<{ on: 
   ctx.machine.chooseLookUpRates(on)
   return { ok: true, value: { on } }
 }
+
+/** Whether this machine checks for a newer version at launch. */
+export function getUpdates(ctx: Context): Outcome<{ on: boolean }> {
+  return { ok: true, value: { on: ctx.machine.checkUpdates() } }
+}
+
+/** Remembers whether this machine checks for a newer version at launch. */
+export function setUpdates(ctx: Context, { on }: { on: boolean }): Outcome<{ on: boolean }> {
+  ctx.machine.chooseCheckUpdates(on)
+  return { ok: true, value: { on } }
+}

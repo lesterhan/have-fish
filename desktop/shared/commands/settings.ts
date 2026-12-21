@@ -1,4 +1,4 @@
-// What this machine's settings ask of main: its theme, its density and its rates.
+// What this machine's settings ask of main: its theme, its density, its rates and its updates.
 
 import { z } from 'zod'
 import { DENSITIES, type Density } from '../density'
@@ -13,6 +13,9 @@ export const settingsInputs = {
   /** Whether this machine looks rates up online: never the ledger's. */
   'settings.rates.get': z.strictObject({}),
   'settings.rates.set': z.strictObject({ on: z.boolean() }),
+  /** Whether this machine checks for a newer version at launch: never the ledger's. */
+  'settings.updates.get': z.strictObject({}),
+  'settings.updates.set': z.strictObject({ on: z.boolean() }),
 }
 
 export interface SettingsValues {
@@ -21,4 +24,6 @@ export interface SettingsValues {
   'settings.density.set': { density: Density }
   'settings.rates.get': { on: boolean }
   'settings.rates.set': { on: boolean }
+  'settings.updates.get': { on: boolean }
+  'settings.updates.set': { on: boolean }
 }

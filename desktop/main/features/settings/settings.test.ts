@@ -5,7 +5,7 @@ import { runCommand } from '../../commands/run'
 import { contextFor } from '../../context'
 import { NOW, tempLedger } from '../../ledger/fixtures'
 import { forgetful } from '../../machine'
-import { getLookUp, setLookUp } from './settings'
+import { getLookUp, getUpdates, setLookUp, setUpdates } from './settings'
 
 function setup() {
   const shown: ThemeChoice[] = []
@@ -140,5 +140,36 @@ describe('settings.rates.set', () => {
 
   test('the schema refuses an on that is no boolean', () => {
     expect(settingsInputs['settings.rates.set'].safeParse({ on: 'yes' }).success).toBe(false)
+  })
+})
+
+describe('settings.updates.get', () => {
+  test('getUpdates on answers on on a fresh machine', () => {
+    const { ctx } = setup()
+
+    expect(getUpdates(ctx)).toEqual({ ok: true, value: { on: true } })
+  })
+})
+
+describe('settings.updates.set', () => {
+  test('setUpdates off answers off and leaves the machine not checking', () => {
+    const { ctx, machine } = setup()
+
+    expect(setUpdates(ctx, { on: false })).toEqual({ ok: true, value: { on: false } })
+    expect(machine.checkUpdates()).toBe(false)
+  })
+
+  test('an updates set touches nothing in the ledger, and is not a step to undo', () => {
+    const { ctx, ledger, announced } = setup()
+    const versions = () => ledger.db.prepare('SELECT count(*) AS n FROM outbox').get()
+    const before = versions()
+
+    setUpdates(ctx, { on: false })
+
+    expect([versions(), announced, ctx.history.nextUndo()]).toEqual([before, [], undefined])
+  })
+
+  test('the updates schema refuses an on that is no boolean', () => {
+    expect(settingsInputs['settings.updates.set'].safeParse({ on: 'no' }).success).toBe(false)
   })
 })
