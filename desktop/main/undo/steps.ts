@@ -137,6 +137,7 @@ function writeBack(ctx: Context, step: Step, direction: Direction): Outcome<Writ
   const applied = ctx.apply(docs, now)
   if (!applied.ok) {
     const { code, details } = applied.failure
+    // Destructuring a union loses the code↔details pairing; both came from one Failure, so re-pairing is sound.
     return { ok: false, failure: { code, details } as Failure }
   }
   return { ok: true, value: versionsIn(applied) }
