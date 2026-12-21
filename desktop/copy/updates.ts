@@ -1,4 +1,4 @@
-// Updates' words: the offer's dialog, its download, and a failed download or install.
+// Updates' words: the offer, its download, asking to restart, and a failed download or install.
 
 export const updates = {
   title: 'Update have-fish',
@@ -7,6 +7,10 @@ export const updates = {
   update: 'Update and restart',
   later: 'Later',
   downloading: (version: string) => `have-fish: downloading ${version}…`,
+  ready: (version: string) => `have-fish ${version} is ready.`,
+  readyDetail:
+    'Restart now to run it. Later keeps the download, and have-fish will ask again at the next launch.',
+  restart: 'Restart now',
   failed: {
     title: "have-fish couldn't update",
     download:

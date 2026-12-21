@@ -7,6 +7,8 @@ import {
   notesText,
   type Offer,
   offerDialog,
+  readyDialog,
+  restartOf,
   type Updater,
   type UpdaterLike,
   updateAtLaunch,
@@ -55,11 +57,13 @@ function depsWith(
     appImage?: string | undefined
     ask?: Deps['ask']
     downloading?: Deps['downloading']
+    ready?: Deps['ready']
   } = {},
 ) {
   const load = vi.fn<() => Promise<Updater>>(async () => overrides.updater ?? fakeUpdater().updater)
   const ask = vi.fn<Deps['ask']>(overrides.ask ?? (async () => 'later' as const))
   const downloading = vi.fn<Deps['downloading']>(overrides.downloading ?? (() => {}))
+  const ready = vi.fn<Deps['ready']>(overrides.ready ?? (async () => 'restart' as const))
   const failed = vi.fn<Deps['failed']>()
   const log = { error: vi.fn<(message: string, error: unknown) => void>() }
   const deps: Deps = {
@@ -69,10 +73,11 @@ function depsWith(
     load,
     ask,
     downloading,
+    ready,
     failed,
     log,
   }
-  return { deps, load, ask, downloading, failed, log }
+  return { deps, load, ask, downloading, ready, failed, log }
 }
 
 /** An EventEmitter standing in for electron-updater's AppUpdater. */
@@ -158,7 +163,7 @@ describe('updateAtLaunch', () => {
   test('offers a newer version and stops when Later is chosen', async () => {
     const offer = { version: '2.0.1', notes: 'Fixes' }
     const fake = fakeUpdater([], { offer })
-    const { deps, ask, downloading } = depsWith({
+    const { deps, ask, downloading, ready } = depsWith({
       updater: fake.updater,
       ask: async () => 'later',
     })
@@ -170,6 +175,7 @@ describe('updateAtLaunch', () => {
     expect(fake.download).not.toHaveBeenCalled()
     expect(fake.install).not.toHaveBeenCalled()
     expect(downloading).not.toHaveBeenCalled()
+    expect(ready).not.toHaveBeenCalled()
   })
 
   test('checks once at launch, never on a timer', async () => {
@@ -191,11 +197,15 @@ describe('updateAtLaunch', () => {
   test('downloads and installs in order when Update and restart is chosen', async () => {
     const calls: string[] = []
     const fake = fakeUpdater(calls, { offer: { version: '2.0.1', notes: 'Fixes' } })
-    const { deps, downloading } = depsWith({
+    const { deps, downloading, ready } = depsWith({
       updater: fake.updater,
       ask: async () => 'update',
       downloading: (version) => {
         calls.push(`downloading ${version}`)
+      },
+      ready: async (version) => {
+        calls.push(`ready ${version}`)
+        return 'restart'
       },
     })
 
@@ -203,9 +213,29 @@ describe('updateAtLaunch', () => {
 
     expect(downloading).toHaveBeenCalledOnce()
     expect(downloading).toHaveBeenCalledWith('2.0.1')
+    expect(ready).toHaveBeenCalledOnce()
+    expect(ready).toHaveBeenCalledWith('2.0.1')
     expect(fake.download).toHaveBeenCalledOnce()
     expect(fake.install).toHaveBeenCalledOnce()
-    expect(calls).toEqual(['check', 'downloading 2.0.1', 'download', 'install'])
+    expect(calls).toEqual(['check', 'downloading 2.0.1', 'download', 'ready 2.0.1', 'install'])
+  })
+
+  test('stops after the download when Later is chosen at the ready box', async () => {
+    const fake = fakeUpdater([], { offer: { version: '2.0.1', notes: 'Fixes' } })
+    const { deps, ready, failed, log } = depsWith({
+      updater: fake.updater,
+      ask: async () => 'update',
+      ready: async () => 'later',
+    })
+
+    await expect(updateAtLaunch(deps)).resolves.toBeUndefined()
+
+    expect(fake.download).toHaveBeenCalledOnce()
+    expect(ready).toHaveBeenCalledOnce()
+    expect(ready).toHaveBeenCalledWith('2.0.1')
+    expect(fake.install).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
+    expect(log.error).not.toHaveBeenCalled()
   })
 
   test('says a failed download failed and installs nothing', async () => {
@@ -213,7 +243,7 @@ describe('updateAtLaunch', () => {
       offer: { version: '2.0.1', notes: 'Fixes' },
       downloadError: new Error('offline'),
     })
-    const { deps, downloading, failed } = depsWith({
+    const { deps, downloading, ready, failed } = depsWith({
       updater: fake.updater,
       ask: async () => 'update',
     })
@@ -221,6 +251,7 @@ describe('updateAtLaunch', () => {
     await expect(updateAtLaunch(deps)).resolves.toBeUndefined()
 
     expect(downloading).toHaveBeenCalledWith('2.0.1')
+    expect(ready).not.toHaveBeenCalled()
     expect(failed).toHaveBeenCalledOnce()
     expect(failed).toHaveBeenCalledWith('download')
     expect(fake.install).not.toHaveBeenCalled()
@@ -410,6 +441,23 @@ describe('offerDialog', () => {
     const o = offerDialog({ version: '2.0.1', notes: '' })
     expect(choiceOf(o.buttons?.indexOf('Update and restart') ?? -1)).toBe('update')
     expect(choiceOf(o.cancelId ?? 0)).toBe('later')
+  })
+
+  test('offers to restart with Restart now and Later', () => {
+    expect(readyDialog('2.0.1')).toMatchObject({
+      type: 'info',
+      buttons: ['Restart now', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'have-fish 2.0.1 is ready.',
+      detail: copy.updates.readyDetail,
+    })
+  })
+
+  test('reads Restart now from its button index, and Later otherwise', () => {
+    const r = readyDialog('2.0.1')
+    expect(restartOf(r.buttons?.indexOf('Restart now') ?? -1)).toBe('restart')
+    expect(restartOf(r.cancelId ?? 0)).toBe('later')
   })
 
   test('says a failed download failed with its own words', () => {

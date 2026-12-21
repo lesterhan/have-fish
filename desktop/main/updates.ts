@@ -44,6 +44,7 @@ export async function updateAtLaunch({
   load,
   ask,
   downloading,
+  ready,
   failed,
   log,
 }: {
@@ -53,6 +54,8 @@ export async function updateAtLaunch({
   load(): Promise<Updater>
   ask(offer: Offer): Promise<'update' | 'later'>
   downloading(version: string): void
+  /** Asks, once the download is in, whether to restart onto it now; Later installs nothing. */
+  ready(version: string): Promise<'restart' | 'later'>
   failed(step: 'download' | 'install'): void
   log: { error(message: string, error: unknown): void }
 }): Promise<void> {
@@ -69,6 +72,7 @@ export async function updateAtLaunch({
       failed('download')
       return
     }
+    if ((await ready(offer.version)) === 'later') return
     try {
       updater.install()
     } catch (e) {
@@ -136,6 +140,28 @@ export function offerDialog(offer: Offer): MessageBoxOptions {
 /** What the offer box's answer means: Update is its button's index, anything else Later. */
 export function choiceOf(response: number): 'update' | 'later' {
   return response === OFFER_BUTTONS.indexOf(copy.updates.update) ? 'update' : 'later'
+}
+
+/** The ready box's buttons, Restart now first: defaultId and cancelId are positions in it. */
+const READY_BUTTONS = [copy.updates.restart, copy.updates.later]
+
+/** The box once the download is in: Restart now, or Later to keep it until the next launch. */
+export function readyDialog(version: string): MessageBoxOptions {
+  return {
+    type: 'info',
+    title: copy.updates.title,
+    message: copy.updates.ready(version),
+    detail: copy.updates.readyDetail,
+    buttons: [...READY_BUTTONS],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  }
+}
+
+/** What the ready box's answer means: Restart is its button's index, anything else Later. */
+export function restartOf(response: number): 'restart' | 'later' {
+  return response === READY_BUTTONS.indexOf(copy.updates.restart) ? 'restart' : 'later'
 }
 
 /** The message box saying a download or an install failed, changing nothing. */

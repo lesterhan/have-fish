@@ -29,7 +29,15 @@ import { APP_URL, CSP, contentTypeOf, devServerFor, fileFor, isAppUrl } from './
 import { ratesFrom, ratesUrlFor } from './rate-source'
 import { type Answer, startLedger } from './start'
 import { typingFrom, undoItems } from './undo/menu'
-import { choiceOf, failedDialog, offerDialog, updateAtLaunch, updaterOver } from './updates'
+import {
+  choiceOf,
+  failedDialog,
+  offerDialog,
+  readyDialog,
+  restartOf,
+  updateAtLaunch,
+  updaterOver,
+} from './updates'
 import { createWindow, denyPermissions } from './window'
 
 /** Set by `electron-vite dev`: the renderer comes from Vite's dev server, with hot reload. */
@@ -203,6 +211,10 @@ function checkAtLaunch(machine: Machine, window: BrowserWindow): Promise<void> {
     ask: async (offer) =>
       choiceOf((await dialog.showMessageBox(window, offerDialog(offer))).response),
     downloading: (version) => window.setTitle(copy.updates.downloading(version)),
+    ready: async (version) => {
+      window.setTitle(copy.app.name)
+      return restartOf((await dialog.showMessageBox(window, readyDialog(version))).response)
+    },
     failed: (step) => {
       window.setTitle(copy.app.name)
       void dialog.showMessageBox(window, failedDialog(step))
