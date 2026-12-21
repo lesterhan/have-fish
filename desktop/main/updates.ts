@@ -116,7 +116,7 @@ export function updaterOver(au: UpdaterLike): Updater {
   }
 }
 
-/** The offer dialog's buttons, in the order choiceOf reads. */
+/** The offer's buttons, Update first: defaultId and cancelId are positions in it. */
 const OFFER_BUTTONS = [copy.updates.update, copy.updates.later]
 
 /** The native message box offering a newer release, its notes below it and Later to cancel. */
