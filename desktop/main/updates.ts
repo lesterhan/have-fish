@@ -116,6 +116,9 @@ export function updaterOver(au: UpdaterLike): Updater {
   }
 }
 
+/** The offer dialog's buttons, in the order choiceOf reads. */
+const OFFER_BUTTONS = [copy.updates.update, copy.updates.later]
+
 /** The native message box offering a newer release, its notes below it and Later to cancel. */
 export function offerDialog(offer: Offer): MessageBoxOptions {
   return {
@@ -123,7 +126,7 @@ export function offerDialog(offer: Offer): MessageBoxOptions {
     title: copy.updates.title,
     message: copy.updates.offer(offer.version),
     detail: offer.notes === '' ? copy.updates.noNotes : offer.notes,
-    buttons: [copy.updates.update, copy.updates.later],
+    buttons: [...OFFER_BUTTONS],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -132,8 +135,7 @@ export function offerDialog(offer: Offer): MessageBoxOptions {
 
 /** What the offer box's answer means: Update is its button's index, anything else Later. */
 export function choiceOf(response: number): 'update' | 'later' {
-  const buttons = [copy.updates.update, copy.updates.later]
-  return response === buttons.indexOf(copy.updates.update) ? 'update' : 'later'
+  return response === OFFER_BUTTONS.indexOf(copy.updates.update) ? 'update' : 'later'
 }
 
 /** The message box saying a download or an install failed, changing nothing. */

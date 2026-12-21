@@ -1,4 +1,4 @@
-// Updates' words: the offer's dialog, its download, and a failed download.
+// Updates' words: the offer's dialog, its download, and a failed download or install.
 
 export const updates = {
   title: 'Update have-fish',

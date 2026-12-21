@@ -78,11 +78,12 @@ function depsWith(
 /** An EventEmitter standing in for electron-updater's AppUpdater. */
 function fakeAppUpdater(result: FakeCheck | null = null, options: { installError?: Error } = {}) {
   const emitter = new EventEmitter()
-  const checkForUpdates = vi.fn(async () => result as CheckAnswer | null)
+  const checkForUpdates = vi.fn(async () => result)
   const downloadUpdate = vi.fn(async () => [])
   const quitAndInstall = vi.fn(() => {
     if (options.installError !== undefined) emitter.emit('error', options.installError)
   })
+  // The fake check answer is partial, and EventEmitter's on/off return this, not AppUpdater.
   const au = Object.assign(emitter, {
     autoDownload: true,
     autoInstallOnAppQuit: true,
@@ -90,7 +91,7 @@ function fakeAppUpdater(result: FakeCheck | null = null, options: { installError
     checkForUpdates,
     downloadUpdate,
     quitAndInstall,
-  }) as unknown as UpdaterLike // EventEmitter's on and off return itself, not AppUpdater.
+  }) as unknown as UpdaterLike
   return { au, emitter, checkForUpdates, downloadUpdate, quitAndInstall }
 }
 
@@ -307,16 +308,17 @@ describe('updaterOver', () => {
     expect(quitAndInstall).toHaveBeenCalledWith(true, true)
   })
 
-  test('reports an install error from the error event, once', () => {
+  test('throws an install error, leaving one error listener', () => {
     const error = new Error('EACCES')
     const failing = fakeAppUpdater(null, { installError: error })
     const updater = updaterOver(failing.au)
 
     expect(() => updater.install()).toThrow(error)
-    expect(() => failing.emitter.emit('error', new Error('x'))).not.toThrow()
+    expect(failing.emitter.listenerCount('error')).toBe(1)
 
     const quiet = fakeAppUpdater()
     expect(() => updaterOver(quiet.au).install()).not.toThrow()
+    expect(quiet.emitter.listenerCount('error')).toBe(1)
   })
 })
 
