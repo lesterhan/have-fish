@@ -141,11 +141,12 @@ function open(): Ledger | undefined {
 }
 
 function askToStartNew(path: string): Answer {
-  const { title, message, quit, start } = copy.dialogs.ledgerMissing(path)
+  const { title, detail, quit, start } = copy.dialogs.ledgerMissing(path)
   return dialog.showMessageBoxSync({
     type: 'warning',
     title,
-    message,
+    message: title,
+    detail,
     buttons: [quit, start],
     defaultId: 0,
     cancelId: 0,

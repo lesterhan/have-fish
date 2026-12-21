@@ -27,14 +27,14 @@ function cannotOpen(failure: Failure): { title: string; message: string } {
 
 function ledgerMissing(path: string): {
   title: string
-  message: string
+  detail: string
   quit: string
   start: string
 } {
   return {
     title: "Your ledger isn't here",
-    message:
-      `have-fish opened a ledger at ${path} before, and now it's missing or empty. ` +
+    detail:
+      `have-fish has opened a ledger before, but the one at ${path} is missing or empty. ` +
       `If it's on a disk that isn't mounted, or in a folder that moved, quit and put it back. ` +
       `Nothing was changed.`,
     quit: 'Quit',

@@ -13,6 +13,7 @@ const INSTALL = 'install-a'
 let root: string
 let configDir: string
 let dir: string
+const opened: Ledger[] = []
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'havefish-start-'))
@@ -21,7 +22,10 @@ beforeEach(() => {
   dir = join(root, 'ledger')
 })
 
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  for (const ledger of opened.splice(0)) ledger.close()
+  rmSync(root, { recursive: true, force: true })
+})
 
 const options = (ask: (path: string) => Answer) => ({
   dir,
@@ -38,6 +42,7 @@ const neverAsked = (): Answer => {
 function openedBy(result: ReturnType<typeof startLedger>): Ledger {
   if (result === 'quit') throw new Error('asked to quit')
   if (!result.ok) throw new Error(`refused: ${result.failure.code}`)
+  opened.push(result.value)
   return result.value
 }
 
@@ -49,7 +54,7 @@ function removeLedger(dir: string): void {
 
 test('a first start asks nothing, opens the ledger, and writes the marker 0600', () => {
   const calls: string[] = []
-  const ledger = openedBy(
+  openedBy(
     startLedger(
       options((path) => {
         calls.push(path)
@@ -57,7 +62,6 @@ test('a first start asks nothing, opens the ledger, and writes the marker 0600',
       }),
     ),
   )
-  ledger.close()
 
   expect(calls).toEqual([])
   const marker = join(configDir, 'ledger-opened')
@@ -73,7 +77,6 @@ test('a later start asks nothing and opens the same ledger', () => {
   const again = openedBy(startLedger(options(neverAsked)))
 
   expect(again.meta.ledgerId).toBe(ledgerId)
-  again.close()
 })
 
 test('a missing ledger asks once, and Quit returns quit leaving no ledger', () => {
@@ -114,7 +117,6 @@ test('Start a new ledger makes a new ledger and keeps the marker', () => {
   const after = openedBy(startLedger(options(() => 'new')))
 
   expect(after.meta.ledgerId).not.toBe(firstId)
-  after.close()
   expect(existsSync(join(configDir, 'ledger-opened'))).toBe(true)
 })
 
@@ -130,7 +132,6 @@ test('a first start with a zero-byte ledger file opens it with no question', () 
     installId: INSTALL,
     createdAt: NOW,
   })
-  ledger.close()
 })
 
 test('a refused first start does not write the marker', () => {
@@ -141,4 +142,21 @@ test('a refused first start does not write the marker', () => {
 
   expect(result).toEqual(failure('LEDGER_UNREADABLE', { path: join(dir, 'ledger.sqlite') }))
   expect(existsSync(join(configDir, 'ledger-opened'))).toBe(false)
+})
+
+test('a marker that cannot be written closes the ledger and rethrows', () => {
+  mkdirSync(dir)
+  const missingConfig = join(root, 'no-such-config')
+
+  expect(() =>
+    startLedger({
+      dir,
+      installId: INSTALL,
+      now: NOW,
+      configDir: missingConfig,
+      ask: neverAsked,
+    }),
+  ).toThrow(/ENOENT/)
+  expect(existsSync(join(dir, 'ledger.sqlite'))).toBe(true)
+  expect(existsSync(join(dir, 'ledger.sqlite-wal'))).toBe(false)
 })

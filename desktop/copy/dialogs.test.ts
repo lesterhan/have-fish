@@ -29,8 +29,13 @@ test('any other refusal still gets a title and its code', () => {
 
 test('a missing ledger names its path and offers Quit or a new ledger', () => {
   const words = ledgerMissing('/data/have-fish/ledger.sqlite')
-  expect(words.message).toContain('/data/have-fish/ledger.sqlite')
-  expect(words.message).toContain('Nothing was changed')
+  expect(words.title).toBe("Your ledger isn't here")
+  expect(
+    words.detail.startsWith(
+      'have-fish has opened a ledger before, but the one at /data/have-fish/ledger.sqlite is missing or empty.',
+    ),
+  ).toBe(true)
+  expect(words.detail).toContain('Nothing was changed')
   expect(words.quit).toBe('Quit')
   expect(words.start).toBe('Start a new ledger')
 })
