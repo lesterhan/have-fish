@@ -42,6 +42,9 @@ jobs:
       - name: Package
         run: bun run package
 
+      - name: Cut the release notes
+        run: bun tools/changelog.ts "${GITHUB_REF_NAME#v}" dist/release-notes.md
+
       - uses: actions/upload-artifact@v7
         with:
           name: have-fish-release
@@ -49,6 +52,7 @@ jobs:
           path: |
             desktop/dist/*.AppImage
             desktop/dist/latest-linux.yml
+            desktop/dist/release-notes.md
 
   publish:
     name: Publish the release
@@ -73,7 +77,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           name: have-fish ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: dist/release-notes.md
           # v2.1.0-rc.1 and the like are marked as pre-releases.
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
