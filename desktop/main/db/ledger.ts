@@ -2,7 +2,7 @@
 // migrations, and the meta row.
 
 import { randomBytes } from 'node:crypto'
-import { chmodSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import Database from 'better-sqlite3'
@@ -21,6 +21,8 @@ export type OpenOptions = {
   dir: string
   /** This install's id. A file whose meta row names another install was copied here. */
   installId: string
+  /** Refuse, making nothing, where no ledger with data is in `dir`: a missing or empty file. */
+  mustExist?: boolean
   /** Defaults to the bundled ones; tests pass their own. */
   migrations?: readonly Migration[]
   /** UTC ms, recorded with each migration applied. */
@@ -32,9 +34,10 @@ const LEDGER_FILE = 'ledger.sqlite'
 const APPLICATION_ID = 0x66697368
 
 export function openLedger(options: OpenOptions): Outcome<Ledger> {
+  const path = join(options.dir, LEDGER_FILE)
+  if (options.mustExist && !hasData(path)) return failure('LEDGER_MISSING', { path })
   mkdirSync(options.dir, { recursive: true, mode: 0o700 })
   chmodSync(options.dir, 0o700)
-  const path = join(options.dir, LEDGER_FILE)
   const db = new Database(path)
   // `claim` is the first read, so a file that isn't SQLite fails there.
   try {
@@ -87,6 +90,9 @@ function claim(db: Database.Database): boolean {
   db.pragma(`application_id = ${APPLICATION_ID}`)
   return true
 }
+
+/** True if the file is there and not empty. */
+const hasData = (path: string) => existsSync(path) && statSync(path).size > 0
 
 /** Writes a new file's meta row, or gives a file another install made a device id of its own. */
 function upsertMetaRow(db: Database.Database, installId: string, now: number): Meta {
