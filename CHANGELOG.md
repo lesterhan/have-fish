@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- See where my ledger file is, and back up a copy of it where I choose.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added

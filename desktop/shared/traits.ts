@@ -76,6 +76,10 @@ const TRAITS = {
   'settings.updates.set': { writes: false, reads: [] },
 
   'clipboard.copy': { writes: false, reads: [] },
+
+  // The ledger's file: a copy of it is never a write to it.
+  'file.where': { writes: false, reads: [] },
+  'file.backUp': { writes: false, reads: [] },
 } satisfies TraitsTable
 
 /** Every command's traits, as main and the window read them at run time. */

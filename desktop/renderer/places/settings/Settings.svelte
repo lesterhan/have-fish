@@ -1,5 +1,5 @@
 <script lang="ts">
-  // This computer's own settings, the ledger's home currency, and which version this is.
+  // This computer's own settings, the ledger's home currency and file, and which version this is.
   import { CURRENCIES } from '@have-fish/core/currencies'
   import { copy } from '../../../copy'
   import { version } from '../../../package.json'
@@ -9,6 +9,7 @@
   import Field from '../../parts/Field.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
+  import LedgerFile from './LedgerFile.svelte'
 
   type Props = { hidden: boolean }
   let { hidden }: Props = $props()
@@ -168,6 +169,7 @@
       />
     {/snippet}
   </Field>
+  <LedgerFile />
   <p class="version">{copy.settings.version(version)}</p>
 </main>
 
