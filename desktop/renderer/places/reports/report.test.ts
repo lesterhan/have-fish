@@ -7,11 +7,16 @@ import {
   changeFigureOf,
   changeMarkOf,
   changeOf,
+  choosePeriod,
   figureOf,
   homeFiguresOf,
   idsWanted,
   lastAfter,
   lineLabel,
+  monthAfter,
+  monthOf,
+  periodSpending,
+  type Span,
   spendsBehind,
   spentOf,
   sumText,
@@ -20,7 +25,6 @@ import {
   treeKey,
   treeRows,
   weekAfter,
-  weekSpending,
 } from './report'
 
 describe('the week shown', () => {
@@ -32,6 +36,80 @@ describe('the week shown', () => {
     const week = thisWeek('2026-12-30')
     expect(weekAfter(week, -1)).toEqual({ start: '2026-12-21', end: '2026-12-27' })
     expect(weekAfter(week, 1)).toEqual({ start: '2027-01-04', end: '2027-01-10' })
+  })
+})
+
+describe('the month shown', () => {
+  test('the month a day is in is its 1st to its last day', () => {
+    expect(monthOf('2026-12-21')).toEqual({ start: '2026-12-01', end: '2026-12-31' })
+    expect(monthOf('2027-02-10')).toEqual({ start: '2027-02-01', end: '2027-02-28' })
+    expect(monthOf('2028-02-10')).toEqual({ start: '2028-02-01', end: '2028-02-29' })
+  })
+
+  test('◀ and ▶ go a month at a time, across years and short months', () => {
+    const dec = { start: '2026-12-01', end: '2026-12-31' }
+    expect(monthAfter(dec, 1)).toEqual({ start: '2027-01-01', end: '2027-01-31' })
+    expect(monthAfter({ start: '2027-01-01', end: '2027-01-31' }, -1)).toEqual(dec)
+    expect(monthAfter({ start: '2027-03-01', end: '2027-03-31' }, -1)).toEqual({
+      start: '2027-02-01',
+      end: '2027-02-28',
+    })
+  })
+})
+
+describe('switching the period', () => {
+  const monthFrom = (week: Span, today: string) =>
+    choosePeriod({ kind: 'week', ...week }, 'month', today)
+  const weekFrom = (month: Span, today: string) =>
+    choosePeriod({ kind: 'month', ...month }, 'week', today)
+
+  test('to Month: this week becomes this month; another week becomes its Thursday’s month', () => {
+    expect(monthFrom({ start: '2026-12-21', end: '2026-12-27' }, '2026-12-23')).toEqual({
+      kind: 'month',
+      start: '2026-12-01',
+      end: '2026-12-31',
+    })
+    expect(monthFrom({ start: '2026-12-28', end: '2027-01-03' }, '2027-01-02')).toEqual({
+      kind: 'month',
+      start: '2027-01-01',
+      end: '2027-01-31',
+    })
+    expect(monthFrom({ start: '2026-12-28', end: '2027-01-03' }, '2027-01-20')).toEqual({
+      kind: 'month',
+      start: '2026-12-01',
+      end: '2026-12-31',
+    })
+    expect(monthFrom({ start: '2027-03-29', end: '2027-04-04' }, '2027-01-20')).toEqual({
+      kind: 'month',
+      start: '2027-04-01',
+      end: '2027-04-30',
+    })
+  })
+
+  test('to Week: this month becomes this week; another month the week holding its 4th', () => {
+    expect(weekFrom({ start: '2026-12-01', end: '2026-12-31' }, '2026-12-23')).toEqual({
+      kind: 'week',
+      start: '2026-12-21',
+      end: '2026-12-27',
+    })
+    expect(weekFrom({ start: '2027-01-01', end: '2027-01-31' }, '2026-12-23')).toEqual({
+      kind: 'week',
+      start: '2027-01-04',
+      end: '2027-01-10',
+    })
+  })
+
+  test('choosing the kind already shown asks nothing', () => {
+    expect(
+      choosePeriod(
+        { kind: 'month', start: '2026-12-01', end: '2026-12-31' },
+        'month',
+        '2026-12-23',
+      ),
+    ).toBeNull()
+    expect(
+      choosePeriod({ kind: 'week', start: '2026-12-21', end: '2026-12-27' }, 'week', '2027-01-20'),
+    ).toBeNull()
   })
 })
 
@@ -583,9 +661,9 @@ describe('spendsBehind', () => {
   })
 })
 
-describe('weekSpending', () => {
+describe('the load', () => {
   type Report = Values['report.spending']
-  const week = { start: '2026-11-02', end: '2026-11-08' }
+  const week = { kind: 'week', start: '2026-11-02', end: '2026-11-08' } as const
   const refused = { ok: false, error: 'UNEXPECTED', detail: undefined } as const
   const reportOf = (ids: string[]): Report => ({
     currency: 'CAD',
@@ -596,22 +674,23 @@ describe('weekSpending', () => {
 
   /**
    * A bridge that answers at once from fixed values and counts what it is asked: `report` for
-   * the week, `earlier` for the week before, `spends` for the transactions.
+   * the shown period, `earlier` for the one before, `spends` for the transactions.
    */
-  function answering(answers: {
-    report: Wire<Report>
-    earlier?: Wire<Report>
-    spends?: Wire<ListedTransaction[]>
-  }) {
+  function answering(
+    answers: {
+      report: Wire<Report>
+      earlier?: Wire<Report>
+      spends?: Wire<ListedTransaction[]>
+    },
+    shown: string = week.start,
+  ) {
     const asked: { name: CommandName; input: unknown }[] = []
     const bridge = {
       async invoke(name: CommandName, input: unknown) {
         asked.push({ name, input })
         if (name === 'transaction.get') return answers.spends ?? { ok: true, value: spends }
         const { start } = input as { start: string }
-        return start === week.start
-          ? answers.report
-          : (answers.earlier ?? { ok: true, value: earlier })
+        return start === shown ? answers.report : (answers.earlier ?? { ok: true, value: earlier })
       },
       onChanged: () => () => {},
     } as unknown as Bridge
@@ -628,7 +707,10 @@ describe('weekSpending', () => {
     const report = reportOf(['lunch', 'snack', 'lunch'])
     const { ask, asked } = answering({ report: { ok: true, value: report } })
 
-    expect(await weekSpending(ask, week)).toEqual({ ok: true, value: { report, earlier, spends } })
+    expect(await periodSpending(ask, week)).toEqual({
+      ok: true,
+      value: { report, earlier, spends },
+    })
     expect(asked).toEqual([
       { name: 'report.spending', input: { start: '2026-11-02', end: '2026-11-08' } },
       { name: 'report.spending', input: { start: '2026-10-26', end: '2026-11-01' } },
@@ -640,7 +722,7 @@ describe('weekSpending', () => {
     const report = reportOf([])
     const { ask, count } = answering({ report: { ok: true, value: report } })
 
-    expect(await weekSpending(ask, week)).toEqual({
+    expect(await periodSpending(ask, week)).toEqual({
       ok: true,
       value: { report, earlier, spends: [] },
     })
@@ -651,19 +733,19 @@ describe('weekSpending', () => {
   test('the week’s report refused is the answer, and the spends aren’t asked', async () => {
     const { ask, count } = answering({ report: refused })
 
-    expect(await weekSpending(ask, week)).toEqual(refused)
+    expect(await periodSpending(ask, week)).toEqual(refused)
     expect(count('transaction.get')).toBe(0)
   })
 
   test('the spends refused is the answer', async () => {
     const { ask } = answering({ report: { ok: true, value: reportOf(['lunch']) }, spends: refused })
 
-    expect(await weekSpending(ask, week)).toEqual(refused)
+    expect(await periodSpending(ask, week)).toEqual(refused)
   })
 
   test('once answered, subscribing, showing and catching up ask nothing more', async () => {
     const { bridge, asked } = answering({ report: { ok: true, value: reportOf(['lunch']) } })
-    const spending = query(bridge, ['report.spending', 'transaction.get'], weekSpending)
+    const spending = query(bridge, ['report.spending', 'transaction.get'], periodSpending)
     spending.start()
     spending.show(true)
     spending.set(week)
@@ -674,6 +756,24 @@ describe('weekSpending', () => {
     spending.show(true)
     await spending.caughtUp()
     expect(asked).toHaveLength(3)
+  })
+
+  test('the load for a month asks the month and the month before, then the month’s spends once', async () => {
+    const report = reportOf(['january'])
+    const { ask, asked } = answering({ report: { ok: true, value: report } }, '2027-01-01')
+
+    expect(
+      await periodSpending(ask, {
+        kind: 'month',
+        start: '2027-01-01',
+        end: '2027-01-31',
+      }),
+    ).toEqual({ ok: true, value: { report, earlier, spends } })
+    expect(asked).toEqual([
+      { name: 'report.spending', input: { start: '2027-01-01', end: '2027-01-31' } },
+      { name: 'report.spending', input: { start: '2026-12-01', end: '2026-12-31' } },
+      { name: 'transaction.get', input: { ids: ['january'] } },
+    ])
   })
 })
 
