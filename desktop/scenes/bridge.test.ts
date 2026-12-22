@@ -232,6 +232,13 @@ describe('settings and the clipboard', () => {
     })
   })
 
+  test('a scene’s file.where answers a stand-in path', async () => {
+    await expect(replayBridge(aFixture()).invoke('file.where', {})).resolves.toEqual({
+      ok: true,
+      value: { path: '/home/you/.local/share/have-fish/ledger.sqlite' },
+    })
+  })
+
   test('a scene’s home.get answers the fixture’s currency', async () => {
     await expect(replayBridge(aFixture()).invoke('home.get', {})).resolves.toEqual({
       ok: true,
@@ -287,6 +294,7 @@ describe('writes', () => {
     'ledger.redo',
     'settings.rates.set',
     'settings.updates.set',
+    'file.backUp',
   ] as const
 
   test.each(WRITES)('%s is refused as unknown, and the fixture is as it was', async (name) => {

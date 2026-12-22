@@ -1,5 +1,6 @@
-// What a command runs against: the open ledger, the time, the one way it writes and fetches.
+// What a command runs against: the open ledger, the time, the one way it writes, fetches and asks.
 
+import type { SaveDialogSyncOptions } from 'electron'
 import type { Changed } from '../shared/commands'
 import type { ThemeChoice } from '../shared/theme/theme'
 import type { Ledger } from './db/ledger'
@@ -35,6 +36,8 @@ export type Context = Time & {
   showTheme(choice: ThemeChoice): void
   /** Writes text to the system clipboard. Electron's, so tests pass their own. */
   copy(text: string): void
+  /** Electron's save dialog: the path chosen, '' if cancelled. Tests pass their own. */
+  chooseSavePath(options: SaveDialogSyncOptions): string
   /** Asks for published rates: frankfurter.dev's in the app; tests pass their own. */
   rateSource: RateSource
 }
@@ -51,6 +54,7 @@ export type ContextParts = {
   machine?: Machine
   showTheme?(choice: ThemeChoice): void
   copy?(text: string): void
+  chooseSavePath?(options: SaveDialogSyncOptions): string
   /** Asks for published rates; left out, nothing is sent. */
   rateSource?: RateSource
 }
@@ -67,6 +71,7 @@ export function contextFor({
   machine = forgetful(),
   showTheme = () => {},
   copy = () => {},
+  chooseSavePath = () => '',
   rateSource = sendsNothing,
 }: ContextParts): Context {
   let written: Written[] = []
@@ -89,6 +94,7 @@ export function contextFor({
     machine,
     showTheme,
     copy,
+    chooseSavePath,
     rateSource,
   }
 }

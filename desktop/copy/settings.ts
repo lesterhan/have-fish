@@ -1,4 +1,4 @@
-// Settings' words: this computer's own, the ledger's home currency, and the version line.
+// Settings' words: this computer's own, the ledger's home currency and file, and the version line.
 
 export const settings = {
   title: 'Settings',
@@ -14,6 +14,10 @@ export const settings = {
   /** What an update check sends, and to whom. */
   updatesNote:
     'Ask GitHub, where have-fish is released, for a newer version at each launch. Data sent for each check: your IP address.',
+  file: 'Ledger file',
+  fileNote: 'Back up saves a whole copy of it, even while have-fish is open.',
+  backUp: 'Back up…',
+  backedUp: (path: string) => `Backed up to ${path}`,
   /** The last line of Settings: which build this is, package.json's version. */
   version: (release: string) => `Version ${release}`,
 }

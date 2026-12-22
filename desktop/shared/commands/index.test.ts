@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountInputs } from './accounts'
 import { clipboardInputs } from './clipboard'
+import { fileInputs } from './file'
 import { homeInputs } from './home'
 import { inputs } from './index'
 import { pathInputs } from './paths'
@@ -21,6 +22,7 @@ const EACH: Record<string, unknown>[] = [
   undoInputs,
   settingsInputs,
   clipboardInputs,
+  fileInputs,
 ]
 
 describe('the commands, assembled', () => {

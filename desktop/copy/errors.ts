@@ -58,6 +58,10 @@ const codes: { [C in FailureCode]: string } = {
     'Something went wrong when fetching the rate. Try again later, or enter one instead.',
   RATES_UNREADABLE: 'Something went wrong when reading the rate. Enter one instead.',
 
+  // A backup.
+  BACKUP_NOT_WRITTEN:
+    "The backup wasn't saved. Choose a folder with room that you can save to, other than the ledger's own file.",
+
   // Only a bug reaches these.
   COMMAND_UNKNOWN: TRY_AGAIN,
   HOME_NOT_CHOSEN: TRY_AGAIN,
