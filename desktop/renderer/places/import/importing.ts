@@ -1,6 +1,7 @@
 // The Import place's rules: opening a file, the offers, the mapping, the words for a refusal or a
 // line it can't read, and an amount's side.
 
+import { owes } from '@have-fish/core/account-kind'
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'
 import type { LineProblem, Mapping } from '@have-fish/core/statement'
@@ -8,6 +9,8 @@ import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 
 export type Role = 'date' | 'amount' | 'description' | 'currency'
+
+export type Draft = Partial<Mapping> & { liability?: boolean }
 
 export type Opened =
   | { file: string; table: CsvTable; bytes: Uint8Array<ArrayBuffer> }
@@ -69,13 +72,21 @@ export function problemWords(problem: LineProblem, held: string): string {
   }
 }
 
-export function assign(mapping: Partial<Mapping>, role: Role, column: string): Partial<Mapping>
-export function assign(mapping: Partial<Mapping>, role: 'currency', column: null): Partial<Mapping>
-export function assign(
-  mapping: Partial<Mapping>,
-  role: Role,
-  column: string | null,
-): Partial<Mapping> {
+export function asLiability(draft: Draft, account: ListedAccount | null): boolean {
+  if (draft.liability !== undefined) return draft.liability
+  return account !== null && owes(account.kind)
+}
+
+export function byHand(draft: Draft, on: boolean, account: ListedAccount | null): Draft {
+  const next = { ...draft }
+  delete next.liability
+  if (on === asLiability(next, account)) return next
+  return { ...draft, liability: on }
+}
+
+export function assign(mapping: Draft, role: Role, column: string): Draft
+export function assign(mapping: Draft, role: 'currency', column: null): Draft
+export function assign(mapping: Draft, role: Role, column: string | null): Draft {
   const next = { ...mapping }
   if (column === null) return { ...next, currency: null }
   if (role !== 'date' && next.date === column) delete next.date
@@ -86,19 +97,15 @@ export function assign(
   return { ...next, [role]: column }
 }
 
-export function complete(mapping: Partial<Mapping>): Mapping | null {
-  if (
-    mapping.date === undefined ||
-    mapping.amount === undefined ||
-    mapping.description === undefined
-  ) {
+export function complete(draft: Draft, liability: boolean): Mapping | null {
+  if (draft.date === undefined || draft.amount === undefined || draft.description === undefined) {
     return null
   }
   return {
-    date: mapping.date,
-    amount: { kind: mapping.amount.kind, column: mapping.amount.column },
-    description: mapping.description,
-    currency: mapping.currency ?? null,
+    date: draft.date,
+    amount: { kind: liability ? 'liability' : 'signed', column: draft.amount.column },
+    description: draft.description,
+    currency: draft.currency ?? null,
   }
 }
 

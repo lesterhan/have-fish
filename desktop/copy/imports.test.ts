@@ -32,6 +32,19 @@ describe('the words for an import', () => {
     )
   })
 
+  test('says the date words with the named-month form', () => {
+    expect(copy.imports.lines.date(2, '14/07/2026')).toBe(
+      'Line 2: “14/07/2026” isn’t a date I can read. Dates go year first, like 2026-07-14, or day, month and year, like 14 Jul 2026',
+    )
+  })
+
+  test("says the switch's label and note", () => {
+    expect(copy.imports.liability.label).toBe('Import as what I owe')
+    expect(copy.imports.liability.note).toBe(
+      'On, an amount above zero is money out, as a card’s statement writes it',
+    )
+  })
+
   test('names the confirm button with the account', () => {
     expect(copy.imports.confirm('wise:czk')).toBe('Import into wise:czk')
   })
