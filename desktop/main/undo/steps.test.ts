@@ -1,12 +1,13 @@
 import type { TransactionDoc } from '@have-fish/core/documents'
 import { formatVersion, type Version } from '@have-fish/core/version'
 import { describe, expect, test } from 'vitest'
-import { contextFor, type Time } from '../context'
+import { type Context, contextFor, type Time } from '../context'
 import { editSpend, removeSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
 import { applyReceived } from '../ledger/apply'
 import { STORED_TYPES } from '../ledger/document-types'
 import { anAccount, aRate, aSetting, aSpend, ok, tempLedger, withHome } from '../ledger/fixtures'
+import { anImport, importedFrom } from '../ledger/imports.fixtures'
 import { queued } from '../ledger/outbox'
 import { getDocument } from '../ledger/store'
 import { applyKeeping, nextSteps, record, redoLast, undoLast } from './steps'
@@ -34,6 +35,18 @@ function setup(ledger = withHome(tempLedger())) {
 }
 
 const newer = (a: Version, b: Version) => formatVersion(a) > formatVersion(b)
+
+/** A ledger step writing an import: it and two rows it wrote, recorded as the file's name. */
+function importStep(ctx: Context) {
+  const cash = anAccount()
+  const food = anAccount({ path: 'expenses:food', kind: 'category' })
+  const imp = anImport({ accountId: cash.id })
+  const a = aSpend(cash.id, food.id, '1.00', { origin: importedFrom(imp) })
+  const b = aSpend(cash.id, food.id, '2.00', { origin: importedFrom(imp, 3) })
+  const { changes } = applyKeeping(ctx, [cash, food, imp, a, b], ctx.now(), [imp, a, b])
+  record(ctx, { action: 'write', description: imp.file }, changes)
+  return { imp, a, b }
+}
 
 /** Another device's change to a spend, a moment after `now`. */
 function fromThePhone(ledger: ReturnType<typeof tempLedger>, doc: TransactionDoc, now: number) {
@@ -74,6 +87,28 @@ describe('undo and redo', () => {
     expect(changes.map((c) => c.type)).toEqual(['setting'])
     expect(ok(undoLast(ctx))).toEqual({ spends: [], accounts: [] })
     expect(getDocument(ledger.db, 'setting', setting.id)?.doc.deletedAt).not.toBeNull()
+  })
+
+  test('an undo step over an import and its rows takes back all of them', () => {
+    const { ledger, ctx } = setup()
+    const { imp, a, b } = importStep(ctx)
+
+    expect(ok(undoLast(ctx))).toEqual({ spends: [a.id, b.id], accounts: [] })
+    expect(getDocument(ledger.db, 'import', imp.id)?.doc.deletedAt).toBe(ctx.now())
+    expect(getDocument(ledger.db, 'transaction', a.id)?.doc.deletedAt).toBe(ctx.now())
+    expect(getDocument(ledger.db, 'transaction', b.id)?.doc.deletedAt).toBe(ctx.now())
+  })
+
+  test('redoing a step over an import brings back the import and its rows', () => {
+    const { ledger, ctx } = setup()
+    const { imp, a, b } = importStep(ctx)
+    ok(undoLast(ctx))
+    ok(redoLast(ctx))
+
+    expect(getDocument(ledger.db, 'import', imp.id)?.doc).toEqual(imp)
+    for (const spend of [a, b]) {
+      expect(getDocument(ledger.db, 'transaction', spend.id)?.doc).toEqual(spend)
+    }
   })
 
   test('undoing a write leaves a tombstone, and redo brings the spend back exactly', () => {

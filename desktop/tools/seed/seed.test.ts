@@ -198,6 +198,21 @@ describe('a seeded year', () => {
     expect(latest).toBe(TODAY)
   })
 
+  test('each card statement is one import, and no two share one', () => {
+    const byFile = new Map<string, string>()
+    for (const { final } of build('year').entries) {
+      const { origin } = final
+      if (origin.source !== 'import') continue
+      const kept = byFile.get(origin.file)
+      if (kept === undefined) byFile.set(origin.file, origin.importId)
+      else expect(origin.importId).toBe(kept)
+    }
+
+    expect(byFile.size).toBeGreaterThan(0)
+    expect(new Set(byFile.values()).size).toBe(byFile.size)
+    expect([...byFile.values()]).not.toContain('00000000-0000-0000-0000-000000000000')
+  })
+
   test('charges each monthly bill once a month, and stops the one cancelled', () => {
     const book = build('year')
     const times = (series: string) => book.entries.filter((e) => e.series === series).length
