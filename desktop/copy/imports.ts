@@ -28,6 +28,13 @@ export const imports = {
     sorted: 'nothing left to sort',
     finished: 'finished',
     noAccount: 'an account not here yet',
+    open: 'Open',
+  },
+  opened: {
+    label: 'Left to sort',
+    card: 'The row picked',
+    empty: 'Nothing left to sort',
+    line: (account: string, left: string) => `${account} · ${left}`,
   },
   columns: {
     date: 'Date',
