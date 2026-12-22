@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The Ledger's top: its header with + New, and the notice over the list.
+  // The Ledger's top: its header, the notice, and the form that checks a balance.
   import { copy } from '../../../copy'
+  import type { ListedAccount } from '../../../shared/commands'
   import Button from '../../parts/Button.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
+  import CheckForm from './CheckForm.svelte'
 
   type Props = {
     /** Why an undo or redo refused here, until I put it away. */
@@ -12,30 +14,68 @@
     unloaded: string | null
     /** The line that writes a spend is open: + New is plain. */
     composing: boolean
+    /** The store's accounts, by name, to check. */
+    accounts: ListedAccount[]
+    /** After a save: the fields' own undo has nothing left to take back. */
+    forgetTyping: () => void
     /** Ctrl+N or + New: today's page comes in first, then the line opens above it. */
     onnew: () => void
     /** Put the refusal away. */
     onclear: () => void
+    /** Back to the place, when the form opened from the action. */
+    onback: () => void
   }
-  let { refusal, unloaded, composing, onnew, onclear }: Props = $props()
+  let {
+    refusal,
+    unloaded,
+    composing,
+    accounts,
+    forgetTyping,
+    onnew,
+    onclear,
+    onback,
+  }: Props = $props()
 
   /** The load failure I put away; a different one shows again. */
   let dismissed = $state<string | null>(null)
   const notice = $derived(refusal ?? (unloaded !== dismissed ? unloaded : null))
+  let button: Button | undefined
+  let form: CheckForm | undefined
 
   function dismiss() {
     if (refusal !== null) onclear()
     else dismissed = unloaded
   }
+
+  /** Ctrl+K or the File menu: opens the balance check form as the action does. */
+  export function checkBalance() {
+    form?.open('action')
+  }
+
+  function openedByButton() {
+    form?.open('button')
+  }
+
+  /** Closed from inside: back to the button if it opened it, else to the place. */
+  function closed(from: 'button' | 'action') {
+    if (from === 'button') button?.focus()
+    else onback()
+  }
 </script>
 
 <div class="top">
   <Header title={copy.app.places.ledger}>
-    <Button action="newSpend" variant={composing ? 'plain' : 'primary'} onclick={onnew}>
-      {copy.spends.composer.new}
-    </Button>
+    <span class="acts">
+      <Button action="newSpend" variant={composing ? 'plain' : 'primary'} onclick={onnew}>
+        {copy.spends.composer.new}
+      </Button>
+      <Button bind:this={button} onclick={openedByButton}>
+        {copy.actions.labels.checkBalance}
+      </Button>
+    </span>
   </Header>
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
+  <CheckForm bind:this={form} {accounts} {forgetTyping} onclose={closed} />
 </div>
 
 <style>
@@ -44,6 +84,12 @@
     display: grid;
     gap: var(--space-3);
     padding-inline: var(--space-4);
+  }
+
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
 
   /* NARROW in narrow.ts. */

@@ -52,6 +52,15 @@ describe('the words for a step', () => {
     expect(copy.steps.redo.chooseHome({ action: 'chooseHome' })).toBe('Redo home currency')
   })
 
+  test('name a balance check by its account and day, either way', () => {
+    expect(
+      copy.steps.said('undo', { action: 'checkBalance', name: 'chequing', date: '2026-10-31' }),
+    ).toBe('Undo check of chequing for 2026-10-31')
+    expect(
+      copy.steps.said('redo', { action: 'checkBalance', name: 'chequing', date: '2026-10-31' }),
+    ).toBe('Redo check of chequing for 2026-10-31')
+  })
+
   test('name an import by its file, either way', () => {
     expect(copy.steps.said('undo', { action: 'importFile', file: 'july.csv' })).toBe(
       'Undo import july.csv',

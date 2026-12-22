@@ -88,6 +88,7 @@ describe('placeHandlers', () => {
     postings: vi.fn(),
     fixGuesses: vi.fn(),
     flipAmounts: vi.fn(),
+    checkBalance: vi.fn(),
   })
   /** Each place App can ask, every method a spy, Fix guessed rates included on both. */
   const listing = () => ({ ledger: spending(), reports: spending() })
@@ -95,12 +96,19 @@ describe('placeHandlers', () => {
   /** Every action placeHandlers carries out for a place's list, Fix guessed rates last. */
   const handled = [...listActions, 'fixGuesses'] as const
   const listPlaces = ['ledger', 'reports'] as const
+  /** placeHandlers with a go spy that resolves, for the calls the go has no part in. */
+  const handlersAt = (here: () => Place, v: Parameters<typeof placeHandlers>[1]) =>
+    placeHandlers(
+      here,
+      v,
+      vi.fn(async () => {}),
+    )
 
   test('Fix guessed rates in Reports asks Reports for its selected row’s', () => {
     const v = listing()
     const heard = vi.fn()
     const stop = onToast(heard)
-    placeHandlers(() => 'reports', v).fixGuesses()
+    handlersAt(() => 'reports', v).fixGuesses()
     stop()
     expect(v.reports.fixGuesses).toHaveBeenCalledOnce()
     expect(heard).not.toHaveBeenCalled()
@@ -108,13 +116,13 @@ describe('placeHandlers', () => {
 
   test('Show amounts as paid or in my home currency in Reports asks Reports for its list', () => {
     const v = listing()
-    placeHandlers(() => 'reports', v).flipAmounts()
+    handlersAt(() => 'reports', v).flipAmounts()
     expect(v.reports.flipAmounts).toHaveBeenCalledOnce()
   })
 
   test('Show amounts as paid or in my home currency in the Ledger does nothing', () => {
     const v = listing()
-    placeHandlers(() => 'ledger', v).flipAmounts()
+    handlersAt(() => 'ledger', v).flipAmounts()
     for (const view of [v.ledger, v.reports]) expect(view.flipAmounts).not.toHaveBeenCalled()
   })
 
@@ -124,7 +132,7 @@ describe('placeHandlers', () => {
       const v = listing()
       const heard = vi.fn()
       const stop = onToast(heard)
-      placeHandlers(() => place, v).fixGuesses()
+      handlersAt(() => place, v).fixGuesses()
       stop()
       expect(heard).toHaveBeenCalledOnce()
       expect(heard).toHaveBeenCalledWith(copy.app.toast.nothingToFix)
@@ -136,7 +144,7 @@ describe('placeHandlers', () => {
     '%s in %s reaches that place and not the other',
     (action, place) => {
       const v = listing()
-      placeHandlers(() => place, v)[action]()
+      handlersAt(() => place, v)[action]()
       const other = place === 'ledger' ? 'reports' : 'ledger'
       expect(v[place][action]).toHaveBeenCalledOnce()
       expect(v[other][action]).not.toHaveBeenCalled()
@@ -147,7 +155,7 @@ describe('placeHandlers', () => {
     'Remove, Show postings and Refile in %s do nothing',
     (place) => {
       const v = listing()
-      const handlers = placeHandlers(() => place, v)
+      const handlers = handlersAt(() => place, v)
       for (const action of listActions) handlers[action]()
       for (const view of [v.ledger, v.reports]) {
         for (const action of listActions) expect(view[action]).not.toHaveBeenCalled()
@@ -158,7 +166,7 @@ describe('placeHandlers', () => {
   test.each(handled)('the place is read when %s runs, not when the handlers are made', (action) => {
     let place: Place = 'accounts'
     const v = listing()
-    const handlers = placeHandlers(() => place, v)
+    const handlers = handlersAt(() => place, v)
 
     place = 'reports'
     handlers[action]()
@@ -167,11 +175,30 @@ describe('placeHandlers', () => {
     expect(v.ledger[action]).not.toHaveBeenCalled()
   })
 
+  test('Check a balance goes to the Ledger first, then opens its form', async () => {
+    const v = listing()
+    const order: string[] = []
+    const go = vi.fn(async (place: Place) => {
+      order.push(`go:${place}`)
+    })
+    v.ledger.checkBalance.mockImplementation(() => {
+      order.push('checkBalance')
+    })
+
+    await placeHandlers(() => 'reports', v, go).checkBalance()
+
+    expect(go).toHaveBeenCalledWith('ledger')
+    expect(go).toHaveBeenCalledOnce()
+    expect(v.ledger.checkBalance).toHaveBeenCalledOnce()
+    expect(v.reports.checkBalance).not.toHaveBeenCalled()
+    expect(order).toEqual(['go:ledger', 'checkBalance'])
+  })
+
   test.each(handled)(
     'views filled in after the handlers are made are the ones %s reaches',
     (action) => {
       const views = {} as Parameters<typeof placeHandlers>[1]
-      const handlers = placeHandlers(() => 'reports', views)
+      const handlers = handlersAt(() => 'reports', views)
 
       Object.assign(views, listing())
       handlers[action]()

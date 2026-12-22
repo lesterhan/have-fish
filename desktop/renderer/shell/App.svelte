@@ -44,7 +44,7 @@
     addAccount,
     undo,
     redo,
-    ...placeHandlers(() => place, views),
+    ...placeHandlers(() => place, views, go),
     ...showHandlers((p) => void go(p)),
     // Main remembers the density and the window sets it on the page; the stylesheet does the rest.
     densityCompact: () => void setDensity('compact'),

@@ -32,7 +32,7 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
     })
   load()
 
-  test('each query reads an index, and only the one-row meta, the counts, the days and the balances read one whole', () => {
+  test('each query reads an index, and only the one-row meta, the counts, the days, the balances and the checks read one whole', () => {
     const plans = load().map(({ sql, args }) =>
       ledger.db
         .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
@@ -84,6 +84,19 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
         'SEARCH p USING INDEX sqlite_autoindex_postings_1 (transactionId=?)',
         'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
         'USE TEMP B-TREE FOR GROUP BY',
+      ],
+      // A day's balance checks: the checks read whole (no index, about 1,200 rows at ten years),
+      // each one's sum by postings_account_balance, then its postings' days by id.
+      [
+        'SCAN c',
+        'LIST SUBQUERY 2',
+        'SCAN json_each VIRTUAL TABLE INDEX 1:',
+        'CREATE BLOOM FILTER',
+        'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+        'CORRELATED SCALAR SUBQUERY 1',
+        'SEARCH p USING INDEX postings_account_balance (accountId=? AND currency=?)',
+        'SEARCH t USING INDEX sqlite_autoindex_transactions_1 (id=?)',
+        'USE TEMP B-TREE FOR ORDER BY',
       ],
       // transaction.get: the kept rows, by id.
       [

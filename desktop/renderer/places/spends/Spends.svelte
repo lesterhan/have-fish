@@ -64,6 +64,7 @@
   /** The spend whose details I opened; they stay open while it's the one selected. */
   let openedId = $state<string | null>(null)
   const opened = $derived(openedId !== null && openedId === selectedId ? openedId : null)
+  let top: LedgerHeader | undefined
   let list: SpendList
   let card: SpendCard | undefined = $state()
   /** The place itself: an Esc from inside it, or from nothing, is the ledger's. */
@@ -131,6 +132,11 @@
   /** Coming here from another place: the line if it's open, else the list. */
   export function focus() {
     void move('cameHere')
+  }
+
+  /** Ctrl+K or the File menu: opens the balance check form. */
+  export function checkBalance() {
+    top?.checkBalance()
   }
 
   /** `id` selected as the list is: after an undo or redo (`stepped`), or from elsewhere, lit. */
@@ -264,11 +270,15 @@
 
 <main class="spends" {hidden} bind:this={area}>
   <LedgerHeader
+    bind:this={top}
     {refusal}
     {unloaded}
     {composing}
+    {accounts}
+    {forgetTyping}
     onnew={() => void newSpend()}
     onclear={() => (refusal = null)}
+    onback={() => focus()}
   />
 
   <SpendList

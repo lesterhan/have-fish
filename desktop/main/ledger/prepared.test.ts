@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { contextFor } from '../context'
 import { loadClock, saveClock } from '../db/clock'
 import type { Ledger } from '../db/ledger'
+import { checksOn, writeCheck } from '../features/spends/checks'
 import { editSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
 import { countTransactionsUsing, currenciesPostedTo } from './account-checks'
@@ -117,6 +118,28 @@ describe('a warmed ledger prepares no SQL', () => {
       const { id } = ok(writeSpend(ctx, { amount: '4.50', description: 'Coffee' }))
       n += 1
       ok(editSpend(ctx, { id, amount: String(n), description: 'Tea' }))
+      listTransactions(ledger.db)
+    })
+
+    expect(prepared).toBe(0)
+  })
+
+  test('in writing a balance check and reading the checks', () => {
+    const ledger = withHome(tempLedger())
+    const ctx = contextFor({
+      ledger,
+      announce: () => {},
+      time: { now: () => NOW, timeZone: () => 'UTC' },
+    })
+    const chequing = anAccount({ path: 'assets:chequing', kind: 'bank' })
+    ok(applyLocal(ledger, [chequing], NOW))
+    let day = 0
+
+    const prepared = preparedOnSecondRun(ledger, () => {
+      day += 1
+      const date = `2026-10-0${day}`
+      ok(writeCheck(ctx, { accountId: chequing.id, date, amount: '0' }))
+      checksOn(ledger.db, [date])
       listTransactions(ledger.db)
     })
 

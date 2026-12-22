@@ -4,14 +4,14 @@
   import { type Snippet, tick } from 'svelte'
   import { copy } from '../../copy'
   import type {
+    DayNet,
     ListedDay,
     ListedPath,
     ListedTransaction,
-    Money as Amount,
   } from '../../shared/commands'
   import { todayIn } from '../format'
   import PathPicker from './PathPicker.svelte'
-  import Band from '../parts/Band.svelte'
+  import DayBand from './DayBand.svelte'
   import Headings from '../parts/Headings.svelte'
   import Hint from '../parts/Hint.svelte'
   import type { Paged } from '../parts/listbox'
@@ -29,8 +29,8 @@
     paged?: Paged<ListedTransaction>
     /** A paged list's days, from main; a list held whole works out its own. */
     days?: readonly ListedDay[]
-    /** What each day came to, where it's known. */
-    nets?: ReadonlyMap<string, readonly Amount[]>
+    /** What each day came to, and its checks, where it's known. */
+    nets?: ReadonlyMap<string, DayNet>
     /** The rows drawn changed: their pages are wanted. */
     onrange?: (from: number, to: number) => void
     /** The keys moved to a row whose page isn't here yet. */
@@ -243,7 +243,7 @@
   >
     {#snippet band(g)}
       {@const day = shownDays[g]}
-      {#if day}<Band date={day.date} {today} net={nets?.get(day.date)} />{/if}
+      {#if day}<DayBand date={day.date} {today} day={nets?.get(day.date)} />{/if}
     {/snippet}
     {#snippet hint()}
       <Hint key={copy.spends.list.enter} icon="chevron-down" word={copy.spends.list.details} />
