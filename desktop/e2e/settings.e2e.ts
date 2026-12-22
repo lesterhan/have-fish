@@ -41,13 +41,13 @@ async function switchedOn(): Promise<string> {
 }
 
 describe('Settings, this computer’s own', () => {
-  test('the Places nav has Settings as its fourth place', async () => {
+  test('the Places nav has Settings as its last place', async () => {
     const { page } = await launch(aHome())
     const named = page.getByRole('button', { name: copy.settings.title, exact: true })
 
     await expect.poll(() => named.count()).toBe(1)
     await expect
-      .poll(() => page.locator(`${NAV} button[aria-keyshortcuts]`).nth(3).and(named).count())
+      .poll(() => page.locator(`${NAV} button[aria-keyshortcuts]`).last().and(named).count())
       .toBe(1)
   })
 
@@ -56,7 +56,7 @@ describe('Settings, this computer’s own', () => {
 
     await expect
       .poll(() =>
-        page.locator(`${NAV} button[aria-keyshortcuts]`).nth(3).locator('kbd').allInnerTexts(),
+        page.locator(`${NAV} button[aria-keyshortcuts]`).last().locator('kbd').allInnerTexts(),
       )
       .toEqual(['Ctrl', ','])
   })

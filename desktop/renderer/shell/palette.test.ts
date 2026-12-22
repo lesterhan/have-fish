@@ -20,6 +20,7 @@ describe('the palette’s actions', () => {
       'goTo: Ledger',
       'goTo: Accounts',
       'goTo: Reports',
+      'goTo: Import',
       'goTo: Settings',
       'settings: Compact',
       'settings: Regular',

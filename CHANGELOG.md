@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- See a bank statement's rows before I import it.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added
