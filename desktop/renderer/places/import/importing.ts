@@ -10,7 +10,7 @@ import type { ListedAccount } from '../../../shared/commands'
 
 export type Role = 'date' | 'amount' | 'description' | 'currency'
 
-export type Draft = Partial<Mapping> & { liability?: boolean }
+export type Draft = Partial<Omit<Mapping, 'amount'>> & { amount?: string; liability?: boolean }
 
 export type Opened =
   | { file: string; table: CsvTable; bytes: Uint8Array<ArrayBuffer> }
@@ -91,9 +91,8 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   if (column === null) return { ...next, currency: null }
   if (role !== 'date' && next.date === column) delete next.date
   if (role !== 'description' && next.description === column) delete next.description
-  if (role !== 'amount' && next.amount?.column === column) delete next.amount
+  if (role !== 'amount' && next.amount === column) delete next.amount
   if (role !== 'currency' && next.currency === column) next.currency = null
-  if (role === 'amount') return { ...next, amount: { kind: 'signed', column } }
   return { ...next, [role]: column }
 }
 
@@ -103,7 +102,7 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
   }
   return {
     date: draft.date,
-    amount: { kind: liability ? 'liability' : 'signed', column: draft.amount.column },
+    amount: { kind: liability ? 'liability' : 'signed', column: draft.amount },
     description: draft.description,
     currency: draft.currency ?? null,
   }

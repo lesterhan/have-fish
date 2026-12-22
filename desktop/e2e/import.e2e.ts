@@ -733,4 +733,32 @@ describe('Import, a card statement as what I owe', () => {
         `${shownDay('2024-11-28')} | Coffee | 12.50 CZK`,
       ])
   })
+
+  test('imports a card statement with the switch off and reads its rows signed', async () => {
+    const { page, press } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    await owedSwitch(page).click()
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    const words = copy.imports.written('card.csv', 'visa', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+
+    await page.getByRole('button', { name: copy.imports.confirm('visa'), exact: true }).click()
+
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+    press('ctrl+1')
+    await expect.poll(() => current(page)).toMatch(/^Ledger/)
+    await expect
+      .poll(() => rows(page))
+      .toEqual([
+        `${shownDay('2024-12-02')} | Payment | 40.00 CZK`,
+        `${shownDay('2024-11-28')} | Coffee | +12.50 CZK`,
+      ])
+  })
 })

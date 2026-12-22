@@ -1,16 +1,15 @@
 <script lang="ts">
   // The account, the column mapping (one column for one role) and how the amounts read.
-  import type { Mapping } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
-  import { columnsOf, type Role } from './importing'
+  import { columnsOf, type Draft, type Role } from './importing'
 
   type Props = {
     accounts: readonly ListedAccount[]
     accountId: string | null
     header: readonly string[]
-    mapping: Partial<Mapping>
+    mapping: Draft
     /** Whether the amounts read as a card's statement writes them. */
     liability: boolean
     onaccount: (id: string) => void
@@ -83,7 +82,7 @@
       case 'date':
         return mapping.date ?? ''
       case 'amount':
-        return mapping.amount?.column ?? ''
+        return mapping.amount ?? ''
       case 'description':
         return mapping.description ?? ''
       case 'currency':

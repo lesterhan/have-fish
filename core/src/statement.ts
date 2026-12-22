@@ -66,6 +66,20 @@ function readDate(text: string): string | null {
   return isCalendarDate(date) ? date : null
 }
 
+function signOf(layout: AmountLayout): 1 | -1 {
+  const kind = layout.kind
+  switch (kind) {
+    case 'signed':
+      return 1
+    case 'liability':
+      return -1
+    default: {
+      const never: never = kind
+      throw new RangeError(`unknown amount layout: ${String(never)}`)
+    }
+  }
+}
+
 export function readStatement(
   table: CsvTable,
   mapping: Mapping,
@@ -103,7 +117,7 @@ export function readStatement(
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
-    const cents = mapping.amount.kind === 'liability' ? -written : written
+    const cents = written * signOf(mapping.amount)
     rows.push({
       line: row.line,
       date,
