@@ -21,7 +21,7 @@ export const HELD_LINES: Record<string, number> = {
   'desktop/main/features/accounts/accounts.ts': 448,
   'desktop/renderer/ledger/Composer.svelte': 680,
   'desktop/renderer/ledger/PathPicker.svelte': 461,
-  'desktop/renderer/parts/Listbox.svelte': 404,
+  'desktop/renderer/parts/Listbox.svelte': 403,
   'desktop/scenes/scenes.ts': 426,
   'desktop/sheet/Sheet.svelte': 719,
   'desktop/tools/seed/events.ts': 480,

@@ -1,7 +1,9 @@
 <script lang="ts">
-  // The Ledger's top: its header, the notice, and the form that checks a balance.
+  // The Ledger's top: its header, the notice, and the form that checks a balance. A check written
+  // moves the list to its day.
   import { copy } from '../../../copy'
-  import type { ListedAccount } from '../../../shared/commands'
+  import type { LedgerStore } from '../../ledger/ledger'
+  import { rowOfDay } from '../../ledger/row'
   import Button from '../../parts/Button.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
@@ -15,10 +17,12 @@
     unloaded: string | null
     /** The line that writes a spend is open: + New is plain. */
     composing: boolean
-    /** The store's accounts, by name, to check. */
-    accounts: ListedAccount[]
+    /** The store's ledger: its accounts to check, and its days and rows to select. */
+    ledger: LedgerStore
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
+    /** A row to select: the one whose band carries the check just written. */
+    onshow: (id: string) => void
     /** Ctrl+N or + New: today's page comes in first, then the line opens above it. */
     onnew: () => void
     /** Put the refusal away. */
@@ -30,8 +34,9 @@
     refusal,
     unloaded,
     composing,
-    accounts,
+    ledger,
     forgetTyping,
+    onshow,
     onnew,
     onclear,
     onback,
@@ -62,6 +67,13 @@
     if (from === 'button') button?.focus()
     else onback()
   }
+
+  /** A check was written on `date`: once the ledger catches up, select its day's row. */
+  async function showDay(date: string) {
+    await ledger.caughtUp()
+    const row = await ledger.rowAt(rowOfDay(ledger.current().days, date))
+    if (row !== undefined) onshow(row.id)
+  }
 </script>
 
 <div class="top">
@@ -76,7 +88,13 @@
     </span>
   </Header>
   {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
-  <CheckForm bind:this={form} {accounts} {forgetTyping} onclose={closed} />
+  <CheckForm
+    bind:this={form}
+    accounts={$ledger.accounts}
+    {forgetTyping}
+    onchecked={showDay}
+    onclose={closed}
+  />
 </div>
 
 <style>

@@ -195,6 +195,49 @@ describe('groupedOf: rows in days, each day under its band', () => {
   })
 })
 
+describe('groupedOf: a day with no rows', () => {
+  const quiet = groupedOf([2, 0, 3], ROW, BAND)
+
+  test('a row carrying an empty day and its own starts where the empty band starts', () => {
+    const measured = offsetsOf([57, 33, 81, 33, 33])
+    const tops = [0, 1, 2, 3, 4, 5].map((i) => quiet.top(i))
+    expect(tops).toEqual([0, 1, 2, 3, 4, 5].map((i) => measured.top(i)))
+    expect(tops).toEqual([0, 57, 90, 171, 204, 237])
+  })
+
+  test('a point inside an empty band is the row that carries it', () => {
+    expect(quiet.indexAt(100)).toBe(2)
+  })
+
+  test("a row that starts a run carries the empty days' groups and its own", () => {
+    expect(quiet.carried(2)).toEqual({ from: 1, to: 2 })
+    expect(quiet.carried(0)).toEqual({ from: 0, to: 0 })
+    expect(quiet.carried(1)).toBeUndefined()
+    expect(quiet.carried(3)).toBeUndefined()
+  })
+
+  test('the band that stays at the top is the one under the view', () => {
+    expect([10, 100, 120, 140].map((y) => quiet.stays(quiet, y))).toEqual([0, 1, 2, 2])
+  })
+
+  test('the band that stays follows an open row room', () => {
+    const open = withRoom(quiet, 0, 50)
+    expect([open.stays(open, 145), open.stays(open, 165)]).toEqual([1, 2])
+  })
+
+  test('a leading empty day counts above the first row', () => {
+    const lead = groupedOf([0, 2], ROW, BAND)
+    expect(lead.top(1)).toBe(81)
+    expect(lead.carried(0)).toEqual({ from: 0, to: 1 })
+    expect(lead.stays(lead, 5)).toBe(0)
+    expect(lead.stays(lead, 30)).toBe(1)
+  })
+
+  test('a trailing empty day clamps to the last row', () => {
+    expect(groupedOf([2, 0], ROW, BAND).indexAt(1000)).toBe(1)
+  })
+})
+
 describe('uniformOf', () => {
   const n = 50_000
   const uniform = uniformOf(n, ROW)
