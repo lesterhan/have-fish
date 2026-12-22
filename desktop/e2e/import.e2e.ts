@@ -168,7 +168,7 @@ const julyDays = () => copy.app.days.span(shownDay('2026-07-14'), shownDay('2026
 const juneDays = () => copy.app.days.span(shownDay('2026-10-01'), shownDay('2026-10-31'))
 const augDays = () => shownDay('2026-08-02')
 
-/** A home with a category to refile Coffee into, since a list's refile picks a path already there. */
+/** A home with a category to refile Coffee into, since a list's refile picks an existing path. */
 function homeWithFood(): string {
   const home = aHome()
   writeInto(home, [anAccount({ path: 'expenses:food', kind: 'category' })])
