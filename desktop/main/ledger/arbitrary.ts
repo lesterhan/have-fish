@@ -217,14 +217,10 @@ const importDoc: fc.Arbitrary<ImportDoc> = fc
     origin: accountOrigin,
   })
   // Keys in the schema's order, so a document compares equal as JSON text too.
-  .map((d): ImportDoc => {
-    if (d.to < d.from) {
-      const from = d.from
-      d.from = d.to
-      d.to = from
-    }
-    return { type: 'import', ...d }
-  })
+  .map(
+    (d): ImportDoc =>
+      d.to < d.from ? { type: 'import', ...d, from: d.to, to: d.from } : { type: 'import', ...d },
+  )
 
 export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
   doc: importDoc,
