@@ -1,4 +1,5 @@
-// What a local write must hold of the accounts it names.
+// What a local write must hold of the accounts it names. It holds getAccount too, which its checks
+// read and STORED_TYPES imports, so the two files don't import each other at run time.
 
 import type {
   AccountDoc,
@@ -9,7 +10,7 @@ import type {
 import { type Failure, failure, type Outcome } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
-import { and, countDistinct, eq, isNull, sql } from 'drizzle-orm'
+import { and, countDistinct, eq, gte, isNull, lt, sql } from 'drizzle-orm'
 import { perConnection } from '../db/prepared'
 import { accounts, postings } from '../db/schema'
 import type { Refusal } from './apply'
@@ -39,7 +40,8 @@ const statements = perConnection((orm) => ({
     .where(
       and(
         isNull(accounts.deletedAt),
-        sql`${accounts.pathKey} LIKE ${sql.placeholder('pattern')} ESCAPE '\\'`,
+        gte(accounts.pathKey, sql.placeholder('low')),
+        lt(accounts.pathKey, sql.placeholder('high')),
       ),
     )
     .limit(1)
@@ -150,9 +152,10 @@ export function checkNewChecks(
     if (previous !== null || doc.deletedAt !== null) continue
     const account = liveAccount(db, doc.accountId)
     if (!account.ok) continue
-    const prefix = `${account.value.path.toLowerCase()}:`
-    const pattern = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-    if (statements(db).childAccount.get({ pattern }) === undefined) continue
+    const pathKey = account.value.path.toLowerCase()
+    const low = `${pathKey}:`
+    const high = `${pathKey};`
+    if (statements(db).childAccount.get({ low, high }) === undefined) continue
     if (countTransactionsUsing(db, doc.accountId) === 0) {
       return { at, code: 'BALANCE_CHECK_PARENT_EMPTY', details: { accountId: doc.accountId } }
     }

@@ -331,6 +331,18 @@ describe('STORED_TYPES', () => {
     expect(STORED_TYPES.balanceCheck.checkEach(ledger.db, tombstoned)).toBeNull()
   })
 
+  test('a tombstoned balance check with a wrong id is refused on a removed account', () => {
+    const ledger = tempLedger()
+    const gone = anAccount({ deletedAt: NOW })
+    ok(applyLocal(ledger, [gone], NOW))
+    const id = '00000000-0000-4000-8000-000000000001'
+    const wrong = aBalanceCheck(gone.id, { id, deletedAt: NOW })
+    expect(STORED_TYPES.balanceCheck.checkEach(ledger.db, wrong)).toEqual({
+      code: 'BALANCE_CHECK_ID_MISMATCH',
+      details: { id },
+    })
+  })
+
   test('the same check written again keeps its id and replaces the one row', () => {
     const ledger = tempLedger()
     const cash = anAccount()
@@ -402,6 +414,16 @@ describe('STORED_TYPES', () => {
     const wise = anAccount({ path: 'assets:wise' })
     const wisdom = anAccount({ path: 'assets:wisdom' })
     ok(applyLocal(ledger, [wise, wisdom], NOW))
+    const check = aBalanceCheck(wise.id)
+    ok(applyLocal(ledger, [check], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+  })
+
+  test('a parent name with LIKE wildcards matches only its own children', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:a_b' })
+    const other = anAccount({ path: 'assets:axb:cad' })
+    ok(applyLocal(ledger, [wise, other], NOW))
     const check = aBalanceCheck(wise.id)
     ok(applyLocal(ledger, [check], NOW))
     expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)

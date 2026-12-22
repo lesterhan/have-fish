@@ -56,13 +56,6 @@ import {
 } from './rows'
 import { settingId } from './setting-id'
 
-export {
-  checkAccounts,
-  checkPostedAccounts,
-  countTransactionsUsing,
-  currenciesPostedTo,
-} from './account-checks'
-
 /** One document a local batch wrote, where it was in the batch, and what it replaced. */
 export type WrittenItem<D extends LedgerDocument> = { at: number; doc: D; previous: D | null }
 

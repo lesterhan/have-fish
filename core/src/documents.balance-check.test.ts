@@ -14,11 +14,6 @@ const CHECK: BalanceCheckDoc = {
   origin: MANUAL,
 }
 
-const MALFORMED = (path: string, issue: string) => ({
-  ok: false,
-  failure: { code: 'DOCUMENT_MALFORMED', details: { path, issue } },
-})
-
 describe('readDocument of a balance check', () => {
   it('reads a balance check as it came', () => {
     expect(readDocument(CHECK)).toStrictEqual({ ok: true, value: CHECK })
@@ -30,7 +25,7 @@ describe('readDocument of a balance check', () => {
       value: { ...CHECK, origin: SYSTEM },
     })
     expect(readDocument({ ...CHECK, origin: IMPORTED })).toStrictEqual(
-      MALFORMED('origin.source', 'invalid_union'),
+      failure('DOCUMENT_MALFORMED', { path: 'origin.source', issue: 'invalid_union' }),
     )
   })
 
@@ -81,7 +76,7 @@ describe('readDocument of a balance check', () => {
 
   it('refuses a field beyond the six', () => {
     expect(readDocument({ ...CHECK, note: 'x' })).toStrictEqual(
-      MALFORMED('note', 'unrecognized_keys'),
+      failure('DOCUMENT_MALFORMED', { path: 'note', issue: 'unrecognized_keys' }),
     )
   })
 
