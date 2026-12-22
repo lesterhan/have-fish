@@ -149,6 +149,8 @@ describe('Import, a bank statement before it is imported', () => {
   test('Enter on the drop target picks a CSV and shows the columns', async () => {
     const home = aHome()
     const { page, press } = await launch(home)
+    // Intercepts the picker well before Enter: started just before it, the key can win (see #807).
+    page.on('filechooser', () => {})
     await addAccount(page, 'wise:czk', 'bank', 'CZK')
     writeFileSync(join(home, 'july.csv'), COMMA)
 
