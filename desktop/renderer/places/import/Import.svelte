@@ -1,7 +1,6 @@
 <script lang="ts">
   // The Import place: a bank statement dropped, its columns mapped, its rows shown, and a
   // confirm that writes them.
-  import type { Mapping } from '@have-fish/core/statement'
   import { readStatement } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
@@ -11,8 +10,11 @@
   import Confirm from './Confirm.svelte'
   import DropTarget from './DropTarget.svelte'
   import {
+    asLiability,
     assign,
+    byHand,
     complete,
+    type Draft,
     importable,
     openFile,
     type Opened,
@@ -31,7 +33,7 @@
 
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
-  let mapping = $state<Partial<Mapping>>({})
+  let mapping = $state<Draft>({})
   let error = $state<string | null>(null)
   let lastWrite = $state<string | null>(null)
   let drop: DropTarget | undefined
@@ -43,12 +45,13 @@
       null,
   )
   const held = $derived(picked?.currency ?? null)
+  const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
 
   const preview = $derived.by(() => {
     if (opened === null || !('table' in opened)) return null
     if (held === null) return null
-    const done = complete(mapping)
+    const done = complete(mapping, liability)
     if (done === null) return null
     return {
       file: opened.file,
@@ -79,6 +82,10 @@
 
   function changeColumn(role: Role, column: string) {
     mapping = assign(mapping, role, column)
+  }
+
+  function changeLiability(on: boolean) {
+    mapping = byHand(mapping, on, picked)
   }
 
   function noCurrency() {
@@ -123,9 +130,11 @@
         accountId={picked?.id ?? null}
         header={opened.table.header}
         {mapping}
+        {liability}
         onaccount={changeAccount}
         onassign={changeColumn}
         onnone={noCurrency}
+        onliability={changeLiability}
       />
       {#if preview !== null}
         <Preview file={preview.file} result={preview.result} held={preview.held} />

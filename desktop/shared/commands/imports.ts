@@ -10,7 +10,10 @@ export const MAX_STATEMENT_BYTES = 10_000_000
 const column = typed(255)
 const mapping = z.strictObject({
   date: column,
-  amount: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('signed'), column })]),
+  amount: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('signed'), column }),
+    z.strictObject({ kind: z.literal('liability'), column }),
+  ]),
   description: column,
   currency: column.nullable(),
 }) satisfies z.ZodType<Mapping>

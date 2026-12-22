@@ -2,7 +2,7 @@
   // The account selected, or a form to add one: built from Pane, Field, Fold and Button, so it
   // styles nothing of its own.
   import { pathFor } from '@have-fish/core/account-path'
-  import { ADDABLE_KINDS, type AddableKind } from '@have-fish/core/account-kind'
+  import { ADDABLE_KINDS, type AddableKind, owes } from '@have-fish/core/account-kind'
   import { CURRENCIES } from '@have-fish/core/currencies'
   import { tick } from 'svelte'
   import { copy } from '../../../copy'
@@ -14,7 +14,6 @@
     CHOOSE,
     costAsked,
     costSaid,
-    owes,
     refusalOn,
     sentOf,
     startCurrency,

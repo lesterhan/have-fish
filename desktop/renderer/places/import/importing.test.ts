@@ -1,12 +1,16 @@
+import type { AddableKind } from '@have-fish/core/account-kind'
 import { readCsv } from '@have-fish/core/csv'
 import type { Mapping } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 import {
+  asLiability,
   assign,
+  byHand,
   columnsOf,
   complete,
+  type Draft,
   importable,
   openFile,
   problemWords,
@@ -18,15 +22,27 @@ import {
 const COMMA_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 
-const account = (id: string, currency: string | null): ListedAccount => ({
+const account = (
+  id: string,
+  currency: string | null,
+  kind: AddableKind = 'bank',
+): ListedAccount => ({
   id,
   name: id,
-  kind: 'bank',
+  kind,
   currency,
   start: null,
   balance: [],
   awaiting: [],
 })
+
+const VISA = account('visa', 'CZK', 'card')
+const CZK = account('wise:czk', 'CZK')
+const DRAFT: Draft = {
+  date: 'Date',
+  amount: 'Amount',
+  description: 'Description',
+}
 
 describe('openFile', () => {
   test('refuses a file whose name is not a CSV, and reads one whose name is, in any case', () => {
@@ -115,17 +131,18 @@ describe('importable', () => {
 
 describe('assign', () => {
   test('unsets each role that loses its column to another, and sets currency to null', () => {
-    expect(
-      assign({ date: 'Date', amount: { kind: 'signed', column: 'Amount' } }, 'description', 'Date'),
-    ).toEqual({ amount: { kind: 'signed', column: 'Amount' }, description: 'Date' })
+    expect(assign({ date: 'Date', amount: 'Amount' }, 'description', 'Date')).toEqual({
+      amount: 'Amount',
+      description: 'Date',
+    })
     expect(assign({ description: 'Description' }, 'date', 'Description')).toEqual({
       date: 'Description',
     })
-    expect(
-      assign({ amount: { kind: 'signed', column: 'Amount' } }, 'description', 'Amount'),
-    ).toEqual({ description: 'Amount' })
+    expect(assign({ amount: 'Amount' }, 'description', 'Amount')).toEqual({
+      description: 'Amount',
+    })
     expect(assign({ currency: 'Currency' }, 'amount', 'Currency')).toEqual({
-      amount: { kind: 'signed', column: 'Currency' },
+      amount: 'Currency',
       currency: null,
     })
     expect(assign({ date: 'Date', currency: 'Currency' }, 'currency', null)).toEqual({
@@ -149,13 +166,16 @@ describe('stillOpen', () => {
 
 describe('complete', () => {
   test('is null until date, amount and description are set, and defaults currency to null', () => {
-    expect(complete({ date: 'Date', amount: { kind: 'signed', column: 'Amount' } })).toBeNull()
+    expect(complete({ date: 'Date', amount: 'Amount' }, false)).toBeNull()
     expect(
-      complete({
-        date: 'Date',
-        amount: { kind: 'signed', column: 'Amount' },
-        description: 'Description',
-      }),
+      complete(
+        {
+          date: 'Date',
+          amount: 'Amount',
+          description: 'Description',
+        },
+        false,
+      ),
     ).toEqual({
       date: 'Date',
       amount: { kind: 'signed', column: 'Amount' },
@@ -164,18 +184,61 @@ describe('complete', () => {
     } satisfies Mapping)
   })
 
-  test('copies the amount layout so the mapping holds no state proxy', () => {
-    const amount = { kind: 'signed' as const, column: 'Amount' }
-    const m = { date: 'Date', amount, description: 'Description' }
-    const done = complete(m)
-
-    expect(done).toEqual({
+  test('builds the mapping amount from the switch without the hand field', () => {
+    const liability = complete({ ...DRAFT, liability: false }, true)
+    expect(liability).toEqual({
+      date: 'Date',
+      amount: { kind: 'liability', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(liability).not.toHaveProperty('liability')
+    const signed = complete({ ...DRAFT, liability: true }, false)
+    expect(signed).toEqual({
       date: 'Date',
       amount: { kind: 'signed', column: 'Amount' },
       description: 'Description',
       currency: null,
     })
-    expect(done?.amount).not.toBe(amount)
+    expect(signed).not.toHaveProperty('liability')
+  })
+})
+
+describe('asLiability', () => {
+  test('follows the account, a card or a loan on and a bank or none off', () => {
+    expect(asLiability({}, VISA)).toBe(true)
+    expect(asLiability({}, account('loan', 'CZK', 'loan'))).toBe(true)
+    expect(asLiability({}, CZK)).toBe(false)
+    expect(asLiability({}, null)).toBe(false)
+  })
+
+  test('lets a hand choice win over the account', () => {
+    expect(asLiability({ liability: false }, VISA)).toBe(false)
+    expect(asLiability({ liability: true }, CZK)).toBe(true)
+  })
+})
+
+describe('byHand', () => {
+  test('sets the hand choice from a flip', () => {
+    expect(byHand({}, false, VISA)).toEqual({ liability: false })
+    expect(byHand({}, true, CZK)).toEqual({ liability: true })
+  })
+
+  test('follows the account again when flipped back', () => {
+    expect(byHand({ liability: false }, true, VISA)).toEqual({})
+  })
+
+  test('keeps the hand choice when a column changes', () => {
+    expect(assign({ ...DRAFT, liability: false }, 'description', 'Date')).toEqual({
+      amount: 'Amount',
+      description: 'Date',
+      liability: false,
+    })
+    expect(assign({ ...DRAFT, liability: false }, 'currency', null)).toEqual({
+      ...DRAFT,
+      currency: null,
+      liability: false,
+    })
   })
 })
 

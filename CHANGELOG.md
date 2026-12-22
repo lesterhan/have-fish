@@ -9,6 +9,7 @@
 - See a bank statement's rows before I import it.
 - Import a bank statement's rows into an account, skipping any I already have.
 - Say where money that came in is from.
+- Import a card's statement as what I owe, and dates written like 28 Nov 2024.
 
 ## [2.0.0] - 2026-12-22
 
