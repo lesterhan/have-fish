@@ -5,14 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ACCOUNT_KINDS } from '@have-fish/core/account-kind'
 import { fitsCurrency } from '@have-fish/core/currencies'
-import { DOCUMENT_TYPES, type LedgerDocument } from '@have-fish/core/documents'
+import { DOCUMENT_TYPES } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
-import type { Version } from '@have-fish/core/version'
+import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { noonOf } from '../../scenes/fixture'
-import { keepRelease, releaseBook } from './release'
-
-type Envelope = { doc: LedgerDocument; version: Version }
+import { keepRelease, RELEASE_TODAY, releaseBook } from './release'
 
 /** Runs keepRelease into a fresh temp folder and reads its two files back. */
 function keptInto() {
@@ -20,11 +18,13 @@ function keptInto() {
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   keepRelease('9.9.9', root)
   const folder = join(root, '9.9.9')
-  const envelopes: Envelope[] = JSON.parse(readFileSync(join(folder, 'envelopes.json'), 'utf8'))
+  const envelopes: Versioned[] = JSON.parse(readFileSync(join(folder, 'envelopes.json'), 'utf8'))
   return { root, folder, envelopes }
 }
 
-const docsOf = (envelopes: Envelope[]) => envelopes.map((envelope) => envelope.doc)
+const docsOf = (envelopes: Versioned[]) => envelopes.map((envelope) => envelope.doc)
+const transactionsOf = (envelopes: Versioned[]) =>
+  docsOf(envelopes).flatMap((doc) => (doc.type === 'transaction' ? [doc] : []))
 
 describe('keepRelease', () => {
   test('writes exactly ledger.sqlite and envelopes.json, with no wal or shm', () => {
@@ -59,9 +59,7 @@ describe('keepRelease', () => {
   })
 
   test('the kept transactions hold manual, import and system origins', () => {
-    const transactions = docsOf(keptInto().envelopes).flatMap((doc) =>
-      doc.type === 'transaction' ? [doc] : [],
-    )
+    const transactions = transactionsOf(keptInto().envelopes)
 
     expect(new Set(transactions.map((doc) => doc.origin.source))).toEqual(
       new Set(['manual', 'import', 'system']),
@@ -99,40 +97,51 @@ describe('keepRelease', () => {
     expect(deleted).toMatchObject({ postings: [], deletedAt: expect.any(Number) })
   })
 
-  test('a mistyped then fixed transaction keeps only its fixed envelope', () => {
-    const descriptions = docsOf(keptInto().envelopes).flatMap((doc) =>
-      doc.type === 'transaction' ? [doc.description] : [],
+  test('the kept envelopes hold a deleted rate', () => {
+    const deleted = docsOf(keptInto().envelopes).find(
+      (doc) => doc.type === 'rate' && doc.deletedAt !== null,
     )
+
+    expect(deleted).toBeDefined()
+    expect(deleted?.deletedAt).toEqual(expect.any(Number))
+  })
+
+  test('a mistyped then fixed transaction keeps only its fixed envelope', () => {
+    const descriptions = transactionsOf(keptInto().envelopes).map((doc) => doc.description)
 
     expect(descriptions).toContain('Mistyped then fixed')
     expect(descriptions).not.toContain('Mistyped then fixd')
   })
 
   test('a 200-unit description with a surrogate pair and combining accent is kept as written', () => {
-    const description = docsOf(keptInto().envelopes)
-      .flatMap((doc) => (doc.type === 'transaction' ? [doc.description] : []))
+    const description = transactionsOf(keptInto().envelopes)
+      .map((doc) => doc.description)
       .find((text) => text.includes('\u{1F382}') && text.includes('e\u0301'))
 
     expect(description).toBeDefined()
     expect(description?.length).toBe(200)
-    expect(description?.includes('\u{1F382}')).toBe(true)
-    expect(description?.includes('e\u0301')).toBe(true)
   })
 
   test('the kept amounts hold the largest CAD spend, its negative and whole yen', () => {
-    const transactions = docsOf(keptInto().envelopes).flatMap((doc) =>
-      doc.type === 'transaction' ? [doc] : [],
+    const envelopes = keptInto().envelopes
+    const transactions = transactionsOf(envelopes)
+    const food = docsOf(envelopes).find(
+      (doc) => doc.type === 'account' && doc.path === 'expenses:food',
     )
     const postings = transactions.flatMap((doc) => doc.postings)
     const big = 99_999_999_999
 
+    expect(food).toBeDefined()
     expect(postings.some((p) => p.amount === format(big) && p.currency === 'CAD')).toBe(true)
     expect(postings.some((p) => p.amount === format(-big) && p.currency === 'CAD')).toBe(true)
     for (const posting of postings) {
       expect(posting.amount).toBe(format(cents(posting.amount)))
     }
     const yen = transactions.find(
-      (doc) => doc.postings.length >= 2 && doc.postings.every((p) => p.currency === 'JPY'),
+      (doc) =>
+        doc.postings.length >= 2 &&
+        doc.postings.every((p) => p.currency === 'JPY') &&
+        doc.postings.some((p) => p.accountId === food?.id),
     )
     expect(yen).toBeDefined()
     for (const posting of yen?.postings ?? []) {
@@ -141,9 +150,7 @@ describe('keepRelease', () => {
   })
 
   test('a kept transaction has four postings in CAD and JPY that convert', () => {
-    const transactions = docsOf(keptInto().envelopes).flatMap((doc) =>
-      doc.type === 'transaction' ? [doc] : [],
-    )
+    const transactions = transactionsOf(keptInto().envelopes)
     const multi = transactions.find(
       (doc) =>
         doc.postings.length === 4 &&
@@ -173,11 +180,17 @@ describe('keepRelease', () => {
     const { envelopes } = keptInto()
     const book = releaseBook({
       seed: '1',
-      today: '2026-12-20',
-      nowMs: noonOf('2026-12-20'),
+      today: RELEASE_TODAY,
+      nowMs: noonOf(RELEASE_TODAY),
       deviceId: '0123456789abcdef',
     })
+    const documents = [
+      ...book.accounts.values(),
+      ...book.rates,
+      ...book.entries.map((entry) => entry.final),
+      book.home,
+    ]
 
-    expect(envelopes.length).toBe(book.accounts.size + book.rates.length + book.entries.length + 1)
+    expect(envelopes.length).toBe(documents.length)
   })
 })

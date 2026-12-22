@@ -3,10 +3,9 @@
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { LedgerDocument } from '@have-fish/core/documents'
-import type { Version } from '@have-fish/core/version'
-import { readVersioned } from '@have-fish/core/versioned'
+import { readVersioned, type Versioned } from '@have-fish/core/versioned'
 import { describe, expect, onTestFinished, test } from 'vitest'
+import { STORED_TYPES } from '../ledger/document-types'
 import { ok } from '../ledger/fixtures'
 import { getDocument } from '../ledger/store'
 import { openLedger } from './ledger'
@@ -22,8 +21,6 @@ const versions = existsSync(RELEASES)
       .sort()
   : []
 
-type Envelope = { doc: LedgerDocument; version: Version }
-
 /** Copies a kept release into a fresh temp folder and opens it by today's migrations. */
 function openKept(version: string) {
   const dir = mkdtempSync(join(tmpdir(), 'havefish-kept-'))
@@ -38,22 +35,17 @@ function openKept(version: string) {
     }),
   )
   onTestFinished(() => ledger.close())
-  const envelopes: Envelope[] = JSON.parse(readFileSync(join(dir, 'envelopes.json'), 'utf8'))
+  const envelopes: Versioned[] = JSON.parse(readFileSync(join(dir, 'envelopes.json'), 'utf8'))
   return { ledger, envelopes }
-}
-
-const TABLES: Record<LedgerDocument['type'], string> = {
-  account: 'accounts',
-  transaction: 'transactions',
-  rate: 'rates',
-  setting: 'settings',
 }
 
 describe('the kept ledgers', () => {
   test('desktop/releases holds at least one folder, and each holds ledger.sqlite and envelopes.json', () => {
     expect(versions.length).toBeGreaterThan(0)
     for (const version of versions) {
-      expect(readdirSync(join(RELEASES, version)).sort()).toEqual([...KEPT].sort())
+      expect(readdirSync(join(RELEASES, version)).sort(), `releases/${version}`).toEqual(
+        [...KEPT].sort(),
+      )
     }
   })
 
@@ -62,7 +54,7 @@ describe('the kept ledgers', () => {
       const kept = join(RELEASES, version, 'ledger.sqlite')
       const before = readFileSync(kept)
       openKept(version)
-      expect(before.equals(readFileSync(kept))).toBe(true)
+      expect(before.equals(readFileSync(kept)), `releases/${version} ledger.sqlite`).toBe(true)
     }
   })
 })
@@ -72,12 +64,16 @@ describe('the kept envelopes', () => {
     for (const version of versions) {
       const { ledger, envelopes } = openKept(version)
       for (const envelope of envelopes) {
-        expect(getDocument(ledger.db, envelope.doc.type, envelope.doc.id)).not.toBeNull()
+        const which = `releases/${version} ${envelope.doc.type} ${envelope.doc.id}`
+        expect(getDocument(ledger.db, envelope.doc.type, envelope.doc.id), which).not.toBeNull()
       }
-      for (const [type, table] of Object.entries(TABLES)) {
+      for (const type of Object.keys(STORED_TYPES) as (keyof typeof STORED_TYPES)[]) {
         const kept = envelopes.filter((envelope) => envelope.doc.type === type).length
-        const rows = ledger.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()
-        expect(rows).toBe(kept)
+        const rows = ledger.db
+          .prepare(`SELECT count(*) FROM ${STORED_TYPES[type].table}`)
+          .pluck()
+          .get()
+        expect(rows, `releases/${version} ${type}`).toBe(kept)
       }
     }
   })
@@ -86,12 +82,13 @@ describe('the kept envelopes', () => {
     for (const version of versions) {
       const { ledger, envelopes } = openKept(version)
       for (const envelope of envelopes) {
+        const which = `releases/${version} ${envelope.doc.type} ${envelope.doc.id}`
         const read = readVersioned(envelope)
-        expect(read.ok).toBe(true)
+        expect(read.ok, which).toBe(true)
         if (!read.ok) continue
         const stored = getDocument(ledger.db, envelope.doc.type, envelope.doc.id)
-        expect(stored).not.toBeNull()
-        expect(read.value).toEqual(stored)
+        expect(stored, which).not.toBeNull()
+        expect(read.value, which).toEqual(stored)
       }
     }
   })

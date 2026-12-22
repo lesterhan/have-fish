@@ -35,7 +35,7 @@ const HELP = `Seeded ledgers for trying the app by hand. Each lives in desktop/.
   bun run try journal <file>             open the packaged app on a journal, read afresh
   bun run seed help, bun run try help    this; --help or -h after either does the same
   bun run scenes:record                  the scenes' fixtures, from fresh seeds (starter, year)
-  bun run release:fixtures               this version's kept ledger and envelopes (releases/).
+  bun run release:fixtures               this version's kept ledger and envelopes (releases/)
 
 Options:
   --today YYYY-MM-DD   the last day of the ledger (default: today)
