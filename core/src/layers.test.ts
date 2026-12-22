@@ -59,7 +59,7 @@ describe('a core file', () => {
   it('is every source file, so the rules above are not vacuous', () => {
     expect(FILES).toEqual(expect.arrayContaining(['documents.ts', 'money.ts', 'postings.ts']))
     expect(EDGES.map(shown)).toEqual(
-      expect.arrayContaining(['documents.ts → zod', 'documents.ts → ./postings']),
+      expect.arrayContaining(['documents.ts → zod', 'document-checks.ts → ./postings']),
     )
   })
 })

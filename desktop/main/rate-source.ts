@@ -2,7 +2,7 @@
 // Ported from the current app's backend/src/fx/rate-source.ts, onto Frankfurter's v2.
 
 import { isCalendarDate } from '@have-fish/core/calendar-date'
-import { PLAIN_RATE } from '@have-fish/core/documents'
+import { PLAIN_RATE } from '@have-fish/core/document-checks'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { readRate } from '@have-fish/core/rates'
 import { z } from 'zod'

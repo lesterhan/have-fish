@@ -1,14 +1,15 @@
 import { z } from 'zod'
-import { ACCOUNT_KINDS, rootOf } from './account-kind'
-import { isValidPath } from './account-path'
-import { isCalendarDate } from './calendar-date'
-import { isValidCurrency } from './currencies'
+import { ACCOUNT_KINDS } from './account-kind'
+import {
+  canonicalize,
+  checkAccount,
+  checkRate,
+  checkSetting,
+  checkTransaction,
+} from './document-checks'
 import { firstIssue } from './first-issue'
-import { cents, format } from './money'
 import type { Outcome } from './outcome'
 import { failure } from './outcome'
-import { validatePostings } from './postings'
-import { readRate } from './rates'
 import { MAX_WALL_MS, VersionSchema } from './version'
 
 /** UTC ms, 1970 to the end of 9999, like a version's time. */
@@ -135,120 +136,6 @@ export function readShape(input: unknown): Outcome<LedgerDocument> {
   const result = DocumentSchema.safeParse(input)
   if (!result.success) return failure('DOCUMENT_MALFORMED', firstIssue(result.error))
   return { ok: true, value: result.data }
-}
-
-function canonicalize(doc: TransactionDoc): TransactionDoc {
-  const canonicalPostings = doc.postings.map((p) => ({ ...p, amount: format(cents(p.amount)) }))
-  return { ...doc, postings: canonicalPostings }
-}
-
-/*
- * A transaction must:
- * - have a valid date
- * - have no postings, if deletedAt is set
- * - if not deleted, must have a set of valid postings
- */
-function checkTransaction(doc: TransactionDoc): Outcome<void> {
-  if (!isCalendarDate(doc.date)) {
-    return failure('DATE_INVALID', { date: doc.date })
-  }
-
-  if (doc.deletedAt !== null) {
-    if (doc.postings.length > 0) {
-      return failure('TOMBSTONE_HAS_POSTINGS')
-    }
-  } else {
-    const postingsCheck = validatePostings(doc.postings)
-    if (!postingsCheck.ok) return postingsCheck
-  }
-  return { ok: true, value: undefined }
-}
-
-/*
- * An account must:
- * - have a valid path
- * - have path root matched with the kind of account
- * - be locked to a supported currency, if locked at all
- */
-function checkAccount(doc: AccountDoc): Outcome<void> {
-  if (!isValidPath(doc.path)) {
-    return failure('PATH_INVALID', { path: doc.path })
-  }
-
-  const [root] = doc.path.split(':')
-  const expected = rootOf(doc.kind)
-
-  if (expected !== root) {
-    return failure('PATH_ROOT_MISMATCH', {
-      path: doc.path,
-      kind: doc.kind,
-      expected,
-    })
-  }
-
-  if (doc.currency !== null && !isValidCurrency(doc.currency)) {
-    return failure('UNSUPPORTED_CURRENCY', { currency: doc.currency })
-  }
-  return { ok: true, value: undefined }
-}
-
-/** Plain digits with an optional point: `readRate` alone takes a sign and an exponent too. */
-export const PLAIN_RATE = /^\d+(\.\d+)?$/
-
-/** A rate as typed, in the form a document holds: trimmed, and `.08` given its 0 as `0.08`. */
-export function rateFromTyped(typed: string): string {
-  return typed.trim().replace(/^\.(?=\d)/, '0.')
-}
-
-/*
- * A rate must:
- * - be on a valid date
- * - be between two different supported currencies
- * - be plain decimal text that readRate takes
- * - have a published day exactly when fetched, a valid date no later than its own
- */
-function checkRate(doc: RateDoc): Outcome<void> {
-  if (!isCalendarDate(doc.date)) {
-    return failure('DATE_INVALID', { date: doc.date })
-  }
-
-  for (const currency of [doc.from, doc.to]) {
-    if (!isValidCurrency(currency)) return failure('UNSUPPORTED_CURRENCY', { currency })
-  }
-  if (doc.from === doc.to) {
-    return failure('RATE_SAME_CURRENCY', { currency: doc.from })
-  }
-
-  if (!PLAIN_RATE.test(doc.rate) || !readRate(doc.rate).ok) {
-    return failure('RATE_INVALID', { rate: doc.rate })
-  }
-
-  const { published } = doc
-  if (published !== null && doc.origin.source === 'manual') {
-    return failure('RATE_PUBLISHED_TYPED', { published })
-  }
-  if (published === null && doc.origin.source === 'system') {
-    return failure('RATE_PUBLISHED_MISSING', { date: doc.date })
-  }
-  if (published !== null && (!isCalendarDate(published) || published > doc.date)) {
-    return failure('DATE_INVALID', { date: published })
-  }
-  return { ok: true, value: undefined }
-}
-
-/*
- * A setting must carry a value its name holds:
- * - a home currency that is a code the app knows
- */
-function checkSetting(doc: SettingDoc): Outcome<void> {
-  switch (doc.name) {
-    case 'homeCurrency': {
-      if (!isValidCurrency(doc.chosen)) {
-        return failure('UNSUPPORTED_CURRENCY', { currency: doc.chosen })
-      }
-      return { ok: true, value: undefined }
-    }
-  }
 }
 
 export function readDocument(input: unknown): Outcome<LedgerDocument> {
