@@ -1,6 +1,6 @@
 // The add-account pane's rules: the currency a kind starts at, and which field shows a refusal.
 
-import { type AddableKind, classOf } from '@have-fish/core/account-kind'
+import type { AddableKind } from '@have-fish/core/account-kind'
 import { isValidCurrency } from '@have-fish/core/currencies'
 import { parseTyped, splitCode } from '@have-fish/core/money'
 import type { WireFailure } from '../../../shared/commands'
@@ -70,9 +70,6 @@ export const sentOf = (typed: Adding, asked: boolean, home: string | null): Addi
   asked
     ? { ...typed, cost: costSaid(typed.currency, typed.start, typed.cost, home) }
     : { ...typed, start: '', cost: '' }
-
-/** A card or a loan: its starting balance is what I owe. */
-export const owes = (kind: AddableKind): boolean => classOf(kind) === 'liability'
 
 export type AccountField = 'name' | 'currency' | 'start' | 'cost' | 'form'
 
