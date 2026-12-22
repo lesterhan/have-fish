@@ -28,6 +28,8 @@ const M: Mapping = {
   description: 'Description',
   currency: null,
 }
+const OWED_M: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
+const CARD = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,-40.00,Payment'
 const log: Log = { info: () => {}, error: () => {} }
 
 type FileInput = { file: string; bytes: Uint8Array; accountId: string; mapping: Mapping }
@@ -45,6 +47,13 @@ function withCzk() {
   const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
   ok(applyLocal(set.ledger, [czk], NOW))
   return { ...set, czk }
+}
+
+function withVisa() {
+  const set = withCzk()
+  const visa = anAccount({ path: 'liabilities:visa', kind: 'card', currency: 'CZK' })
+  ok(applyLocal(set.ledger, [visa], NOW))
+  return { ...set, visa }
 }
 
 function call(ctx: Context, input: unknown): Wire<ImportWritten> {
@@ -233,6 +242,60 @@ describe('writeImport writes the rows', () => {
 
     expect(accountAt(ledger, 'expenses:unsorted').kind).toBe('category')
     expect(count(ledger, "accounts WHERE path = 'income:unsorted'")).toBe(0)
+  })
+})
+
+describe('writeImport reads a card statement as what it owes', () => {
+  test('writes a card charge out of the card into expenses:unsorted', () => {
+    const { ledger, ctx, visa } = withVisa()
+    writeJuly(ctx, visa.id, { file: 'card.csv', bytes: bytesOf(CARD), mapping: OWED_M })
+
+    const coffee = only(ledger, 'Coffee')
+    const unsorted = accountAt(ledger, 'expenses:unsorted')
+    expect(coffee.postings).toEqual([
+      { accountId: unsorted.id, amount: '12.50', currency: 'CZK' },
+      { accountId: visa.id, amount: '-12.50', currency: 'CZK' },
+    ])
+  })
+
+  test('writes a card payment into the card from income:unsorted', () => {
+    const { ledger, ctx, visa } = withVisa()
+    writeJuly(ctx, visa.id, { file: 'card.csv', bytes: bytesOf(CARD), mapping: OWED_M })
+
+    const payment = only(ledger, 'Payment')
+    const income = accountAt(ledger, 'income:unsorted')
+    expect(payment.postings).toEqual([
+      { accountId: visa.id, amount: '40.00', currency: 'CZK' },
+      { accountId: income.id, amount: '-40.00', currency: 'CZK' },
+    ])
+  })
+
+  test('gives a card charge the same id as the signed row it becomes', () => {
+    const { ctx, visa } = withVisa()
+    writeJuly(ctx, visa.id, { file: 'card.csv', bytes: bytesOf(CARD), mapping: OWED_M })
+    const signed = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee')
+
+    const answer = writeJuly(ctx, visa.id, { file: 'signed.csv', bytes: signed, mapping: M })
+
+    expect(answer).toMatchObject({ written: 0, skipped: 1 })
+  })
+
+  test('writes the same card statement again with the signs the other way and undoes it in one step', () => {
+    const { ledger, ctx, visa } = withVisa()
+    writeJuly(ctx, visa.id, { file: 'card.csv', bytes: bytesOf(CARD), mapping: M })
+    const visaRows = () =>
+      all(ledger).filter((doc) => doc.postings.some((posting) => posting.accountId === visa.id))
+
+    const second = writeJuly(ctx, visa.id, {
+      file: 'card.csv',
+      bytes: bytesOf(CARD),
+      mapping: OWED_M,
+    })
+
+    expect(second).toMatchObject({ written: 2, skipped: 0, other: 0 })
+    expect(visaRows()).toHaveLength(4)
+    ok(undoLast(ctx))
+    expect(visaRows()).toHaveLength(2)
   })
 })
 
@@ -584,6 +647,14 @@ describe('writeImport undo and refusals', () => {
 
     refused(ctx, inputOf(czk.id, { file: 'bad.csv', bytes: bad }), 'STATEMENT_UNREADABLE')
     expect(count(ledger, 'transactions')).toBe(0)
+  })
+
+  test('accepts a liability amount mapping through the command', () => {
+    const { ctx, czk } = withCzk()
+
+    const answer = call(ctx, inputOf(czk.id, { mapping: OWED_M }))
+
+    expect(answer.ok).toBe(true)
   })
 
   test('refuses malformed input through the command', () => {
