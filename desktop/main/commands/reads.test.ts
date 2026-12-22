@@ -1,11 +1,18 @@
-import { DOCUMENT_TYPES, type DocumentTypeName } from '@have-fish/core/documents'
+import {
+  DOCUMENT_TYPES,
+  type DocumentTypeName,
+  type LedgerDocument,
+} from '@have-fish/core/documents'
 import { WALLET } from '@have-fish/core/own-accounts'
 import { describe, expect, test } from 'vitest'
 import { type Changed, type CommandName, type InputOf, inputs } from '../../shared/commands'
 import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
+import { aBalanceCheck } from '../ledger/balance-checks.fixtures'
+import { aBankFormat } from '../ledger/bank-formats.fixtures'
 import { anAccount, aRate, aSpend, NOW, ok, tempLedger, withHome } from '../ledger/fixtures'
+import { anImport } from '../ledger/imports.fixtures'
 import { type Log, runCommand } from './run'
 
 /** An input for each command whose `reads` leaves a kind out, and for no other. */
@@ -19,6 +26,8 @@ const SAMPLES: { [N in CommandName]?: InputOf<N> } = {
   'settings.updates.set': { on: false },
   'home.get': {},
   'clipboard.copy': { text: 'Groceries 12.50' },
+  'file.where': {},
+  'file.backUp': {},
 }
 
 const KINDS = Object.keys(DOCUMENT_TYPES) as DocumentTypeName[]
@@ -54,6 +63,13 @@ const fromCard = (cardId: string) => ({
   to: { category: 'food' },
 })
 
+/** Applies one document as it is, flushes it and says whether it saved. */
+function applyAndFlush(ctx: Context, doc: LedgerDocument): boolean {
+  const saved = ctx.apply([doc], NOW).ok
+  ctx.flush()
+  return saved
+}
+
 /** A new document of each kind, written as a command writes it. Says whether it was saved. */
 const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boolean } = {
   transaction: (ctx, cardId) => runCommand(ctx, 'spend.write', fromCard(cardId), log).ok,
@@ -62,6 +78,9 @@ const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boole
   rate: (ctx) =>
     runCommand(ctx, 'rate.write', { date: '2026-11-05', currency: 'GBP', rate: '1.72' }, log).ok,
   setting: (ctx) => runCommand(ctx, 'home.choose', { currency: 'EUR' }, log).ok,
+  import: (ctx, cardId) => applyAndFlush(ctx, anImport({ accountId: cardId })),
+  bankFormat: (ctx, cardId) => applyAndFlush(ctx, aBankFormat(cardId)),
+  balanceCheck: (ctx, cardId) => applyAndFlush(ctx, aBalanceCheck(cardId)),
 }
 
 describe("a command's reads", () => {

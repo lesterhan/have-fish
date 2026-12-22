@@ -76,6 +76,10 @@ export const spends = {
     badCategory: "That isn't a name a category can have.",
     /** What the From part offers, read out: my accounts, then where money comes in from. */
     fromList: 'Your accounts and income',
+    /** What a source's picker offers, read out. */
+    sourceList: 'Your income',
+    /** In an income row with no source: where it came from. */
+    source: 'income source',
     /** From's last option, for a name none of mine has: money coming in from it, made on save. */
     newIncome: (name: string) => `Create income:${name}`,
     badIncome: "That isn't a name an income source can have.",
@@ -163,4 +167,24 @@ export const spends = {
   },
   /** A transaction shown where I am, from a row that stands for it. */
   peek: { label: 'The transaction', ledger: 'Show in the Ledger' },
+  /** A balance check against a statement: its form, and what a band says of one. */
+  check: {
+    /** The form's label, read out. */
+    label: 'Check a balance against a statement',
+    account: 'Account',
+    day: 'At the end of',
+    today: 'today',
+    amount: 'It held',
+    owes: 'What I owe is below zero: a card owing 30.00 is -30.00.',
+    save: 'Check',
+    cancel: 'Cancel',
+    noAccounts: 'Add an account to check first.',
+    matches: 'matches',
+    ledger: 'ledger says',
+    off: 'off',
+    toastMatches: (name: string, day: string) =>
+      `${name} matches your statement at the end of ${day}.`,
+    toastOff: (name: string, off: string, day: string) =>
+      `${name} is ${off} off your statement at the end of ${day}.`,
+  },
 }

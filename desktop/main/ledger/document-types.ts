@@ -2,9 +2,11 @@
 // undo of it moves. A new type is one entry here, beside its entry in core's `DOCUMENT_TYPES`.
 
 import type {
-  AccountDoc,
+  BalanceCheckDoc,
+  BankFormatDoc,
   DocumentOf,
   DocumentTypeName,
+  ImportDoc,
   LedgerDocument,
   RateDoc,
   SettingDoc,
@@ -13,15 +15,38 @@ import type {
 import type { Failure } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
-import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
+import { eq, getTableName, sql } from 'drizzle-orm'
 import type { Moved } from '../../shared/commands'
 import { excludedRow, perConnection, placeholderRow } from '../db/prepared'
-import { accounts, postings, rates, settings, transactions } from '../db/schema'
+import {
+  accounts,
+  balanceChecks,
+  bankFormats,
+  imports,
+  postings,
+  rates,
+  settings,
+  transactions,
+} from '../db/schema'
+import {
+  accountRefusal,
+  checkAccounts,
+  checkFormatAccount,
+  checkNewChecks,
+  checkPostedAccounts,
+  getAccount,
+} from './account-checks'
 import type { Refusal } from './apply'
+import { balanceCheckId } from './balance-check-id'
 import { rateId } from './rate-id'
 import {
-  accountOf,
   accountRows,
+  balanceCheckOf,
+  balanceCheckRows,
+  bankFormatOf,
+  bankFormatRows,
+  importOf,
+  importRows,
   rateOf,
   rateRows,
   settingOf,
@@ -75,10 +100,15 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(settings))
     .onConflictDoUpdate({ target: settings.id, set: excludedRow(settings) })
     .prepare(),
-  account: orm
-    .select()
-    .from(accounts)
-    .where(eq(accounts.id, sql.placeholder('id')))
+  putImport: orm
+    .insert(imports)
+    .values(placeholderRow(imports))
+    .onConflictDoUpdate({ target: imports.id, set: excludedRow(imports) })
+    .prepare(),
+  putBankFormat: orm
+    .insert(bankFormats)
+    .values(placeholderRow(bankFormats))
+    .onConflictDoUpdate({ target: bankFormats.id, set: excludedRow(bankFormats) })
     .prepare(),
   transaction: orm
     .select()
@@ -95,21 +125,20 @@ const statements = perConnection((orm) => ({
     .from(settings)
     .where(eq(settings.id, sql.placeholder('id')))
     .prepare(),
+  importById: orm
+    .select()
+    .from(imports)
+    .where(eq(imports.id, sql.placeholder('id')))
+    .prepare(),
+  bankFormat: orm
+    .select()
+    .from(bankFormats)
+    .where(eq(bankFormats.id, sql.placeholder('id')))
+    .prepare(),
   postingsOf: orm
     .select()
     .from(postings)
     .where(eq(postings.transactionId, sql.placeholder('transactionId')))
-    .prepare(),
-  transactionsUsing: orm
-    .select({ n: countDistinct(postings.transactionId) })
-    .from(postings)
-    .where(eq(postings.accountId, sql.placeholder('accountId')))
-    .prepare(),
-  currenciesPostedTo: orm
-    .selectDistinct({ currency: postings.currency })
-    .from(postings)
-    .where(eq(postings.accountId, sql.placeholder('accountId')))
-    .orderBy(postings.currency)
     .prepare(),
 }))
 
@@ -146,12 +175,45 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     shows: null,
     table: getTableName(settings),
   },
+  import: {
+    put: (db, v) => statements(db).putImport.run(importRows(v).import),
+    get: getImport,
+    checkEach: () => null,
+    checkBatch: () => null,
+    shows: null,
+    table: getTableName(imports),
+  },
+  bankFormat: {
+    put: (db, v) => statements(db).putBankFormat.run(bankFormatRows(v).bankFormat),
+    get: getBankFormat,
+    checkEach: checkFormatAccount,
+    checkBatch: () => null,
+    shows: null,
+    table: getTableName(bankFormats),
+  },
+  balanceCheck: {
+    put: putBalanceCheck,
+    get: getBalanceCheck,
+    checkEach: checkBalanceCheckWrite,
+    checkBatch: checkNewChecks,
+    shows: null,
+    table: getTableName(balanceChecks),
+  },
 }
 
-function getAccount(db: Database.Database, id: string): Versioned<AccountDoc> | null {
-  const account = statements(db).account.get({ id })
-  return account === undefined ? null : accountOf(account)
-}
+// Built apart, so a file stopped before its migration never prepares these statements.
+const balanceCheckStatements = perConnection((orm) => ({
+  putBalanceCheck: orm
+    .insert(balanceChecks)
+    .values(placeholderRow(balanceChecks))
+    .onConflictDoUpdate({ target: balanceChecks.id, set: excludedRow(balanceChecks) })
+    .prepare(),
+  balanceCheck: orm
+    .select()
+    .from(balanceChecks)
+    .where(eq(balanceChecks.id, sql.placeholder('id')))
+    .prepare(),
+}))
 
 function getRate(db: Database.Database, id: string): Versioned<RateDoc> | null {
   const rate = statements(db).rate.get({ id })
@@ -161,6 +223,25 @@ function getRate(db: Database.Database, id: string): Versioned<RateDoc> | null {
 function getSetting(db: Database.Database, id: string): Versioned<SettingDoc> | null {
   const setting = statements(db).setting.get({ id })
   return setting === undefined ? null : settingOf(setting)
+}
+
+function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
+  const imp = statements(db).importById.get({ id })
+  return imp === undefined ? null : importOf(imp)
+}
+
+function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatDoc> | null {
+  const row = statements(db).bankFormat.get({ id })
+  return row === undefined ? null : bankFormatOf(row)
+}
+
+function putBalanceCheck(db: Database.Database, v: Versioned<BalanceCheckDoc>): void {
+  balanceCheckStatements(db).putBalanceCheck.run(balanceCheckRows(v).balanceCheck)
+}
+
+function getBalanceCheck(db: Database.Database, id: string): Versioned<BalanceCheckDoc> | null {
+  const row = balanceCheckStatements(db).balanceCheck.get({ id })
+  return row === undefined ? null : balanceCheckOf(row)
 }
 
 /** A local rate's id is the one its source, day and pair derive. */
@@ -173,6 +254,17 @@ function checkSettingId(_db: Database.Database, doc: SettingDoc): Failure | null
   return doc.id === settingId(doc.name)
     ? null
     : { code: 'SETTING_ID_MISMATCH', details: { id: doc.id } }
+}
+
+/**
+ * A local check's id is the one its account, day and currency derive, and its account is usable.
+ */
+function checkBalanceCheckWrite(db: Database.Database, doc: BalanceCheckDoc): Failure | null {
+  if (doc.id !== balanceCheckId(doc)) {
+    return { code: 'BALANCE_CHECK_ID_MISMATCH', details: { id: doc.id } }
+  }
+  if (doc.deletedAt !== null) return null
+  return accountRefusal(db, doc.accountId, [doc.currency])
 }
 
 /** Its root row and postings, inside `putDocument`'s transaction. */
@@ -190,65 +282,4 @@ function getTransaction(db: Database.Database, id: string): Versioned<Transactio
   if (transaction === undefined) return null
   // In any order: `transactionOf` sorts them by position.
   return transactionOf(transaction, s.postingsOf.all({ transactionId: id }))
-}
-
-/** A local posting points at an account this file holds, that is live, in a currency it takes. */
-function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
-  for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const account = getAccount(db, accountId)
-    if (account === null) return { code: 'ACCOUNT_NOT_FOUND', details: { accountId } }
-    if (account.doc.deletedAt !== null) return { code: 'ACCOUNT_DELETED', details: { accountId } }
-    const locked = account.doc.currency
-    if (locked === null) continue
-    const other = doc.postings.find((p) => p.accountId === accountId && p.currency !== locked)
-    if (other !== undefined) {
-      return {
-        code: 'ACCOUNT_CURRENCY_LOCKED',
-        details: { accountId, currency: other.currency, locked },
-      }
-    }
-  }
-  return null
-}
-
-/**
- * After the whole batch, so deleting an account with the transactions that used it succeeds, and
- * so does locking one in the batch that moves its other currencies off it.
- */
-function checkAccounts(db: Database.Database, written: WrittenItem<AccountDoc>[]): Refusal | null {
-  for (const { at, doc } of written) {
-    if (doc.deletedAt === null) continue
-    const transactions = countTransactionsUsing(db, doc.id)
-    if (transactions > 0) {
-      return { at, code: 'ACCOUNT_IN_USE', details: { accountId: doc.id, transactions } }
-    }
-  }
-
-  // Only a lock the batch sets, and its last word on each account: a rename keeps the lock.
-  const locks = new Map<string, { at: number; locked: string }>()
-  for (const { at, doc, previous } of written) {
-    if (doc.currency === null) locks.delete(doc.id)
-    else if (doc.currency !== (previous?.currency ?? null)) {
-      locks.set(doc.id, { at, locked: doc.currency })
-    }
-  }
-  for (const [accountId, { at, locked }] of locks) {
-    const currencies = currenciesPostedTo(db, accountId).filter((c) => c !== locked)
-    if (currencies.length > 0) {
-      return { at, code: 'ACCOUNT_HOLDS_OTHER_CURRENCIES', details: { accountId, currencies } }
-    }
-  }
-  return null
-}
-
-/** How many transactions post to this account. A tombstone has no postings, so all are live. */
-export function countTransactionsUsing(db: Database.Database, accountId: string): number {
-  return statements(db).transactionsUsing.get({ accountId })?.n ?? 0
-}
-
-/** The currencies posted to this account, sorted. A tombstone has no postings, so all are live. */
-export function currenciesPostedTo(db: Database.Database, accountId: string): string[] {
-  return statements(db)
-    .currenciesPostedTo.all({ accountId })
-    .map((r) => r.currency)
 }

@@ -322,7 +322,7 @@
 
   <section aria-label="Empty">
     <h2>Empty</h2>
-    <div class="frame"><Empty>{copy.reports.tree.empty}</Empty></div>
+    <div class="frame"><Empty>{copy.reports.week.empty}</Empty></div>
   </section>
 
   <section aria-label="SpendingTree">
@@ -331,7 +331,7 @@
         rows={TREE_ROWS}
         sums={TREE_SUMS}
         currency="CAD"
-        thisWeek
+        period={{ kind: 'week', thisOne: true }}
         selectedKey="category:food"
         onpick={() => {}}
         onselect={() => {}}

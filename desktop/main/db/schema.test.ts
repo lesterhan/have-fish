@@ -1,9 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { formatVersion } from '@have-fish/core/version'
+import { readVersioned } from '@have-fish/core/versioned'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'vitest'
+import { getDocument } from '../ledger/store'
 import { migrate } from './migrate'
 import { MIGRATIONS } from './migrations'
 import { meta } from './schema'
@@ -96,6 +99,7 @@ describe('the ledger tables', () => {
       'originLine INTEGER',
       'originText TEXT',
       'currency TEXT',
+      'originImportId TEXT',
     ])
     expect(indexes('accounts')).toEqual(['accounts_path_key'])
   })
@@ -113,6 +117,8 @@ describe('the ledger tables', () => {
       'originFile TEXT',
       'originLine INTEGER',
       'originText TEXT',
+      'originImportId TEXT',
+      'ruleId TEXT',
     ])
     expect(indexes('transactions')).toEqual(['transactions_date', 'transactions_listed'])
   })
@@ -133,6 +139,7 @@ describe('the ledger tables', () => {
       'originFile TEXT',
       'originLine INTEGER',
       'originText TEXT',
+      'originImportId TEXT',
     ])
     expect(indexes('rates')).toEqual(['rates_date'])
   })
@@ -150,8 +157,79 @@ describe('the ledger tables', () => {
       'originFile TEXT',
       'originLine INTEGER',
       'originText TEXT',
+      'originImportId TEXT',
     ])
     expect(indexes('settings')).toEqual([])
+  })
+
+  test('imports', () => {
+    expect(columns('imports')).toEqual([
+      'id TEXT not null',
+      'file TEXT not null',
+      'hash TEXT not null',
+      'accountId TEXT not null',
+      'formatId TEXT',
+      'fromDate TEXT not null',
+      'toDate TEXT not null',
+      'written INTEGER not null',
+      'skipped INTEGER not null',
+      'state TEXT not null',
+      'deletedAt INTEGER',
+      'version TEXT not null',
+      'originSource TEXT not null',
+      'originCreatedAt INTEGER not null',
+      'originDeviceId TEXT not null',
+      'originFile TEXT',
+      'originLine INTEGER',
+      'originText TEXT',
+      'originImportId TEXT',
+    ])
+    expect(indexes('imports')).toEqual([])
+    expect(foreignKeys('imports')).toEqual([])
+  })
+
+  test('bankFormats', () => {
+    expect(columns('bankFormats')).toEqual([
+      'id TEXT not null',
+      'accountId TEXT not null',
+      'header TEXT not null',
+      'date TEXT not null',
+      'amount TEXT not null',
+      'description TEXT not null',
+      'currency TEXT',
+      'deletedAt INTEGER',
+      'version TEXT not null',
+      'originSource TEXT not null',
+      'originCreatedAt INTEGER not null',
+      'originDeviceId TEXT not null',
+      'originFile TEXT',
+      'originLine INTEGER',
+      'originText TEXT',
+      'originImportId TEXT',
+    ])
+    expect(indexes('bankFormats')).toEqual([])
+    expect(foreignKeys('bankFormats')).toEqual([])
+  })
+
+  test('balanceChecks', () => {
+    expect(columns('balanceChecks')).toEqual([
+      'id TEXT not null',
+      'accountId TEXT not null',
+      'date TEXT not null',
+      'amount TEXT not null',
+      'currency TEXT not null',
+      'deletedAt INTEGER',
+      'version TEXT not null',
+      'originSource TEXT not null',
+      'originCreatedAt INTEGER not null',
+      'originDeviceId TEXT not null',
+      'originFile TEXT',
+      'originLine INTEGER',
+      'originText TEXT',
+      'originImportId TEXT',
+    ])
+    expect(indexes('balanceChecks')).toEqual([])
+    expect(foreignKeys('balanceChecks')).toEqual([])
   })
 
   test('postings, keyed by transaction and position', () => {
@@ -245,7 +323,7 @@ describe('the ledger tables', () => {
     expect(db.prepare('SELECT count(*) FROM accounts').pluck().get()).toBe(2)
   })
 
-  test.each(['accounts', 'transactions', 'rates', 'settings'])(
+  test.each(['accounts', 'transactions', 'rates', 'settings', 'balanceChecks'])(
     '%s refuse a row with no origin',
     (table) => {
       // Every other column is given, so only the origin's can refuse it.
@@ -262,30 +340,171 @@ describe('the ledger tables', () => {
   )
 })
 
+/** An in-memory file stopped before `tag` with `insert`'s rows, then migrated through `tag`. */
+function fileBefore(tag: string, insert: (db: Database.Database) => void): Database.Database {
+  const db = new Database(':memory:')
+  onTestFinished(() => {
+    db.close()
+  })
+  const before = MIGRATIONS.filter((m) => m.tag < tag)
+  migrate(db, before, NOW, join(tmpdir(), 'havefish-never-written'))
+  insert(db)
+  const backups = mkdtempSync(join(tmpdir(), 'havefish-migrated-'))
+  onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
+  const through = MIGRATIONS.filter((m) => m.tag <= tag)
+  expect(migrate(db, through, NOW, backups)).toEqual({ ok: true, value: [tag] })
+  return db
+}
+
+describe('0010_imports', () => {
+  const MANUAL_ID = '00000000-0000-4000-8000-000000000001'
+  const IMPORTED_ID = '00000000-0000-4000-8000-000000000002'
+  const NIL = '00000000-0000-0000-0000-000000000000'
+  const VERSION = { wallMs: NOW, counter: 0, deviceId: '0123456789abcdef' }
+  const MANUAL_DOC = {
+    type: 'transaction',
+    id: MANUAL_ID,
+    date: '2026-10-29',
+    description: 'Groceries',
+    postings: [
+      { accountId: '00000000-0000-4000-8000-0000000000a1', amount: '-12.50', currency: 'CAD' },
+      { accountId: '00000000-0000-4000-8000-0000000000a2', amount: '12.50', currency: 'CAD' },
+    ],
+    deletedAt: null,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const IMPORTED_DOC = {
+    ...MANUAL_DOC,
+    id: IMPORTED_ID,
+    origin: {
+      source: 'import',
+      createdAt: 0,
+      deviceId: '0123456789abcdef',
+      file: 'td-oct.csv',
+      line: 15,
+      text: 'GROCER',
+    },
+  } as const
+  const manualBody = JSON.stringify({ doc: MANUAL_DOC, version: VERSION })
+  const importedBody = JSON.stringify({ doc: IMPORTED_DOC, version: VERSION })
+
+  function insert(db: Database.Database) {
+    db.exec(`
+      INSERT INTO transactions (id, date, description, deletedAt, version, originSource,
+        originCreatedAt, originDeviceId, originFile, originLine, originText) VALUES
+        ('${MANUAL_ID}', '2026-10-29', 'Groceries', NULL, 'v', 'manual', 0,
+          '0123456789abcdef', NULL, NULL, NULL),
+        ('${IMPORTED_ID}', '2026-10-29', 'Groceries', NULL, 'v', 'import', 0,
+          '0123456789abcdef', 'td-oct.csv', 15, 'GROCER');
+    `)
+    const insertOutbox = db.prepare(
+      'INSERT INTO outbox (rowId, docType, docId, version, body) VALUES (?, ?, ?, ?, ?)',
+    )
+    insertOutbox.run('row-manual', 'transaction', MANUAL_ID, 'v', manualBody)
+    insertOutbox.run('row-imported', 'transaction', IMPORTED_ID, 'v', importedBody)
+  }
+
+  test('gives an imported row the nil UUID, and a manual row null', () => {
+    const db = fileBefore('0010_imports', insert)
+    expect(db.prepare('SELECT id, originImportId FROM transactions ORDER BY id').all()).toEqual([
+      { id: MANUAL_ID, originImportId: null },
+      { id: IMPORTED_ID, originImportId: NIL },
+    ])
+  })
+
+  test('gives an imported transaction body still queued the nil UUID', () => {
+    const db = fileBefore('0010_imports', insert)
+    const body = db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(IMPORTED_ID)
+    expect(JSON.parse(body as string).doc).toEqual({
+      ...IMPORTED_DOC,
+      origin: { ...IMPORTED_DOC.origin, importId: NIL },
+    })
+  })
+
+  test('leaves a manual transaction body as it was, byte for byte', () => {
+    const db = fileBefore('0010_imports', insert)
+    expect(db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(MANUAL_ID)).toBe(
+      manualBody,
+    )
+  })
+})
+
+describe('0012_rule-id', () => {
+  const SPEND_ID = '00000000-0000-4000-8000-000000000001'
+  const ACCOUNT_ID = '00000000-0000-4000-8000-000000000002'
+  const VERSION = { wallMs: NOW, counter: 0, deviceId: '0123456789abcdef' }
+  const SPEND_DOC = {
+    type: 'transaction',
+    id: SPEND_ID,
+    date: '2026-10-29',
+    description: 'Groceries',
+    postings: [],
+    deletedAt: 1700,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const ACCOUNT_DOC = {
+    type: 'account',
+    id: ACCOUNT_ID,
+    path: 'assets:cash',
+    kind: 'cash',
+    currency: null,
+    deletedAt: null,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const spendBody = JSON.stringify({ doc: SPEND_DOC, version: VERSION })
+  const accountBody = JSON.stringify({ doc: ACCOUNT_DOC, version: VERSION })
+
+  function insert(db: Database.Database) {
+    db.exec(`
+      INSERT INTO transactions (id, date, description, deletedAt, version, originSource,
+        originCreatedAt, originDeviceId) VALUES
+        ('${SPEND_ID}', '2026-10-29', 'Groceries', 1700, '${formatVersion(VERSION)}', 'manual', 0,
+          '0123456789abcdef');
+    `)
+    const insertOutbox = db.prepare(
+      'INSERT INTO outbox (rowId, docType, docId, version, body) VALUES (?, ?, ?, ?, ?)',
+    )
+    insertOutbox.run('row-spend', 'transaction', SPEND_ID, 'v', spendBody)
+    insertOutbox.run('row-account', 'account', ACCOUNT_ID, 'v', accountBody)
+  }
+
+  test('reads the transactions a file held as marked by no rule', () => {
+    const db = fileBefore('0012_rule-id', insert)
+    expect(getDocument(db, 'transaction', SPEND_ID)?.doc.ruleId).toBeNull()
+  })
+
+  test('gives each transaction body still queued a rule mark of null', () => {
+    const db = fileBefore('0012_rule-id', insert)
+    const body = db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(SPEND_ID)
+    expect(readVersioned(JSON.parse(body as string))).toEqual({
+      ok: true,
+      value: { doc: { ...SPEND_DOC, ruleId: null }, version: VERSION },
+    })
+  })
+
+  test('leaves the body of any other type as it was', () => {
+    const db = fileBefore('0012_rule-id', insert)
+    expect(db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(ACCOUNT_ID)).toBe(
+      accountBody,
+    )
+  })
+})
+
 describe('0002_origin', () => {
   const TXN = '00000000-0000-4000-8000-000000000001'
   const ACCOUNT = '00000000-0000-4000-8000-000000000002'
-  const before = MIGRATIONS.filter((m) => m.tag < '0002_origin')
 
   test('keeps the rows of a file from before origins, postings included', () => {
-    const old = new Database(':memory:')
-    onTestFinished(() => {
-      old.close()
+    const old = fileBefore('0002_origin', (db) => {
+      db.exec(`
+        INSERT INTO accounts (id, path, pathKey, kind, version)
+          VALUES ('${ACCOUNT}', 'assets:cash', 'assets:cash', 'cash', 'v1');
+        INSERT INTO transactions (id, date, description, version)
+          VALUES ('${TXN}', '2026-10-29', 'Groceries', 'v2');
+        INSERT INTO postings (transactionId, position, accountId, amountCents, currency)
+          VALUES ('${TXN}', 0, '${ACCOUNT}', -1250, 'CAD');
+      `)
     })
-    migrate(old, before, NOW, join(tmpdir(), 'havefish-never-written'))
-    old.exec(`
-      INSERT INTO accounts (id, path, pathKey, kind, version)
-        VALUES ('${ACCOUNT}', 'assets:cash', 'assets:cash', 'cash', 'v1');
-      INSERT INTO transactions (id, date, description, version)
-        VALUES ('${TXN}', '2026-10-29', 'Groceries', 'v2');
-      INSERT INTO postings (transactionId, position, accountId, amountCents, currency)
-        VALUES ('${TXN}', 0, '${ACCOUNT}', -1250, 'CAD');
-    `)
-
-    const backups = mkdtempSync(join(tmpdir(), 'havefish-origin-'))
-    onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
-    const through = MIGRATIONS.filter((m) => m.tag <= '0002_origin')
-    expect(migrate(old, through, NOW, backups)).toEqual({ ok: true, value: ['0002_origin'] })
 
     const placeholder = {
       originSource: 'manual',
@@ -329,27 +548,16 @@ describe('0005_balances-index', () => {
   const ACCOUNT = '00000000-0000-4000-8000-000000000002'
 
   test('keeps every posting of a file from before it, and swaps the index', () => {
-    const old = new Database(':memory:')
-    onTestFinished(() => {
-      old.close()
-    })
-    const before = MIGRATIONS.filter((m) => m.tag < '0005_balances-index')
-    migrate(old, before, NOW, join(tmpdir(), 'havefish-never-written'))
-    old.exec(`
-      INSERT INTO transactions (id, date, description, version, originSource, originCreatedAt,
-          originDeviceId)
-        VALUES ('${TXN}', '2026-10-29', 'Groceries', 'v2', 'manual', 0, '0000000000000000');
-      INSERT INTO postings (transactionId, position, accountId, amountCents, currency)
-        VALUES ('${TXN}', 0, '${ACCOUNT}', -1250, 'CAD'), ('${TXN}', 1, 'food', 1250, 'CAD');
-    `)
-    const postings = old.prepare('SELECT * FROM postings ORDER BY position').all()
-
-    const backups = mkdtempSync(join(tmpdir(), 'havefish-index-'))
-    onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
-    const through = MIGRATIONS.filter((m) => m.tag <= '0005_balances-index')
-    expect(migrate(old, through, NOW, backups)).toEqual({
-      ok: true,
-      value: ['0005_balances-index'],
+    let postings: unknown
+    const old = fileBefore('0005_balances-index', (db) => {
+      db.exec(`
+        INSERT INTO transactions (id, date, description, version, originSource, originCreatedAt,
+            originDeviceId)
+          VALUES ('${TXN}', '2026-10-29', 'Groceries', 'v2', 'manual', 0, '0000000000000000');
+        INSERT INTO postings (transactionId, position, accountId, amountCents, currency)
+          VALUES ('${TXN}', 0, '${ACCOUNT}', -1250, 'CAD'), ('${TXN}', 1, 'food', 1250, 'CAD');
+      `)
+      postings = db.prepare('SELECT * FROM postings ORDER BY position').all()
     })
 
     expect(old.prepare('SELECT * FROM postings ORDER BY position').all()).toEqual(postings)
@@ -364,33 +572,18 @@ describe('0005_balances-index', () => {
 
 describe('0006_listed-index', () => {
   test('keeps every transaction of a file from before it, and adds the index', () => {
-    const old = new Database(':memory:')
-    onTestFinished(() => {
-      old.close()
-    })
-    migrate(
-      old,
-      MIGRATIONS.filter((m) => m.tag < '0006_listed-index'),
-      NOW,
-      join(tmpdir(), 'havefish-never-written'),
-    )
-    old.exec(`
-      INSERT INTO transactions (id, date, description, version, originSource, originCreatedAt,
-          originDeviceId, deletedAt)
-        VALUES
-          ('00000000-0000-4000-8000-000000000001', '2026-10-29', 'Groceries', 'v2', 'manual', 0,
-            '0000000000000000', NULL),
-          ('00000000-0000-4000-8000-000000000002', '2026-10-28', 'Gone', 'v3', 'manual', 0,
-            '0000000000000000', 5);
-    `)
-    const rows = old.prepare('SELECT * FROM transactions ORDER BY id').all()
-
-    const backups = mkdtempSync(join(tmpdir(), 'havefish-index-'))
-    onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
-    const through = MIGRATIONS.filter((m) => m.tag <= '0006_listed-index')
-    expect(migrate(old, through, NOW, backups)).toEqual({
-      ok: true,
-      value: ['0006_listed-index'],
+    let rows: unknown
+    const old = fileBefore('0006_listed-index', (db) => {
+      db.exec(`
+        INSERT INTO transactions (id, date, description, version, originSource, originCreatedAt,
+            originDeviceId, deletedAt)
+          VALUES
+            ('00000000-0000-4000-8000-000000000001', '2026-10-29', 'Groceries', 'v2', 'manual', 0,
+              '0000000000000000', NULL),
+            ('00000000-0000-4000-8000-000000000002', '2026-10-28', 'Gone', 'v3', 'manual', 0,
+              '0000000000000000', 5);
+      `)
+      rows = db.prepare('SELECT * FROM transactions ORDER BY id').all()
     })
 
     expect(old.prepare('SELECT * FROM transactions ORDER BY id').all()).toEqual(rows)
@@ -407,27 +600,16 @@ describe('0007_account-transaction-index', () => {
   const ACCOUNT = '00000000-0000-4000-8000-000000000002'
 
   test('keeps every posting of a file from before it, and adds the index', () => {
-    const old = new Database(':memory:')
-    onTestFinished(() => {
-      old.close()
-    })
-    const before = MIGRATIONS.filter((m) => m.tag < '0007_account-transaction-index')
-    migrate(old, before, NOW, join(tmpdir(), 'havefish-never-written'))
-    old.exec(`
-      INSERT INTO transactions (id, date, description, version, originSource, originCreatedAt,
-          originDeviceId)
-        VALUES ('${TXN}', '2026-10-29', 'Groceries', 'v2', 'manual', 0, '0000000000000000');
-      INSERT INTO postings (transactionId, position, accountId, amountCents, currency)
-        VALUES ('${TXN}', 0, '${ACCOUNT}', -1250, 'CAD'), ('${TXN}', 1, 'food', 1250, 'CAD');
-    `)
-    const postings = old.prepare('SELECT * FROM postings ORDER BY position').all()
-
-    const backups = mkdtempSync(join(tmpdir(), 'havefish-index-'))
-    onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
-    const through = MIGRATIONS.filter((m) => m.tag <= '0007_account-transaction-index')
-    expect(migrate(old, through, NOW, backups)).toEqual({
-      ok: true,
-      value: ['0007_account-transaction-index'],
+    let postings: unknown
+    const old = fileBefore('0007_account-transaction-index', (db) => {
+      db.exec(`
+        INSERT INTO transactions (id, date, description, version, originSource, originCreatedAt,
+            originDeviceId)
+          VALUES ('${TXN}', '2026-10-29', 'Groceries', 'v2', 'manual', 0, '0000000000000000');
+        INSERT INTO postings (transactionId, position, accountId, amountCents, currency)
+          VALUES ('${TXN}', 0, '${ACCOUNT}', -1250, 'CAD'), ('${TXN}', 1, 'food', 1250, 'CAD');
+      `)
+      postings = db.prepare('SELECT * FROM postings ORDER BY position').all()
     })
 
     expect(old.prepare('SELECT * FROM postings ORDER BY position').all()).toEqual(postings)

@@ -1,5 +1,6 @@
-// Settings in the built app, its two switches and version line: driven through the Places nav,
-// the keys through xdotool as the menu's are, and settings.json under a throwaway home.
+// Settings in the built app, its two switches, the ledger file and version line: driven through
+// the Places nav, the keys through xdotool as the menu's are, and settings.json under a throwaway
+// home.
 
 import { cpSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -41,13 +42,13 @@ async function switchedOn(): Promise<string> {
 }
 
 describe('Settings, this computer’s own', () => {
-  test('the Places nav has Settings as its fourth place', async () => {
+  test('the Places nav has Settings as its last place', async () => {
     const { page } = await launch(aHome())
     const named = page.getByRole('button', { name: copy.settings.title, exact: true })
 
     await expect.poll(() => named.count()).toBe(1)
     await expect
-      .poll(() => page.locator(`${NAV} button[aria-keyshortcuts]`).nth(3).and(named).count())
+      .poll(() => page.locator(`${NAV} button[aria-keyshortcuts]`).last().and(named).count())
       .toBe(1)
   })
 
@@ -56,7 +57,7 @@ describe('Settings, this computer’s own', () => {
 
     await expect
       .poll(() =>
-        page.locator(`${NAV} button[aria-keyshortcuts]`).nth(3).locator('kbd').allInnerTexts(),
+        page.locator(`${NAV} button[aria-keyshortcuts]`).last().locator('kbd').allInnerTexts(),
       )
       .toEqual(['Ctrl', ','])
   })
@@ -139,6 +140,25 @@ describe('Settings, this computer’s own', () => {
 
     await expect.poll(() => updatesSwitch(page).isEnabled()).toBe(true)
     await expect.poll(() => updatesSwitch(page).isChecked()).toBe(false)
+  })
+
+  test('shows the ledger file’s whole path', async () => {
+    const home = aHome()
+    const { page } = await launch(home)
+    await goTo(page, 'Settings')
+
+    const file = page.locator('#settings-file')
+    await expect.poll(() => file.isVisible()).toBe(true)
+    await expect.poll(() => file.innerText()).toBe(join(ledgerDirIn(home), 'ledger.sqlite'))
+  })
+
+  test('offers Back up… for the ledger file', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Settings')
+
+    await expect
+      .poll(() => page.getByRole('button', { name: copy.settings.backUp }).isVisible())
+      .toBe(true)
   })
 
   test('says which version this is', async () => {

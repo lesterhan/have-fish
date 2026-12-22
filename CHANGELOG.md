@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- See where my ledger file is, and back up a copy of it where I choose.
+- See what I spent in a month by category, against the month before, a month at a time.
+- See a bank statement's rows before I import it.
+- Import a bank statement's rows into an account, skipping any I already have.
+- Say where money that came in is from.
+- Import a card's statement as what I owe, and dates written like 28 Nov 2024.
+- Check an account's balance against my statement, and see on the day's band whether my ledger agrees.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added

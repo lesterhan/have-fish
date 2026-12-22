@@ -169,6 +169,7 @@ export class Book {
       date,
       description,
       postings,
+      ruleId: null,
       deletedAt: null,
       origin: meta.origin ?? {
         source: 'manual',

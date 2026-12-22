@@ -16,6 +16,8 @@ export interface FailureDetails {
   LEDGER_MISSING: { path: string }
   ACCOUNT_NOT_FOUND: { accountId: string }
   ACCOUNT_DELETED: { accountId: string }
+  /** A statement account that holds any currency, so its rows would have none. */
+  ACCOUNT_NOT_LOCKED: { accountId: string }
   /** `transactions`: how many live transactions post to it. */
   ACCOUNT_IN_USE: { accountId: string; transactions: number }
   /** A local posting in another currency than the one its account is locked to. */
@@ -54,6 +56,8 @@ export interface FailureDetails {
   RATES_NOT_FETCHED: undefined
   /** A fetch of published rates whose answer couldn't be read. */
   RATES_UNREADABLE: undefined
+  /** A backup that couldn't be written where I chose, or would have replaced the ledger itself. */
+  BACKUP_NOT_WRITTEN: undefined
   /** A rate written or fetched while the ledger has no home currency to hold it against. */
   HOME_NOT_CHOSEN: undefined
   /** A command's input doesn't fit its schema: Zod's first issue, as `DOCUMENT_MALFORMED`. */
@@ -82,6 +86,18 @@ export interface FailureDetails {
   TRANSFER_TO_ITSELF: { accountId: string }
   /** Money from an income source going anywhere but an account of mine. */
   INCOME_NOT_TO_ACCOUNT: { accountId: string }
+  /** A bank format's header names one column twice. */
+  BANK_FORMAT_HEADER_REPEATED: { name: string }
+  /** A bank format maps a column its header doesn't name. */
+  BANK_FORMAT_COLUMN_MISSING: { column: string }
+  /** A bank format maps one column to two roles. */
+  BANK_FORMAT_COLUMN_REPEATED: { column: string }
+  /** A balance check written here whose id isn't the one its account, day and currency derive. */
+  BALANCE_CHECK_ID_MISMATCH: { id: string }
+  /** A new check on an account with accounts under it and no postings of its own. */
+  BALANCE_CHECK_PARENT_EMPTY: { accountId: string }
+  /** A statement file that can't be read, or a mapped column its header lacks. */
+  STATEMENT_UNREADABLE: { file: string }
 }
 
 export type FailureCode = keyof FailureDetails

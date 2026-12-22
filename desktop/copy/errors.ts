@@ -43,6 +43,8 @@ const codes: { [C in FailureCode]: string } = {
   ACCOUNT_NOT_FOUND: "That account isn't in your ledger any more.",
   PATH_INVALID: "That isn't a name an account can have.",
   PATH_ROOT_MISMATCH: "That account's name doesn't fit its kind.",
+  BALANCE_CHECK_PARENT_EMPTY:
+    'That account holds nothing of its own, only the accounts under it. Check one of those.',
 
   // Undo and redo.
   CHANGED_SINCE: "That's been changed since, so it can't be undone.",
@@ -58,7 +60,16 @@ const codes: { [C in FailureCode]: string } = {
     'Something went wrong when fetching the rate. Try again later, or enter one instead.',
   RATES_UNREADABLE: 'Something went wrong when reading the rate. Enter one instead.',
 
+  // A backup.
+  BACKUP_NOT_WRITTEN:
+    "The backup wasn't saved. Choose a folder with room that you can save to, other than the ledger's own file.",
+
   // Only a bug reaches these.
+  ACCOUNT_NOT_LOCKED: TRY_AGAIN,
+  BALANCE_CHECK_ID_MISMATCH: TRY_AGAIN,
+  BANK_FORMAT_COLUMN_MISSING: TRY_AGAIN,
+  BANK_FORMAT_COLUMN_REPEATED: TRY_AGAIN,
+  BANK_FORMAT_HEADER_REPEATED: TRY_AGAIN,
   COMMAND_UNKNOWN: TRY_AGAIN,
   HOME_NOT_CHOSEN: TRY_AGAIN,
   INPUT_MALFORMED: TRY_AGAIN,
@@ -69,6 +80,7 @@ const codes: { [C in FailureCode]: string } = {
   RATE_PUBLISHED_TYPED: TRY_AGAIN,
   SETTING_ID_MISMATCH: TRY_AGAIN,
   START_NOT_COSTABLE: TRY_AGAIN,
+  STATEMENT_UNREADABLE: TRY_AGAIN,
   TOMBSTONE_HAS_POSTINGS: TRY_AGAIN,
   UNEXPECTED: 'Something went wrong. Try again.',
   VERSION_MALFORMED: TRY_AGAIN,

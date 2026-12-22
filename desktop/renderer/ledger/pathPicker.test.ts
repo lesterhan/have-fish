@@ -53,6 +53,10 @@ describe('what a picker offers', () => {
     // What an empty To means is never a path to pick.
     expect(offered(PATHS, 'to').map((p) => p.path)).not.toContain('expenses:unsorted')
   })
+
+  test('Source: income sources only, never an account of mine or a category', () => {
+    expect(offered(PATHS, 'source').map((p) => p.path)).toEqual(['income:salary'])
+  })
 })
 
 describe('the levels', () => {
@@ -144,6 +148,11 @@ describe('the trail', () => {
     expect(levelOfTyped(null, 'food:co', 'to')).toBe('expenses:food')
     expect(levelOfTyped('expenses:food', 'co', 'to')).toBe('expenses:food')
     expect(levelOfTyped(null, 'assets:cibc:visa', 'from')).toBe('assets:cibc')
+    expect(levelOfTyped(null, 'cibc:vi', 'from')).toBe('assets:cibc')
+  })
+
+  test('a typed path with no level under a source reaches income', () => {
+    expect(levelOfTyped(null, 'work:bo', 'source')).toBe('income:work')
   })
 })
 
@@ -165,6 +174,10 @@ describe('a name not used yet', () => {
       path: 'income:salary',
       name: 'salary',
     })
+  })
+
+  test('A source makes an income source', () => {
+    expect(createPath('source', null, 'gifts')).toEqual({ path: 'income:gifts', name: 'gifts' })
   })
 
   test('nothing typed creates nothing', () => {

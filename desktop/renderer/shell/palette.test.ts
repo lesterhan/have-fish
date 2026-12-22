@@ -10,6 +10,7 @@ describe('the palette’s actions', () => {
     expect(words(items)).toEqual([
       'actions: New spend',
       'actions: Add account',
+      'actions: Check a balance',
       'actions: Undo write Coffee',
       'actions: Redo',
       'actions: Remove spend',
@@ -20,6 +21,7 @@ describe('the palette’s actions', () => {
       'goTo: Ledger',
       'goTo: Accounts',
       'goTo: Reports',
+      'goTo: Import',
       'goTo: Settings',
       'settings: Compact',
       'settings: Regular',
@@ -37,6 +39,15 @@ describe('the palette’s actions', () => {
     for (const id of ['cut', 'copy', 'paste', 'selectAll', 'zoomIn', 'quit']) {
       expect(ids).not.toContain(id)
     }
+  })
+
+  test('Check a balance is an action with no shortcut', () => {
+    expect(items.find((i) => i.id === 'checkBalance')).toEqual({
+      id: 'checkBalance',
+      label: 'Check a balance',
+      heading: 'actions',
+      keyed: false,
+    })
   })
 
   test('an action with a shortcut carries it; a choice made only from the menu has none', () => {

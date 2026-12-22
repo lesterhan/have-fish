@@ -20,7 +20,15 @@ export type Traits = {
 }
 
 /** Every type of document: core's `DOCUMENT_TYPES` is a value, so this can't import it. */
-export const ALL_TYPES: readonly DocumentTypeName[] = ['transaction', 'account', 'rate', 'setting']
+export const ALL_TYPES: readonly DocumentTypeName[] = [
+  'transaction',
+  'account',
+  'rate',
+  'setting',
+  'import',
+  'bankFormat',
+  'balanceCheck',
+]
 
 export type TraitsTable = { [N in CommandName]: Traits }
 
@@ -34,6 +42,7 @@ const TRAITS = {
   'transaction.position': { writes: false, reads: ALL_TYPES },
   'transaction.days': { writes: false, reads: ALL_TYPES },
   'transaction.get': { writes: false, reads: ALL_TYPES },
+  'balanceCheck.write': { writes: true, reads: ALL_TYPES },
 
   'account.add': { writes: true, reads: ALL_TYPES },
   'account.start': { writes: true, reads: ALL_TYPES },
@@ -76,6 +85,13 @@ const TRAITS = {
   'settings.updates.set': { writes: false, reads: [] },
 
   'clipboard.copy': { writes: false, reads: [] },
+
+  // The ledger's file: a copy of it is never a write to it.
+  'file.where': { writes: false, reads: [] },
+  'file.backUp': { writes: false, reads: [] },
+
+  // A statement's rows, its import and the unsorted accounts they need.
+  'import.write': { writes: true, reads: ALL_TYPES },
 } satisfies TraitsTable
 
 /** Every command's traits, as main and the window read them at run time. */

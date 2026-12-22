@@ -191,6 +191,14 @@ export function writeNotes(where: Where, seeded: Seeded, guide: string, tags: st
   writeFileSync(join(where.root, 'tags.json'), tags)
 }
 
+/** Writes a profile's files under `<root>/statements/`, replacing anything already there. */
+export function writeStatements(where: Where, files: readonly { name: string; text: string }[]) {
+  const dir = join(where.root, 'statements')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  for (const file of files) writeFileSync(join(dir, file.name), file.text)
+}
+
 const NOTES = ['seed.json', 'GUIDE.md', 'tags.json']
 const snapDir = (where: Where, name: string) => join(where.root, 'snaps', name)
 

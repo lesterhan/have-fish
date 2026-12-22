@@ -71,6 +71,7 @@ export function setup() {
         { accountId: via.id, amount: `-${got}`, currency: to.currency },
         { accountId: to.id, amount: got, currency: to.currency },
       ],
+      ruleId: null,
       deletedAt: null,
       origin: MANUAL,
     }

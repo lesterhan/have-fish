@@ -15,10 +15,10 @@ export const HELD: Record<string, Size> = {
   'parts/Chip.svelte': { lines: 40, props: 11, states: 0 },
   'parts/Listbox.svelte': { lines: 269, props: 28, states: 5 },
   'parts/Row.svelte': { lines: 58, props: 17, states: 0 },
-  'places/accounts/AccountPane.svelte': { lines: 148, props: 10, states: 10 },
+  'places/accounts/AccountPane.svelte': { lines: 147, props: 10, states: 10 },
   'places/accounts/AccountsTab.svelte': { lines: 166, props: 4, states: 5 },
-  'places/reports/Reports.svelte': { lines: 187, props: 4, states: 7 },
-  'places/spends/Spends.svelte': { lines: 269, props: 4, states: 9 },
+  'places/reports/Reports.svelte': { lines: 182, props: 4, states: 7 },
+  'places/spends/Spends.svelte': { lines: 265, props: 4, states: 8 },
   'shell/App.svelte': { lines: 213, props: 0, states: 2 },
 }
 

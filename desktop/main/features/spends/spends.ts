@@ -6,7 +6,7 @@ import { pathFor } from '@have-fish/core/account-path'
 import { calendarDateAt, isCalendarDate } from '@have-fish/core/calendar-date'
 import { fitsCurrency, isValidCurrency } from '@have-fish/core/currencies'
 import type { AccountDoc, PostingDoc, TransactionDoc } from '@have-fish/core/documents'
-import { format, parseTyped, splitCode, cents as toCents } from '@have-fish/core/money'
+import { format, cents as toCents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, INCOME, UNSORTED, WALLET } from '@have-fish/core/own-accounts'
 import { amountOf, legsOf, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
@@ -17,6 +17,7 @@ import type { Context } from '../../context'
 import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, type Change, record } from '../../undo/steps'
+import { arrivedOf, chargedOf, spendAmount, waits } from './amounts'
 
 /**
  * A spend from the account that paid to its category, a transfer to another account of mine, or
@@ -114,6 +115,7 @@ export function writeSpend(ctx: Context, input: InputOf<'spend.write'>): Outcome
     date,
     description: input.description.trim(),
     postings: postingsOf(legs),
+    ruleId: null,
     deletedAt: null,
     origin: { source: 'manual', ...made },
   }
@@ -171,6 +173,7 @@ function payer(db: Database.Database, id: string): Outcome<AccountDoc> {
  * The positive leg gets the amount and the other its negative; the id, account paying and origin
  * stay. A converted spend keeps its charge unless given a new one, and is a plain spend again in
  * the currency its account paid in.
+ * Income given `from` comes from that source instead, found by its name or made in the batch.
  */
 export function editSpend(ctx: Context, input: InputOf<'spend.edit'>): Outcome<{ id: string }> {
   const { edited, changes } = edit(ctx, input)
@@ -237,20 +240,26 @@ function edit(
   }
 
   const now = ctx.now()
+  const made = { createdAt: now, deviceId: ctx.ledger.meta.deviceId }
   // Only a spend, transfer or income can go elsewhere: a start's and an other's accounts stay.
   const ends = 'to' in shape ? shape : null
   if (ends?.shape === 'income' && input.to !== undefined && 'category' in input.to) {
     return refused(failure('INCOME_NOT_TO_ACCOUNT', { accountId: ends.from.accountId }))
   }
+  // Only income's source can change: a spend's or a transfer's comes out of an account of mine.
+  if (input.from !== undefined && shape.shape !== 'income') {
+    return refused(failure('TRANSACTION_NOT_SIMPLE', { id }))
+  }
   const into = ends?.to.accountId
   const moved =
     ends !== null && input.to !== undefined
-      ? destination(db, input.to, ends.from.accountId, {
-          createdAt: now,
-          deviceId: ctx.ledger.meta.deviceId,
-        })
+      ? destination(db, input.to, ends.from.accountId, made)
       : { ok: true as const, value: { id: into, made: [] } }
   if (!moved.ok) return refused(moved)
+  const source =
+    input.from !== undefined
+      ? namedFor(db, INCOME, input.from.income, made)
+      : { id: ends?.from.accountId, made: [] as AccountDoc[] }
 
   const description = input.description.trim()
   const date = input.date ?? doc.date
@@ -260,6 +269,7 @@ function edit(
     cents === simple.cents &&
     description === doc.description &&
     moved.value.id === into &&
+    source.id === ends?.from.accountId &&
     date === doc.date &&
     (fx === null || chargeCents === -fx.from.cents)
   ) {
@@ -274,7 +284,7 @@ function edit(
       const positive = toCents(p.amount) > 0
       return {
         ...p,
-        accountId: positive && moved.value.id !== undefined ? moved.value.id : p.accountId,
+        accountId: positive ? (moved.value.id ?? p.accountId) : (source.id ?? p.accountId),
         amount: format(positive ? cents : -cents),
         currency,
       }
@@ -297,8 +307,14 @@ function edit(
       legsOf({ from: { accountId: fx.from.accountId, cents: -cents, currency }, to }),
     )
   }
-  const edited: TransactionDoc = { ...doc, date, description, postings }
-  const { applied, changes } = applyKeeping(ctx, [...moved.value.made, edited], now, [edited])
+  const ruleId = moved.value.id === into && source.id === ends?.from.accountId ? doc.ruleId : null
+  const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
+  const { applied, changes } = applyKeeping(
+    ctx,
+    [...moved.value.made, ...source.made, edited],
+    now,
+    [edited],
+  )
   return { edited: idOf(applied, id), changes }
 }
 
@@ -359,49 +375,4 @@ export function removeSpend(ctx: Context, input: InputOf<'spend.remove'>): Outco
   const { applied, changes } = applyKeeping(ctx, [tombstone], now, [tombstone])
   record(ctx, { action: 'remove', description: doc.description }, changes)
   return idOf(applied, id)
-}
-
-/** What the account paying was charged, as typed, in cents of the one currency it holds. */
-function chargedOf(typed: string | undefined, currency: string): Outcome<number> {
-  if (typed === undefined) return failure('CHARGED_INVALID', { charged: '' })
-  const cents = spendAmount(typed)
-  if (!cents.ok || !fitsCurrency(cents.value, currency)) {
-    return failure('CHARGED_INVALID', { charged: typed })
-  }
-  return cents
-}
-
-/** A charge left empty: the spend waits for the one the bank posts. */
-const waits = (typed: string | undefined) => typed === undefined || typed.trim() === ''
-
-/** What arrived, as typed: in its code, else its account's lock, and never the one sent. */
-function arrivedOf(
-  typed: string | undefined,
-  keptTo: string | null,
-  sent: string,
-): Outcome<{ cents: number; currency: string }> {
-  if (typed === undefined) return failure('ARRIVED_INVALID', { arrived: '' })
-  const { amount, currency: code } = splitCode(typed)
-  const currency = code ?? keptTo
-  if (
-    currency === null ||
-    !isValidCurrency(currency) ||
-    currency === sent ||
-    (keptTo !== null && currency !== keptTo)
-  ) {
-    return failure('ARRIVED_INVALID', { arrived: typed })
-  }
-  const cents = spendAmount(amount)
-  if (!cents.ok || !fitsCurrency(cents.value, currency)) {
-    return failure('ARRIVED_INVALID', { arrived: typed })
-  }
-  return { ok: true, value: { cents: cents.value, currency } }
-}
-
-/** A spend's amount as typed, in cents: a number, and more than zero. */
-function spendAmount(typed: string): Outcome<number> {
-  const cents = parseTyped(typed)
-  if (cents === null) return failure('AMOUNT_INVALID', { amount: typed })
-  if (cents <= 0) return failure('AMOUNT_NOT_POSITIVE', { amount: typed })
-  return { ok: true, value: cents }
 }

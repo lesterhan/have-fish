@@ -73,7 +73,11 @@ function aFixture(): Fixture {
     currency: 'CAD',
     rows,
     days,
-    nets: days.map(({ date }) => ({ date, net: [{ amount: '-25.00', currency: 'CAD' }] })),
+    nets: days.map(({ date }) => ({
+      date,
+      net: [{ amount: '-25.00', currency: 'CAD' }],
+      checks: [],
+    })),
     accounts,
     paths,
     assumedFrom: 'acc-chequing',
@@ -232,6 +236,13 @@ describe('settings and the clipboard', () => {
     })
   })
 
+  test('a scene’s file.where answers a stand-in path', async () => {
+    await expect(replayBridge(aFixture()).invoke('file.where', {})).resolves.toEqual({
+      ok: true,
+      value: { path: '/home/you/.local/share/have-fish/ledger.sqlite' },
+    })
+  })
+
   test('a scene’s home.get answers the fixture’s currency', async () => {
     await expect(replayBridge(aFixture()).invoke('home.get', {})).resolves.toEqual({
       ok: true,
@@ -275,6 +286,7 @@ describe('writes', () => {
     'spend.write',
     'spend.edit',
     'spend.remove',
+    'balanceCheck.write',
     'account.add',
     'account.start',
     'account.cost',
@@ -287,6 +299,8 @@ describe('writes', () => {
     'ledger.redo',
     'settings.rates.set',
     'settings.updates.set',
+    'file.backUp',
+    'import.write',
   ] as const
 
   test.each(WRITES)('%s is refused as unknown, and the fixture is as it was', async (name) => {

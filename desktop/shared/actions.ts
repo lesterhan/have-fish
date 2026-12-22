@@ -36,6 +36,7 @@ export type Action = {
 export const ACTIONS = [
   { id: 'newSpend', menu: 'file', accelerator: 'CmdOrCtrl+N' },
   { id: 'addAccount', menu: 'file', accelerator: 'CmdOrCtrl+Shift+N' },
+  { id: 'checkBalance', menu: 'file' },
   { id: 'quit', menu: 'file', accelerator: 'CmdOrCtrl+Q', role: 'quit', grouped: 'apart' },
 
   // The window's, not Electron's roles: it decides between a field's typing and the ledger.
@@ -60,6 +61,7 @@ export const ACTIONS = [
   { id: 'showLedger', menu: 'view', accelerator: 'CmdOrCtrl+1', grouped: 'apart' },
   { id: 'showAccounts', menu: 'view', accelerator: 'CmdOrCtrl+2' },
   { id: 'showReports', menu: 'view', accelerator: 'CmdOrCtrl+3' },
+  { id: 'showImport', menu: 'view', accelerator: 'CmdOrCtrl+I' },
   { id: 'showSettings', menu: 'view', accelerator: 'CmdOrCtrl+,' },
 
   // `=`, not Electron's default `Plus`, which needs Shift on most keyboards.

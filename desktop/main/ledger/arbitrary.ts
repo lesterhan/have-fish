@@ -6,6 +6,10 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import {
   type AccountDoc,
   type AccountOrigin,
+  type BalanceCheckDoc,
+  type BankFormatDoc,
+  IMPORT_STATES,
+  type ImportDoc,
   type PostingDoc,
   type RateDoc,
   SETTING_NAMES,
@@ -49,6 +53,7 @@ const imported = fc.record({
   file: text.filter((s) => s.length > 0),
   line: fc.integer({ min: 1, max: 1_000_000 }),
   text,
+  importId: fc.uuid(),
 })
 
 export const transactionOrigin: fc.Arbitrary<TransactionOrigin> = fc.oneof(manual, imported, system)
@@ -101,6 +106,7 @@ const liveTransaction: fc.Arbitrary<TransactionDoc> = fc.record({
   date,
   description: text,
   postings,
+  ruleId: fc.option(fc.uuid(), { nil: null }),
   deletedAt: fc.constant(null),
   origin: transactionOrigin,
 })
@@ -111,6 +117,7 @@ const tombstone: fc.Arbitrary<TransactionDoc> = fc.record({
   date,
   description: text,
   postings: fc.constant([]),
+  ruleId: fc.option(fc.uuid(), { nil: null }),
   deletedAt,
   origin: transactionOrigin,
 })
@@ -195,5 +202,91 @@ const settingDoc: fc.Arbitrary<SettingDoc> = fc
 
 export const setting: fc.Arbitrary<Versioned<SettingDoc>> = fc.record({
   doc: settingDoc,
+  version,
+})
+
+const importDoc: fc.Arbitrary<ImportDoc> = fc
+  .record({
+    id: fc.uuid(),
+    file: text.filter((s) => s.length > 0),
+    hash: fc.stringMatching(/^[0-9a-f]{64}$/),
+    accountId: fc.uuid(),
+    formatId: fc.option(fc.uuid(), { nil: null }),
+    from: date,
+    to: date,
+    written: fc.nat(),
+    skipped: fc.nat(),
+    state: fc.constantFrom(...IMPORT_STATES),
+    deletedAt: fc.option(deletedAt, { nil: null }),
+    origin: accountOrigin,
+  })
+  // Keys in the schema's order, so a document compares equal as JSON text too.
+  .map(
+    (d): ImportDoc =>
+      d.to < d.from ? { type: 'import', ...d, from: d.to, to: d.from } : { type: 'import', ...d },
+  )
+
+export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
+  doc: importDoc,
+  version,
+})
+
+const headerNames = fc.uniqueArray(
+  text.filter((s) => s.length > 0),
+  {
+    minLength: 3,
+    maxLength: 8,
+  },
+)
+
+const bankFormatHeader = fc
+  .tuple(headerNames, fc.boolean())
+  .map(([names, blank]) => (blank ? [...names, ''] : names))
+
+// Three or four distinct named columns: date, amount, description, and maybe currency.
+const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((header) => {
+  const named = header.filter((name) => name !== '')
+  return (
+    fc
+      .shuffledSubarray(named, { minLength: 3, maxLength: Math.min(4, named.length) })
+      // minLength 3 holds the first three; tsc can't see a length on a drawn array.
+      .map((picks) => picks as [string, string, string, string?])
+      .chain(([date, amount, description, currency]) =>
+        fc
+          .record({
+            id: fc.uuid({ version: 4 }),
+            accountId: fc.uuid({ version: 4 }),
+            header: fc.constant(header),
+            date: fc.constant({ kind: 'iso' as const, column: date }),
+            amount: fc.constant({ kind: 'signed' as const, column: amount }),
+            description: fc.constant(description),
+            currency: fc.constant(currency ?? null),
+            deletedAt: fc.option(deletedAt, { nil: null }),
+            origin: accountOrigin,
+          })
+          // Keys in the schema's order, so a document compares equal as JSON text too.
+          .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d })),
+      )
+  )
+})
+
+export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({
+  doc: bankFormatDoc,
+  version,
+})
+
+const balanceCheckDoc: fc.Arbitrary<BalanceCheckDoc> = fc.record({
+  type: fc.constant('balanceCheck'),
+  id: fc.uuid(),
+  accountId: fc.uuid(),
+  date,
+  amount: cents.map((c) => format(c)),
+  currency: fc.constantFrom(...CURRENCIES),
+  deletedAt: fc.option(deletedAt, { nil: null }),
+  origin: accountOrigin,
+})
+
+export const balanceCheck: fc.Arbitrary<Versioned<BalanceCheckDoc>> = fc.record({
+  doc: balanceCheckDoc,
   version,
 })

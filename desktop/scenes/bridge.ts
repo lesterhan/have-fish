@@ -43,6 +43,7 @@ const ANSWERED = [
   'settings.updates.get',
   'settings.theme.set',
   'clipboard.copy',
+  'file.where',
 ] as const satisfies readonly CommandName[]
 type Answered = (typeof ANSWERED)[number]
 
@@ -51,6 +52,7 @@ const REFUSED = [
   'spend.write',
   'spend.edit',
   'spend.remove',
+  'balanceCheck.write',
   'account.add',
   'account.start',
   'account.cost',
@@ -63,6 +65,8 @@ const REFUSED = [
   'ledger.redo',
   'settings.rates.set',
   'settings.updates.set',
+  'file.backUp',
+  'import.write',
 ] as const satisfies readonly CommandName[]
 type Refused = (typeof REFUSED)[number]
 
@@ -117,6 +121,10 @@ export function replayBridge(
     'settings.rates.get': () => ({ ok: true, value: { on: rates.on ?? false } }),
     'settings.updates.get': () => ({ ok: true, value: { on: true } }),
     'clipboard.copy': () => ({ ok: true, value: null }),
+    'file.where': () => ({
+      ok: true,
+      value: { path: '/home/you/.local/share/have-fish/ledger.sqlite' },
+    }),
   }
 
   return {

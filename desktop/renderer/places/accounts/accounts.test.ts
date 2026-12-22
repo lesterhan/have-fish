@@ -7,7 +7,6 @@ import {
   costAsked,
   costSaid,
   lockOf,
-  owes,
   refusalOn,
   sentOf,
   startCurrency,
@@ -62,17 +61,6 @@ describe('startCurrency', () => {
       expect(startCurrency(currency, '50', null)).toBeNull()
     },
   )
-})
-
-describe('owes', () => {
-  test('a card and a loan are owed; cash and a bank account are had', () => {
-    expect(['cash', 'bank', 'card', 'loan'].map((k) => owes(k as 'cash'))).toEqual([
-      false,
-      false,
-      true,
-      true,
-    ])
-  })
 })
 
 describe('costAsked', () => {

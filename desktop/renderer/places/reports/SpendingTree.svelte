@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The week's spending as a tree, beside the week before: each category's two sums and the
+  // The period's spending as a tree, beside the one before: each category's two sums and the
   // change between them, and the categories under a row that's open, a level deeper. Under it,
-  // what the week came to against the week before.
+  // what the period came to against the one before.
   import { copy } from '../../../copy'
   import type { Mark } from '@have-fish/core/rate-for'
   import type { Compared, Uncounted } from '@have-fish/core/spending'
@@ -14,6 +14,8 @@
     figureOf,
     lineLabel,
     moneyOf,
+    PERIODS,
+    type PeriodKind,
     treeColumnsOf,
     treeKey,
     type TreeRow,
@@ -33,15 +35,15 @@
   type Props = {
     /** The tree's rows, the ones under an open category straight after it. */
     rows: TreeRow[]
-    /** Both weeks' sums in cents, each with its mark and what it couldn't count. */
+    /** Both periods' sums in cents, each with its mark and what it couldn't count. */
     sums: Pick<
       Compared,
       'total' | 'before' | 'mark' | 'beforeMark' | 'uncounted' | 'beforeUncounted'
     >
     /** The home currency the figures count in; null with none, where nothing is counted. */
     currency: string | null
-    /** This week's headings, or another week's. */
-    thisWeek: boolean
+    /** Whether the period is a week or a month, and whether it is this one. */
+    period: { kind: PeriodKind; thisOne: boolean }
     selectedKey: string | null
     /** A row picked by a click. */
     onpick: (key: string) => void
@@ -49,7 +51,7 @@
     onselect: (key: string) => void
     /** The keys opened or closed a category. */
     ontoggle: (category: string) => void
-    /** A guessed or converted figure clicked: its element, and which row and week it sums. */
+    /** A guessed or converted figure clicked: its element, and which row and period it sums. */
     onfigure: (anchor: HTMLElement, figure: FigureAt) => void
     /** C: the list beside the tree flips how its amounts read. */
     onflip: () => void
@@ -58,7 +60,7 @@
     rows,
     sums,
     currency,
-    thisWeek,
+    period,
     selectedKey,
     onpick,
     onselect,
@@ -70,17 +72,17 @@
   let listbox: ReturnType<typeof Listbox<TreeRow>>
   /** The tree drawn, where G finds the selected row's change. */
   let box: HTMLDivElement
-  // The tree's width, not the window's: beside the spends it runs out first, and Last week goes
-  // before a name does.
+  // The tree's width, not the window's: beside the spends it runs out first, and the period
+  // before goes before a name does.
   let width = $state(0)
   const shown = $derived(treeColumnsOf(width))
   const names = copy.reports.tree.headings
+  const words = $derived(PERIODS[period.kind].words)
+  const heads = $derived(period.thisOne ? words.headings.thisOne : words.headings.another)
   const headings = $derived([
     { name: names.name },
-    { name: thisWeek ? names.thisWeek.shown : names.another.shown, end: true },
-    ...(shown.cells.includes('before')
-      ? [{ name: thisWeek ? names.thisWeek.before : names.another.before, end: true }]
-      : []),
+    { name: heads.shown, end: true },
+    ...(shown.cells.includes('before') ? [{ name: heads.before, end: true }] : []),
     { name: names.change, end: true },
   ])
   const sum = $derived(
@@ -127,7 +129,7 @@
   }
 </script>
 
-<!-- A figure as TreeFigure marks it; clicked, it opens the rates for its row and week. -->
+<!-- A figure as TreeFigure marks it; clicked, it opens the rates for its row and period. -->
 {#snippet atFigure(at: FigureAt, mark: Mark | null, content: Snippet)}
   <TreeFigure look={lookOf(mark)} onopen={(anchor) => onfigure(anchor, at)}>
     {@render content()}
@@ -238,7 +240,7 @@
     {/snippet}
   </Listbox>
   {#if rows.length === 0}
-    <Empty>{copy.reports.tree.empty}</Empty>
+    <Empty>{words.empty}</Empty>
   {:else}
     <p class="total" style:grid-template-columns={shown.template}>
       <span>{copy.reports.tree.total}</span>

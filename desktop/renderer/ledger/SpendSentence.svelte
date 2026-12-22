@@ -71,6 +71,12 @@
     {/if}
   {/snippet}
 
+  {#snippet fromFace()}
+    {#if transaction.fromPath}
+      <Path path={transaction.fromPath} />
+    {/if}
+  {/snippet}
+
   {#snippet chargedFace()}
     {#if transaction.shape === 'awaiting'}
       {copy.spends.card.awaiting}
@@ -88,9 +94,7 @@
 
     {#if transaction.fromPath}
       <span class="lead">{words.sentence.from}</span>
-      <Chip id={chipIdOf(idPrefix, 'from')} label={words.chip.from} locked>
-        <Path path={transaction.fromPath} />
-      </Chip>
+      {@render part('from', fromFace)}
     {/if}
 
     <span class="lead">{words.sentence.on}</span>

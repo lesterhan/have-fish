@@ -3,7 +3,9 @@
 
 import { handlers as accounts } from '../features/accounts/commands'
 import { handlers as clipboard } from '../features/clipboard/commands'
+import { handlers as file } from '../features/file/commands'
 import { handlers as home } from '../features/home/commands'
+import { handlers as imports } from '../features/imports/commands'
 import { handlers as paths } from '../features/paths/commands'
 import { handlers as rates } from '../features/rates/commands'
 import { handlers as reports } from '../features/reports/commands'
@@ -22,4 +24,6 @@ export const handlers: Handlers = {
   ...undo,
   ...settings,
   ...clipboard,
+  ...file,
+  ...imports,
 }

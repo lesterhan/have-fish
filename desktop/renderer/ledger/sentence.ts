@@ -6,13 +6,12 @@ import type { InputOf, ListedLeg, ListedTransaction, Money, To } from '../../sha
 import { asTyped, dayOf, figureAsTyped, todayIn } from '../format'
 
 /**
- * The parts of the sentence, in the order they read. From is shown but, until a later note, can't
- * be changed here.
+ * The parts of the sentence, in the order they read. From changes only on income: its source.
  */
 type Part = 'amount' | 'description' | 'from' | 'date' | 'to' | 'charged'
 
 /** The parts a chip changes. */
-export type Changable = Exclude<Part, 'from'>
+export type Changable = Part
 
 /** What a simple transaction holds: the values its chips start from and edit. */
 export type Values = {
@@ -23,6 +22,7 @@ export type Values = {
    * nothing converted.
    */
   charged: string | null
+  from: string | null
   to: string | null
   date: string
 }
@@ -40,6 +40,7 @@ export function savedValues(t: ListedTransaction): Values | null {
             : t.shape === 'awaiting'
               ? ''
               : figureAsTyped(t.charged.amount, t.charged.currency),
+        from: t.from,
         to: t.to,
         date: t.date,
       }
@@ -52,6 +53,7 @@ export function savedValues(t: ListedTransaction): Values | null {
  * without its code, and the code only when one typed differs: none typed keeps the spend's own.
  * The charge goes only from its own chip, as typed: sent with a new amount that makes it plain,
  * it is refused.
+ * From goes only from its own chip, as an income source by name; emptied, it sends nothing.
  */
 export function changeOf(
   t: ListedTransaction,
@@ -73,6 +75,7 @@ export function changeOf(
       ? {}
       : { currency: typed.currency }),
     ...(part === 'charged' ? { charged: value } : {}),
+    ...(part === 'from' ? { from: { income: value } } : {}),
     ...(next.to === null || next.to === t.to ? {} : { to: toOf(next.to) }),
     ...(date === t.date ? {} : { date }),
   }
@@ -92,6 +95,7 @@ function unchanged(
   if (part === 'to') return value.trim() === (t.to ?? '')
   if (part === 'date') return dayOf(value, today) === t.date
   if (part === 'amount') return [saved.amount, splitCode(saved.amount).amount].includes(value)
+  if (part === 'from') return value.trim() === '' || value.trim() === t.from
   return value === saved[part]
 }
 

@@ -71,6 +71,34 @@
       "when": 1796050661313,
       "tag": "0009_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797916754946,
+      "tag": "0010_imports",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797920180629,
+      "tag": "0011_bank-formats",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797939142759,
+      "tag": "0012_rule-id",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797943183271,
+      "tag": "0013_balance-checks",
+      "breakpoints": true
     }
   ]
 }

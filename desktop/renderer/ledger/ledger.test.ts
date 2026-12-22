@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import type { Bridge, Changed, CommandName, ListedTransaction, Wire } from '../../shared/commands'
+import type {
+  Bridge,
+  Changed,
+  CommandName,
+  ListedCheck,
+  ListedTransaction,
+  Wire,
+} from '../../shared/commands'
 import { indexIn, type LedgerState, ledgerStore, PAGE, rowAt, rowWithId } from './ledger'
 
 /** What one load asks main for, besides the pages. */
@@ -20,6 +27,7 @@ function fakeBridge(size = 3) {
   const waiting: Call[] = []
   const asked: Call[] = []
   const gone = new Set<string>()
+  const pageChecks = new Map<number, ListedCheck[]>()
   let added = 0
   let notify: (changed: Changed[]) => void = () => {}
   const bridge = {
@@ -49,7 +57,13 @@ function fakeBridge(size = 3) {
         total,
         from,
         rows,
-        nets: [{ date: `day ${from}`, net: [{ amount: `-${from}.00`, currency: 'CAD' }] }],
+        nets: [
+          {
+            date: `day ${from}`,
+            net: [{ amount: `-${from}.00`, currency: 'CAD' }],
+            checks: pageChecks.get(from) ?? [],
+          },
+        ],
       }
     }
     if (name === 'transaction.days') return [{ date: 'every day', count: size }]
@@ -71,6 +85,9 @@ function fakeBridge(size = 3) {
   return {
     bridge,
     gone,
+    withChecks: (from: number, checks: ListedCheck[]) => {
+      pageChecks.set(from, checks)
+    },
     write: (n: number) => {
       added += n
     },
@@ -215,20 +232,46 @@ describe("the list's days", () => {
     const { ledger } = await started(250)
     const state = ledger.current()
     expect(state.days).toEqual([{ date: 'every day', count: 250 }])
-    expect([...state.nets]).toEqual([['day 0', [{ amount: '-0.00', currency: 'CAD' }]]])
+    expect([...state.nets]).toEqual([
+      ['day 0', { date: 'day 0', net: [{ amount: '-0.00', currency: 'CAD' }], checks: [] }],
+    ])
   })
 
   test('a page fetched between loads brings its nets; the next load keeps only those in view', async () => {
     const { fake, ledger } = await started(50_000)
     ledger.view(20_090, 20_130)
     await fake.answerAll()
-    expect(ledger.current().nets.get('day 20100')).toEqual([
+    expect(ledger.current().nets.get('day 20100')?.net).toEqual([
       { amount: '-20100.00', currency: 'CAD' },
     ])
 
     fake.notify()
     await fake.answerAll()
     expect([...ledger.current().nets.keys()].sort()).toEqual(['day 20000', 'day 20100'])
+  })
+
+  test('a later page replaces the checks of a day it brings again', async () => {
+    const fake = fakeBridge(1)
+    const check = {
+      id: 'check-1',
+      date: 'day 0',
+      path: 'assets:chequing',
+      amount: '0.00',
+      currency: 'CAD',
+      held: '0.00',
+      off: null,
+    }
+    fake.withChecks(0, [check])
+    const ledger = ledgerStore(fake.bridge)
+    const stop = ledger.start()
+    await fake.answerAll()
+    expect(ledger.current().nets.get('day 0')?.checks).toEqual([check])
+
+    fake.withChecks(0, [])
+    fake.notify()
+    await fake.answerAll()
+    expect(ledger.current().nets.get('day 0')?.checks).toEqual([])
+    stop()
   })
 })
 

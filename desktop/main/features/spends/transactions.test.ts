@@ -1,10 +1,13 @@
+import { addDays } from '@have-fish/core/calendar-date'
 import { describe, expect, test } from 'vitest'
 import { contextFor } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
+import { aBalanceCheck } from '../../ledger/balance-checks.fixtures'
 import { aLedgerOf, anAccount, aSpend, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { liveAccountAt } from '../../ledger/store'
 import { addAccount } from '../accounts/accounts'
+import { writeCheck } from './checks'
 import { removeSpend, writeSpend } from './spends'
 import {
   daysOfTransactions,
@@ -81,6 +84,8 @@ function oneOfEach() {
   const rows = listTransactions(ledger.db)
   return (description: string) => rows.find((r) => r.description === description)
 }
+
+const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
 
 describe('a page of the list', () => {
   test('newest day first, and the newest written first within a day', () => {
@@ -162,6 +167,7 @@ describe('a row as the list draws it', () => {
         file: 'wise-statement.csv',
         line: 15,
         text: 'CAFE',
+        importId: IMPORT_ID,
       },
     })
     ok(ctx.apply([imported], NOW + 1_000_000))
@@ -261,8 +267,8 @@ describe("a page's day nets", () => {
     const { ledger } = aWeek()
     // The page holds two of Thursday's three; the net is all three.
     expect(pageOfTransactions(ledger.db, { from: 1, limit: 3 }).nets).toEqual([
-      { date: '2026-10-29', net: [{ amount: '-13.50', currency: 'CAD' }] },
-      { date: '2026-10-28', net: [{ amount: '-9.00', currency: 'CAD' }] },
+      { date: '2026-10-29', net: [{ amount: '-13.50', currency: 'CAD' }], checks: [] },
+      { date: '2026-10-28', net: [{ amount: '-9.00', currency: 'CAD' }], checks: [] },
     ])
   })
 
@@ -311,8 +317,21 @@ describe("a page's day nets", () => {
           { amount: '-4.50', currency: 'CAD' },
           { amount: '-35.00', currency: 'EUR' },
         ],
+        checks: [],
       },
     ])
+  })
+
+  test("a page's days bring their checks, for those days alone", () => {
+    const { ledger, ctx } = aWeek()
+    const wallet = liveAccountAt(ledger.db, 'assets:cash')
+    if (wallet === undefined) throw new Error('the wallet has no account')
+    const check = ok(writeCheck(ctx, { accountId: wallet, date: '2026-10-29', amount: '0' }))
+    const page = pageOfTransactions(ledger.db, { from: 0, limit: 10 })
+    const day = (date: string) => page.nets.find((d) => d.date === date)
+    expect(day('2026-10-29')?.checks).toEqual([check])
+    expect(day('2026-10-28')?.checks).toEqual([])
+    expect(day('2026-10-26')?.checks).toEqual([])
   })
 })
 
@@ -397,6 +416,40 @@ describe('at ten years', { timeout: 60_000 }, () => {
     expect(page.rows.at(-1)).toEqual(last)
     expect(at).toBe(49_999)
     // Measured at about 15 ms; the bound is loose so a slow runner doesn't fail it.
+    expect(took).toBeLessThan(250)
+  })
+
+  test('a page with 1,200 checks at ten years reads them on its days, quickly', () => {
+    const ledger = aLedgerOf(49_998)
+    const chequing = liveAccountAt(ledger.db, 'assets:chequing')
+    const visa = liveAccountAt(ledger.db, 'liabilities:visa')
+    if (chequing === undefined || visa === undefined) throw new Error('no accounts')
+    const newest = new Date(NOW).toISOString().slice(0, 10)
+    const checks = [chequing, visa].flatMap((accountId) =>
+      Array.from({ length: 600 }, (_, i) =>
+        aBalanceCheck(accountId, { date: addDays(newest, -6 * i), amount: '0' }),
+      ),
+    )
+    ok(applyLocal(ledger, checks, NOW))
+
+    // Warm the statements before timing the three pages.
+    pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    pageOfTransactions(ledger.db, { from: 25_000, limit: 100 })
+    pageOfTransactions(ledger.db, { from: 49_900, limit: 100 })
+    const started = performance.now()
+    const first = pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    const middle = pageOfTransactions(ledger.db, { from: 25_000, limit: 100 })
+    const last = pageOfTransactions(ledger.db, { from: 49_900, limit: 100 })
+    const took = performance.now() - started
+    const onPage = (page: typeof first) => page.nets.flatMap((d) => d.checks)
+    expect(onPage(first)).toHaveLength(4)
+    expect(onPage(middle)).toHaveLength(2)
+    expect(onPage(last)).toHaveLength(4)
+    expect(onPage(first).every((c) => c.date === newest || c.date === addDays(newest, -6))).toBe(
+      true,
+    )
+    // Measured at about 37 ms warm, most of it the middle page; the bound is loose so a slow
+    // runner doesn't fail it.
     expect(took).toBeLessThan(250)
   })
 })

@@ -10,7 +10,7 @@ import { migrate } from '../db/migrate'
 import { MIGRATIONS } from '../db/migrations'
 import { transactions } from '../db/schema'
 import { STORED_TYPES } from './document-types'
-import { getDocument, putDocument } from './store'
+import { getDocument, heldIds, putDocument } from './store'
 
 const NOW = Date.UTC(2026, 9, 29, 12)
 const SPEND_ID = '00000000-0000-4000-8000-000000000001'
@@ -19,6 +19,7 @@ const GROCERIES = '00000000-0000-4000-8000-0000000000a2'
 const RESTAURANTS = '00000000-0000-4000-8000-0000000000a3'
 const V1 = { wallMs: NOW, counter: 0, deviceId: '0123456789abcdef' }
 const V2 = { ...V1, counter: 1 }
+const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
 const MANUAL = { source: 'manual', createdAt: NOW, deviceId: 'feedfacecafebeef' } as const
 
 const SPEND: Versioned<TransactionDoc> = {
@@ -32,6 +33,7 @@ const SPEND: Versioned<TransactionDoc> = {
       { accountId: GROCERIES, amount: '20.00', currency: 'CAD' },
       { accountId: RESTAURANTS, amount: '10.00', currency: 'CAD' },
     ],
+    ruleId: null,
     deletedAt: null,
     origin: MANUAL,
   },
@@ -78,6 +80,7 @@ describe('putDocument and getDocument', () => {
     file: 'td-oct.csv',
     line: 15,
     text: 'Alp**Mannerswudaokou',
+    importId: IMPORT_ID,
   } as const
 
   test.each([
@@ -168,6 +171,18 @@ describe('putDocument and getDocument', () => {
     expect(count('postings')).toBe(0)
     expect(count('transactions')).toBe(1)
     expect(getDocument(db, 'transaction', SPEND_ID)).toEqual(tombstone)
+  })
+
+  test('heldIds finds live and tombstoned transactions, and not a stranger', () => {
+    const goneId = '00000000-0000-4000-8000-000000000002'
+    const neverId = '00000000-0000-4000-8000-000000000003'
+    putDocument(db, SPEND)
+    putDocument(db, {
+      doc: { ...SPEND.doc, id: goneId, postings: [], deletedAt: NOW },
+      version: V1,
+    })
+
+    expect(heldIds(db, [SPEND_ID, goneId, neverId])).toEqual(new Set([SPEND_ID, goneId]))
   })
 
   test('a posting to an account the file lacks is stored', () => {

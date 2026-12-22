@@ -2,7 +2,8 @@
 
 import { addDays, isCalendarDate } from '@have-fish/core/calendar-date'
 import { isValidCurrency } from '@have-fish/core/currencies'
-import { DOCUMENT_TYPES, type RateDoc, rateFromTyped } from '@have-fish/core/documents'
+import { rateFromTyped } from '@have-fish/core/document-checks'
+import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
 import { type FailureCode, failure, type Outcome } from '@have-fish/core/outcome'
 import type { Fetched, InputOf, Missed } from '../../../shared/commands'
 import { idOf, outcomeOf } from '../../commands/applied'
