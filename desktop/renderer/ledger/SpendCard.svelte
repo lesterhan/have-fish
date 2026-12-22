@@ -185,6 +185,7 @@
     amount: amountEditor,
     description: descriptionEditor,
     date: dateEditor,
+    from: fromEditor,
     to: toEditor,
     charged: chargedEditor,
   }[name]}
@@ -262,6 +263,21 @@
     invalid={refused('to') !== null}
     onpicked={() => void commit()}
     newOption={copy.spends.write.newCategory}
+  />
+{/snippet}
+
+{#snippet fromEditor()}
+  <PathPicker
+    id={fieldId('from')}
+    name="from"
+    mode="source"
+    {loadPaths}
+    bind:text={chip.value}
+    placeholder={copy.spends.write.source}
+    listLabel={copy.spends.write.sourceList}
+    invalid={refused('from') !== null}
+    onpicked={() => void commit()}
+    newOption={copy.spends.write.newIncome}
   />
 {/snippet}
 

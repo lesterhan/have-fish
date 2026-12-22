@@ -55,6 +55,15 @@ const START: ListedTransaction = {
   fromPath: null,
   toPath: null,
 }
+/** 4.50 into chequing from income:unsorted. */
+const INCOME: ListedTransaction = {
+  ...spend,
+  shape: 'income',
+  from: 'unsorted',
+  to: 'chequing',
+  fromPath: 'income:unsorted',
+  toPath: 'assets:chequing',
+}
 /** The same €200, which cost 300 CAD: a start of four postings. */
 const COSTED_START: ListedTransaction = {
   ...START,
@@ -211,5 +220,16 @@ describe('canOpen', () => {
     expect(canOpen(EXCHANGE, 'to')).toBe(false)
     expect(canOpen({ ...spend, cost: { amount: '6.00', currency: 'CAD' } }, 'to')).toBe(false)
     expect(canOpen(EXCHANGE, 'description')).toBe(true)
+  })
+
+  test('an income row’s from chip opens, holding its source', () => {
+    expect(opened(closed, INCOME, 'from')).toMatchObject({ part: 'from', value: 'unsorted' })
+    expect(canOpen(INCOME, 'from')).toBe(true)
+  })
+
+  test('from stays locked on a spend, an exchange and a start', () => {
+    expect(canOpen(spend, 'from')).toBe(false)
+    expect(canOpen(EXCHANGE, 'from')).toBe(false)
+    expect(canOpen(START, 'from')).toBe(false)
   })
 })

@@ -76,6 +76,10 @@ export const spends = {
     badCategory: "That isn't a name a category can have.",
     /** What the From part offers, read out: my accounts, then where money comes in from. */
     fromList: 'Your accounts and income',
+    /** What a source's picker offers, read out. */
+    sourceList: 'Your income',
+    /** In an income row with no source: where it came from. */
+    source: 'income source',
     /** From's last option, for a name none of mine has: money coming in from it, made on save. */
     newIncome: (name: string) => `Create income:${name}`,
     badIncome: "That isn't a name an income source can have.",

@@ -1,13 +1,13 @@
 // The path picker's rules: which paths it offers, what a level's children are, what letters find,
 // where the trail is, and what a name not used yet would create.
 
-import { isAddable } from '@have-fish/core/account-kind'
+import { type AccountKind, isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
 import { UNSORTED } from '@have-fish/core/own-accounts'
 import type { ListedPath } from '../../shared/commands'
 import { finds } from './picker'
 
-export type Mode = 'from' | 'to'
+export type Mode = 'from' | 'to' | 'source'
 
 /** One thing the picker offers: an account, or a part of a path with accounts under it. */
 export type Pick = {
@@ -25,9 +25,18 @@ export type Pick = {
 
 export type TrailPart = { name: string; path: string; root: boolean }
 
-const ROOTS: Record<Mode, readonly string[]> = {
+/** The roots each mode offers by, the first the one a bare typed path goes under. */
+const ROOTS: Record<Mode, readonly [string, ...string[]]> = {
   from: ['assets', 'liabilities', 'income'],
   to: ['expenses', 'assets', 'liabilities'],
+  source: ['income'],
+}
+
+/** Whether a path of each kind may be offered in a picker of each mode. */
+const OFFERS: Record<Mode, (kind: AccountKind) => boolean> = {
+  from: (kind) => isAddable(kind) || kind === 'income',
+  to: (kind) => kind === 'category' || isAddable(kind),
+  source: (kind) => kind === 'income',
 }
 
 const ALL_ROOTS = ['assets', 'liabilities', 'expenses', 'income', 'equity']
@@ -65,9 +74,7 @@ export function offered(paths: readonly ListedPath[], mode: Mode): ListedPath[] 
     // What an empty To means: never offered as a path.
     if (p.path === UNSORTED.path) return false
     if (!ROOTS[mode].includes(rootOfPath(p.path))) return false
-    return mode === 'from'
-      ? isAddable(p.kind) || p.kind === 'income'
-      : p.kind === 'category' || isAddable(p.kind)
+    return OFFERS[mode](p.kind)
   })
 }
 
@@ -162,9 +169,7 @@ export function levelOfTyped(level: string | null, typed: string, mode: Mode): s
   if (at === -1) return level
   const head = path.slice(0, at)
   if (head === '') return level
-  const root =
-    typedRootOf(typed) ??
-    (level === null ? (mode === 'to' ? 'expenses' : 'assets') : rootOfPath(level))
+  const root = typedRootOf(typed) ?? (level === null ? ROOTS[mode][0] : rootOfPath(level))
   return `${root}:${head}`
 }
 
@@ -180,8 +185,8 @@ export function trailOf(level: string | null): TrailPart[] {
 }
 
 /**
- * What a name not used yet would create: a category for To, an income source for From, under
- * the level in view unless the typed path names its own.
+ * What a name not used yet would create: a category for To, an income source for From or a source,
+ * under the level in view unless the typed path names its own.
  */
 export function createPath(
   mode: Mode,
@@ -193,5 +198,5 @@ export function createPath(
   // At a root, nameOf gives the root itself: a new name goes straight under it.
   const under = level?.includes(':') ? nameOf(level) : ''
   if (!name.includes(':') && under !== '') name = `${under}:${name}`
-  return { path: `${mode === 'from' ? 'income' : 'expenses'}:${name}`, name }
+  return { path: `${mode === 'to' ? 'expenses' : 'income'}:${name}`, name }
 }

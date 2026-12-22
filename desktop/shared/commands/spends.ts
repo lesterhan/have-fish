@@ -25,7 +25,10 @@ const from = z.union([z.uuid(), z.strictObject({ income: typed(200) })]).nullabl
 
 export type From = z.infer<typeof from>
 
-/** `currency`, `charged`, `to` or `date` left out: unchanged. */
+/**
+ * `currency`, `charged`, `to`, `from` or `date` left out: unchanged. `from` is an income source by
+ * name, as spend.write's From takes one, and only income takes it.
+ */
 const edit = z.strictObject({
   id: z.uuid(),
   amount: typed(64),
@@ -33,6 +36,7 @@ const edit = z.strictObject({
   currency: typed(64).optional(),
   charged: typed(64).optional(),
   to: to.optional(),
+  from: z.strictObject({ income: typed(200) }).optional(),
   date: date.optional(),
 })
 

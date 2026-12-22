@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest'
 import {
   ADD_ACCOUNT,
   aHome,
+  chip,
   fromLine,
   launch,
   offeredPaths,
@@ -139,5 +140,69 @@ describe('write down money coming in', () => {
       .poll(() => page.locator(`${WRITE} [role=alert]`).innerText())
       .toBe('not an account')
     expect(await rows(page)).toEqual([])
+  })
+})
+
+const SOURCE_OPTIONS = `${PANE} [role=listbox][aria-label="Your income"]`
+const offeredIncome = (page: Page) => offeredPaths(page.locator(`${SOURCE_OPTIONS} [role=option]`))
+const fromText = async (page: Page) =>
+  ((await fromLine(page).textContent()) ?? '').replace('✓', '').replace(/\s+/g, ' ').trim()
+
+/** 2,000 into chequing from unsorted, its details open and the From chip emptied. */
+async function incomeFromUnsorted(page: Page) {
+  await addAccount(page, 'chequing', 'bank', '100')
+  await upToFrom(page, '2000', 'Pay', 'chequing')
+  await page.keyboard.type('unsorted')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => rows(page)).toHaveLength(2)
+  await openSelected(page)
+  await openChip(page, 'from')
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('Backspace')
+}
+
+async function changeSourceToSalary(page: Page) {
+  await page.keyboard.type('salary')
+  await expect.poll(() => offeredIncome(page)).toEqual(['income:salary'])
+  await page.keyboard.press('Enter')
+  await expect.poll(() => fromText(page)).toBe('income salary')
+}
+
+describe('say where money in came from', () => {
+  test('an income row edited to salary reads income salary and chequing still holds 2,100.00 CAD', async () => {
+    const { page } = await launch(aHome())
+    await incomeFromUnsorted(page)
+    await expect.poll(() => offeredIncome(page)).toEqual(['income:unsorted'])
+
+    await changeSourceToSalary(page)
+    expect(await balances(page)).toEqual(['chequing | 2,100.00 CAD'])
+  })
+
+  test('one Ctrl+Z puts an edited income source back to unsorted', async () => {
+    const { page, press } = await launch(aHome())
+    await incomeFromUnsorted(page)
+    await changeSourceToSalary(page)
+
+    await page.locator('ol[aria-label=Ledger]').focus()
+    press('ctrl+z')
+    await expect.poll(() => fromText(page)).toBe('income unsorted')
+  })
+
+  test('a spend’s from chip stays locked', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'chequing', 'bank')
+    await upToFrom(page, '12', 'Lunch', 'food')
+    await page.keyboard.type('chequing')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => rows(page)).toHaveLength(1)
+    await openSelected(page)
+
+    const from = page.locator(chip('from'))
+    await expect.poll(() => from.isDisabled()).toBe(true)
+    await from.click({ force: true })
+    expect(await page.locator(`${PANE} input[name=from]`).count()).toBe(0)
+    expect(await page.locator(`${PANE} [role=combobox][name=from]`).count()).toBe(0)
   })
 })
