@@ -1,4 +1,4 @@
-// The Reports place's rules: the week it shows, how each row reads, the tree it draws, and the
+// The Reports place's rules: the period it shows, how each row reads, the tree it draws, and the
 // spends beside it.
 
 import { addDays, weekOf } from '@have-fish/core/calendar-date'
@@ -22,11 +22,67 @@ import type { TreeSpot } from '../../parts/listbox'
 
 export type Week = { start: string; end: string }
 
+export type PeriodKind = 'week' | 'month'
+export type Period = Week & { kind: PeriodKind }
+
 /** The week `today` is in. */
 export const thisWeek = (today: string): Week => weekOf(today)
 
 /** The week `by` weeks after `week`; before it, when negative. */
 export const weekAfter = (week: Week, by: number): Week => weekOf(addDays(week.start, by * 7))
+
+/** The month `date` falls in, the 1st to its last day. */
+export function monthOf(date: string): Week {
+  const year = Number(date.slice(0, 4))
+  const month = Number(date.slice(5, 7))
+  const start = `${date.slice(0, 7)}-01`
+  const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
+  return { start, end: addDays(next, -1) }
+}
+
+/** The month `by` months after `month`; before it, when negative. */
+export function monthAfter(month: Week, by: number): Week {
+  const year = Number(month.start.slice(0, 4))
+  const monthIndex = Number(month.start.slice(5, 7)) - 1
+  const start = new Date(Date.UTC(year, monthIndex + by, 1)).toISOString().slice(0, 10)
+  return monthOf(start)
+}
+
+/** The month `today` is in. */
+const thisMonth = (today: string): Week => monthOf(today)
+
+/** A week switched to Month: this week becomes this month; another takes its Thursday's month. */
+export function toMonth(week: Week, today: string): Period {
+  const month =
+    week.start === thisWeek(today).start ? thisMonth(today) : monthOf(addDays(week.start, 3))
+  return { kind: 'month', ...month }
+}
+
+/** A month switched to Week: this month becomes this week; another the week holding its 4th. */
+export function toWeek(month: Week, today: string): Period {
+  const week =
+    month.start === thisMonth(today).start
+      ? thisWeek(today)
+      : weekOf(`${month.start.slice(0, 8)}04`)
+  return { kind: 'week', ...week }
+}
+
+/** The period `by` periods after `period`; before it, when negative. */
+export function periodAfter(period: Period, by: number): Period {
+  return period.kind === 'month'
+    ? { kind: 'month', ...monthAfter(period, by) }
+    : { kind: 'week', ...weekAfter(period, by) }
+}
+
+/** Switching `period` to `kind`, keeping where I was. */
+export function switched(period: Period, kind: PeriodKind, today: string): Period {
+  if (period.kind === kind) return period
+  return kind === 'month' ? toMonth(period, today) : toWeek(period, today)
+}
+
+/** Whether `period` is the week or month `today` is in. */
+export const isThisPeriod = (period: Period, today: string): boolean =>
+  period.start === (period.kind === 'month' ? thisMonth(today) : thisWeek(today)).start
 
 /** What the report sums, in cents, with each spend's rate's mark and what it couldn't count. */
 export const spentOf = (report: Values['report.spending']): Spent[] =>
@@ -114,6 +170,16 @@ export function sumText(
   })
   return [...(counted === null ? [] : [format(cents)]), ...parts].join(' ')
 }
+
+/** The header's words for the period shown. */
+export const sumWords = (kind: PeriodKind, isThis: boolean) =>
+  kind === 'month'
+    ? isThis
+      ? copy.reports.sum.thisMonth
+      : copy.reports.sum.anotherMonth
+    : isThis
+      ? copy.reports.sum.thisWeek
+      : copy.reports.sum.another
 
 /** The change's mark: the weaker of its two weeks', or the one week's that has one. */
 export const changeMarkOf = (mark: Mark | null, beforeMark: Mark | null): Mark | null =>
@@ -253,21 +319,21 @@ export function spendsBehind(
   return transactions.filter((t) => ids.has(t.id))
 }
 
-/** The week, the week before it, and the week's spends, from one load. */
+/** The period, the period before it, and its spends, from one load. */
 export type WeekSpending = {
   report: Values['report.spending']
   earlier: Values['report.spending']
   spends: ListedTransaction[]
 }
 
-/** Reports' load: the week beside the week before, then its spends. The first failure wins. */
-export async function weekSpending(
+/** Reports' load for `shown` beside `before`: both reports, then the shown period's spends. */
+async function spendingBetween(
   ask: Ask<'report.spending' | 'transaction.get'>,
-  week: Week,
+  shown: Week,
+  before: Week,
 ): Promise<Wire<WeekSpending>> {
-  const before = weekAfter(week, -1)
   const [report, earlier] = await Promise.all([
-    ask('report.spending', { start: week.start, end: week.end }),
+    ask('report.spending', { start: shown.start, end: shown.end }),
     ask('report.spending', { start: before.start, end: before.end }),
   ])
   if (!report.ok) return report
@@ -278,6 +344,25 @@ export async function weekSpending(
   if (!spends.ok) return spends
   return { ok: true, value: { report: report.value, earlier: earlier.value, spends: spends.value } }
 }
+
+/** Reports' load: the week beside the week before, then its spends. */
+export const weekSpending = (
+  ask: Ask<'report.spending' | 'transaction.get'>,
+  week: Week,
+): Promise<Wire<WeekSpending>> => spendingBetween(ask, week, weekAfter(week, -1))
+
+/** Reports' load: the month beside the month before, then its spends. */
+export const monthSpending = (
+  ask: Ask<'report.spending' | 'transaction.get'>,
+  month: Week,
+): Promise<Wire<WeekSpending>> => spendingBetween(ask, month, monthAfter(month, -1))
+
+/** Reports' load for either period, stepping by its kind. */
+export const periodSpending = (
+  ask: Ask<'report.spending' | 'transaction.get'>,
+  period: Period,
+): Promise<Wire<WeekSpending>> =>
+  period.kind === 'month' ? monthSpending(ask, period) : weekSpending(ask, period)
 
 /**
  * A runner that waits for `caughtUp` before its `then`, and runs it only while no later call was

@@ -1,37 +1,71 @@
 <script lang="ts">
-  // The period's row: the week shown, and the buttons that move it a week back or on.
+  // The period's row: the week or month shown, the arrows, and the Week/Month switch.
   import { copy } from '../../../copy'
   import Button from '../../parts/Button.svelte'
   import Day from '../../parts/Day.svelte'
-  import { thisWeek, type Week, weekAfter } from './report'
+  import {
+    isThisPeriod,
+    periodAfter,
+    switched,
+    type Period,
+    type PeriodKind,
+  } from './report'
 
   type Props = {
-    week: Week
+    period: Period
     today: string
-    onchange: (week: Week) => void
+    onchange: (period: Period) => void
   }
-  let { week, today, onchange }: Props = $props()
+  let { period, today, onchange }: Props = $props()
 
-  const isThisWeek = $derived(week.start === thisWeek(today).start)
+  const month = $derived(period.kind === 'month')
+  const isThis = $derived(isThisPeriod(period, today))
 
-  function goWeek(by: number) {
-    onchange(weekAfter(week, by))
+  function go(by: number) {
+    onchange(periodAfter(period, by))
+  }
+
+  function choose(kind: PeriodKind) {
+    onchange(switched(period, kind, today))
   }
 </script>
 
-<div class="week" role="group" aria-label={copy.reports.week.label}>
-  <Button aria-label={copy.reports.week.before} onclick={() => goWeek(-1)}>
-    {copy.reports.week.earlier}
+<div
+  class="week"
+  role="group"
+  aria-label={month ? copy.reports.month.label : copy.reports.week.label}
+>
+  <Button
+    aria-label={month ? copy.reports.month.before : copy.reports.week.before}
+    onclick={() => go(-1)}
+  >
+    {month ? copy.reports.month.earlier : copy.reports.week.earlier}
   </Button>
   <p>
-    {#if isThisWeek}<strong>{copy.reports.week.thisWeek}</strong>{/if}
+    {#if isThis}<strong>{month ? copy.reports.month.thisMonth : copy.reports.week.thisWeek}</strong
+      >{/if}
     <span class="span">
-      <Day date={week.start} until={week.end} />
+      <Day date={period.start} until={period.end} />
     </span>
   </p>
-  <Button aria-label={copy.reports.week.after} onclick={() => goWeek(1)}>
-    {copy.reports.week.later}
+  <Button
+    aria-label={month ? copy.reports.month.after : copy.reports.week.after}
+    onclick={() => go(1)}
+  >
+    {month ? copy.reports.month.later : copy.reports.week.later}
   </Button>
+  <div class="by" role="group" aria-label={copy.reports.by.label}>
+    <Button
+      variant={month ? 'quiet' : 'plain'}
+      aria-pressed={!month}
+      onclick={() => choose('week')}>{copy.reports.by.week}</Button
+    >
+    <Button
+      variant={month ? 'plain' : 'quiet'}
+      aria-pressed={month}
+      onclick={() => choose('month')}>{copy.reports.by.month}</Button
+    >
+  </div>
 </div>
 
 <style>
@@ -46,6 +80,11 @@
     display: flex;
     gap: var(--space-2);
     margin: 0;
+  }
+
+  .by {
+    display: flex;
+    gap: var(--space-2);
   }
 
   .span {

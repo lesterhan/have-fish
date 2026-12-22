@@ -14,6 +14,7 @@
     figureOf,
     lineLabel,
     moneyOf,
+    type PeriodKind,
     treeColumnsOf,
     treeKey,
     type TreeRow,
@@ -40,8 +41,8 @@
     >
     /** The home currency the figures count in; null with none, where nothing is counted. */
     currency: string | null
-    /** This week's headings, or another week's. */
-    thisWeek: boolean
+    /** Whether the period is a week or a month, and whether it is this one. */
+    period: { kind: PeriodKind; thisOne: boolean }
     selectedKey: string | null
     /** A row picked by a click. */
     onpick: (key: string) => void
@@ -58,7 +59,7 @@
     rows,
     sums,
     currency,
-    thisWeek,
+    period,
     selectedKey,
     onpick,
     onselect,
@@ -75,12 +76,22 @@
   let width = $state(0)
   const shown = $derived(treeColumnsOf(width))
   const names = copy.reports.tree.headings
+  const month = $derived(period.kind === 'month')
+  const heads = $derived(
+    month
+      ? {
+          shown: period.thisOne ? names.thisMonth.shown : names.anotherMonth.shown,
+          before: period.thisOne ? names.thisMonth.before : names.anotherMonth.before,
+        }
+      : {
+          shown: period.thisOne ? names.thisWeek.shown : names.another.shown,
+          before: period.thisOne ? names.thisWeek.before : names.another.before,
+        },
+  )
   const headings = $derived([
     { name: names.name },
-    { name: thisWeek ? names.thisWeek.shown : names.another.shown, end: true },
-    ...(shown.cells.includes('before')
-      ? [{ name: thisWeek ? names.thisWeek.before : names.another.before, end: true }]
-      : []),
+    { name: heads.shown, end: true },
+    ...(shown.cells.includes('before') ? [{ name: heads.before, end: true }] : []),
     { name: names.change, end: true },
   ])
   const sum = $derived(
@@ -238,7 +249,7 @@
     {/snippet}
   </Listbox>
   {#if rows.length === 0}
-    <Empty>{copy.reports.tree.empty}</Empty>
+    <Empty>{month ? copy.reports.tree.emptyMonth : copy.reports.tree.empty}</Empty>
   {:else}
     <p class="total" style:grid-template-columns={shown.template}>
       <span>{copy.reports.tree.total}</span>

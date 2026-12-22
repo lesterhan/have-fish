@@ -331,7 +331,7 @@
         rows={TREE_ROWS}
         sums={TREE_SUMS}
         currency="CAD"
-        thisWeek
+        period={{ kind: 'week', thisOne: true }}
         selectedKey="category:food"
         onpick={() => {}}
         onselect={() => {}}

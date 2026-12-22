@@ -1,4 +1,4 @@
-// The words on the Reports place: the week's spending as a tree, beside the week before.
+// The words on the Reports place: spending as a tree, over a week or a month beside the one before.
 
 export const reports = {
   title: 'Spending',
@@ -125,10 +125,28 @@ export const reports = {
     thisWeek: 'This week',
     /** Monday to Sunday, as two dates. */
   },
-  /** The header's quiet line: what went out, against the week before. */
+  month: {
+    label: 'The month shown',
+    /** The buttons' words, read out; they show as arrows. */
+    before: 'The month before',
+    after: 'The month after',
+    earlier: '◀',
+    later: '▶',
+    thisMonth: 'This month',
+  },
+  /** The switch between a week and a month. */
+  by: {
+    label: 'Show by',
+    week: 'Week',
+    month: 'Month',
+  },
+  /** The header's quiet line: what went out, against the period before. */
   sum: {
     thisWeek: (spent: string, before: string) => `Spent ${spent}, against ${before} last week`,
     another: (spent: string, before: string) => `Spent ${spent}, against ${before} the week before`,
+    thisMonth: (spent: string, before: string) => `Spent ${spent}, against ${before} last month`,
+    anotherMonth: (spent: string, before: string) =>
+      `Spent ${spent}, against ${before} the month before`,
   },
   tree: {
     label: 'Spending by category',
@@ -136,6 +154,8 @@ export const reports = {
       name: 'Where it went',
       thisWeek: { shown: 'This week', before: 'Last week' },
       another: { shown: 'That week', before: 'Week before' },
+      thisMonth: { shown: 'This month', before: 'Last month' },
+      anotherMonth: { shown: 'That month', before: 'Month before' },
       change: 'Change',
     },
     /** A category with categories under it: closed, then open. */
@@ -150,6 +170,7 @@ export const reports = {
     change: { more: 'more', less: 'less', same: 'same' },
     total: 'All spending',
     empty: 'No spending in this week or the week before.',
+    emptyMonth: 'No spending in this month or the month before.',
     unsorted: 'Unsorted',
     /** What went to a category itself, beside the ones under it. */
     own: (name: string) => `Just ${name}`,
@@ -163,6 +184,7 @@ export const reports = {
     label: 'Its spends',
     /** A row with nothing spent on it this week, so its spends list has nothing. */
     nothing: 'Nothing in the week shown.',
+    nothingMonth: 'Nothing in the month shown.',
     asPaid: 'As paid',
     inHome: (code: string) => `In ${code}`,
   },
