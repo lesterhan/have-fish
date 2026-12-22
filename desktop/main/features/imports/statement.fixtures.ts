@@ -1,4 +1,4 @@
-// Test-only: the statement builders the import tests share.
+// Test-only: the statement builders the import tests share, and the readers of what they wrote.
 
 import type { TransactionDoc } from '@have-fish/core/documents'
 import type { Mapping } from '@have-fish/core/statement'
