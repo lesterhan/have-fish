@@ -478,10 +478,17 @@ describe('a rule’s mark on a spend', () => {
 
   test('the same income source by another case keeps the rule’s mark', () => {
     const { ledger, ctx, id } = markedIncome()
+    const before = getDocument(ledger.db, 'transaction', id)
 
-    ok(editSpend(ctx, { id, amount: '2000', description: 'Pay', from: { income: 'unsorted' } }))
+    ok(editSpend(ctx, { id, amount: '2100', description: 'Pay', from: { income: 'Unsorted' } }))
 
     const row = spendOf(ledger, id)
+    expect(getDocument(ledger.db, 'transaction', id)?.version).not.toEqual(before?.version)
+    expect(row.postings[0]).toEqual({
+      accountId: accountAt(ledger, 'assets:chequing').id,
+      amount: '2100.00',
+      currency: 'CAD',
+    })
     expect(row.ruleId).toBe(RULE)
     expect(row.postings[1]?.accountId).toBe(accountAt(ledger, 'income:unsorted').id)
   })

@@ -1,7 +1,7 @@
 // The path picker's rules: which paths it offers, what a level's children are, what letters find,
 // where the trail is, and what a name not used yet would create.
 
-import { isAddable } from '@have-fish/core/account-kind'
+import { type AccountKind, isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
 import { UNSORTED } from '@have-fish/core/own-accounts'
 import type { ListedPath } from '../../shared/commands'
@@ -25,10 +25,18 @@ export type Pick = {
 
 export type TrailPart = { name: string; path: string; root: boolean }
 
-const ROOTS: Record<Mode, readonly string[]> = {
+/** The roots each mode offers by, the first the one a bare typed path goes under. */
+const ROOTS: Record<Mode, readonly [string, ...string[]]> = {
   from: ['assets', 'liabilities', 'income'],
   to: ['expenses', 'assets', 'liabilities'],
   source: ['income'],
+}
+
+/** Whether a path of each kind may be offered in a picker of each mode. */
+const OFFERS: Record<Mode, (kind: AccountKind) => boolean> = {
+  from: (kind) => isAddable(kind) || kind === 'income',
+  to: (kind) => kind === 'category' || isAddable(kind),
+  source: (kind) => kind === 'income',
 }
 
 const ALL_ROOTS = ['assets', 'liabilities', 'expenses', 'income', 'equity']
@@ -66,10 +74,7 @@ export function offered(paths: readonly ListedPath[], mode: Mode): ListedPath[] 
     // What an empty To means: never offered as a path.
     if (p.path === UNSORTED.path) return false
     if (!ROOTS[mode].includes(rootOfPath(p.path))) return false
-    if (mode === 'source') return p.kind === 'income'
-    return mode === 'from'
-      ? isAddable(p.kind) || p.kind === 'income'
-      : p.kind === 'category' || isAddable(p.kind)
+    return OFFERS[mode](p.kind)
   })
 }
 
@@ -164,15 +169,7 @@ export function levelOfTyped(level: string | null, typed: string, mode: Mode): s
   if (at === -1) return level
   const head = path.slice(0, at)
   if (head === '') return level
-  const root =
-    typedRootOf(typed) ??
-    (level === null
-      ? mode === 'to'
-        ? 'expenses'
-        : mode === 'source'
-          ? 'income'
-          : 'assets'
-      : rootOfPath(level))
+  const root = typedRootOf(typed) ?? (level === null ? ROOTS[mode][0] : rootOfPath(level))
   return `${root}:${head}`
 }
 

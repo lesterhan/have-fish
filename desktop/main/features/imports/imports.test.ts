@@ -248,6 +248,32 @@ describe('writeImport skips rows the ledger holds', () => {
     expect(coffee.origin).toMatchObject({ file: 'a.csv', line: 2 })
   })
 
+  test('gives an imported income row a source, and a second import still skips it', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+    const salary = only(ledger, 'Salary')
+
+    ok(
+      editSpend(ctx, {
+        id: salary.id,
+        amount: '1500',
+        description: 'Salary',
+        from: { income: 'salary' },
+      }),
+    )
+
+    const income = accountAt(ledger, 'income:salary')
+    const edited = spendOf(ledger, salary.id)
+    expect(edited.origin).toEqual(salary.origin)
+    expect(edited.postings).toEqual([
+      { accountId: czk.id, amount: '1500.00', currency: 'CZK' },
+      { accountId: income.id, amount: '-1500.00', currency: 'CZK' },
+    ])
+    expect(listTransactions(ledger.db).find((row) => row.id === salary.id)?.from).toBe('salary')
+    expect(writeJuly(ctx, czk.id)).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(count(ledger, 'transactions')).toBe(2)
+  })
+
   test('covers skipped rows in the import span', () => {
     const { ledger, ctx, czk } = withCzk()
     const { b } = writeAB(ctx, czk.id)

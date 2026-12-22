@@ -173,9 +173,7 @@ describe('say where money in came from', () => {
   test('an income row edited to salary reads income salary and chequing still holds 2,100.00 CAD', async () => {
     const { page } = await launch(aHome())
     await incomeFromUnsorted(page)
-    const offered = await offeredIncome(page)
-    expect(offered).toEqual(['income:unsorted'])
-    expect(offered).not.toContain('assets:chequing')
+    await expect.poll(() => offeredIncome(page)).toEqual(['income:unsorted'])
 
     await changeSourceToSalary(page)
     expect(await balances(page)).toEqual(['chequing | 2,100.00 CAD'])
