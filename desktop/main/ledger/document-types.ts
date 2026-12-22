@@ -12,7 +12,7 @@ import type {
   SettingDoc,
   TransactionDoc,
 } from '@have-fish/core/documents'
-import type { Failure, Outcome } from '@have-fish/core/outcome'
+import { type Failure, failure, type Outcome } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
 import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
@@ -226,12 +226,8 @@ function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatD
 /** The account this file holds and has not deleted, or why it can't be used. */
 function liveAccount(db: Database.Database, accountId: string): Outcome<AccountDoc> {
   const account = getAccount(db, accountId)
-  if (account === null) {
-    return { ok: false, failure: { code: 'ACCOUNT_NOT_FOUND', details: { accountId } } }
-  }
-  if (account.doc.deletedAt !== null) {
-    return { ok: false, failure: { code: 'ACCOUNT_DELETED', details: { accountId } } }
-  }
+  if (account === null) return failure('ACCOUNT_NOT_FOUND', { accountId })
+  if (account.doc.deletedAt !== null) return failure('ACCOUNT_DELETED', { accountId })
   return { ok: true, value: account.doc }
 }
 

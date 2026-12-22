@@ -323,6 +323,8 @@ describe('bankFormatRows and bankFormatOf', () => {
     ['header', '["Date",1]'],
     ['date', '{"kind":"dayFirst","column":"Date"}'],
     ['amount', '{"kind":"debitCredit","column":"Amount"}'],
+    // Not JSON at all: JSON.parse's own error would quote the stored text.
+    ['amount', '{"kind":secret'],
   ] as const)(
     'a row whose %s column does not read is refused, naming its id and column',
     (column, bad) => {

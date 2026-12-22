@@ -240,32 +240,31 @@ const bankFormatHeader = fc
   .tuple(headerNames, fc.boolean())
   .map(([names, blank]) => (blank ? [...names, ''] : names))
 
+// Three or four distinct named columns: date, amount, description, and maybe currency.
 const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((header) => {
   const named = header.filter((name) => name !== '')
-  const columns = fc
-    .tuple(fc.constantFrom(...named), fc.constantFrom(...named), fc.constantFrom(...named))
-    .filter(([date, amount, description]) => new Set([date, amount, description]).size === 3)
-  return columns.chain(([date, amount, description]) => {
-    const others = named.filter((name) => name !== date && name !== amount && name !== description)
-    const currency =
-      others.length === 0 ? fc.constant(null) : fc.option(fc.constantFrom(...others), { nil: null })
-    return (
-      fc
-        .record({
-          id: fc.uuid({ version: 4 }),
-          accountId: fc.uuid({ version: 4 }),
-          header: fc.constant(header),
-          date: fc.constant({ kind: 'iso' as const, column: date }),
-          amount: fc.constant({ kind: 'signed' as const, column: amount }),
-          description: fc.constant(description),
-          currency,
-          deletedAt: fc.option(deletedAt, { nil: null }),
-          origin: accountOrigin,
-        })
-        // Keys in the schema's order, so a document compares equal as JSON text too.
-        .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d }))
-    )
-  })
+  return (
+    fc
+      .shuffledSubarray(named, { minLength: 3, maxLength: Math.min(4, named.length) })
+      // minLength 3 holds the first three; tsc can't see a length on a drawn array.
+      .map((picks) => picks as [string, string, string, string?])
+      .chain(([date, amount, description, currency]) =>
+        fc
+          .record({
+            id: fc.uuid({ version: 4 }),
+            accountId: fc.uuid({ version: 4 }),
+            header: fc.constant(header),
+            date: fc.constant({ kind: 'iso' as const, column: date }),
+            amount: fc.constant({ kind: 'signed' as const, column: amount }),
+            description: fc.constant(description),
+            currency: fc.constant(currency ?? null),
+            deletedAt: fc.option(deletedAt, { nil: null }),
+            origin: accountOrigin,
+          })
+          // Keys in the schema's order, so a document compares equal as JSON text too.
+          .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d })),
+      )
+  )
 })
 
 export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({
