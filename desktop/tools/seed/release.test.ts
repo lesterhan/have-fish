@@ -103,7 +103,12 @@ describe('keepRelease', () => {
     )
 
     expect(deleted).toBeDefined()
-    expect(deleted?.deletedAt).toEqual(expect.any(Number))
+    expect(deleted?.type).toBe('rate')
+    if (deleted?.type !== 'rate' || deleted.deletedAt === null) {
+      throw new Error('no deleted rate kept')
+    }
+    expect(deleted.origin.source).toBe('manual')
+    expect(deleted.deletedAt).toBeGreaterThan(deleted.origin.createdAt)
   })
 
   test('a mistyped then fixed transaction keeps only its fixed envelope', () => {

@@ -67,12 +67,9 @@ describe('the kept envelopes', () => {
         const which = `releases/${version} ${envelope.doc.type} ${envelope.doc.id}`
         expect(getDocument(ledger.db, envelope.doc.type, envelope.doc.id), which).not.toBeNull()
       }
-      for (const type of Object.keys(STORED_TYPES) as (keyof typeof STORED_TYPES)[]) {
+      for (const [type, { table }] of Object.entries(STORED_TYPES)) {
         const kept = envelopes.filter((envelope) => envelope.doc.type === type).length
-        const rows = ledger.db
-          .prepare(`SELECT count(*) FROM ${STORED_TYPES[type].table}`)
-          .pluck()
-          .get()
+        const rows = ledger.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()
         expect(rows, `releases/${version} ${type}`).toBe(kept)
       }
     }

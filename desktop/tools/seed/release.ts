@@ -125,7 +125,7 @@ export function releaseBook(options: BookOptions): Book {
   book.addRate('2026-12-15', 'USD', '1.38', 'manual')
   book.addRate('2026-12-16', 'EUR', '1.48', 'system')
   const removed = book.addRate('2026-12-17', 'GBP', '1.74', 'manual')
-  Object.assign(removed, DOCUMENT_TYPES.rate.tombstone(removed, at('2026-12-17', 12)))
+  Object.assign(removed, DOCUMENT_TYPES.rate.tombstone(removed, at('2026-12-17', 18)))
   return book
 }
 
