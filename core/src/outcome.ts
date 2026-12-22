@@ -84,6 +84,12 @@ export interface FailureDetails {
   TRANSFER_TO_ITSELF: { accountId: string }
   /** Money from an income source going anywhere but an account of mine. */
   INCOME_NOT_TO_ACCOUNT: { accountId: string }
+  /** A bank format's header names one column twice. */
+  BANK_FORMAT_HEADER_REPEATED: { name: string }
+  /** A bank format maps a column its header doesn't name. */
+  BANK_FORMAT_COLUMN_MISSING: { column: string }
+  /** A bank format maps one column to two roles. */
+  BANK_FORMAT_COLUMN_REPEATED: { column: string }
 }
 
 export type FailureCode = keyof FailureDetails

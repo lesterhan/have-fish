@@ -3,6 +3,7 @@ import { ACCOUNT_KINDS } from './account-kind'
 import {
   canonicalize,
   checkAccount,
+  checkBankFormat,
   checkImport,
   checkRate,
   checkSetting,
@@ -127,6 +128,38 @@ export const SettingSchema = z.strictObject({
 })
 export type SettingDoc = z.infer<typeof SettingSchema>
 
+/** One signed column, below zero money out; a new layout is a new member. */
+export const AmountLayoutSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('signed'), column: text.min(1) }),
+])
+export type AmountLayout = z.infer<typeof AmountLayoutSchema>
+
+/** One column of YYYY-MM-DD dates; a new date layout is a new member. */
+export const DateLayoutSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('iso'), column: text.min(1) }),
+])
+export type DateLayout = z.infer<typeof DateLayoutSchema>
+
+export const BankFormatSchema = z.strictObject({
+  type: z.literal('bankFormat'),
+  id: z.uuid(),
+  /** The account it imports into. */
+  accountId: z.uuid(),
+  /** The file's header row as written, in its order, blank names kept. */
+  header: z.array(text),
+  date: DateLayoutSchema,
+  amount: AmountLayoutSchema,
+  /** The description's column, as its header writes it. */
+  description: text.min(1),
+  /** The currency's column, as its header writes it, or null for none. */
+  currency: text.min(1).nullable(),
+  /** UTC ms; set means a tombstone. */
+  deletedAt: utcMs.nullable(),
+  /** Typed here or set by the app: nothing imports a bank format. */
+  origin: AccountOriginSchema,
+})
+export type BankFormatDoc = z.infer<typeof BankFormatSchema>
+
 /** Where an import stands: still being sorted, or marked finished. */
 export const IMPORT_STATES = ['open', 'finished'] as const
 
@@ -162,6 +195,7 @@ export const DocumentSchema = z.discriminatedUnion('type', [
   AccountSchema,
   RateSchema,
   SettingSchema,
+  BankFormatSchema,
   ImportSchema,
 ])
 export type LedgerDocument = z.infer<typeof DocumentSchema>
@@ -235,6 +269,11 @@ export const DOCUMENT_TYPES: { [T in DocumentTypeName]: DocumentType<DocumentOf<
   import: {
     check: asWritten(checkImport),
     rank: 4,
+    tombstone: markedDeleted,
+  },
+  bankFormat: {
+    check: asWritten(checkBankFormat),
+    rank: 5,
     tombstone: markedDeleted,
   },
 }

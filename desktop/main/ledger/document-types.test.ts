@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
 import { describe, expect, test, vi } from 'vitest'
-import { applyLocal } from './apply'
+import { applyLocal, applyReceived } from './apply'
+import { aBankFormat } from './bank-formats.fixtures'
 import { currenciesPostedTo, STORED_TYPES } from './document-types'
 import { anAccount, aRate, aSetting, aSpend, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
 import { anImport, importedFrom } from './imports.fixtures'
@@ -20,7 +21,7 @@ describe('STORED_TYPES', () => {
     const ledger = tempLedger()
     const cash = anAccount()
     const spend = aSpend(cash.id, anAccount().id)
-    for (const doc of [cash, spend, aRate(), aSetting(), anImport()]) {
+    for (const doc of [cash, spend, aRate(), aSetting(), anImport(), aBankFormat(cash.id)]) {
       const put = vi.spyOn(STORED_TYPES[doc.type], 'put')
       const get = vi.spyOn(STORED_TYPES[doc.type], 'get')
       putDocument(ledger.db, { doc, version: VERSION })
@@ -188,6 +189,93 @@ describe('STORED_TYPES', () => {
     expect(
       STORED_TYPES.transaction.checkBatch(ledger.db, [{ at: 0, doc: spend, previous: null }]),
     ).toBeNull()
+  })
+
+  test('a bank format is stored with its JSON columns intact', () => {
+    const ledger = tempLedger()
+    const cash = anAccount()
+    const format = aBankFormat(cash.id, { header: ['Date', 'Amount', 'Description', ''] })
+    putDocument(ledger.db, { doc: format, version: VERSION })
+    expect(getDocument(ledger.db, 'bankFormat', format.id)).toEqual({
+      doc: format,
+      version: VERSION,
+    })
+  })
+
+  test("a bank format's checkEach refuses an account missing or deleted", () => {
+    const ledger = tempLedger()
+    const gone = anAccount({ deletedAt: NOW })
+    ok(applyLocal(ledger, [gone], NOW))
+    const unknown = anAccount().id
+    const orphan = aBankFormat(unknown)
+    expect(applyLocal(ledger, [orphan], NOW)).toEqual({
+      ok: false,
+      failure: {
+        at: 0,
+        code: 'ACCOUNT_NOT_FOUND',
+        details: { accountId: unknown },
+      },
+    })
+    expect(getDocument(ledger.db, 'bankFormat', orphan.id)).toBeNull()
+    expect(applyLocal(ledger, [aBankFormat(gone.id)], NOW)).toEqual({
+      ok: false,
+      failure: {
+        at: 0,
+        code: 'ACCOUNT_DELETED',
+        details: { accountId: gone.id },
+      },
+    })
+  })
+
+  test('an account and its format apply in one batch, whichever comes first', () => {
+    const ledger = tempLedger()
+    const card = anAccount({ path: 'liabilities:card', kind: 'card' })
+    const format = aBankFormat(card.id)
+    ok(applyLocal(ledger, [format, card], NOW))
+    expect(getDocument(ledger.db, 'bankFormat', format.id)?.doc).toEqual(format)
+  })
+
+  test('a format tombstone is stored even after its account is gone', () => {
+    const ledger = tempLedger()
+    const card = anAccount({ path: 'liabilities:card', kind: 'card' })
+    const format = aBankFormat(card.id)
+    ok(applyLocal(ledger, [card, format], NOW))
+    ok(applyLocal(ledger, [DOCUMENT_TYPES.account.tombstone(card, NOW)], NOW))
+    ok(applyLocal(ledger, [DOCUMENT_TYPES.bankFormat.tombstone(format, NOW)], NOW))
+    expect(getDocument(ledger.db, 'bankFormat', format.id)?.doc.deletedAt).toBe(NOW)
+  })
+
+  test('a live format never holds its account in use', () => {
+    const ledger = tempLedger()
+    const card = anAccount({ path: 'liabilities:card', kind: 'card' })
+    const format = aBankFormat(card.id)
+    ok(applyLocal(ledger, [card, format], NOW))
+    ok(applyLocal(ledger, [DOCUMENT_TYPES.account.tombstone(card, NOW)], NOW))
+    expect(getDocument(ledger.db, 'account', card.id)?.doc.deletedAt).toBe(NOW)
+  })
+
+  test('a format mapped again replaces the one document', () => {
+    const ledger = tempLedger()
+    const card = anAccount({ path: 'liabilities:card', kind: 'card' })
+    const format = aBankFormat(card.id)
+    ok(applyLocal(ledger, [card, format], NOW))
+    const mapped = {
+      ...format,
+      header: ['Date', 'Debit', 'Description'],
+      amount: { kind: 'signed' as const, column: 'Debit' },
+    }
+    ok(applyLocal(ledger, [mapped], NOW))
+    expect(getDocument(ledger.db, 'bankFormat', format.id)?.doc).toEqual(mapped)
+  })
+
+  test('a format from another device is stored without its account', () => {
+    const ledger = tempLedger()
+    const format = aBankFormat(anAccount().id)
+    const version = { wallMs: NOW, counter: 0, deviceId: 'f0e1d2c3b4a59687' }
+    const applied = applyReceived(ledger, [{ doc: format, version }], NOW)
+    expect(applied.written).toEqual([{ type: 'bankFormat', id: format.id, version }])
+    expect(applied.refused).toEqual([])
+    expect(getDocument(ledger.db, 'bankFormat', format.id)?.doc).toEqual(format)
   })
 })
 

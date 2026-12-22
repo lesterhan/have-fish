@@ -3,6 +3,7 @@
 
 import type {
   AccountDoc,
+  BankFormatDoc,
   DocumentOf,
   DocumentTypeName,
   ImportDoc,
@@ -11,18 +12,28 @@ import type {
   SettingDoc,
   TransactionDoc,
 } from '@have-fish/core/documents'
-import type { Failure } from '@have-fish/core/outcome'
+import { type Failure, failure, type Outcome } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
 import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
 import type { Moved } from '../../shared/commands'
 import { excludedRow, perConnection, placeholderRow } from '../db/prepared'
-import { accounts, imports, postings, rates, settings, transactions } from '../db/schema'
+import {
+  accounts,
+  bankFormats,
+  imports,
+  postings,
+  rates,
+  settings,
+  transactions,
+} from '../db/schema'
 import type { Refusal } from './apply'
 import { rateId } from './rate-id'
 import {
   accountOf,
   accountRows,
+  bankFormatOf,
+  bankFormatRows,
   importOf,
   importRows,
   rateOf,
@@ -83,6 +94,11 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(imports))
     .onConflictDoUpdate({ target: imports.id, set: excludedRow(imports) })
     .prepare(),
+  putBankFormat: orm
+    .insert(bankFormats)
+    .values(placeholderRow(bankFormats))
+    .onConflictDoUpdate({ target: bankFormats.id, set: excludedRow(bankFormats) })
+    .prepare(),
   account: orm
     .select()
     .from(accounts)
@@ -107,6 +123,11 @@ const statements = perConnection((orm) => ({
     .select()
     .from(imports)
     .where(eq(imports.id, sql.placeholder('id')))
+    .prepare(),
+  bankFormat: orm
+    .select()
+    .from(bankFormats)
+    .where(eq(bankFormats.id, sql.placeholder('id')))
     .prepare(),
   postingsOf: orm
     .select()
@@ -167,6 +188,14 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     shows: null,
     table: getTableName(imports),
   },
+  bankFormat: {
+    put: (db, v) => statements(db).putBankFormat.run(bankFormatRows(v).bankFormat),
+    get: getBankFormat,
+    checkEach: checkFormatAccount,
+    checkBatch: () => null,
+    shows: null,
+    table: getTableName(bankFormats),
+  },
 }
 
 function getAccount(db: Database.Database, id: string): Versioned<AccountDoc> | null {
@@ -187,6 +216,26 @@ function getSetting(db: Database.Database, id: string): Versioned<SettingDoc> | 
 function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
   const imp = statements(db).importById.get({ id })
   return imp === undefined ? null : importOf(imp)
+}
+
+function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatDoc> | null {
+  const row = statements(db).bankFormat.get({ id })
+  return row === undefined ? null : bankFormatOf(row)
+}
+
+/** The account this file holds and has not deleted, or why it can't be used. */
+function liveAccount(db: Database.Database, accountId: string): Outcome<AccountDoc> {
+  const account = getAccount(db, accountId)
+  if (account === null) return failure('ACCOUNT_NOT_FOUND', { accountId })
+  if (account.doc.deletedAt !== null) return failure('ACCOUNT_DELETED', { accountId })
+  return { ok: true, value: account.doc }
+}
+
+/** A local bank format points at an account this file holds and has not deleted. */
+function checkFormatAccount(db: Database.Database, doc: BankFormatDoc): Failure | null {
+  if (doc.deletedAt !== null) return null
+  const account = liveAccount(db, doc.accountId)
+  return account.ok ? null : account.failure
 }
 
 /** A local rate's id is the one its source, day and pair derive. */
@@ -221,10 +270,9 @@ function getTransaction(db: Database.Database, id: string): Versioned<Transactio
 /** A local posting points at an account this file holds, that is live, in a currency it takes. */
 function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
   for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const account = getAccount(db, accountId)
-    if (account === null) return { code: 'ACCOUNT_NOT_FOUND', details: { accountId } }
-    if (account.doc.deletedAt !== null) return { code: 'ACCOUNT_DELETED', details: { accountId } }
-    const locked = account.doc.currency
+    const account = liveAccount(db, accountId)
+    if (!account.ok) return account.failure
+    const locked = account.value.currency
     if (locked === null) continue
     const other = doc.postings.find((p) => p.accountId === accountId && p.currency !== locked)
     if (other !== undefined) {

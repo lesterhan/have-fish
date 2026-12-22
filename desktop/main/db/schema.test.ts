@@ -185,6 +185,29 @@ describe('the ledger tables', () => {
     expect(foreignKeys('imports')).toEqual([])
   })
 
+  test('bankFormats', () => {
+    expect(columns('bankFormats')).toEqual([
+      'id TEXT not null',
+      'accountId TEXT not null',
+      'header TEXT not null',
+      'date TEXT not null',
+      'amount TEXT not null',
+      'description TEXT not null',
+      'currency TEXT',
+      'deletedAt INTEGER',
+      'version TEXT not null',
+      'originSource TEXT not null',
+      'originCreatedAt INTEGER not null',
+      'originDeviceId TEXT not null',
+      'originFile TEXT',
+      'originLine INTEGER',
+      'originText TEXT',
+      'originImportId TEXT',
+    ])
+    expect(indexes('bankFormats')).toEqual([])
+    expect(foreignKeys('bankFormats')).toEqual([])
+  })
+
   test('postings, keyed by transaction and position', () => {
     expect(columns('postings')).toEqual([
       'transactionId TEXT not null',

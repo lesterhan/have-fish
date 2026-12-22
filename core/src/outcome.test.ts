@@ -61,6 +61,9 @@ test('every code takes the detail the table gives it', () => {
   failure('RATES_NOT_FETCHED')
   failure('RATES_UNREADABLE')
   failure('BACKUP_NOT_WRITTEN')
+  failure('BANK_FORMAT_HEADER_REPEATED', { name: 'Amount' })
+  failure('BANK_FORMAT_COLUMN_MISSING', { column: 'Memo' })
+  failure('BANK_FORMAT_COLUMN_REPEATED', { column: 'Date' })
 })
 
 test('a code with detail refuses to compile without it', () => {

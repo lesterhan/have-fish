@@ -215,6 +215,35 @@ export const imports = sqliteTable('imports', {
   originImportId: text(),
 })
 
+/** One row per bank format document. A tombstone keeps its row, as an account's does. */
+export const bankFormats = sqliteTable('bankFormats', {
+  id: text().primaryKey(),
+  /** No foreign key: under sync, a format can arrive before its account. */
+  accountId: text().notNull(),
+  /** The header row and the two layouts, as JSON text, so a new layout needs no migration. */
+  header: text().notNull(),
+  date: text().notNull(),
+  amount: text().notNull(),
+  /** The column names as their header writes them. */
+  description: text().notNull(),
+  currency: text(),
+  /** UTC ms. */
+  deletedAt: integer(),
+  /** The version's text form, which sorts in version order. */
+  version: text().notNull(),
+  /** The document's `origin`, flattened as the other tables have it. */
+  originSource: text().$type<OriginSource>().notNull(),
+  /** UTC ms. */
+  originCreatedAt: integer().notNull(),
+  originDeviceId: text().notNull(),
+  /** Always null: nothing imports a bank format. */
+  originFile: text(),
+  originLine: integer(),
+  originText: text(),
+  /** The import's id when `originSource` is `import`; null in the other tables. */
+  originImportId: text(),
+})
+
 /** A transaction's postings, kept in the document's order by `position`. */
 export const postings = sqliteTable(
   'postings',

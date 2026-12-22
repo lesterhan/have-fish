@@ -6,6 +6,7 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import {
   type AccountDoc,
   type AccountOrigin,
+  type BankFormatDoc,
   IMPORT_STATES,
   type ImportDoc,
   type PostingDoc,
@@ -224,5 +225,49 @@ const importDoc: fc.Arbitrary<ImportDoc> = fc
 
 export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
   doc: importDoc,
+  version,
+})
+
+const headerNames = fc.uniqueArray(
+  text.filter((s) => s.length > 0),
+  {
+    minLength: 3,
+    maxLength: 8,
+  },
+)
+
+const bankFormatHeader = fc
+  .tuple(headerNames, fc.boolean())
+  .map(([names, blank]) => (blank ? [...names, ''] : names))
+
+// Three or four distinct named columns: date, amount, description, and maybe currency.
+const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((header) => {
+  const named = header.filter((name) => name !== '')
+  return (
+    fc
+      .shuffledSubarray(named, { minLength: 3, maxLength: Math.min(4, named.length) })
+      // minLength 3 holds the first three; tsc can't see a length on a drawn array.
+      .map((picks) => picks as [string, string, string, string?])
+      .chain(([date, amount, description, currency]) =>
+        fc
+          .record({
+            id: fc.uuid({ version: 4 }),
+            accountId: fc.uuid({ version: 4 }),
+            header: fc.constant(header),
+            date: fc.constant({ kind: 'iso' as const, column: date }),
+            amount: fc.constant({ kind: 'signed' as const, column: amount }),
+            description: fc.constant(description),
+            currency: fc.constant(currency ?? null),
+            deletedAt: fc.option(deletedAt, { nil: null }),
+            origin: accountOrigin,
+          })
+          // Keys in the schema's order, so a document compares equal as JSON text too.
+          .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d })),
+      )
+  )
+})
+
+export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({
+  doc: bankFormatDoc,
   version,
 })
