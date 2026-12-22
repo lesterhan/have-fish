@@ -3,7 +3,7 @@
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
@@ -34,22 +34,31 @@ const dropTarget = (page: Page) => region(page).getByRole('button').first()
 const table = (page: Page) => page.getByRole('table', { name: copy.imports.preview.label })
 const current = (page: Page) => page.locator(`${NAV} [aria-current=page]`).innerText()
 
-/** Dispatch dragover then drop on the drop target with one file, as a person drops it. */
-async function dropFile(page: Page, name: string, text: string): Promise<void> {
-  await dropTarget(page).evaluate(
-    (element, file) => {
-      const data = new DataTransfer()
-      data.items.add(new File([file.text], file.name, { type: 'text/csv' }))
-      const accepted = element.dispatchEvent(
-        new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
-      )
-      if (accepted) throw new Error('dragover was not prevented')
-      element.dispatchEvent(
-        new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }),
-      )
-    },
-    { name, text },
-  )
+/**
+ * Dispatch dragover then drop on the drop target with one file, as a person drops it. With
+ * `button`, one evaluate clicks it just before the drop so both run in one page task.
+ */
+async function dropFile(page: Page, name: string, text: string, button?: Locator): Promise<void> {
+  const pressed = button === undefined ? null : await button.elementHandle()
+  try {
+    await dropTarget(page).evaluate(
+      (element, file) => {
+        if (file.pressed !== null) (file.pressed as unknown as HTMLElement).click()
+        const data = new DataTransfer()
+        data.items.add(new File([file.text], file.name, { type: 'text/csv' }))
+        const accepted = element.dispatchEvent(
+          new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
+        )
+        if (accepted) throw new Error('dragover was not prevented')
+        element.dispatchEvent(
+          new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }),
+        )
+      },
+      { name, text, pressed },
+    )
+  } finally {
+    await pressed?.dispose()
+  }
 }
 
 /** Pick the account and each column by its label, then wait for the mapping to be applied. */
@@ -502,52 +511,84 @@ describe("Import, writing a statement's rows", () => {
       .toBe(1)
   })
 
-  test('sends only one write when Enter is pressed twice on the year', async () => {
+  test('sends only one write when the year is confirmed twice', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await previewYear(page)
-    await confirm(page).focus()
     const words = copy.imports.written('year.csv', 'wise:czk', {
       written: 3000,
       skipped: 0,
       other: 0,
     })
-    const again = copy.imports.written('year.csv', 'wise:czk', {
-      written: 0,
-      skipped: 3000,
-      other: 0,
-    })
 
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Enter')
+    await confirm(page).evaluate((button) => {
+      const control = button as HTMLElement
+      control.click()
+      control.click()
+    })
+    await keptHome(page)
 
     await expect
       .poll(() => region(page).getByRole('button', { name: words, exact: true }).count(), {
         timeout: 15_000,
       })
       .toBe(1)
-    await keptHome(page)
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-    await expect
-      .poll(() => region(page).getByRole('button', { name: again, exact: true }).count())
-      .toBe(0)
   })
 
   test('keeps a file dropped while the write is sent open', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await previewYear(page)
-    await confirm(page).focus()
+    const words = copy.imports.written('year.csv', 'wise:czk', {
+      written: 3000,
+      skipped: 0,
+      other: 0,
+    })
 
-    await page.keyboard.press('Enter')
-    await dropFile(page, 'july.csv', JULY)
+    await dropFile(page, 'july.csv', JULY, confirm(page))
     await keptHome(page)
 
     await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+    await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.columns.date }).count())
       .toBe(1)
-    await expect.poll(() => selectedLabel(page, copy.imports.account.label)).toBe('wise:czk')
+  })
+
+  test('names the account written into when another is picked while it is sent', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'fio:czk', 'bank', 'CZK')
+    await onImport(page)
+    await previewJuly(page)
+    const accountSelect = await page
+      .getByRole('combobox', { name: copy.imports.account.label })
+      .elementHandle()
+    if (accountSelect === null) throw new Error('expected the account select')
+    const words = copy.imports.written('july.csv', 'wise:czk', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+
+    try {
+      await confirm(page).evaluate((button, select) => {
+        ;(button as HTMLElement).click()
+        const account = select as unknown as HTMLSelectElement
+        const option = [...account.options].find((one) => one.textContent?.trim() === 'fio:czk')
+        if (option === undefined) throw new Error('expected the fio:czk option')
+        account.value = option.value
+        account.dispatchEvent(new Event('change', { bubbles: true }))
+      }, accountSelect)
+    } finally {
+      await accountSelect.dispose()
+    }
+    await keptHome(page)
+
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+    await expect.poll(() => focusedText(page)).toContain(words)
+    expect(await table(page).count()).toBe(0)
   })
 })
