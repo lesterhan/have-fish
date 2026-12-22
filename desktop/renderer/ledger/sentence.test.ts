@@ -27,12 +27,22 @@ const YEN_SPEND = listed({
   description: 'Ramen',
 })
 
+/** 4.50 into chequing from income:unsorted. */
+const INCOME = listed({
+  shape: 'income',
+  from: 'unsorted',
+  to: 'chequing',
+  fromPath: 'income:unsorted',
+  toPath: 'assets:chequing',
+})
+
 describe('a spend as a sentence', () => {
   test('a simple spend starts from what it holds; one that moves more than one amount has none', () => {
     expect(values()).toEqual({
       description: 'Coffee',
       amount: '4.50 CAD',
       charged: null,
+      from: 'cash',
       to: 'food',
       date: '2026-10-29',
     })
@@ -77,6 +87,31 @@ describe('a spend as a sentence', () => {
     expect(changeOf(listed(), values(), 'date', '2026-10-29', toOf)).toBeNull()
     // Yesterday, typed short, is the day it already is.
     expect(changeOf(listed(), values(), 'date', 'y', toOf, '2026-10-30')).toBeNull()
+  })
+})
+
+describe('an income row and its source', () => {
+  test('changing the source sends only the income source, with the amount and description', () => {
+    expect(changeOf(INCOME, values(INCOME), 'from', 'salary', toOf)).toEqual({
+      id: 'a',
+      amount: '4.50',
+      description: 'Coffee',
+      from: { income: 'salary' },
+    })
+  })
+
+  test('the source it has already, with spaces, sends nothing', () => {
+    expect(changeOf(INCOME, values(INCOME), 'from', ' unsorted ', toOf)).toBeNull()
+  })
+
+  test('an emptied source sends nothing', () => {
+    expect(changeOf(INCOME, values(INCOME), 'from', '', toOf)).toBeNull()
+  })
+
+  test('another part sends no source', () => {
+    const change = changeOf(INCOME, values(INCOME), 'description', 'Pay day', toOf)
+    expect(change).toEqual({ id: 'a', amount: '4.50', description: 'Pay day' })
+    expect(change).not.toHaveProperty('from')
   })
 })
 
