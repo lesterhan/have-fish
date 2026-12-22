@@ -10,7 +10,7 @@ import { migrate } from '../db/migrate'
 import { MIGRATIONS } from '../db/migrations'
 import { transactions } from '../db/schema'
 import { STORED_TYPES } from './document-types'
-import { getDocument, putDocument } from './store'
+import { getDocument, heldIds, putDocument } from './store'
 
 const NOW = Date.UTC(2026, 9, 29, 12)
 const SPEND_ID = '00000000-0000-4000-8000-000000000001'
@@ -170,6 +170,18 @@ describe('putDocument and getDocument', () => {
     expect(count('postings')).toBe(0)
     expect(count('transactions')).toBe(1)
     expect(getDocument(db, 'transaction', SPEND_ID)).toEqual(tombstone)
+  })
+
+  test('heldIds finds live and tombstoned transactions, and not a stranger', () => {
+    const goneId = '00000000-0000-4000-8000-000000000002'
+    const neverId = '00000000-0000-4000-8000-000000000003'
+    putDocument(db, SPEND)
+    putDocument(db, {
+      doc: { ...SPEND.doc, id: goneId, postings: [], deletedAt: NOW },
+      version: V1,
+    })
+
+    expect(heldIds(db, [SPEND_ID, goneId, neverId])).toEqual(new Set([SPEND_ID, goneId]))
   })
 
   test('a posting to an account the file lacks is stored', () => {

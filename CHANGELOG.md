@@ -7,6 +7,7 @@
 - See where my ledger file is, and back up a copy of it where I choose.
 - See what I spent in a month by category, against the month before, a month at a time.
 - See a bank statement's rows before I import it.
+- Import a bank statement's rows into an account, skipping any I already have.
 
 ## [2.0.0] - 2026-12-22
 

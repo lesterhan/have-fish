@@ -63,6 +63,7 @@ const codes: { [C in FailureCode]: string } = {
     "The backup wasn't saved. Choose a folder with room that you can save to, other than the ledger's own file.",
 
   // Only a bug reaches these.
+  ACCOUNT_NOT_LOCKED: TRY_AGAIN,
   BANK_FORMAT_COLUMN_MISSING: TRY_AGAIN,
   BANK_FORMAT_COLUMN_REPEATED: TRY_AGAIN,
   BANK_FORMAT_HEADER_REPEATED: TRY_AGAIN,
@@ -76,6 +77,7 @@ const codes: { [C in FailureCode]: string } = {
   RATE_PUBLISHED_TYPED: TRY_AGAIN,
   SETTING_ID_MISMATCH: TRY_AGAIN,
   START_NOT_COSTABLE: TRY_AGAIN,
+  STATEMENT_UNREADABLE: TRY_AGAIN,
   TOMBSTONE_HAS_POSTINGS: TRY_AGAIN,
   UNEXPECTED: 'Something went wrong. Try again.',
   VERSION_MALFORMED: TRY_AGAIN,

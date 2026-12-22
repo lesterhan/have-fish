@@ -16,6 +16,8 @@ export interface FailureDetails {
   LEDGER_MISSING: { path: string }
   ACCOUNT_NOT_FOUND: { accountId: string }
   ACCOUNT_DELETED: { accountId: string }
+  /** A statement account that holds any currency, so its rows would have none. */
+  ACCOUNT_NOT_LOCKED: { accountId: string }
   /** `transactions`: how many live transactions post to it. */
   ACCOUNT_IN_USE: { accountId: string; transactions: number }
   /** A local posting in another currency than the one its account is locked to. */
@@ -90,6 +92,8 @@ export interface FailureDetails {
   BANK_FORMAT_COLUMN_MISSING: { column: string }
   /** A bank format maps one column to two roles. */
   BANK_FORMAT_COLUMN_REPEATED: { column: string }
+  /** A statement file that can't be read, or a mapped column its header lacks. */
+  STATEMENT_UNREADABLE: { file: string }
 }
 
 export type FailureCode = keyof FailureDetails

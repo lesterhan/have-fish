@@ -6,6 +6,7 @@ import { type AccountValues, accountInputs } from './accounts'
 import { type ClipboardValues, clipboardInputs } from './clipboard'
 import { type FileValues, fileInputs } from './file'
 import { type HomeValues, homeInputs } from './home'
+import { type ImportValues, importInputs } from './imports'
 import { type PathValues, pathInputs } from './paths'
 import { type RateValues, rateInputs } from './rates'
 import { type ReportValues, reportInputs } from './reports'
@@ -18,6 +19,7 @@ export * from './accounts'
 export * from './clipboard'
 export * from './file'
 export * from './home'
+export * from './imports'
 export * from './paths'
 export * from './rates'
 export * from './reports'
@@ -37,6 +39,7 @@ export const inputs = {
   ...settingsInputs,
   ...clipboardInputs,
   ...fileInputs,
+  ...importInputs,
 }
 
 export interface Values
@@ -49,7 +52,8 @@ export interface Values
     UndoValues,
     SettingsValues,
     ClipboardValues,
-    FileValues {}
+    FileValues,
+    ImportValues {}
 
 export type CommandName = keyof typeof inputs
 export type InputOf<N extends CommandName> = z.input<(typeof inputs)[N]>

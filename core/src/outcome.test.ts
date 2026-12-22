@@ -30,6 +30,7 @@ test('every code takes the detail the table gives it', () => {
   failure('LEDGER_TOO_NEW', { path: '/tmp/ledger/ledger.sqlite', unknown: ['0009_later'] })
   failure('ACCOUNT_NOT_FOUND', { accountId: '00000000-0000-4000-8000-0000000000a1' })
   failure('ACCOUNT_DELETED', { accountId: '00000000-0000-4000-8000-0000000000a1' })
+  failure('ACCOUNT_NOT_LOCKED', { accountId: '00000000-0000-4000-8000-0000000000a1' })
   failure('ACCOUNT_IN_USE', { accountId: '00000000-0000-4000-8000-0000000000a1', transactions: 2 })
   failure('ACCOUNT_CURRENCY_LOCKED', {
     accountId: '00000000-0000-4000-8000-0000000000a1',
@@ -64,6 +65,7 @@ test('every code takes the detail the table gives it', () => {
   failure('BANK_FORMAT_HEADER_REPEATED', { name: 'Amount' })
   failure('BANK_FORMAT_COLUMN_MISSING', { column: 'Memo' })
   failure('BANK_FORMAT_COLUMN_REPEATED', { column: 'Date' })
+  failure('STATEMENT_UNREADABLE', { file: 'july.csv' })
 })
 
 test('a code with detail refuses to compile without it', () => {

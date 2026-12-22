@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The Import place: a bank statement dropped, its columns mapped, and its rows shown as they
-  // would be written. Nothing here writes.
+  // The Import place: a bank statement dropped, its columns mapped, its rows shown, and a
+  // confirm that writes them.
   import type { Mapping } from '@have-fish/core/statement'
   import { readStatement } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
@@ -8,6 +8,7 @@
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Columns from './Columns.svelte'
+  import Confirm from './Confirm.svelte'
   import DropTarget from './DropTarget.svelte'
   import {
     assign,
@@ -31,6 +32,7 @@
   let accountId = $state<string | null>(null)
   let mapping = $state<Partial<Mapping>>({})
   let error = $state<string | null>(null)
+  let lastWrite = $state<string | null>(null)
   let drop: DropTarget | undefined
 
   const accounts = $derived(importable($ledger.accounts))
@@ -50,6 +52,8 @@
     return {
       file: opened.file,
       held,
+      bytes: opened.bytes,
+      mapping: done,
       result: readStatement(opened.table, done, held),
     }
   })
@@ -57,6 +61,14 @@
   function takeFile(name: string, bytes: Uint8Array) {
     opened = openFile(name, bytes)
     mapping = {}
+    lastWrite = null
+  }
+
+  function wrote(words: string) {
+    opened = null
+    mapping = {}
+    lastWrite = words
+    drop?.focus()
   }
 
   function changeAccount(id: string) {
@@ -99,7 +111,7 @@
     </div>
     <DropTarget
       bind:this={drop}
-      words={refusal ?? copy.imports.drop.prompt}
+      words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
       refused={refusal !== null}
       onfile={takeFile}
     />
@@ -115,6 +127,16 @@
       />
       {#if preview !== null}
         <Preview file={preview.file} result={preview.result} held={preview.held} />
+        {#if preview.result.ok && picked !== null}
+          <Confirm
+            file={preview.file}
+            bytes={preview.bytes}
+            account={picked}
+            mapping={preview.mapping}
+            ondone={wrote}
+            onrefused={refused}
+          />
+        {/if}
       {/if}
     {/if}
   </section>
@@ -134,7 +156,7 @@
   .place {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     align-content: start;
     gap: var(--space-4);
   }

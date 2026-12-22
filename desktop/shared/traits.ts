@@ -87,6 +87,9 @@ const TRAITS = {
   // The ledger's file: a copy of it is never a write to it.
   'file.where': { writes: false, reads: [] },
   'file.backUp': { writes: false, reads: [] },
+
+  // A statement's rows, its import and the unsorted accounts they need.
+  'import.write': { writes: true, reads: ALL_TYPES },
 } satisfies TraitsTable
 
 /** Every command's traits, as main and the window read them at run time. */

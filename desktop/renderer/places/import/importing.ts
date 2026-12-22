@@ -10,7 +10,7 @@ import type { ListedAccount } from '../../../shared/commands'
 export type Role = 'date' | 'amount' | 'description' | 'currency'
 
 export type Opened =
-  | { file: string; table: CsvTable }
+  | { file: string; table: CsvTable; bytes: Uint8Array }
   | {
       file: string
       refusal: CsvRefusal | { why: 'notCsv' } | { why: 'encoding' }
@@ -25,7 +25,7 @@ export function openFile(file: string, bytes: Uint8Array): Opened {
     return { file, refusal: { why: 'encoding' } }
   }
   const read = readCsv(text)
-  return read.ok ? { file, table: read.table } : { file, refusal: read.refusal }
+  return read.ok ? { file, table: read.table, bytes } : { file, refusal: read.refusal }
 }
 
 export function importable(accounts: readonly ListedAccount[]): ListedAccount[] {
@@ -91,7 +91,7 @@ export function complete(mapping: Partial<Mapping>): Mapping | null {
   }
   return {
     date: mapping.date,
-    amount: mapping.amount,
+    amount: { kind: mapping.amount.kind, column: mapping.amount.column },
     description: mapping.description,
     currency: mapping.currency ?? null,
   }
