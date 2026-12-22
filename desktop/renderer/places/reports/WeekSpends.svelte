@@ -9,25 +9,27 @@
   import SpendCard from '../../ledger/SpendCard.svelte'
   import SpendList from '../../ledger/SpendList.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
-  import { homeFiguresOf, spentOf } from './report'
+  import { homeFiguresOf, PERIODS, type PeriodKind, spentOf } from './report'
 
   type Props = {
-    /** The spends behind the row picked, or the whole week's when none is. */
+    /** The spends behind the row picked, or the whole period's when none is. */
     shown: ListedTransaction[]
     /** Whether a row is picked: only then does an empty list say so. */
     rowPicked: boolean
+    /** The kind of period shown, for what an empty list says. */
+    kind: PeriodKind
     /** Every list this place shows, shared with the others. */
     ledger: LedgerStore
     /** What a spend can do, shared with the others. */
     actions: SpendActions
-    /** The week's report, for each spend's figure in the home currency. */
+    /** The period's report, for each spend's figure in the home currency. */
     report: Values['report.spending'] | null
     /** After a write: the lists, then the report, as they are now. */
     onSaved: () => Promise<void>
     /** A write refused: its words, for the place's notice. */
     onrefused: (words: string) => void
   }
-  let { shown, rowPicked, ledger, actions, report, onSaved, onrefused }: Props = $props()
+  let { shown, rowPicked, kind, ledger, actions, report, onSaved, onrefused }: Props = $props()
 
   let selectedId = $state<string | null>(null)
   /** The spend whose details I opened; they stay open while it's the one selected. */
@@ -161,5 +163,5 @@
   {/snippet}
 </SpendList>
 {#if rowPicked && shown.length === 0}
-  <Empty>{copy.reports.spends.nothing}</Empty>
+  <Empty>{PERIODS[kind].words.nothing}</Empty>
 {/if}

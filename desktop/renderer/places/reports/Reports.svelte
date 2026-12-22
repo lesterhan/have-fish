@@ -3,7 +3,6 @@
   import { tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import { todayIn } from '../../format'
-  import Day from '../../parts/Day.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
@@ -11,19 +10,20 @@
   import { type FigureAt, type FigureRates, guessesOf, ratesFor } from '../../rates/guesses'
   import UsedRates from '../../rates/UsedRates.svelte'
   import {
+    isThisPeriod,
     lastAfter,
+    periodSpending,
     spendsBehind,
     spentOf,
     sumText,
+    sumWords,
     thisWeek,
     treeRows,
-    type Week,
-    weekAfter,
-    weekSpending,
+    type Period,
   } from './report'
-  import Button from '../../parts/Button.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
+  import PeriodNav from './PeriodNav.svelte'
   import SpendingTree from './SpendingTree.svelte'
   import WeekSpends from './WeekSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
@@ -39,10 +39,10 @@
   }
   let { hidden, ledger, actions, forgetTyping }: Props = $props()
 
-  let week = $state.raw<Week>(thisWeek(todayIn()))
-  /** The week, the week before it for each row's comparison, and the week's spends. */
-  const spending = query(window.haveFish, ['report.spending', 'transaction.get'], weekSpending)
-  spending.set(untrack(() => week))
+  let period = $state.raw<Period>({ kind: 'week', ...thisWeek(todayIn()) })
+  /** The period, the one before it for each row's comparison, and its spends. */
+  const spending = query(window.haveFish, ['report.spending', 'transaction.get'], periodSpending)
+  spending.set(untrack(() => period))
   $effect(() => spending.start())
   $effect(() => spending.show(!hidden))
   const report = $derived($spending.value?.report ?? null)
@@ -53,7 +53,7 @@
   let selectedKey = $state<string | null>(null)
   let error = $state<string | null>(null)
 
-  /** The week's spends, and any with a draft: asked of main, never the store. */
+  /** The period's spends, and any with a draft: asked of main, never the store. */
   const transactions = $derived($spending.value?.spends ?? [])
   /** Why the lists or the report couldn't load, until they next do. */
   const unloaded = $derived.by(() => {
@@ -78,30 +78,30 @@
   const spent = $derived(report === null ? [] : spentOf(report))
   const beforeSpent = $derived(earlier === null ? [] : spentOf(earlier))
   const rows = $derived(treeRows(spent, beforeSpent, opened))
-  /** The week's two sums, for the header line and the tree's foot. */
+  /** The period's two sums, for the header line and the tree's foot. */
   const sums = $derived(comparedAt(spent, beforeSpent, ''))
   const picked = $derived(rows.find((r) => r.key === selectedKey))
   const shown = $derived(spendsBehind(transactions, spent, picked))
 
-  /** The week's guesses by key, once the report has caught up: undo, redo, and a fix's reach. */
+  /** The period's guesses by key, once the report has caught up: undo, redo, and a fix's reach. */
   let guessedNow = $state.raw(guessesOf([]))
   /** Runs only the latest load's then, once caught up: an older load never sets the guesses. */
   const afterLoads = lastAfter(() => spending.caughtUp())
   $effect(() => {
-    const bothWeeks = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
-    void afterLoads(() => (guessedNow = guessesOf(bothWeeks)))
+    const bothPeriods = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
+    void afterLoads(() => (guessedNow = guessesOf(bothPeriods)))
   })
 
-  // A row the tree no longer shows, as when the week moves: nothing is selected.
+  // A row the tree no longer shows, as when the period moves: nothing is selected.
   $effect(() => {
     if (selectedKey !== null && !rows.some((r) => r.key === selectedKey)) selectedKey = null
   })
 
-  const isThisWeek = $derived(week.start === thisWeek(todayIn()).start)
+  const isThis = $derived(isThisPeriod(period, todayIn()))
   const sumsLine = $derived(
     report === null || earlier === null
       ? ''
-      : (isThisWeek ? copy.reports.sum.thisWeek : copy.reports.sum.another)(
+      : sumWords(period.kind, isThis)(
           sumText(sums.total, sums.uncounted, report.currency),
           sumText(sums.before, sums.beforeUncounted, report.currency),
         ),
@@ -149,11 +149,6 @@
     error = words
   }
 
-  function goWeek(by: number) {
-    week = weekAfter(week, by)
-    spending.set(week)
-  }
-
   /** A category opens or closes. */
   function toggle(category: string) {
     const next = new Set(opened)
@@ -194,20 +189,15 @@
     {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
   </div>
 
-  <div class="week" role="group" aria-label={copy.reports.week.label}>
-    <Button aria-label={copy.reports.week.before} onclick={() => goWeek(-1)}>
-      {copy.reports.week.earlier}
-    </Button>
-    <p>
-      {#if isThisWeek}<strong>{copy.reports.week.thisWeek}</strong>{/if}
-      <span class="span">
-        <Day date={week.start} until={week.end} />
-      </span>
-    </p>
-    <Button aria-label={copy.reports.week.after} onclick={() => goWeek(1)}>
-      {copy.reports.week.later}
-    </Button>
-  </div>
+  <PeriodNav
+    {period}
+    today={todayIn()}
+    {isThis}
+    onchange={(next) => {
+      period = next
+      spending.set(next)
+    }}
+  />
 
   <div class="left">
     <SpendingTree
@@ -215,7 +205,7 @@
       {rows}
       {sums}
       currency={report?.currency ?? null}
-      thisWeek={isThisWeek}
+      period={{ kind: period.kind, thisOne: isThis }}
       {selectedKey}
       onpick={pick}
       onselect={(key) => (selectedKey = key)}
@@ -248,6 +238,7 @@
       bind:this={list}
       {shown}
       rowPicked={picked !== undefined}
+      kind={period.kind}
       {ledger}
       {actions}
       {report}
@@ -267,7 +258,7 @@
     grid-template-rows: auto auto minmax(8rem, 1fr);
     grid-template-areas:
       'top top'
-      'week week'
+      'period period'
       'breakdown list';
     column-gap: var(--space-6);
     row-gap: var(--space-2);
@@ -305,34 +296,12 @@
       grid-template-rows: none;
       grid-template-areas:
         'top'
-        'week'
+        'period'
         'breakdown'
         'list';
       align-content: start;
       padding: var(--space-3);
     }
-  }
-
-  p {
-    margin: 0;
-  }
-
-  .week {
-    grid-area: week;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .week p {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  .span {
-    font-family: var(--font-figures);
-    font-variant-numeric: tabular-nums;
-    color: var(--color-muted);
   }
 
   .top {
