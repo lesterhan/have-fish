@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
 ### Added
 
 - Open a ledger in one file on my computer, with a backup before it upgrades.
