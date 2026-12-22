@@ -6,6 +6,7 @@
 
 - See where my ledger file is, and back up a copy of it where I choose.
 - See what I spent in a month by category, against the month before, a month at a time.
+- See a bank statement's rows before I import it.
 
 ## [2.0.0] - 2026-12-22
 

@@ -1,0 +1,348 @@
+// Importing a bank statement's preview: the rows read through the mapping, before anything is
+// saved.
+
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from 'playwright-core'
+import { describe, expect, test } from 'vitest'
+import { copy } from '../copy'
+import { addAccount, aHome, cellsOf, focusedText, goTo, launch, rows, shownDay } from './app'
+
+const NAV = 'nav[aria-label=Places]'
+const COMMA = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
+const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
+const OTHER =
+  'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
+
+const region = (page: Page) => page.getByRole('region', { name: copy.imports.title })
+const dropTarget = (page: Page) => region(page).getByRole('button').first()
+const table = (page: Page) => page.getByRole('table', { name: copy.imports.preview.label })
+const current = (page: Page) => page.locator(`${NAV} [aria-current=page]`).innerText()
+
+/** Dispatch dragover then drop on the drop target with one file, as a person drops it. */
+async function dropFile(page: Page, name: string, text: string): Promise<void> {
+  await dropTarget(page).evaluate(
+    (element, file) => {
+      const data = new DataTransfer()
+      data.items.add(new File([file.text], file.name, { type: 'text/csv' }))
+      const accepted = element.dispatchEvent(
+        new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
+      )
+      if (accepted) throw new Error('dragover was not prevented')
+      element.dispatchEvent(
+        new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }),
+      )
+    },
+    { name, text },
+  )
+}
+
+/** Pick the account and each column by its label, then wait for the mapping to be applied. */
+async function mapTo(
+  page: Page,
+  account: string,
+  columns: { date?: string; amount?: string; description?: string; currency?: string } = {},
+): Promise<void> {
+  const choose = (label: string, value: string) =>
+    page.getByRole('combobox', { name: label }).selectOption({ label: value })
+  await expect
+    .poll(() => page.getByRole('combobox', { name: copy.imports.account.label }).count())
+    .toBe(1)
+  await choose(copy.imports.account.label, account)
+  await choose(copy.imports.columns.date, columns.date ?? 'Date')
+  await choose(copy.imports.columns.amount, columns.amount ?? 'Amount')
+  await choose(copy.imports.columns.description, columns.description ?? 'Description')
+  if (columns.currency !== undefined) {
+    await choose(copy.imports.columns.currency, columns.currency)
+  }
+}
+
+const selectedLabel = async (page: Page, label: string): Promise<string> =>
+  (
+    await page
+      .getByRole('combobox', { name: label })
+      .evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? '')
+  ).trim()
+
+/** With wise:czk ready, on the Import place. */
+async function onImport(page: Page): Promise<void> {
+  await addAccount(page, 'wise:czk', 'bank', 'CZK')
+  await goTo(page, 'Import')
+}
+
+/** Drop July's statement and map it into wise:czk, waiting for its rows. */
+async function previewJuly(page: Page): Promise<void> {
+  await dropFile(page, 'july.csv', JULY)
+  await mapTo(page, 'wise:czk')
+  await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
+}
+
+describe('Import, a bank statement before it is imported', () => {
+  test('Ctrl+I opens Import on the drop target with its Enter keycap', async () => {
+    const { page, press } = await launch(aHome())
+
+    press('ctrl+i')
+
+    await expect.poll(() => current(page)).toMatch(/^Import\s+Ctrl\s+I$/)
+    await expect.poll(() => focusedText(page)).toMatch(/^Drop a bank statement/)
+    const button = region(page).getByRole('button', {
+      name: copy.imports.drop.prompt,
+      exact: true,
+    })
+    await expect.poll(() => button.count()).toBe(1)
+    await expect.poll(() => button.locator('kbd').allInnerTexts()).toEqual(['Enter'])
+  })
+
+  test('Enter on the drop target picks a CSV and shows the columns', async () => {
+    const home = aHome()
+    const { page, press } = await launch(home)
+    await addAccount(page, 'wise:czk', 'bank', 'CZK')
+    writeFileSync(join(home, 'july.csv'), COMMA)
+
+    press('ctrl+i')
+    await expect.poll(() => focusedText(page)).toMatch(/^Drop a bank statement/)
+    const chooser = page.waitForEvent('filechooser')
+    await page.keyboard.press('Enter')
+    await (await chooser).setFiles(join(home, 'july.csv'))
+
+    for (const label of [
+      copy.imports.account.label,
+      copy.imports.columns.date,
+      copy.imports.columns.amount,
+      copy.imports.columns.description,
+      copy.imports.columns.currency,
+    ]) {
+      await expect.poll(() => page.getByRole('combobox', { name: label }).count()).toBe(1)
+    }
+  })
+
+  test('dropping a CSV shows the columns', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await dropFile(page, 'july.csv', COMMA)
+
+    for (const label of [
+      copy.imports.account.label,
+      copy.imports.columns.date,
+      copy.imports.columns.amount,
+      copy.imports.columns.description,
+      copy.imports.columns.currency,
+    ]) {
+      await expect.poll(() => page.getByRole('combobox', { name: label }).count()).toBe(1)
+    }
+  })
+
+  test('a dropped statement shows its rows, money out apart from money in', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await previewJuly(page)
+
+    const rowsCells = await cellsOf(table(page).locator('tbody tr'))
+    const [coffeeCells, salaryCells] = rowsCells
+    if (coffeeCells === undefined || salaryCells === undefined) {
+      throw new Error('expected two rows')
+    }
+    expect(coffeeCells[0]).toBe(shownDay('2026-07-14'))
+    expect(coffeeCells[1]).toBe('Coffee')
+    expect(coffeeCells[2]).toBe('12.50 CZK')
+    expect(coffeeCells[3]).toBe('')
+    expect(salaryCells[0]).toBe(shownDay('2026-07-15'))
+    expect(salaryCells[1]).toBe('Salary')
+    expect(salaryCells[2]).toBe('')
+    expect(salaryCells[3]).toBe('+1,500.00 CZK')
+    await expect
+      .poll(() => page.getByText(copy.imports.preview.summary('july.csv', 2)).count())
+      .toBe(1)
+  })
+
+  test('previewing a statement writes nothing to the ledger', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await previewJuly(page)
+
+    await goTo(page, 'Ledger')
+
+    expect(await rows(page)).toEqual([])
+  })
+
+  test('a PDF is refused on the drop target, and a CSV after it shows the columns', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await dropFile(page, 'statement.pdf', 'not a statement')
+    const refused = copy.imports.drop.notCsv('statement.pdf')
+    await expect
+      .poll(() => region(page).getByRole('button', { name: refused, exact: true }).count())
+      .toBe(1)
+    expect(await page.getByRole('combobox').count()).toBe(0)
+    await expect.poll(() => focusedText(page)).toContain(refused)
+
+    await dropFile(page, 'july.csv', COMMA)
+    await expect
+      .poll(() => page.getByRole('combobox', { name: copy.imports.columns.date }).count())
+      .toBe(1)
+  })
+
+  test('a file with two columns of one name is refused on the drop target', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Import')
+
+    await dropFile(page, 'twice.csv', 'Date,Amount,Amount\n2026-07-14,1,2')
+
+    await expect
+      .poll(() =>
+        region(page)
+          .getByRole('button', {
+            name: copy.imports.drop.repeated('twice.csv', 'Amount'),
+            exact: true,
+          })
+          .count(),
+      )
+      .toBe(1)
+  })
+
+  test('a header with no rows is refused on the drop target', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Import')
+
+    await dropFile(page, 'empty.csv', 'Date,Amount,Description')
+
+    await expect
+      .poll(() =>
+        region(page)
+          .getByRole('button', {
+            name: copy.imports.drop.empty('empty.csv'),
+            exact: true,
+          })
+          .count(),
+      )
+      .toBe(1)
+  })
+
+  test('a bad date refuses the file and names its line under unread', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await dropFile(
+      page,
+      'july.csv',
+      'Date,Amount,Description\n2026-07-14,-1,a\n14/07/2026,-2,b\n2026-07-16,-3,c',
+    )
+    await mapTo(page, 'wise:czk')
+
+    await expect.poll(() => page.getByText(copy.imports.preview.unread('july.csv')).count()).toBe(1)
+    await expect
+      .poll(() => page.getByText(copy.imports.lines.date(3, '14/07/2026')).count())
+      .toBe(1)
+    expect(await table(page).count()).toBe(0)
+  })
+
+  test('a row in another currency says in its description it will not be written', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await dropFile(page, 'july.csv', OTHER)
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
+
+    const [czk] = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Coffee' }))
+    if (czk === undefined) throw new Error('expected the coffee row')
+    expect(czk[1]).toBe('Coffee')
+    const [eur] = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Tea' }))
+    if (eur === undefined) throw new Error('expected the tea row')
+    expect(eur[1]).toContain(copy.imports.preview.other('EUR', 'CZK'))
+  })
+
+  test('picking None for Currency puts every row back in the account currency', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await dropFile(page, 'july.csv', OTHER)
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
+
+    await page
+      .getByRole('combobox', { name: copy.imports.columns.currency })
+      .selectOption({ label: copy.imports.columns.noCurrency })
+
+    const teaRow = table(page).locator('tbody tr').filter({ hasText: 'Tea' })
+    await expect.poll(async () => (await cellsOf(teaRow))[0]?.[1]).toBe('Tea')
+  })
+
+  test('the preview follows the account picked to its currency', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'wise:czk', 'bank', 'CZK')
+    await addAccount(page, 'yen', 'bank', 'JPY')
+    await goTo(page, 'Import')
+
+    await dropFile(page, 'ramen.csv', 'Date,Amount,Description\n2026-07-14,-1500.50,Ramen')
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(1)
+
+    await page
+      .getByRole('combobox', { name: copy.imports.account.label })
+      .selectOption({ label: 'yen' })
+
+    await expect
+      .poll(() => page.getByText(copy.imports.lines.fits(2, '-1500.50', 'JPY')).count())
+      .toBe(1)
+    expect(await table(page).count()).toBe(0)
+  })
+
+  test('dropping another CSV resets the columns and keeps the account', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'wise:czk', 'bank', 'CZK')
+    await addAccount(page, 'yen', 'bank', 'JPY')
+    await goTo(page, 'Import')
+
+    await dropFile(page, 'july.csv', JULY)
+    await expect
+      .poll(() => selectedLabel(page, copy.imports.account.label))
+      .toBe(copy.imports.account.choose)
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
+
+    await dropFile(page, 'again.csv', 'Date,Amount,Description\n2026-07-16,-3.00,Tea')
+
+    for (const label of [
+      copy.imports.columns.date,
+      copy.imports.columns.amount,
+      copy.imports.columns.description,
+    ]) {
+      await expect.poll(() => selectedLabel(page, label)).toBe(copy.imports.columns.choose)
+    }
+    await expect.poll(() => selectedLabel(page, copy.imports.account.label)).toBe('wise:czk')
+    expect(await table(page).count()).toBe(0)
+  })
+
+  test('with no account holding one currency, Import says to add one', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'cash', 'cash')
+    await goTo(page, 'Import')
+
+    await dropFile(page, 'july.csv', COMMA)
+
+    await expect.poll(() => page.getByText(copy.imports.account.none).count()).toBe(1)
+    expect(await page.getByRole('combobox', { name: copy.imports.account.label }).count()).toBe(0)
+  })
+
+  test('a year of 3,000 rows previews with its last row in view', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    const lines = ['Date,Amount,Description']
+    for (let i = 1; i <= 3000; i++) lines.push(`2026-07-14,-${(i % 900) + 1}.00,Row ${i}`)
+
+    await dropFile(page, 'year.csv', lines.join('\n'))
+    await mapTo(page, 'wise:czk')
+    await expect
+      .poll(() => page.getByText(copy.imports.preview.summary('year.csv', 3000)).count(), {
+        timeout: 15_000,
+      })
+      .toBe(1)
+    const last = table(page).locator('tbody tr').last()
+    await last.scrollIntoViewIfNeeded()
+    await expect.poll(async () => (await cellsOf(last))[0]?.[1]).toContain('Row 3000')
+  })
+})
