@@ -48,50 +48,28 @@ export const monthOf = (date: string): Span => ({
 })
 
 /** The month `by` months after `month`; before it, when negative. */
-export const monthAfter = (month: Span, by: number): Span => ({
-  start: firstOfMonth(month.start, by),
-  end: addDays(firstOfMonth(month.start, by + 1), -1),
-})
+export const monthAfter = (month: Span, by: number): Span => monthOf(firstOfMonth(month.start, by))
 
 /** A week switched to Month: this week becomes this month; another takes its Thursday's month. */
-export function toMonth(week: Span, today: string): Period {
-  const month =
-    week.start === thisWeek(today).start ? monthOf(today) : monthOf(addDays(week.start, 3))
-  return { kind: 'month', ...month }
-}
+const monthFrom = (week: Span, today: string): Span =>
+  week.start === thisWeek(today).start ? monthOf(today) : monthOf(addDays(week.start, 3))
 
 /** A month switched to Week: this month becomes this week; another the week holding its 4th. */
-export function toWeek(month: Span, today: string): Period {
-  const week =
-    month.start === monthOf(today).start ? thisWeek(today) : weekOf(`${month.start.slice(0, 8)}04`)
-  return { kind: 'week', ...week }
-}
-
-type PeriodWords = Pick<
-  typeof copy.reports.week,
-  | 'label'
-  | 'before'
-  | 'after'
-  | 'earlier'
-  | 'later'
-  | 'thisOne'
-  | 'button'
-  | 'sum'
-  | 'headings'
-  | 'empty'
-  | 'nothing'
->
+const weekFrom = (month: Span, today: string): Span =>
+  month.start === monthOf(today).start ? thisWeek(today) : weekOf(`${month.start.slice(0, 8)}04`)
 
 type PeriodRule = {
   of: (date: string) => Span
   after: (span: Span, by: number) => Span
-  words: PeriodWords
+  /** The period of this kind the other kind's `span` switches to. */
+  from: (span: Span, today: string) => Span
+  words: typeof copy.reports.month
 }
 
 /** Each kind of period's days and words, in one place. */
 export const PERIODS: Record<PeriodKind, PeriodRule> = {
-  week: { of: weekOf, after: weekAfter, words: copy.reports.week },
-  month: { of: monthOf, after: monthAfter, words: copy.reports.month },
+  week: { of: weekOf, after: weekAfter, from: weekFrom, words: copy.reports.week },
+  month: { of: monthOf, after: monthAfter, from: monthFrom, words: copy.reports.month },
 }
 
 /** The period `by` periods after `period`; before it, when negative. */
@@ -99,14 +77,10 @@ export function periodAfter(period: Period, by: number): Period {
   return { kind: period.kind, ...PERIODS[period.kind].after(period, by) }
 }
 
-/** Switching `period` to `kind`, keeping where I was. */
-export function switched(period: Period, kind: PeriodKind, today: string): Period {
-  return kind === 'month' ? toMonth(period, today) : toWeek(period, today)
-}
-
-/** Choosing `kind`, or null when it is already shown so nothing is asked. */
+/** Switching `period` to `kind`, keeping where I was; null when it is already shown, so nothing
+    is asked. */
 export function choosePeriod(period: Period, kind: PeriodKind, today: string): Period | null {
-  return period.kind === kind ? null : switched(period, kind, today)
+  return period.kind === kind ? null : { kind, ...PERIODS[kind].from(period, today) }
 }
 
 /** Whether `period` is the week or month `today` is in. */

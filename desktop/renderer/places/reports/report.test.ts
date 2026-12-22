@@ -16,12 +16,11 @@ import {
   monthAfter,
   monthOf,
   periodSpending,
+  type Span,
   spendsBehind,
   spentOf,
   sumText,
   thisWeek,
-  toMonth,
-  toWeek,
   treeColumnsOf,
   treeKey,
   treeRows,
@@ -59,23 +58,28 @@ describe('the month shown', () => {
 })
 
 describe('switching the period', () => {
+  const monthFrom = (week: Span, today: string) =>
+    choosePeriod({ kind: 'week', ...week }, 'month', today)
+  const weekFrom = (month: Span, today: string) =>
+    choosePeriod({ kind: 'month', ...month }, 'week', today)
+
   test('to Month: this week becomes this month; another week becomes its Thursday’s month', () => {
-    expect(toMonth({ start: '2026-12-21', end: '2026-12-27' }, '2026-12-23')).toEqual({
+    expect(monthFrom({ start: '2026-12-21', end: '2026-12-27' }, '2026-12-23')).toEqual({
       kind: 'month',
       start: '2026-12-01',
       end: '2026-12-31',
     })
-    expect(toMonth({ start: '2026-12-28', end: '2027-01-03' }, '2027-01-02')).toEqual({
+    expect(monthFrom({ start: '2026-12-28', end: '2027-01-03' }, '2027-01-02')).toEqual({
       kind: 'month',
       start: '2027-01-01',
       end: '2027-01-31',
     })
-    expect(toMonth({ start: '2026-12-28', end: '2027-01-03' }, '2027-01-20')).toEqual({
+    expect(monthFrom({ start: '2026-12-28', end: '2027-01-03' }, '2027-01-20')).toEqual({
       kind: 'month',
       start: '2026-12-01',
       end: '2026-12-31',
     })
-    expect(toMonth({ start: '2027-03-29', end: '2027-04-04' }, '2027-01-20')).toEqual({
+    expect(monthFrom({ start: '2027-03-29', end: '2027-04-04' }, '2027-01-20')).toEqual({
       kind: 'month',
       start: '2027-04-01',
       end: '2027-04-30',
@@ -83,12 +87,12 @@ describe('switching the period', () => {
   })
 
   test('to Week: this month becomes this week; another month the week holding its 4th', () => {
-    expect(toWeek({ start: '2026-12-01', end: '2026-12-31' }, '2026-12-23')).toEqual({
+    expect(weekFrom({ start: '2026-12-01', end: '2026-12-31' }, '2026-12-23')).toEqual({
       kind: 'week',
       start: '2026-12-21',
       end: '2026-12-27',
     })
-    expect(toWeek({ start: '2027-01-01', end: '2027-01-31' }, '2026-12-23')).toEqual({
+    expect(weekFrom({ start: '2027-01-01', end: '2027-01-31' }, '2026-12-23')).toEqual({
       kind: 'week',
       start: '2027-01-04',
       end: '2027-01-10',
@@ -102,6 +106,9 @@ describe('switching the period', () => {
         'month',
         '2026-12-23',
       ),
+    ).toBeNull()
+    expect(
+      choosePeriod({ kind: 'week', start: '2026-12-21', end: '2026-12-27' }, 'week', '2027-01-20'),
     ).toBeNull()
   })
 })

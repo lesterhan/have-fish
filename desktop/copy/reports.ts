@@ -1,46 +1,5 @@
 // The words on the Reports place: spending as a tree, over a week or a month beside the one before.
 
-const weekWords = {
-  label: 'The week shown',
-  before: 'The week before',
-  after: 'The week after',
-  earlier: '◀',
-  later: '▶',
-  thisOne: 'This week',
-  button: 'Week',
-  sum: {
-    thisOne: (spent: string, before: string) => `Spent ${spent}, against ${before} last week`,
-    another: (spent: string, before: string) => `Spent ${spent}, against ${before} the week before`,
-  },
-  headings: {
-    thisOne: { shown: 'This week', before: 'Last week' },
-    another: { shown: 'That week', before: 'Week before' },
-  },
-  empty: 'No spending in this week or the week before.',
-  nothing: 'Nothing in the week shown.',
-}
-
-const monthWords = {
-  label: 'The month shown',
-  before: 'The month before',
-  after: 'The month after',
-  earlier: '◀',
-  later: '▶',
-  thisOne: 'This month',
-  button: 'Month',
-  sum: {
-    thisOne: (spent: string, before: string) => `Spent ${spent}, against ${before} last month`,
-    another: (spent: string, before: string) =>
-      `Spent ${spent}, against ${before} the month before`,
-  },
-  headings: {
-    thisOne: { shown: 'This month', before: 'Last month' },
-    another: { shown: 'That month', before: 'Month before' },
-  },
-  empty: 'No spending in this month or the month before.',
-  nothing: 'Nothing in the month shown.',
-}
-
 export const reports = {
   title: 'Spending',
   /** The popover of a guessed figure's lines. */
@@ -156,29 +115,56 @@ export const reports = {
       `The closest ${currency} rate is ${rate}, from ${from}.`,
     use: 'Use it',
   },
-  week: { ...weekWords, thisWeek: weekWords.thisOne },
-  month: { ...monthWords, thisMonth: monthWords.thisOne },
+  week: {
+    label: 'The week shown',
+    /** The buttons' words, read out; they show as arrows. */
+    before: 'The week before',
+    after: 'The week after',
+    earlier: '◀',
+    later: '▶',
+    thisOne: 'This week',
+    button: 'Week',
+    sum: {
+      thisOne: (spent: string, before: string) => `Spent ${spent}, against ${before} last week`,
+      another: (spent: string, before: string) =>
+        `Spent ${spent}, against ${before} the week before`,
+    },
+    headings: {
+      thisOne: { shown: 'This week', before: 'Last week' },
+      another: { shown: 'That week', before: 'Week before' },
+    },
+    empty: 'No spending in this week or the week before.',
+    nothing: 'Nothing in the week shown.',
+    /** Kept beside thisOne for scenes.e2e.ts, which reads it. */
+    thisWeek: 'This week',
+  },
+  month: {
+    label: 'The month shown',
+    /** The buttons' words, read out; they show as arrows. */
+    before: 'The month before',
+    after: 'The month after',
+    earlier: '◀',
+    later: '▶',
+    thisOne: 'This month',
+    button: 'Month',
+    sum: {
+      thisOne: (spent: string, before: string) => `Spent ${spent}, against ${before} last month`,
+      another: (spent: string, before: string) =>
+        `Spent ${spent}, against ${before} the month before`,
+    },
+    headings: {
+      thisOne: { shown: 'This month', before: 'Last month' },
+      another: { shown: 'That month', before: 'Month before' },
+    },
+    empty: 'No spending in this month or the month before.',
+    nothing: 'Nothing in the month shown.',
+  },
   /** The switch between a week and a month. */
-  by: {
-    label: 'Show by',
-    week: weekWords.button,
-    month: monthWords.button,
-  },
-  /** The header's quiet line: what went out, against the period before. */
-  sum: {
-    thisWeek: weekWords.sum.thisOne,
-    another: weekWords.sum.another,
-    thisMonth: monthWords.sum.thisOne,
-    anotherMonth: monthWords.sum.another,
-  },
+  by: { label: 'Show by' },
   tree: {
     label: 'Spending by category',
     headings: {
       name: 'Where it went',
-      thisWeek: weekWords.headings.thisOne,
-      another: weekWords.headings.another,
-      thisMonth: monthWords.headings.thisOne,
-      anotherMonth: monthWords.headings.another,
       change: 'Change',
     },
     /** A category with categories under it: closed, then open. */
@@ -192,8 +178,6 @@ export const reports = {
     minus: '−',
     change: { more: 'more', less: 'less', same: 'same' },
     total: 'All spending',
-    empty: weekWords.empty,
-    emptyMonth: monthWords.empty,
     unsorted: 'Unsorted',
     /** What went to a category itself, beside the ones under it. */
     own: (name: string) => `Just ${name}`,
@@ -205,9 +189,6 @@ export const reports = {
   },
   spends: {
     label: 'Its spends',
-    /** A row with nothing spent on it this period, so its spends list has nothing. */
-    nothing: weekWords.nothing,
-    nothingMonth: monthWords.nothing,
     asPaid: 'As paid',
     inHome: (code: string) => `In ${code}`,
   },
