@@ -2,9 +2,12 @@ import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, test } from 'vitest'
 import { aRate, aSetting } from './fixtures'
+import { anImport } from './imports.fixtures'
 import {
   accountOf,
   accountRows,
+  importOf,
+  importRows,
   rateOf,
   rateRows,
   settingRows,
@@ -13,6 +16,8 @@ import {
 } from './rows'
 
 const SPEND_ID = '00000000-0000-4000-8000-000000000001'
+const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
+const FORMAT_ID = '00000000-0000-4000-8000-0000000000b2'
 const ACCOUNT_ID = '00000000-0000-4000-8000-000000000002'
 const CARD = '00000000-0000-4000-8000-0000000000a1'
 const GROCERIES = '00000000-0000-4000-8000-0000000000a2'
@@ -26,6 +31,7 @@ const IMPORTED = {
   file: 'td-oct.csv',
   line: 15,
   text: 'Alp**Mannerswudaokou',
+  importId: IMPORT_ID,
 } as const
 
 const SPEND: Versioned<TransactionDoc> = {
@@ -72,6 +78,7 @@ describe('transactionRows and accountRows', () => {
         originFile: null,
         originLine: null,
         originText: null,
+        originImportId: null,
       },
       postings: [
         {
@@ -108,11 +115,12 @@ describe('transactionRows and accountRows', () => {
         originFile: null,
         originLine: null,
         originText: null,
+        originImportId: null,
       },
     })
   })
 
-  test("an import's file, line and text fill their columns", () => {
+  test("an import's file, line, text and import fill their columns", () => {
     const { transaction } = transactionRows({ ...SPEND, doc: { ...SPEND.doc, origin: IMPORTED } })
     expect(transaction).toMatchObject({
       originSource: 'import',
@@ -121,6 +129,7 @@ describe('transactionRows and accountRows', () => {
       originFile: 'td-oct.csv',
       originLine: 15,
       originText: 'Alp**Mannerswudaokou',
+      originImportId: IMPORT_ID,
     })
   })
 })
@@ -218,14 +227,14 @@ describe('transactionOf and accountOf', () => {
     expect(() => accountOf({ ...account, version: '' })).toThrow(`${ACCOUNT_ID} has ""`)
   })
 
-  test('an imported row without its file, line or text is refused, naming the row', () => {
+  test('an imported row without its file, line, text or import is refused, naming the row', () => {
     const { transaction, postings } = transactionRows({
       ...SPEND,
       doc: { ...SPEND.doc, origin: IMPORTED },
     })
-    for (const missing of ['originFile', 'originLine', 'originText'] as const) {
+    for (const missing of ['originFile', 'originLine', 'originText', 'originImportId'] as const) {
       expect(() => transactionOf({ ...transaction, [missing]: null }, postings)).toThrow(
-        `${SPEND_ID} is an import without its file, line or text`,
+        `${SPEND_ID} is an import without its file, line, text or import`,
       )
     }
   })
@@ -260,5 +269,25 @@ describe('settingRows and settingOf', () => {
       name: 'homeCurrency',
       chosen: 'CAD',
     })
+  })
+})
+
+describe('importRows and importOf', () => {
+  test('an import fills its row and comes back as it went in', () => {
+    const v = { doc: anImport({ formatId: FORMAT_ID }), version: VERSION }
+    const { import: row } = importRows(v)
+    expect(row).toMatchObject({
+      fromDate: '2026-10-01',
+      toDate: '2026-10-31',
+      formatId: FORMAT_ID,
+      state: 'open',
+      originImportId: null,
+    })
+    expect(importOf(row)).toEqual(v)
+  })
+
+  test('an import row that says it was imported is refused, naming the row', () => {
+    const { import: row } = importRows({ doc: anImport(), version: VERSION })
+    expect(() => importOf({ ...row, originSource: 'import' })).toThrow(`${row.id} is imported`)
   })
 })

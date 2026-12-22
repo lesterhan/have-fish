@@ -6,6 +6,8 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import {
   type AccountDoc,
   type AccountOrigin,
+  IMPORT_STATES,
+  type ImportDoc,
   type PostingDoc,
   type RateDoc,
   SETTING_NAMES,
@@ -49,6 +51,7 @@ const imported = fc.record({
   file: text.filter((s) => s.length > 0),
   line: fc.integer({ min: 1, max: 1_000_000 }),
   text,
+  importId: fc.uuid(),
 })
 
 export const transactionOrigin: fc.Arbitrary<TransactionOrigin> = fc.oneof(manual, imported, system)
@@ -195,5 +198,57 @@ const settingDoc: fc.Arbitrary<SettingDoc> = fc
 
 export const setting: fc.Arbitrary<Versioned<SettingDoc>> = fc.record({
   doc: settingDoc,
+  version,
+})
+
+const importDoc: fc.Arbitrary<ImportDoc> = fc
+  .record({
+    id: fc.uuid(),
+    file: text.filter((s) => s.length > 0),
+    hash: fc.stringMatching(/^[0-9a-f]{64}$/),
+    accountId: fc.uuid(),
+    formatId: fc.option(fc.uuid(), { nil: null }),
+    days: fc.tuple(date, date),
+    written: fc.nat(),
+    skipped: fc.nat(),
+    state: fc.constantFrom(...IMPORT_STATES),
+    deletedAt: fc.option(deletedAt, { nil: null }),
+    origin: accountOrigin,
+  })
+  .map(
+    ({
+      id,
+      file,
+      hash,
+      accountId,
+      formatId,
+      days: [one, two],
+      written,
+      skipped,
+      state,
+      deletedAt,
+      origin,
+    }): ImportDoc => {
+      const [from, to] = one <= two ? [one, two] : [two, one]
+      return {
+        type: 'import',
+        id,
+        file,
+        hash,
+        accountId,
+        formatId,
+        from,
+        to,
+        written,
+        skipped,
+        state,
+        deletedAt,
+        origin,
+      }
+    },
+  )
+
+export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
+  doc: importDoc,
   version,
 })
