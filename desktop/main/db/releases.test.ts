@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readVersioned, type Versioned } from '@have-fish/core/versioned'
-import { afterAll, describe, expect, onTestFinished, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import { version } from '../../package.json'
 import { keepRelease } from '../../tools/seed/release'
 import { STORED_TYPES } from '../ledger/document-types'
@@ -25,14 +25,18 @@ const versions = existsSync(RELEASES)
 
 type Release = { label: string; folder: string }
 
-const todayRoot = mkdtempSync(join(tmpdir(), 'havefish-today-'))
-keepRelease(version, todayRoot)
+// Today's release is written once for the file, in a hook so its removal runs whenever it does.
+let todayRoot: string
+let releases: Release[]
+beforeAll(() => {
+  todayRoot = mkdtempSync(join(tmpdir(), 'havefish-today-'))
+  keepRelease(version, todayRoot)
+  releases = [
+    { label: 'today', folder: join(todayRoot, version) },
+    ...versions.map((kept) => ({ label: `releases/${kept}`, folder: join(RELEASES, kept) })),
+  ]
+})
 afterAll(() => rmSync(todayRoot, { recursive: true, force: true }))
-
-const releases: Release[] = [
-  { label: 'today', folder: join(todayRoot, version) },
-  ...versions.map((kept) => ({ label: `releases/${kept}`, folder: join(RELEASES, kept) })),
-]
 
 /** Copies a release into a fresh temp folder and opens it by today's migrations. */
 function openKept(release: Release) {

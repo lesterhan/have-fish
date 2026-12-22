@@ -103,10 +103,7 @@ describe('keepRelease', () => {
     )
 
     expect(deleted).toBeDefined()
-    expect(deleted?.type).toBe('rate')
-    if (deleted?.type !== 'rate' || deleted.deletedAt === null) {
-      throw new Error('no deleted rate kept')
-    }
+    if (deleted?.type !== 'rate') throw new Error('no deleted rate kept')
     expect(deleted.origin.source).toBe('manual')
     expect(deleted.deletedAt).toBeGreaterThan(deleted.origin.createdAt)
   })
