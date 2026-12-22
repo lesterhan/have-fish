@@ -6,10 +6,17 @@ import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, setup } from '../spends/spends.fixtures'
-import { listImports } from './listing'
+import { listTransactions } from '../spends/transactions'
+import { listImports, rowIdsLeft } from './listing'
 import { bytesOf, log, only, withCzk, writeJuly } from './statement.fixtures'
 
 const NIL = '00000000-0000-0000-0000-000000000000'
+
+/** The import's id, which a file that wrote rows always has. */
+function idOf(answer: ReturnType<typeof writeJuly>): string {
+  if (answer.id === null) throw new Error('expected an import id')
+  return answer.id
+}
 
 describe('listImports', () => {
   test('lists a written import with its account, days, state and count left', () => {
@@ -182,6 +189,80 @@ describe('listImports', () => {
   })
 })
 
+describe('rowIdsLeft', () => {
+  test('write JULY -> rowIdsLeft is Salary then Coffee', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const id = idOf(writeJuly(ctx, czk.id))
+
+    expect(rowIdsLeft(ledger.db, id)).toEqual([
+      only(ledger, 'Salary').id,
+      only(ledger, 'Coffee').id,
+    ])
+  })
+
+  test('refiling Coffee to food leaves only Salary', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const id = idOf(writeJuly(ctx, czk.id))
+    const coffee = only(ledger, 'Coffee').id
+    ok(
+      editSpend(ctx, {
+        id: coffee,
+        amount: '12.50',
+        description: 'Coffee',
+        to: { category: 'food' },
+      }),
+    )
+
+    expect(rowIdsLeft(ledger.db, id)).toEqual([only(ledger, 'Salary').id])
+  })
+
+  test('removing Coffee leaves only Salary', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const id = idOf(writeJuly(ctx, czk.id))
+    ok(removeSpend(ctx, { id: only(ledger, 'Coffee').id }))
+
+    expect(rowIdsLeft(ledger.db, id)).toEqual([only(ledger, 'Salary').id])
+  })
+
+  test('each import names only its own rows', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const second = anAccount({ path: 'assets:wise:czk2', kind: 'bank', currency: 'CZK' })
+    ok(applyLocal(ledger, [second], NOW))
+    const july = idOf(writeJuly(ctx, czk.id))
+    const one = bytesOf('Date,Amount,Description\n2026-08-02,-3.00,Tea')
+    const aug = idOf(writeJuly(ctx, second.id, { file: 'aug.csv', bytes: one }))
+
+    expect(rowIdsLeft(ledger.db, july)).toEqual([
+      only(ledger, 'Salary').id,
+      only(ledger, 'Coffee').id,
+    ])
+    expect(rowIdsLeft(ledger.db, aug)).toEqual([only(ledger, 'Tea').id])
+  })
+
+  test('a UUID no import has answers no rows', () => {
+    const { ledger } = withCzk()
+
+    expect(rowIdsLeft(ledger.db, NIL)).toEqual([])
+  })
+
+  test('four rows answer in the list’s order', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const four = bytesOf(
+      'Date,Amount,Description\n2026-07-14,-1.00,One\n2026-07-14,-2.00,Two\n2026-07-15,-3.00,Three\n2026-07-16,-4.00,Four',
+    )
+    const id = idOf(writeJuly(ctx, czk.id, { file: 'four.csv', bytes: four }))
+    const ids = rowIdsLeft(ledger.db, id)
+    const theirs = new Set(ids)
+
+    expect(ids).toHaveLength(4)
+    expect(ids).toEqual(
+      listTransactions(ledger.db)
+        .map((row) => row.id)
+        .filter((id) => theirs.has(id)),
+    )
+  })
+})
+
 describe('import.list', () => {
   test('answers import.list and refuses other input', () => {
     const { ctx, czk } = withCzk()
@@ -208,6 +289,22 @@ describe('import.list', () => {
   })
 })
 
+describe('import.rows', () => {
+  test('answers import.rows and refuses malformed input', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const id = idOf(writeJuly(ctx, czk.id))
+
+    expect(runCommand(ctx, 'import.rows', { id }, log)).toEqual({
+      ok: true,
+      value: [only(ledger, 'Salary').id, only(ledger, 'Coffee').id],
+    })
+    expect(runCommand(ctx, 'import.rows', { id: 'x' }, log)).toMatchObject({
+      ok: false,
+      error: 'INPUT_MALFORMED',
+    })
+  })
+})
+
 describe('at ten years', { timeout: 120_000 }, () => {
   const THREE = bytesOf(
     'Date,Amount,Description\n2026-07-14,-1.00,One\n2026-07-15,-2.00,Two\n2026-07-16,-3.00,Three',
@@ -217,8 +314,8 @@ describe('at ten years', { timeout: 120_000 }, () => {
     const set = setup(aLedgerOf(50_000))
     const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
     ok(applyLocal(set.ledger, [czk], NOW))
-    writeJuly(set.ctx, czk.id, { file: 'three.csv', bytes: THREE })
-    return set
+    const imported = writeJuly(set.ctx, czk.id, { file: 'three.csv', bytes: THREE })
+    return { ...set, importId: idOf(imported) }
   }
 
   test('lists a three-row import quickly on a fifty-thousand-spend ledger', () => {
@@ -261,5 +358,45 @@ describe('at ten years', { timeout: 120_000 }, () => {
       counts?.some((line) => line.startsWith('SEARCH t USING') && line.includes('(id=?)')),
     ).toBe(true)
     expect(counts?.some((line) => line.startsWith('SCAN'))).toBe(false)
+  })
+
+  test('a three-row import answers its ids at ten years', () => {
+    const { ledger, importId } = ledgerWithThree()
+    expect(rowIdsLeft(ledger.db, importId)).toHaveLength(3)
+
+    rowIdsLeft(ledger.db, importId)
+    const started = performance.now()
+    const ids = rowIdsLeft(ledger.db, importId)
+    const took = performance.now() - started
+
+    // Bounded as listImports is: a cold or busy runner slows both sides.
+    expect(ids).toHaveLength(3)
+    expect(took).toBeLessThan(100)
+  })
+
+  test('searches the rows by the unsorted indexes and never scans', () => {
+    const { ledger, importId } = ledgerWithThree()
+    const plan = recorded(() => rowIdsLeft(ledger.db, importId)).map(({ sql, args }) =>
+      ledger.db
+        .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...args)
+        .map((row) => row.detail),
+    )
+    const rows = plan.find((lines) => lines.some((line) => line.includes('accounts_path_key')))
+    expect(rows).toBeDefined()
+
+    expect(
+      rows?.some((line) => line.startsWith('SEARCH a USING') && line.includes('accounts_path_key')),
+    ).toBe(true)
+    expect(
+      rows?.some(
+        (line) =>
+          line.startsWith('SEARCH p USING') && line.includes('postings_account_transaction'),
+      ),
+    ).toBe(true)
+    expect(rows?.some((line) => line.startsWith('SEARCH t USING') && line.includes('(id=?)'))).toBe(
+      true,
+    )
+    expect(rows?.some((line) => line.startsWith('SCAN'))).toBe(false)
   })
 })

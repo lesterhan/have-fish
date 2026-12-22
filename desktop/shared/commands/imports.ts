@@ -27,6 +27,7 @@ export const importInputs = {
     mapping,
   }),
   'import.list': z.strictObject({}),
+  'import.rows': z.strictObject({ id: z.uuid() }),
 }
 
 /** What one write did: the import it made, and the rows written, skipped or in another currency. */
@@ -51,6 +52,8 @@ export type ListedImport = {
 export interface ImportValues {
   'import.write': ImportWritten
   'import.list': ListedImport[]
+  /** The ids of its live rows left to sort, in the list's order. */
+  'import.rows': string[]
 }
 
 /** What an undo step of an import is called. */
