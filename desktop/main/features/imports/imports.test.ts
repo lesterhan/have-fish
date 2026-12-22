@@ -4,7 +4,6 @@ import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import type { ImportWritten } from '../../../shared/commands'
 import { MAX_STATEMENT_BYTES, type Wire } from '../../../shared/commands'
-import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
@@ -16,60 +15,30 @@ import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, count, LATE, setup, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { rowIds } from './imports'
+import {
+  all,
+  bytesOf,
+  call,
+  inputOf,
+  JULY,
+  JULY_TEXT,
+  M,
+  only,
+  withCzk,
+  writeJuly,
+  written,
+} from './statement.fixtures'
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
-const JULY_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
-const JULY = bytesOf(JULY_TEXT)
 const B = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
 const ONE_NEW = bytesOf('Date,Amount,Description\n2026-07-16,-8000,Rent')
-const M: Mapping = {
-  date: 'Date',
-  amount: { kind: 'signed', column: 'Amount' },
-  description: 'Description',
-  currency: null,
-}
 const OWED_M: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
 const CARD = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,-40.00,Payment'
-const log: Log = { info: () => {}, error: () => {} }
-
-type FileInput = { file: string; bytes: Uint8Array; accountId: string; mapping: Mapping }
-
-const inputOf = (accountId: string, fields: Partial<FileInput> = {}): FileInput => ({
-  file: 'july.csv',
-  bytes: JULY,
-  accountId,
-  mapping: M,
-  ...fields,
-})
-
-function withCzk() {
-  const set = setup()
-  const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
-  ok(applyLocal(set.ledger, [czk], NOW))
-  return { ...set, czk }
-}
 
 function withVisa() {
   const set = withCzk()
   const visa = anAccount({ path: 'liabilities:visa', kind: 'card', currency: 'CZK' })
   ok(applyLocal(set.ledger, [visa], NOW))
   return { ...set, visa }
-}
-
-function call(ctx: Context, input: unknown): Wire<ImportWritten> {
-  const answer = runCommand(ctx, 'import.write', input, log)
-  if (answer instanceof Promise) throw new Error('import.write answers at once')
-  return answer
-}
-
-function written(ctx: Context, input: unknown): ImportWritten {
-  const answer = call(ctx, input)
-  if (!answer.ok) throw new Error(`import.write refused: ${JSON.stringify(answer)}`)
-  return answer.value
-}
-
-function writeJuly(ctx: Context, accountId: string, fields: Partial<FileInput> = {}) {
-  return written(ctx, inputOf(accountId, fields))
 }
 
 function refused(ctx: Context, input: unknown, code: string): Wire<ImportWritten> {
@@ -87,24 +56,12 @@ function importDoc(ledger: Ledger, id: string | null): ImportDoc {
   return stored.doc
 }
 
-function all(ledger: Ledger): TransactionDoc[] {
-  return listTransactions(ledger.db).map((row) => spendOf(ledger, row.id))
-}
-
 function allDocs(ledger: Ledger): TransactionDoc[] {
   const ids = ledger.db
     .prepare<[], { id: string }>('SELECT id FROM transactions ORDER BY id')
     .all()
     .map((row) => row.id)
   return ids.map((id) => spendOf(ledger, id))
-}
-
-function only(ledger: Ledger, description: string): TransactionDoc {
-  const found = all(ledger).filter((doc) => doc.description === description)
-  expect(found).toHaveLength(1)
-  const doc = found[0]
-  if (doc === undefined) throw new Error('expected one transaction')
-  return doc
 }
 
 function writeAB(ctx: Context, accountId: string) {
