@@ -238,6 +238,7 @@ describe('documentsOf', () => {
           { accountId: id(1), amount: '-42.10', currency: 'CAD' },
           { accountId: id(4), amount: '42.10', currency: 'CAD' },
         ],
+        ruleId: null,
         deletedAt: null,
         origin: { source: 'manual', createdAt: Date.UTC(2026, 0, 5, 12), deviceId: DEVICE },
       },

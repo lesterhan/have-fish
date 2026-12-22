@@ -118,6 +118,7 @@ function aSplitSpend(): string {
       { accountId: visa.id, amount: '-20.00', currency: 'CAD' },
       { accountId: food.id, amount: '50.00', currency: 'CAD' },
     ],
+    ruleId: null,
     deletedAt: null,
     origin: MANUAL,
   }

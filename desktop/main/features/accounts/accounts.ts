@@ -163,6 +163,7 @@ function startOf(
     date: calendarDateAt(made.createdAt, ctx.timeZone()),
     description: copy.accounts.startDescription,
     postings: postingsOf(legs),
+    ruleId: null,
     deletedAt: null,
     origin: { source: 'manual', ...made },
   }

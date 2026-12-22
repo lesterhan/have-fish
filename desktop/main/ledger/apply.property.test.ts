@@ -116,6 +116,7 @@ function docFor(a: Action, origins: Origins): LedgerDocument | null {
           { accountId: ACCOUNTS[0]?.id ?? '', amount: format(-a.cents), currency: 'CAD' },
           { accountId: ACCOUNTS[a.to]?.id ?? '', amount, currency: 'CAD' },
         ],
+        ruleId: null,
         deletedAt: null,
         origin: origins.slots[a.slot] ?? MANUAL,
       }
@@ -128,6 +129,7 @@ function docFor(a: Action, origins: Origins): LedgerDocument | null {
         date: '2026-10-29',
         description: 'deleted',
         postings: [],
+        ruleId: null,
         deletedAt: NOW,
         origin: origins.slots[a.slot] ?? MANUAL,
       }

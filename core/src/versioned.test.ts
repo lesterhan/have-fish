@@ -14,6 +14,7 @@ const SPEND = {
     { accountId: A, amount: '4.50', currency: 'CAD' },
     { accountId: B, amount: '-4.50', currency: 'CAD' },
   ],
+  ruleId: null,
   deletedAt: null,
   origin: { source: 'manual', createdAt: Date.UTC(2026, 9, 4, 11), deviceId: 'a1b2c3d4e5f60718' },
 } as const
@@ -130,5 +131,18 @@ describe('readVersioned', () => {
   it('checks the version before the document', () => {
     const both = { doc: { ...SPEND, date: '2026-02-30' }, version: { ...VERSION, counter: -1 } }
     expect(readVersioned(both)).toStrictEqual(malformed('version.counter', 'too_small'))
+  })
+
+  it('refuses an envelope written before the rule mark, as the document’s own code', () => {
+    const old = JSON.parse(
+      JSON.stringify({ doc: { ...SPEND, ruleId: undefined }, version: VERSION }),
+    )
+    expect(readVersioned(old)).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'ruleId', issue: 'invalid_type' },
+      },
+    })
   })
 })

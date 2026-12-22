@@ -25,6 +25,7 @@ const ACCOUNT_ID = '00000000-0000-4000-8000-000000000002'
 const CARD = '00000000-0000-4000-8000-0000000000a1'
 const GROCERIES = '00000000-0000-4000-8000-0000000000a2'
 const CONVERSION = '00000000-0000-4000-8000-0000000000a3'
+const RULE_ID = '00000000-0000-4000-8000-0000000000c1'
 const VERSION = { wallMs: Date.UTC(2026, 9, 29, 12), counter: 0, deviceId: '0123456789abcdef' }
 const MADE = { createdAt: Date.UTC(2026, 9, 28, 9), deviceId: 'feedfacecafebeef' }
 const MANUAL = { source: 'manual', ...MADE } as const
@@ -47,6 +48,7 @@ const SPEND: Versioned<TransactionDoc> = {
       { accountId: CARD, amount: '-12.50', currency: 'CAD' },
       { accountId: GROCERIES, amount: '12.50', currency: 'CAD' },
     ],
+    ruleId: null,
     deletedAt: null,
     origin: MANUAL,
   },
@@ -73,6 +75,7 @@ describe('transactionRows and accountRows', () => {
         id: SPEND_ID,
         date: '2026-10-29',
         description: 'Groceries',
+        ruleId: null,
         deletedAt: null,
         version: '2026-10-29T12:00:00.000Z-0000-0123456789abcdef',
         originSource: 'manual',
@@ -100,6 +103,13 @@ describe('transactionRows and accountRows', () => {
         },
       ],
     })
+  })
+
+  test("a rule's mark fills its column and comes back from it", () => {
+    const v = { ...SPEND, doc: { ...SPEND.doc, ruleId: RULE_ID } }
+    const { transaction, postings } = transactionRows(v)
+    expect(transaction.ruleId).toBe(RULE_ID)
+    expect(transactionOf(transaction, postings)).toEqual(v)
   })
 
   test('account pathKey is lowercased, path is unchanged', () => {

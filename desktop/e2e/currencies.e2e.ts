@@ -99,6 +99,7 @@ function manyEuroArrivals(): string {
         { accountId: via.id, amount: '-7.00', currency: 'EUR' },
         { accountId: eur.id, amount: '7.00', currency: 'EUR' },
       ],
+      ruleId: null,
       deletedAt: null,
       origin: MANUAL,
     })
