@@ -42,10 +42,10 @@ async function dropFile(page: Page, name: string, text: string, button?: Locator
   const pressed = button === undefined ? null : await button.elementHandle()
   try {
     await dropTarget(page).evaluate(
-      (element, file) => {
-        if (file.pressed !== null) (file.pressed as unknown as HTMLElement).click()
+      (element, dropped) => {
+        if (dropped.pressed !== null) (dropped.pressed as HTMLElement).click()
         const data = new DataTransfer()
-        data.items.add(new File([file.text], file.name, { type: 'text/csv' }))
+        data.items.add(new File([dropped.text], dropped.name, { type: 'text/csv' }))
         const accepted = element.dispatchEvent(
           new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
         )
@@ -576,7 +576,7 @@ describe("Import, writing a statement's rows", () => {
     try {
       await confirm(page).evaluate((button, select) => {
         ;(button as HTMLElement).click()
-        const account = select as unknown as HTMLSelectElement
+        const account = select as HTMLSelectElement
         const option = [...account.options].find((one) => one.textContent?.trim() === 'fio:czk')
         if (option === undefined) throw new Error('expected the fio:czk option')
         account.value = option.value

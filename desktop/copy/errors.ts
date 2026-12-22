@@ -65,8 +65,8 @@ const codes: { [C in FailureCode]: string } = {
     "The backup wasn't saved. Choose a folder with room that you can save to, other than the ledger's own file.",
 
   // Only a bug reaches these.
-  BALANCE_CHECK_ID_MISMATCH: TRY_AGAIN,
   ACCOUNT_NOT_LOCKED: TRY_AGAIN,
+  BALANCE_CHECK_ID_MISMATCH: TRY_AGAIN,
   BANK_FORMAT_COLUMN_MISSING: TRY_AGAIN,
   BANK_FORMAT_COLUMN_REPEATED: TRY_AGAIN,
   BANK_FORMAT_HEADER_REPEATED: TRY_AGAIN,
