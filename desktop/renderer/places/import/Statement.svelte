@@ -2,6 +2,7 @@
   // The Import place: a bank statement dropped, its columns mapped, its rows shown, and a
   // confirm that writes them.
   import { readStatement } from '@have-fish/core/statement'
+  import type { Snippet } from 'svelte'
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Columns from './Columns.svelte'
@@ -27,8 +28,10 @@
     ledger: LedgerStore
     /** A write refused: its words, for the place's notice. */
     onrefused: (words: string) => void
+    /** What the place shows under the drop target while no file is open. */
+    idle: Snippet
   }
-  let { ledger, onrefused }: Props = $props()
+  let { ledger, onrefused, idle }: Props = $props()
 
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
@@ -96,7 +99,7 @@
   }
 </script>
 
-<div class="statement">
+<div class="statement" class:idle={opened === null}>
   <DropTarget
     bind:this={drop}
     words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
@@ -128,6 +131,8 @@
         />
       {/if}
     {/if}
+  {:else if opened === null}
+    {@render idle()}
   {/if}
 </div>
 
@@ -138,5 +143,9 @@
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     align-content: start;
     gap: var(--space-4);
+  }
+
+  .statement.idle {
+    grid-template-rows: auto minmax(0, 1fr);
   }
 </style>
