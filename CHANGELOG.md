@@ -1,0 +1,21 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Open a ledger in one file on my computer, with a backup before it upgrades.
+- Write down a spend with its date, description, amount, account and category.
+- Write down income and move money between accounts.
+- Add accounts with a starting balance, and see each account's balance.
+- Record spends in other currencies, convert them at a rate, and keep what foreign money cost.
+- Write down a card spend before the bank says what it cost, and fill in the charge later.
+- Change a spend's date, description, amount, accounts or category, or remove it and take it back.
+- Undo a change with Ctrl+Z and redo it with Ctrl+Shift+Z.
+- Enter spends in a batch, one line after another.
+- See what I spent this week by category, against last week.
+- See the amounts in Reports as paid or in my home currency, and which rates a figure used.
+- See and fix missing currency rates, type one, use the nearest day's, or fetch the published ones online.
+- See the currencies I hold, what each cost, and the day rates for a pair.
+- Switch between light and dark themes and choose the ledger's density.
+- Do anything from a command palette, with keys shown for the actions.

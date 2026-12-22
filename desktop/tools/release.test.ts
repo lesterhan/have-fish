@@ -64,4 +64,19 @@ describe('the release', () => {
       `touches '^\\.github/workflows/(release-(app|desktop)|build-android)\\.yml$' && desktop=true`,
     )
   })
+
+  test("the package job cuts the tag's changelog section and the release publishes it", () => {
+    const { packageJob, publishJob } = appJobs()
+    const lines = linesOf(packageJob)
+    const packaged = lines.indexOf('- name: Package')
+    const notes = lines.indexOf(
+      `run: bun tools/changelog.ts "\${GITHUB_REF_NAME#v}" dist/release-notes.md`,
+    )
+
+    expect(packaged).toBeGreaterThan(-1)
+    expect(notes).toBeGreaterThan(packaged)
+    expect(lines).toContain('desktop/dist/release-notes.md')
+    expect(linesOf(publishJob)).toContain('body_path: dist/release-notes.md')
+    expect(linesOf(publishJob)).not.toContain('generate_release_notes: true')
+  })
 })

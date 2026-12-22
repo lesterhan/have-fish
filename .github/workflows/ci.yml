@@ -47,6 +47,8 @@ jobs:
           desktop=$core; touches '^desktop/' && desktop=true
           # desktop/tools/release.test.ts reads the release workflows, so a change to one runs it.
           touches '^\.github/workflows/(release-(app|desktop)|build-android)\.yml$' && desktop=true
+          # desktop/tools/changelog.test.ts holds CHANGELOG.md's shape and release notes.
+          touches '^CHANGELOG\.md$' && desktop=true
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
