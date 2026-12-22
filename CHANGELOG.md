@@ -2,12 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- See where my ledger file is, and back up a copy of it where I choose.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added
 
 - Open a ledger in one file on my computer, with a backup before it upgrades.
-- See where my ledger file is, and back up a copy of it where I choose.
 - Write down a spend with its date, description, amount, account and category.
 - Write down income and move money between accounts.
 - Add accounts with a starting balance, and see each account's balance.
