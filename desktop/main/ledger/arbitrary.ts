@@ -208,45 +208,23 @@ const importDoc: fc.Arbitrary<ImportDoc> = fc
     hash: fc.stringMatching(/^[0-9a-f]{64}$/),
     accountId: fc.uuid(),
     formatId: fc.option(fc.uuid(), { nil: null }),
-    days: fc.tuple(date, date),
+    from: date,
+    to: date,
     written: fc.nat(),
     skipped: fc.nat(),
     state: fc.constantFrom(...IMPORT_STATES),
     deletedAt: fc.option(deletedAt, { nil: null }),
     origin: accountOrigin,
   })
-  .map(
-    ({
-      id,
-      file,
-      hash,
-      accountId,
-      formatId,
-      days: [one, two],
-      written,
-      skipped,
-      state,
-      deletedAt,
-      origin,
-    }): ImportDoc => {
-      const [from, to] = one <= two ? [one, two] : [two, one]
-      return {
-        type: 'import',
-        id,
-        file,
-        hash,
-        accountId,
-        formatId,
-        from,
-        to,
-        written,
-        skipped,
-        state,
-        deletedAt,
-        origin,
-      }
-    },
-  )
+  // Keys in the schema's order, so a document compares equal as JSON text too.
+  .map((d): ImportDoc => {
+    if (d.to < d.from) {
+      const from = d.from
+      d.from = d.to
+      d.to = from
+    }
+    return { type: 'import', ...d }
+  })
 
 export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
   doc: importDoc,

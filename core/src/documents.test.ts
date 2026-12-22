@@ -720,6 +720,7 @@ describe('readDocument of an import', () => {
     ['uppercase', TD_IMPORT.hash.toUpperCase()],
     ['63 characters', TD_IMPORT.hash.slice(1)],
     ['65 characters', `${TD_IMPORT.hash}0`],
+    ['not hex', 'g'.repeat(64)],
   ])('refuses a hash that is not 64 lowercase hex: %s', (_why, hash) => {
     expect(readDocument({ ...TD_IMPORT, hash })).toStrictEqual({
       ok: false,
@@ -758,6 +759,33 @@ describe('readDocument of an import', () => {
     expect(readDocument({ ...TD_IMPORT, written: 0, skipped: 0 })).toStrictEqual({
       ok: true,
       value: { ...TD_IMPORT, written: 0, skipped: 0 },
+    })
+  })
+
+  it('refuses a count that is not a whole number', () => {
+    expect(readDocument({ ...TD_IMPORT, written: 1.5 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'written', issue: 'invalid_type' },
+      },
+    })
+    expect(readDocument({ ...TD_IMPORT, skipped: 1.5 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'skipped', issue: 'invalid_type' },
+      },
+    })
+  })
+
+  it('refuses an account id that is not a uuid', () => {
+    expect(readDocument({ ...TD_IMPORT, accountId: 'td' })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'accountId', issue: 'invalid_format' },
+      },
     })
   })
 

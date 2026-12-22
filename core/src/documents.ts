@@ -130,7 +130,6 @@ export type SettingDoc = z.infer<typeof SettingSchema>
 /** Where an import stands: still being sorted, or marked finished. */
 export const IMPORT_STATES = ['open', 'finished'] as const
 
-/** SHA-256 of the file's bytes, in lowercase hex: a file imported before is known whole. */
 const SHA256_HEX = /^[0-9a-f]{64}$/
 
 export const ImportSchema = z.strictObject({
