@@ -154,7 +154,7 @@
       </Statement>
     </div>
     {#if openedId !== null}
-      <!-- svelte-ignore a11y_no_static_element_interactions (Esc inside an opened import goes back to its list) -->
+      <!-- svelte-ignore a11y_no_static_element_interactions (Esc closes the import) -->
       <div class="spends" onkeydown={escape}>
         <HeldSpends
           bind:this={lists.held}
