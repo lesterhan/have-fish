@@ -1,7 +1,7 @@
 // What the command line does, as functions the tests can call too.
 
 import { renderGuide, renderTags } from './guide'
-import { PROFILES, type Profile } from './profiles'
+import { type Built, PROFILES, type Profile } from './profiles'
 import {
   hasLedger,
   open,
@@ -14,6 +14,7 @@ import {
   type Where,
   write,
   writeNotes,
+  writeStatements,
 } from './sandbox'
 
 export type SeedOptions = {
@@ -24,7 +25,14 @@ export type SeedOptions = {
   progress?: (done: number) => void
 }
 
-export type Report = { transactions: number; accounts: number; changes: number; ms: number }
+export type Report = {
+  transactions: number
+  accounts: number
+  changes: number
+  ms: number
+  /** Whether the seed wrote files of its own beside the ledger. */
+  files: boolean
+}
 
 export function profileNamed(name: string) {
   const profile = PROFILES[name]
@@ -71,15 +79,15 @@ export function seedInto(where: Where, name: string, options: SeedOptions): Repo
       `# The ${name} ledger\n\n${profile.about}\n`,
       '{}\n',
     )
-    return { transactions: 0, accounts: 0, changes: 0, ms: Date.now() - t }
+    return { transactions: 0, accounts: 0, changes: 0, ms: Date.now() - t, files: false }
   }
   const ledger = open(where, nowMs)
   try {
     const built = profile.build({ ...seeded, deviceId: ledger.meta.deviceId, nowMs })
     if (built === null) throw new Error(`${name} built nothing`)
     const wrote = write(ledger, built.book, '', options.progress)
-    finishNotes(where, { ...seeded, start: built.start }, built.book, profile.about)
-    return { ...wrote, ms: Date.now() - t }
+    const files = finishNotes(where, { ...seeded, start: built.start }, built, profile.about)
+    return { ...wrote, ms: Date.now() - t, files }
   } finally {
     ledger.close()
   }
@@ -94,7 +102,7 @@ export function topUp(where: Where, options: Omit<SeedOptions, 'seed'>): Report 
   const profile = profileNamed(seeded.profile)
   if (!profile.grows) throw new Error(`${seeded.profile} has no days to add: seed it again instead`)
   refuseIfOpen(where)
-  const none = { transactions: 0, accounts: 0, changes: 0, ms: 0, from: seeded.today }
+  const none = { transactions: 0, accounts: 0, changes: 0, ms: 0, files: false, from: seeded.today }
   if (options.today <= seeded.today) return none
 
   const nowMs = options.nowMs ?? Date.now()
@@ -106,8 +114,8 @@ export function topUp(where: Where, options: Omit<SeedOptions, 'seed'>): Report 
     )
     if (built === null) return none
     const wrote = write(ledger, built.book, seeded.today, options.progress)
-    finishNotes(where, { ...seeded, today: options.today }, built.book, profile.about)
-    return { ...wrote, ms: Date.now() - t, from: seeded.today }
+    const files = finishNotes(where, { ...seeded, today: options.today }, built, profile.about)
+    return { ...wrote, ms: Date.now() - t, files, from: seeded.today }
   } finally {
     ledger.close()
   }
@@ -116,9 +124,15 @@ export function topUp(where: Where, options: Omit<SeedOptions, 'seed'>): Report 
 function finishNotes(
   where: Where,
   seeded: Seeded,
-  book: Parameters<typeof renderTags>[0],
+  built: Exclude<Built, null>,
   about: string,
-) {
+): boolean {
+  const { book } = built
+  if (built.notes !== undefined) {
+    writeStatements(where, built.notes.files)
+    writeNotes(where, seeded, built.notes.guide, renderTags(book))
+    return true
+  }
   const guide = renderGuide(book, {
     profile: seeded.profile,
     about,
@@ -127,4 +141,5 @@ function finishNotes(
     today: seeded.today,
   })
   writeNotes(where, seeded, guide, renderTags(book))
+  return false
 }

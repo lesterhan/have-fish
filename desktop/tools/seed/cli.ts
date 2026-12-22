@@ -22,6 +22,8 @@ import {
   type Where,
 } from './sandbox'
 
+const PROFILE_WIDTH = Math.max(...Object.keys(PROFILES).map((name) => name.length)) + 2
+
 const HELP = `Seeded ledgers for trying the app by hand. Each lives in desktop/.sandbox/<profile>/.
 
   bun run seed <profile>                 build it afresh (refused while the app has it open)
@@ -44,7 +46,7 @@ Options:
 
 Profiles (* is made afresh on every try, with no settings, as on a first start):
 ${Object.entries(PROFILES)
-  .map(([name, p]) => `${p.fresh ? '* ' : '  '}${name.padEnd(10)}${p.about}`)
+  .map(([name, p]) => `${p.fresh ? '* ' : '  '}${name.padEnd(PROFILE_WIDTH)}${p.about}`)
   .join('\n')}`
 
 type Args = { words: string[]; flags: Map<string, string | true> }
@@ -103,6 +105,7 @@ function seed(args: Args, profile: string) {
   )
   console.log(`  ledger  ${at.data}`)
   if (!at.real) console.log(`  guide   ${join(at.root, 'GUIDE.md')}`)
+  if (!at.real && r.files) console.log(`  files   ${join(at.root, 'statements')}`)
   warnIfStale()
 }
 
@@ -115,9 +118,9 @@ function list() {
       : 'not seeded'
     const snaps = snapshots(at)
     console.log(
-      `${name.padEnd(10)}${state}${snaps.length ? `; snapshots: ${snaps.join(', ')}` : ''}`,
+      `${name.padEnd(PROFILE_WIDTH)}${state}${snaps.length ? `; snapshots: ${snaps.join(', ')}` : ''}`,
     )
-    console.log(`          ${p.about}`)
+    console.log(`${' '.repeat(PROFILE_WIDTH)}${p.about}`)
   }
 }
 
