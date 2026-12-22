@@ -52,8 +52,7 @@ const statements = perConnection((_orm, db) => ({
         AND a.id = c.accountId AND a.deletedAt IS NULL
       ORDER BY c.date DESC, a.path, c.currency`,
   ),
-  // The days holding a live check: read whole as the checks read is (no index on balanceChecks,
-  // PR 811).
+  // Days with a live check: read whole as checks do, no index on balanceChecks (PR 811).
   daysBetween: db
     .prepare<{ after: string; before: string | null }, string>(
       `SELECT DISTINCT c.date FROM balanceChecks AS c CROSS JOIN accounts AS a

@@ -112,21 +112,12 @@ export function groupedOf(sizes: readonly number[], row: number, band: number): 
   const groupAt = (r: number) => lastAtOrBelow(r, startOf)
   const groupTop = (g: number) => startOf(g) * row + g * band
   const starts = (r: number) => r < count && startOf(groupAt(r)) === r
-  /** The first group starting at row `r`, if one does. */
-  const firstAt = (r: number) => {
-    let low = 0
-    let high = groups - 1
-    while (low < high) {
-      const mid = (low + high) >> 1
-      if (startOf(mid) < r) low = mid + 1
-      else high = mid
-    }
-    return startOf(low) === r ? low : undefined
-  }
+  /** The first group starting at row `r`, only asked for a row that starts one. */
+  const firstAt = (r: number) => (r === 0 ? 0 : lastAtOrBelow(r - 1, startOf) + 1)
   const carried = (r: number) => {
     if (!starts(r)) return undefined
     const own = groupAt(r)
-    return { from: firstAt(r) ?? own, to: own }
+    return { from: firstAt(r), to: own }
   }
   const stays = (layout: Layout, y: number) => {
     const r = layout.indexAt(y)
@@ -147,7 +138,7 @@ export function groupedOf(sizes: readonly number[], row: number, band: number): 
     top: (r) => {
       if (r >= count) return count * row + groups * band
       const own = groupAt(r)
-      const from = starts(r) ? (firstAt(r) ?? own) : own + 1
+      const from = starts(r) ? firstAt(r) : own + 1
       return r * row + from * band
     },
     indexAt(y) {

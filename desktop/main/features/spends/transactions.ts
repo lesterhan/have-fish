@@ -100,13 +100,14 @@ export function pageOfTransactions(
   { from, limit }: InputOf<'transaction.page'>,
 ): Values['transaction.page'] {
   const s = statements(db)
+  const above = from > 0 ? 1 : 0
   // Row from - 1 comes in the same read, so the empty days above this page are known.
   const page = s.page.all({
-    from: from > 0 ? from - 1 : 0,
-    limit: limit === -1 ? -1 : limit + (from > 0 ? 1 : 0),
+    from: from - above,
+    limit: limit === -1 ? -1 : limit + above,
   })
-  const upper = from > 0 ? (page[0]?.date ?? null) : null
-  const heads = from > 0 ? page.slice(1) : page
+  const upper = above === 1 ? (page[0]?.date ?? null) : null
+  const heads = page.slice(above)
   return {
     total: s.total.get() ?? 0,
     from,
@@ -135,16 +136,12 @@ function netsOf(db: Database.Database, heads: readonly Head[], upper: string | n
   const oldest = present(heads.at(-1), 'heads.at(-1)').date
   const quiet = checkDaysBetween(db, oldest, upper).map(dayOf)
   const days = mergedBy(headDays.map(dayOf), quiet, (d) => d.date)
+  const dates = days.map((d) => d.date)
   const byDay = new Map(days.map((d) => [d.date, d]))
   for (const { date, currency, cents } of statements(db).nets.all(JSON.stringify(headDays))) {
     if (cents !== 0) byDay.get(date)?.net.push({ amount: format(cents), currency })
   }
-  for (const check of checksOn(
-    db,
-    days.map((d) => d.date),
-  )) {
-    byDay.get(check.date)?.checks.push(check)
-  }
+  for (const check of checksOn(db, dates)) byDay.get(check.date)?.checks.push(check)
   return days
 }
 

@@ -236,6 +236,24 @@ describe('groupedOf: a day with no rows', () => {
   test('a trailing empty day clamps to the last row', () => {
     expect(groupedOf([2, 0], ROW, BAND).indexAt(1000)).toBe(1)
   })
+
+  test('a run of two empty days is carried whole, with its tops and the band that stays', () => {
+    const run = groupedOf([2, 0, 0, 3], ROW, BAND)
+    const measured = offsetsOf([57, 33, 105, 33, 33])
+    const tops = [0, 1, 2, 3, 4, 5].map((i) => run.top(i))
+    expect(tops).toEqual([0, 1, 2, 3, 4, 5].map((i) => measured.top(i)))
+    expect(tops).toEqual([0, 57, 90, 195, 228, 261])
+    expect(run.carried(2)).toEqual({ from: 1, to: 3 })
+    expect(run.indexAt(120)).toBe(2)
+    expect([100, 120, 140].map((y) => run.stays(run, y))).toEqual([1, 2, 3])
+  })
+
+  test('two leading empty days count above the first row', () => {
+    const lead2 = groupedOf([0, 0, 2], ROW, BAND)
+    expect(lead2.top(1)).toBe(105)
+    expect(lead2.carried(0)).toEqual({ from: 0, to: 2 })
+    expect([5, 30, 50, 80].map((y) => lead2.stays(lead2, y))).toEqual([0, 1, 2, 2])
+  })
 })
 
 describe('uniformOf', () => {

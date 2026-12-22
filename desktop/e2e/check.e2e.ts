@@ -2,7 +2,7 @@
 
 import { addDays, calendarDateAt } from '@have-fish/core/calendar-date'
 import { dateFrom } from '@have-fish/core/typed-date'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { anAccount, aSpend } from '../main/ledger/fixtures'
@@ -25,6 +25,7 @@ import {
 const FORM = `form[aria-label="${copy.spends.check.label}"]`
 const LEDGER = 'ol[aria-label=Ledger]'
 const BAND = `${LEDGER} [role=option] > div`
+const SELECTED = `${LEDGER} [role=option][aria-selected=true]`
 
 /** A home with chequing, food and opening, a 1,264.56 start and a 30.00 lunch on Oct 31. */
 function aChequing(
@@ -79,6 +80,17 @@ function aLongChequing(): string {
 
 const bands = (page: Page) => page.locator(BAND).allInnerTexts()
 const folded = (text: string) => text.replace(/\s+/g, ' ')
+
+/** Whether `target`'s box lies inside the Ledger list's scroller, within 1 px. */
+async function inScroller(page: Page, target: Locator): Promise<boolean> {
+  return target.evaluate((el, ledger) => {
+    const scroller = document.querySelector(ledger)?.parentElement
+    if (scroller === undefined || scroller === null) return false
+    const box = scroller.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+  }, LEDGER)
+}
 
 async function bandGap(page: Page): Promise<number> {
   return page
@@ -408,15 +420,11 @@ describe('checking a balance in the Ledger', () => {
     await quietCheck(page)
     await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
     await expect
-      .poll(async () =>
-        folded(await page.locator(`${LEDGER} [role=option][aria-selected=true]`).innerText()),
-      )
+      .poll(async () => folded(await page.locator(SELECTED).innerText()))
       .toContain('Lunch')
     await page.keyboard.press('ArrowDown')
     await expect
-      .poll(async () =>
-        folded(await page.locator(`${LEDGER} [role=option][aria-selected=true]`).innerText()),
-      )
+      .poll(async () => folded(await page.locator(SELECTED).innerText()))
       .toContain(shownDay('2026-10-01'))
     const sizes = await page
       .locator(`${LEDGER} [role=option]`)
@@ -449,32 +457,14 @@ describe('checking a balance in the Ledger', () => {
     await checkFrom(page, 'chequing', '2026-08-20', '100')
     const day = shownDay('2026-08-20')
     const prev = shownDay('2026-08-19')
+    const band = page.locator(BAND).filter({ hasText: day })
+    const selected = page.locator(SELECTED)
     await expect
-      .poll(async () =>
-        page.evaluate(
-          ({ ledger, day, prev }) => {
-            const ol = document.querySelector(ledger)
-            const scroller = ol?.parentElement
-            const selected = ol?.querySelector('[role="option"][aria-selected="true"]')
-            if (ol === null || scroller === undefined || scroller === null || !selected)
-              return false
-            const box = scroller.getBoundingClientRect()
-            const band = [...ol.querySelectorAll('[role="option"] > div')].find((el) =>
-              (el.textContent ?? '').trim().startsWith(day),
-            )
-            if (band === undefined) return false
-            const rect = band.getBoundingClientRect()
-            const text = selected.textContent ?? ''
-            return (
-              rect.top >= box.top - 1 &&
-              rect.bottom <= box.bottom + 1 &&
-              text.includes(day) &&
-              text.includes(prev)
-            )
-          },
-          { ledger: LEDGER, day, prev },
-        ),
-      )
+      .poll(async () => {
+        if ((await band.count()) !== 1 || (await selected.count()) !== 1) return false
+        const text = await selected.innerText()
+        return (await inScroller(page, band)) && text.includes(day) && text.includes(prev)
+      })
       .toBe(true)
   })
 
@@ -482,25 +472,13 @@ describe('checking a balance in the Ledger', () => {
     const { page } = await launch(aLongChequing())
     await checkFrom(page, 'chequing', '2026-08-25', '100')
     const day = shownDay('2026-08-25')
+    const row = page.locator(SELECTED)
     await expect
-      .poll(async () =>
-        page.evaluate(
-          ({ ledger, day }) => {
-            const ol = document.querySelector(ledger)
-            const scroller = ol?.parentElement
-            const selected = ol?.querySelector('[role="option"][aria-selected="true"]')
-            if (scroller === undefined || scroller === null || !selected) return false
-            const box = scroller.getBoundingClientRect()
-            const row = selected.getBoundingClientRect()
-            return (
-              (selected.textContent ?? '').trim().startsWith(day) &&
-              row.top >= box.top - 1 &&
-              row.bottom <= box.bottom + 1
-            )
-          },
-          { ledger: LEDGER, day },
-        ),
-      )
+      .poll(async () => {
+        if ((await row.count()) !== 1) return false
+        const text = folded(await row.innerText())
+        return text.startsWith(day) && (await inScroller(page, row))
+      })
       .toBe(true)
   })
 
@@ -532,11 +510,7 @@ describe('checking a balance in the Ledger', () => {
     }
     await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
     await page.keyboard.press('ArrowDown')
-    await expect
-      .poll(async () =>
-        folded(await page.locator(`${LEDGER} [role=option][aria-selected=true]`).innerText()),
-      )
-      .toContain(oct20)
+    await expect.poll(async () => folded(await page.locator(SELECTED).innerText())).toContain(oct20)
     await openSelected(page)
     const tile = await option.evaluate((el) => {
       const bands = [...el.querySelectorAll(':scope > div')]
@@ -629,6 +603,7 @@ describe('checking a balance in the Ledger', () => {
         }
       })
     expect(checks.right).toBeLessThanOrEqual(net.x - gap + 1)
+    for (const span of checks.spans) expect(span.clientWidth).toBeGreaterThanOrEqual(24)
     const clipped = checks.spans.filter((span) => span.scrollWidth > span.clientWidth)
     expect(clipped.length).toBeGreaterThan(0)
     for (const span of clipped) {
