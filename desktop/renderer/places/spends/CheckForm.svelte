@@ -9,7 +9,7 @@
   import Field from '../../parts/Field.svelte'
   import Button from '../../parts/Button.svelte'
   import { showToast } from '../../parts/toast'
-  import { checkFieldOf, checkInputOf, checkToastOf } from './checkForm'
+  import { checkFieldOf, checkInputOf, checkToastOf, type Opener } from './checkForm'
 
   type Props = {
     /** The accounts to check, by name: the store's. */
@@ -17,17 +17,16 @@
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
     /** Closed from inside: the opener takes the cursor back. */
-    onclose: (from: 'button' | 'action') => void
+    onclose: (from: Opener) => void
   }
   let { accounts, forgetTyping, onclose }: Props = $props()
 
-  type Opener = 'button' | 'action'
-  type Error = { field: 'account' | 'day' | 'amount'; words: string }
+  type Refusal = { field: 'account' | 'day' | 'amount'; words: string }
 
   let opened = $state<{ from: Opener } | null>(null)
   let fields = $state({ accountId: '', day: '', amount: '' })
   let saving = $state(false)
-  let error = $state<Error | null>(null)
+  let error = $state<Refusal | null>(null)
   let accountInput = $state<HTMLSelectElement>()
 
   /** Opens afresh on the first account, with nothing typed and no refusal. */
@@ -64,10 +63,6 @@
     const from = opened?.from ?? 'action'
     opened = null
     onclose(from)
-  }
-
-  function cancel() {
-    close()
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -114,7 +109,8 @@
       error={error?.field === 'day' ? error.words : null}
     >
       {#snippet note()}
-        {#if understood(fields.day)}<Day date={understood(fields.day) ?? ''} />{/if}
+        {@const dayShown = understood(fields.day)}
+        {#if dayShown}<Day date={dayShown} />{/if}
       {/snippet}
       {#snippet children(describedby)}
         <input
@@ -148,7 +144,7 @@
 
     <div class="buttons">
       <Button type="submit" variant="primary" aria-disabled={saving}>{copy.spends.check.save}</Button>
-      <Button onclick={cancel}>{copy.spends.check.cancel}</Button>
+      <Button onclick={close}>{copy.spends.check.cancel}</Button>
     </div>
   </form>
 {/if}

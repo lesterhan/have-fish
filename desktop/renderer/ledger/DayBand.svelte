@@ -21,7 +21,7 @@
   {#if day && day.checks.length > 0}
     <span class="checks">
       {#each day.checks as check (check.id)}
-        <span data-off={check.off === null ? undefined : ''}>
+        <span data-check data-off={check.off === null ? undefined : ''}>
           <Path path={check.path} />
           <Money of={{ amount: check.amount, currency: check.currency }} code />
           {#if check.off === null}
@@ -42,20 +42,21 @@
 
 <style>
   .checks {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: var(--space-3);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .checks > span {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .checks > span {
-    display: inline-block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    vertical-align: bottom;
   }
 
   .checks > span[data-off] {

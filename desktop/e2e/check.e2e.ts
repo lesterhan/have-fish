@@ -46,6 +46,19 @@ function aChequing(
 const bands = (page: Page) => page.locator(BAND).allInnerTexts()
 const folded = (text: string) => text.replace(/\s+/g, ' ')
 
+async function bandGap(page: Page): Promise<number> {
+  return page
+    .locator(`${BAND} > div`)
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el).columnGap))
+}
+
+async function boxNth(page: Page, selector: string, at: number) {
+  const box = await page.locator(selector).nth(at).boundingBox()
+  if (box === null) throw new Error(`${selector} has no box to measure`)
+  return box
+}
+
 async function checkFrom(page: Page, account: string, day: string, amount: string) {
   await page.getByRole('button', { name: copy.actions.labels.checkBalance, exact: true }).click()
   const form = page.locator(FORM)
@@ -57,7 +70,7 @@ async function checkFrom(page: Page, account: string, day: string, amount: strin
 }
 
 describe('checking a balance in the Ledger', () => {
-  test('a matching check shows on the day band beside the net, and the toast says it matches', async () => {
+  test('a matching check shows on its day band, and the toast says it matches', async () => {
     const { page } = await launch(aChequing())
     await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
 
@@ -69,6 +82,20 @@ describe('checking a balance in the Ledger', () => {
       .poll(() => toastIn(page).innerText())
       .toContain(copy.spends.check.toastMatches('chequing', shownDay('2026-10-31')))
     expect(await page.locator(FORM).count()).toBe(0)
+  })
+
+  test('a check sits against the net, the band gap from it', async () => {
+    const { page } = await launch(aChequing())
+    await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
+    await expect
+      .poll(async () => folded((await bands(page))[0] ?? ''))
+      .toContain('chequing 1,234.56 CAD matches')
+
+    const gap = await bandGap(page)
+    expect(gap).toBeGreaterThan(0)
+    const check = await boxOf(page, `${BAND} [data-check]`)
+    const net = await boxOf(page, `${BAND} [data-net]`)
+    expect(Math.abs(net.x - (check.x + check.width) - gap)).toBeLessThanOrEqual(1)
   })
 
   test('changing the spend makes the check fail, showing both figures and the difference', async () => {
@@ -108,6 +135,33 @@ describe('checking a balance in the Ledger', () => {
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('visa −30.00 CAD matches')
+  })
+
+  test('two checks on a day stand the band gap apart, the last against the net', async () => {
+    const home = aChequing(({ food }) => {
+      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
+      return [
+        visa,
+        aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' }),
+      ]
+    })
+    const { page } = await launch(home)
+    await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
+    await checkFrom(page, 'visa', '2026-10-31', '-30')
+    await expect.poll(() => page.locator(`${BAND} [data-check]`).count()).toBe(2)
+    await expect
+      .poll(async () => (await page.locator(`${BAND} [data-check]`).allInnerTexts()).map(folded))
+      .toEqual([
+        expect.stringContaining('chequing 1,234.56 CAD matches'),
+        expect.stringContaining('visa −30.00 CAD matches'),
+      ])
+
+    const gap = await bandGap(page)
+    const first = await boxNth(page, `${BAND} [data-check]`, 0)
+    const second = await boxNth(page, `${BAND} [data-check]`, 1)
+    const net = await boxOf(page, `${BAND} [data-net]`)
+    expect(Math.abs(second.x - (first.x + first.width) - gap)).toBeLessThanOrEqual(1)
+    expect(Math.abs(net.x - (second.x + second.width) - gap)).toBeLessThanOrEqual(1)
   })
 
   test('a parent with no postings of its own is refused, keeping the form and its typing', async () => {
@@ -283,21 +337,61 @@ describe('checking a balance in the Ledger', () => {
       .toBe(shownDay(day))
   })
 
-  test('a narrow window cuts the check before the net', async () => {
-    const { page } = await launch(aChequing())
+  test('a narrow window cuts the checks and keeps the net whole', async () => {
+    const home = aChequing(({ food }) => {
+      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
+      return [
+        visa,
+        aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' }),
+      ]
+    })
+    const { page } = await launch(home)
     await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
-    await expect.poll(async () => folded((await bands(page))[0] ?? '')).toContain('matches')
+    await checkFrom(page, 'visa', '2026-10-31', '-30')
+    await expect.poll(() => page.locator(`${BAND} [data-check]`).count()).toBe(2)
+    await expect
+      .poll(async () => folded((await bands(page))[0] ?? ''))
+      .toContain('chequing 1,234.56 CAD matches')
+    await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
     await openSelected(page)
     await openChip(page, 'amount')
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.press('Backspace')
     await page.keyboard.type('60')
     await page.keyboard.press('Enter')
-    await expect.poll(async () => folded((await bands(page))[0] ?? '')).toContain('off')
-    await page.setViewportSize({ width: 600, height: 720 })
+    await expect
+      .poll(async () => folded((await bands(page))[0] ?? ''))
+      .toContain('chequing 1,234.56 CAD ledger says 1,204.56 CAD 30.00 CAD off')
 
-    const check = await boxOf(page, `${BAND} [data-off]`)
+    const gap = await bandGap(page)
+    const netBefore = await boxOf(page, `${BAND} [data-net]`)
+    await page.setViewportSize({ width: 600, height: 720 })
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(600)
+    const band = await boxNth(page, `${BAND} > div`, 0)
     const net = await boxOf(page, `${BAND} [data-net]`)
-    expect(check.x + check.width).toBeLessThanOrEqual(net.x)
+    expect(net.x + net.width).toBeLessThanOrEqual(band.x + band.width + 1)
+    expect(Math.abs(net.width - netBefore.width)).toBeLessThanOrEqual(1)
+
+    const checks = await page
+      .locator(`${BAND} [data-check]`)
+      .first()
+      .evaluate((el) => {
+        const box = el.parentElement as HTMLElement
+        const rect = box.getBoundingClientRect()
+        return {
+          right: rect.right,
+          scrollWidth: box.scrollWidth,
+          clientWidth: box.clientWidth,
+          spans: [...box.children].map((child) => ({
+            scrollWidth: child.scrollWidth,
+            clientWidth: child.clientWidth,
+          })),
+        }
+      })
+    expect(checks.right).toBeLessThanOrEqual(net.x - gap + 1)
+    const cut =
+      checks.scrollWidth > checks.clientWidth ||
+      checks.spans.some((span) => span.scrollWidth > span.clientWidth)
+    expect(cut).toBe(true)
   })
 })

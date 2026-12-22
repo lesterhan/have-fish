@@ -34,7 +34,6 @@
   .band {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
     block-size: var(--band);
     padding-inline: var(--space-2);
@@ -45,7 +44,11 @@
     border-block-end: var(--border-width) solid var(--color-rule);
   }
 
-  .what,
+  .what {
+    flex: none;
+    margin-inline-end: auto;
+  }
+
   .net {
     flex: none;
   }

@@ -6,6 +6,9 @@ import type { InputOf, ListedCheck, WireFailure } from '../../../shared/commands
 import { day, dayOf, money } from '../../format'
 import { fieldOf } from '../../ledger/refusals'
 
+/** Which control opened the form: its header button, or the palette or menu action. */
+export type Opener = 'button' | 'action'
+
 /** Which field of the form a refusal is about. */
 export function checkFieldOf(failure: WireFailure): 'account' | 'day' | 'amount' {
   const field = fieldOf(failure)

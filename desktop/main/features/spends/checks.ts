@@ -9,6 +9,7 @@ import { format, parseTyped, splitCode, cents as toCents } from '@have-fish/core
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import type Database from 'better-sqlite3'
 import type { InputOf, ListedCheck } from '../../../shared/commands'
+import { present } from '../../../shared/present'
 import { outcomeOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
@@ -65,7 +66,7 @@ export function writeCheck(
     return failure('UNSUPPORTED_CURRENCY', { currency: code })
   }
   const db = ctx.ledger.db
-  const account = getDocument(db, 'account', input.accountId)?.doc ?? null
+  const account = getDocument(db, 'account', input.accountId)?.doc
   const currency = code ?? account?.currency ?? homeCurrencyIn(db)
   if (currency === null) return failure('CURRENCY_MISSING')
   if (!fitsCurrency(cents, currency)) {
@@ -93,16 +94,18 @@ export function writeCheck(
     },
   }
   const { applied, changes } = applyKeeping(ctx, [check], now, [check])
-  if (!applied.ok) {
-    const refused = outcomeOf(applied, undefined)
-    if (!refused.ok) return refused
-    return failure('UNEXPECTED')
-  }
-  const name = account === null ? '' : nameOf(account.path)
-  record(ctx, { action: 'checkBalance', name, date }, changes)
-  const entry = checksOn(db, [date]).find((c) => c.id === id)
-  if (entry === undefined) return failure('UNEXPECTED')
-  return outcomeOf(applied, entry)
+  const written = outcomeOf(applied, check)
+  if (!written.ok) return written
+  record(
+    ctx,
+    { action: 'checkBalance', name: nameOf(present(account, 'account').path), date },
+    changes,
+  )
+  const entry = present(
+    checksOn(db, [date]).find((c) => c.id === id),
+    'check',
+  )
+  return { ok: true, value: entry }
 }
 
 /** The live checks on a page's days, newest day first, then by path, then currency. */
@@ -111,15 +114,14 @@ export function checksOn(db: Database.Database, dates: readonly string[]): Liste
     .checks.all(JSON.stringify(dates))
     .map((row) => {
       const amount = toCents(row.amount)
-      const held = row.held
       return {
         id: row.id,
         date: row.date,
         path: row.path,
         amount: row.amount,
         currency: row.currency,
-        held: format(held),
-        off: amount === held ? null : format(Math.abs(amount - held)),
+        held: format(row.held),
+        off: amount === row.held ? null : format(Math.abs(amount - row.held)),
       }
     })
 }

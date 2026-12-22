@@ -158,6 +158,24 @@ describe('writing a balance check', () => {
     expect(checksOn(ledger.db, ['2026-10-31'])).toMatchObject([{ held: '1234.56' }])
   })
 
+  test('counts only the check currency after its day', () => {
+    const { ledger, ctx, chequing, opening, spendOn } = setup()
+    spendOn(opening.id, chequing.id, '100.00', '2026-11-05', 'EUR')
+    ok(writeCheck(ctx, { accountId: chequing.id, date: '2026-10-31', amount: '1,234.56' }))
+    expect(checksOn(ledger.db, ['2026-10-31'])).toMatchObject([{ held: '1234.56', off: null }])
+  })
+
+  test('counts only the check currency on a day with more after it than before', () => {
+    const { ledger, ctx, chequing, food, opening, spendOn } = setup()
+    spendOn(chequing.id, food.id, '10.00', '2026-10-01')
+    spendOn(chequing.id, food.id, '5.00', '2026-10-15')
+    spendOn(chequing.id, food.id, '5.00', '2026-10-20')
+    spendOn(opening.id, chequing.id, '100.00', '2026-10-01', 'EUR')
+    spendOn(chequing.id, food.id, '5.00', '2026-10-25')
+    ok(writeCheck(ctx, { accountId: chequing.id, date: '2026-10-01', amount: '1,254.56' }))
+    expect(checksOn(ledger.db, ['2026-10-01'])).toMatchObject([{ held: '1254.56', off: null }])
+  })
+
   test('never counts a sub-account of the check account', () => {
     const { ledger, ctx, chequing, opening, spendOn } = setup()
     const sub = anAccount({ path: 'assets:chequing:sub', kind: 'bank' })

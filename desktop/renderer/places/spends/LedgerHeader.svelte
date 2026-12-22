@@ -6,6 +6,7 @@
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
   import CheckForm from './CheckForm.svelte'
+  import type { Opener } from './checkForm'
 
   type Props = {
     /** Why an undo or redo refused here, until I put it away. */
@@ -57,7 +58,7 @@
   }
 
   /** Closed from inside: back to the button if it opened it, else to the place. */
-  function closed(from: 'button' | 'action') {
+  function closed(from: Opener) {
     if (from === 'button') button?.focus()
     else onback()
   }
