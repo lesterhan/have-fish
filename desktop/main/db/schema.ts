@@ -1,5 +1,10 @@
 import { ACCOUNT_KINDS } from '@have-fish/core/account-kind'
-import { type LedgerDocument, type OriginSource, SETTING_NAMES } from '@have-fish/core/documents'
+import {
+  IMPORT_STATES,
+  type LedgerDocument,
+  type OriginSource,
+  SETTING_NAMES,
+} from '@have-fish/core/documents'
 import { sql } from 'drizzle-orm'
 import {
   check,
@@ -71,6 +76,8 @@ export const accounts = sqliteTable(
     originFile: text(),
     originLine: integer(),
     originText: text(),
+    /** The import's id when `originSource` is `import`; null in the other tables. */
+    originImportId: text(),
   },
   (t) => [index('accounts_path_key').on(t.pathKey)],
 )
@@ -96,6 +103,8 @@ export const transactions = sqliteTable(
     originFile: text(),
     originLine: integer(),
     originText: text(),
+    /** The import's id when `originSource` is `import`; null in the other tables. */
+    originImportId: text(),
   },
   (t) => [
     index('transactions_date').on(t.date),
@@ -137,6 +146,8 @@ export const rates = sqliteTable(
     originFile: text(),
     originLine: integer(),
     originText: text(),
+    /** The import's id when `originSource` is `import`; null in the other tables. */
+    originImportId: text(),
   },
   (t) => [index('rates_date').on(t.date)],
 )
@@ -164,6 +175,44 @@ export const settings = sqliteTable('settings', {
   originFile: text(),
   originLine: integer(),
   originText: text(),
+  /** The import's id when `originSource` is `import`; null in the other tables. */
+  originImportId: text(),
+})
+
+/** One row per import document. A tombstone keeps its row, as an account's does. */
+export const imports = sqliteTable('imports', {
+  id: text().primaryKey(),
+  /** The file's name as picked, not its path. */
+  file: text().notNull(),
+  /** SHA-256 of the file's bytes, in lowercase hex. */
+  hash: text().notNull(),
+  /** No foreign key: under sync, an import can arrive before its account. */
+  accountId: text().notNull(),
+  /** The bank format it was read with, or null when its columns were mapped by hand. */
+  formatId: text(),
+  /** The document's `from` and `to`, which are SQL words. */
+  fromDate: text().notNull(),
+  toDate: text().notNull(),
+  /** Rows written, and rows skipped as imported before. Never progress. */
+  written: integer().notNull(),
+  skipped: integer().notNull(),
+  /** Still being sorted, or marked finished. No CHECK, as an account's kind. */
+  state: text({ enum: IMPORT_STATES }).notNull(),
+  /** UTC ms. */
+  deletedAt: integer(),
+  /** The version's text form, which sorts in version order. */
+  version: text().notNull(),
+  /** The document's `origin`, flattened as the other tables have it. */
+  originSource: text().$type<OriginSource>().notNull(),
+  /** UTC ms. */
+  originCreatedAt: integer().notNull(),
+  originDeviceId: text().notNull(),
+  /** Always null: nothing imports an import. */
+  originFile: text(),
+  originLine: integer(),
+  originText: text(),
+  /** The import's id when `originSource` is `import`; null in the other tables. */
+  originImportId: text(),
 })
 
 /** A transaction's postings, kept in the document's order by `position`. */
