@@ -852,6 +852,7 @@ describe('DOCUMENT_TYPES', () => {
     const types = DocumentSchema.options.map((o) => o.shape.type.value).sort()
     expect(Object.keys(DOCUMENT_TYPES).sort()).toEqual([
       'account',
+      'bankFormat',
       'import',
       'rate',
       'setting',
@@ -877,6 +878,11 @@ describe('DOCUMENT_TYPES', () => {
   it('ranks an import after a setting', () => {
     expect(DOCUMENT_TYPES.import.rank).toBe(4)
     expect(DOCUMENT_TYPES.setting.rank).toBe(3)
+  })
+
+  it('ranks a bank format after an import', () => {
+    expect(DOCUMENT_TYPES.bankFormat.rank).toBe(5)
+    expect(DOCUMENT_TYPES.import.rank).toBe(4)
   })
 
   it("readDocument reads a valid account and a valid transaction through its type's check", () => {

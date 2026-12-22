@@ -4,7 +4,14 @@ import { rootOf } from './account-kind'
 import { isValidPath } from './account-path'
 import { isCalendarDate } from './calendar-date'
 import { isValidCurrency } from './currencies'
-import type { AccountDoc, ImportDoc, RateDoc, SettingDoc, TransactionDoc } from './documents'
+import type {
+  AccountDoc,
+  BankFormatDoc,
+  ImportDoc,
+  RateDoc,
+  SettingDoc,
+  TransactionDoc,
+} from './documents'
 import { cents, format } from './money'
 import type { Outcome } from './outcome'
 import { failure } from './outcome'
@@ -138,6 +145,28 @@ export function checkImport(doc: ImportDoc): Outcome<void> {
   }
   if (doc.to < doc.from) {
     return failure('DATE_INVALID', { date: doc.to })
+  }
+  return { ok: true, value: undefined }
+}
+
+/*
+ * A bank format must:
+ * - name each header column once, blank ones aside
+ * - map only columns its header names, as written
+ */
+export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
+  const seen = new Set<string>()
+  for (const name of doc.header) {
+    if (name === '') continue
+    if (seen.has(name)) return failure('BANK_FORMAT_HEADER_REPEATED', { name })
+    seen.add(name)
+  }
+  const columns = [doc.date.column, doc.amount.column, doc.description]
+  if (doc.currency !== null) columns.push(doc.currency)
+  for (const column of columns) {
+    if (!doc.header.includes(column)) {
+      return failure('BANK_FORMAT_COLUMN_MISSING', { column })
+    }
   }
   return { ok: true, value: undefined }
 }

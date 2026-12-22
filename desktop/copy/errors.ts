@@ -63,6 +63,8 @@ const codes: { [C in FailureCode]: string } = {
     "The backup wasn't saved. Choose a folder with room that you can save to, other than the ledger's own file.",
 
   // Only a bug reaches these.
+  BANK_FORMAT_COLUMN_MISSING: TRY_AGAIN,
+  BANK_FORMAT_HEADER_REPEATED: TRY_AGAIN,
   COMMAND_UNKNOWN: TRY_AGAIN,
   HOME_NOT_CHOSEN: TRY_AGAIN,
   INPUT_MALFORMED: TRY_AGAIN,
