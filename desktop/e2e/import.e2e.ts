@@ -1001,6 +1001,7 @@ describe('Import, sorting the rows an import left', () => {
       .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(2)))
     await expect.poll(() => openedOut(page)).toEqual(['Salary', 'Coffee'])
     await expect.poll(() => focusedText(page)).toContain('Salary')
+    await expect.poll(() => focusedText(page)).not.toContain('july.csv')
   })
 
   test('refiling a row with R selects the row below', async () => {
@@ -1062,6 +1063,7 @@ describe('Import, sorting the rows an import left', () => {
     await expect.poll(() => opened(page).count()).toBe(0)
     await expect.poll(() => focusedText(page)).toContain('three.csv')
     await expect.poll(() => focusedText(page)).toContain(copy.imports.list.left(2))
+    await expect.poll(() => focusedText(page)).not.toContain(copy.imports.drop.prompt)
     await expect
       .poll(() => importsList(page).locator('[role=option][aria-selected=true]').innerText())
       .toContain('three.csv')
@@ -1114,6 +1116,7 @@ describe('Import, sorting the rows an import left', () => {
     await expect.poll(() => openedOut(page)).toEqual(['Coffee'])
     await expect.poll(() => openedSelected(page).innerText()).toContain('Coffee')
     await expect.poll(() => focusedText(page)).toContain('Coffee')
+    await expect.poll(() => focusedText(page)).not.toContain('july.csv')
     await expect
       .poll(() => left(page))
       .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(1)))

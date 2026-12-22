@@ -240,7 +240,8 @@ describe('rowIdsLeft', () => {
   })
 
   test('a UUID no import has answers no rows', () => {
-    const { ledger } = withCzk()
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
 
     expect(rowIdsLeft(ledger.db, NIL)).toEqual([])
   })
