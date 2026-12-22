@@ -16,6 +16,18 @@ describe('kept', () => {
   test('nothing in an empty list', () => {
     expect(kept([], 'a')).toBeNull()
   })
+
+  test('keeps instead while it is listed when the selected row is gone', () => {
+    expect(kept([{ id: 'a' }, { id: 'c' }], 'b', 'c')).toBe('c')
+  })
+
+  test('keeps the selected row while it is listed even with instead set', () => {
+    expect(kept(list, 'b', 'c')).toBe('b')
+  })
+
+  test('falls back to the newest when instead is gone too', () => {
+    expect(kept([{ id: 'a' }], 'b', 'c')).toBe('a')
+  })
 })
 
 describe('afterRemoving', () => {
