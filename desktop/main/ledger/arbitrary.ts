@@ -238,27 +238,34 @@ const headerNames = fc.uniqueArray(
 
 const bankFormatHeader = fc
   .tuple(headerNames, fc.boolean())
-  .map(([names, blank]) => (blank ? [...names.slice(0, -1), ''] : names))
+  .map(([names, blank]) => (blank ? [...names, ''] : names))
 
 const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((header) => {
   const named = header.filter((name) => name !== '')
-  const column = fc.constantFrom(...named)
-  return (
-    fc
-      .record({
-        id: fc.uuid({ version: 4 }),
-        accountId: fc.uuid({ version: 4 }),
-        header: fc.constant(header),
-        date: column.map((c) => ({ kind: 'iso' as const, column: c })),
-        amount: column.map((c) => ({ kind: 'signed' as const, column: c })),
-        description: column,
-        currency: fc.option(column, { nil: null }),
-        deletedAt: fc.option(deletedAt, { nil: null }),
-        origin: accountOrigin,
-      })
-      // Keys in the schema's order, so a document compares equal as JSON text too.
-      .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d }))
-  )
+  const columns = fc
+    .tuple(fc.constantFrom(...named), fc.constantFrom(...named), fc.constantFrom(...named))
+    .filter(([date, amount, description]) => new Set([date, amount, description]).size === 3)
+  return columns.chain(([date, amount, description]) => {
+    const others = named.filter((name) => name !== date && name !== amount && name !== description)
+    const currency =
+      others.length === 0 ? fc.constant(null) : fc.option(fc.constantFrom(...others), { nil: null })
+    return (
+      fc
+        .record({
+          id: fc.uuid({ version: 4 }),
+          accountId: fc.uuid({ version: 4 }),
+          header: fc.constant(header),
+          date: fc.constant({ kind: 'iso' as const, column: date }),
+          amount: fc.constant({ kind: 'signed' as const, column: amount }),
+          description: fc.constant(description),
+          currency,
+          deletedAt: fc.option(deletedAt, { nil: null }),
+          origin: accountOrigin,
+        })
+        // Keys in the schema's order, so a document compares equal as JSON text too.
+        .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d }))
+    )
+  })
 })
 
 export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({

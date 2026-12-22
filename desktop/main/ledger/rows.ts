@@ -242,7 +242,7 @@ export function bankFormatOf(row: BankFormatRow): Versioned<BankFormatDoc> {
   }
 }
 
-/** One of a format's JSON columns, read by its schema; a failure names the row and column only. */
+/** One of a format's JSON columns, read by its schema. */
 function readColumn<T>(
   row: BankFormatRow,
   column: 'header' | 'date' | 'amount',
@@ -252,13 +252,16 @@ function readColumn<T>(
   try {
     value = JSON.parse(row[column])
   } catch {
-    throw new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`)
+    throw unreadableColumn(row, column)
   }
   const result = schema.safeParse(value)
-  if (!result.success) {
-    throw new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`)
-  }
+  if (!result.success) throw unreadableColumn(row, column)
   return result.data
+}
+
+/** A column that doesn't parse or fails its schema: names the row and column only. */
+function unreadableColumn(row: BankFormatRow, column: 'header' | 'date' | 'amount'): Error {
+  return new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`)
 }
 
 /** The import its row holds. */

@@ -15,25 +15,11 @@ import {
   TransactionOriginSchema,
   TransactionSchema,
 } from './documents'
+import { A, C, IMPORTED, MADE, MANUAL, SYSTEM, UUID } from './documents.fixtures'
 import { failure } from './outcome'
 import { MAX_WALL_MS } from './version'
 
-const A = '328e988b-cc8e-4a4d-98be-c0fddad78b20'
 const B = '697100f4-7ad0-4d4c-bc61-b61abbf3dd6f'
-const C = 'e795ff15-ce02-4abb-9642-928b57bca6f3'
-const UUID = '8a7283de-26e1-485d-8aef-414f2e2bfdf1'
-
-const MADE = { createdAt: Date.UTC(2026, 9, 28, 9), deviceId: 'a1b2c3d4e5f60718' }
-const MANUAL = { source: 'manual', ...MADE } as const
-const SYSTEM = { source: 'system', ...MADE } as const
-const IMPORTED = {
-  source: 'import',
-  ...MADE,
-  file: 'td-oct.csv',
-  line: 15,
-  text: 'Alp**Mannerswudaokou',
-  importId: C,
-} as const
 
 const SPEND = {
   type: 'transaction',

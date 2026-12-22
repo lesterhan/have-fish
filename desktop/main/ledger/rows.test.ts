@@ -319,23 +319,23 @@ describe('bankFormatRows and bankFormatOf', () => {
     expect(bankFormatOf(bankFormatRows(v).bankFormat)).toStrictEqual(v)
   })
 
-  test('a row whose amount layout does not read is refused, naming its id and column', () => {
-    const { bankFormat: row } = bankFormatRows({
-      doc: aBankFormat(ACCOUNT_ID),
-      version: VERSION,
-    })
-    const bad = { ...row, amount: '{"kind":"debitCredit","column":"Amount"}' }
-    let error: Error | null = null
-    try {
-      bankFormatOf(bad)
-    } catch (e) {
-      error = e as Error
-    }
-    expect(error).toBeInstanceOf(Error)
-    expect(error?.message).toContain(row.id)
-    expect(error?.message).toContain('amount')
-    expect(error?.message).not.toContain('debitCredit')
-  })
+  test.each([
+    ['header', '["Date",1]'],
+    ['date', '{"kind":"dayFirst","column":"Date"}'],
+    ['amount', '{"kind":"debitCredit","column":"Amount"}'],
+  ] as const)(
+    'a row whose %s column does not read is refused, naming its id and column',
+    (column, bad) => {
+      const { bankFormat: row } = bankFormatRows({
+        doc: aBankFormat(ACCOUNT_ID),
+        version: VERSION,
+      })
+      const broken = { ...row, [column]: bad }
+      expect(() => bankFormatOf(broken)).toThrow(
+        new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`),
+      )
+    },
+  )
 
   test('a bank format row that says it was imported is refused, naming the row', () => {
     const { bankFormat: row } = bankFormatRows({

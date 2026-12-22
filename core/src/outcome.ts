@@ -88,6 +88,8 @@ export interface FailureDetails {
   BANK_FORMAT_HEADER_REPEATED: { name: string }
   /** A bank format maps a column its header doesn't name. */
   BANK_FORMAT_COLUMN_MISSING: { column: string }
+  /** A bank format maps one column to two roles. */
+  BANK_FORMAT_COLUMN_REPEATED: { column: string }
 }
 
 export type FailureCode = keyof FailureDetails

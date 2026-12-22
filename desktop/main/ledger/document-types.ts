@@ -12,7 +12,7 @@ import type {
   SettingDoc,
   TransactionDoc,
 } from '@have-fish/core/documents'
-import type { Failure } from '@have-fish/core/outcome'
+import type { Failure, Outcome } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
 import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
@@ -223,15 +223,23 @@ function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatD
   return row === undefined ? null : bankFormatOf(row)
 }
 
+/** The account this file holds and has not deleted, or why it can't be used. */
+function liveAccount(db: Database.Database, accountId: string): Outcome<AccountDoc> {
+  const account = getAccount(db, accountId)
+  if (account === null) {
+    return { ok: false, failure: { code: 'ACCOUNT_NOT_FOUND', details: { accountId } } }
+  }
+  if (account.doc.deletedAt !== null) {
+    return { ok: false, failure: { code: 'ACCOUNT_DELETED', details: { accountId } } }
+  }
+  return { ok: true, value: account.doc }
+}
+
 /** A local bank format points at an account this file holds and has not deleted. */
 function checkFormatAccount(db: Database.Database, doc: BankFormatDoc): Failure | null {
   if (doc.deletedAt !== null) return null
-  const account = getAccount(db, doc.accountId)
-  if (account === null) return { code: 'ACCOUNT_NOT_FOUND', details: { accountId: doc.accountId } }
-  if (account.doc.deletedAt !== null) {
-    return { code: 'ACCOUNT_DELETED', details: { accountId: doc.accountId } }
-  }
-  return null
+  const account = liveAccount(db, doc.accountId)
+  return account.ok ? null : account.failure
 }
 
 /** A local rate's id is the one its source, day and pair derive. */
@@ -266,10 +274,9 @@ function getTransaction(db: Database.Database, id: string): Versioned<Transactio
 /** A local posting points at an account this file holds, that is live, in a currency it takes. */
 function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
   for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const account = getAccount(db, accountId)
-    if (account === null) return { code: 'ACCOUNT_NOT_FOUND', details: { accountId } }
-    if (account.doc.deletedAt !== null) return { code: 'ACCOUNT_DELETED', details: { accountId } }
-    const locked = account.doc.currency
+    const account = liveAccount(db, accountId)
+    if (!account.ok) return account.failure
+    const locked = account.value.currency
     if (locked === null) continue
     const other = doc.postings.find((p) => p.accountId === accountId && p.currency !== locked)
     if (other !== undefined) {

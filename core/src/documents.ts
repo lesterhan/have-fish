@@ -128,11 +128,13 @@ export const SettingSchema = z.strictObject({
 })
 export type SettingDoc = z.infer<typeof SettingSchema>
 
+/** One signed column, below zero money out; a new layout is a new member. */
 export const AmountLayoutSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('signed'), column: text.min(1) }),
 ])
 export type AmountLayout = z.infer<typeof AmountLayoutSchema>
 
+/** One column of YYYY-MM-DD dates; a new date layout is a new member. */
 export const DateLayoutSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('iso'), column: text.min(1) }),
 ])
@@ -148,9 +150,9 @@ export const BankFormatSchema = z.strictObject({
   date: DateLayoutSchema,
   amount: AmountLayoutSchema,
   /** The description's column, as its header writes it. */
-  description: text,
+  description: text.min(1),
   /** The currency's column, as its header writes it, or null for none. */
-  currency: text.nullable(),
+  currency: text.min(1).nullable(),
   /** UTC ms; set means a tombstone. */
   deletedAt: utcMs.nullable(),
   /** Typed here or set by the app: nothing imports a bank format. */

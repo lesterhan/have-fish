@@ -153,6 +153,7 @@ export function checkImport(doc: ImportDoc): Outcome<void> {
  * A bank format must:
  * - name each header column once, blank ones aside
  * - map only columns its header names, as written
+ * - map each column to one role
  */
 export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
   const seen = new Set<string>()
@@ -163,10 +164,13 @@ export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
   }
   const columns = [doc.date.column, doc.amount.column, doc.description]
   if (doc.currency !== null) columns.push(doc.currency)
+  const mapped = new Set<string>()
   for (const column of columns) {
     if (!doc.header.includes(column)) {
       return failure('BANK_FORMAT_COLUMN_MISSING', { column })
     }
+    if (mapped.has(column)) return failure('BANK_FORMAT_COLUMN_REPEATED', { column })
+    mapped.add(column)
   }
   return { ok: true, value: undefined }
 }

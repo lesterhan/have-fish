@@ -1,22 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type BankFormatDoc, DOCUMENT_TYPES, readDocument } from './documents'
+import { A, IMPORTED, MANUAL, SYSTEM, UUID } from './documents.fixtures'
 import { failure } from './outcome'
-
-const A = '328e988b-cc8e-4a4d-98be-c0fddad78b20'
-const C = 'e795ff15-ce02-4abb-9642-928b57bca6f3'
-const UUID = '8a7283de-26e1-485d-8aef-414f2e2bfdf1'
-
-const MADE = { createdAt: Date.UTC(2026, 9, 28, 9), deviceId: 'a1b2c3d4e5f60718' }
-const MANUAL = { source: 'manual', ...MADE } as const
-const SYSTEM = { source: 'system', ...MADE } as const
-const IMPORTED = {
-  source: 'import',
-  ...MADE,
-  file: 'td-oct.csv',
-  line: 15,
-  text: 'Alp**Mannerswudaokou',
-  importId: C,
-} as const
 
 const BANK_FORMAT: BankFormatDoc = {
   type: 'bankFormat',
@@ -76,10 +61,32 @@ describe('readDocument of a bank format', () => {
     ).toStrictEqual(MALFORMED('amount.sign', 'unrecognized_keys'))
   })
 
-  it('refuses a mapped column with no name', () => {
-    expect(readDocument({ ...BANK_FORMAT, amount: { kind: 'signed', column: '' } })).toStrictEqual(
-      MALFORMED('amount.column', 'too_small'),
+  it.each([
+    ['amount', { amount: { kind: 'signed', column: '' } }, 'amount.column'],
+    ['date', { date: { kind: 'iso', column: '' } }, 'date.column'],
+    ['description', { description: '' }, 'description'],
+    ['currency', { currency: '' }, 'currency'],
+  ])('refuses a mapped %s column with no name', (_role, fields, path) => {
+    const header = ['Date', 'Amount', 'Description', '']
+    expect(readDocument({ ...BANK_FORMAT, header, ...fields })).toStrictEqual(
+      MALFORMED(path, 'too_small'),
     )
+  })
+
+  it.each([
+    [
+      'date',
+      { date: { kind: 'iso', column: 'Date', order: 'ymd' } },
+      'date.order',
+      'unrecognized_keys',
+    ],
+    ['accountId', { accountId: 'cash' }, 'accountId', 'invalid_format'],
+    ['id', { id: 'x' }, 'id', 'invalid_format'],
+    ['description', { description: '\uD83D' }, 'description', 'invalid_format'],
+    ['currency', { currency: '\uD83D' }, 'currency', 'invalid_format'],
+    ['deletedAt', { deletedAt: -1 }, 'deletedAt', 'too_small'],
+  ])('refuses a value outside its %s bound', (_name, fields, path, issue) => {
+    expect(readDocument({ ...BANK_FORMAT, ...fields })).toStrictEqual(MALFORMED(path, issue))
   })
 
   it('refuses a header name that is not well-formed text', () => {
@@ -93,6 +100,7 @@ describe('readDocument of a bank format', () => {
     ['amount', { amount: { kind: 'signed', column: 'Total' } }, 'Total'],
     ['description', { description: 'Memo' }, 'Memo'],
     ['currency', { currency: 'CCY' }, 'CCY'],
+    ['date and currency', { date: { kind: 'iso', column: 'When' }, currency: 'CCY' }, 'When'],
   ])('refuses a mapped %s column its header lacks', (_role, fields, column) => {
     expect(readDocument({ ...BANK_FORMAT, ...fields })).toStrictEqual(
       failure('BANK_FORMAT_COLUMN_MISSING', { column }),
@@ -107,9 +115,31 @@ describe('readDocument of a bank format', () => {
   })
 
   it('refuses a header name written twice, before checking columns', () => {
-    const repeated = { ...BANK_FORMAT, header: ['Date', 'Amount', 'Amount', 'Description'] }
+    const repeated = { ...BANK_FORMAT, header: ['Date', 'Amount', 'Amount'] }
     expect(readDocument(repeated)).toStrictEqual(
       failure('BANK_FORMAT_HEADER_REPEATED', { name: 'Amount' }),
+    )
+  })
+
+  it.each([
+    ['amount', { amount: { kind: 'signed', column: 'Date' } }, 'Date'],
+    ['description', { description: 'Amount' }, 'Amount'],
+    ['currency', { currency: 'Description' }, 'Description'],
+  ])('refuses a column a later role maps again: %s', (_role, fields, column) => {
+    expect(readDocument({ ...BANK_FORMAT, ...fields })).toStrictEqual(
+      failure('BANK_FORMAT_COLUMN_REPEATED', { column }),
+    )
+  })
+
+  it('refuses a reused column before a later role is missing', () => {
+    const reused = {
+      ...BANK_FORMAT,
+      header: ['Date', 'Amount', 'Description'],
+      amount: { kind: 'signed' as const, column: 'Date' },
+      currency: 'CCY',
+    }
+    expect(readDocument(reused)).toStrictEqual(
+      failure('BANK_FORMAT_COLUMN_REPEATED', { column: 'Date' }),
     )
   })
 
