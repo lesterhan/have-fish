@@ -31,7 +31,7 @@ import {
   wiseRows,
   wiseText,
 } from './statements.files'
-import { type WalkAccount, type WalkStep, walk } from './walk'
+import { type WalkAccount, type Walked, walk } from './walk'
 
 export type { SeedFile }
 export { bankMoney }
@@ -77,14 +77,36 @@ export type Statements = {
   toCome: ToCome
 }
 
+type StatementStep = {
+  file: string
+  account: StatementAccount
+  columns: string
+  rows: readonly StatementRow[]
+  simplified: boolean
+}
+
+const WITH_CURRENCY = 'Date, Amount, Description and Currency'
+const NO_CURRENCY = 'Date, Amount and Description, Currency None'
+
+function accountAt(path: string): StatementAccount {
+  const account = STATEMENT_ACCOUNTS.find((one) => one.path === path)
+  if (account === undefined) throw new Error(`no account at ${path}`)
+  return account
+}
+
+function balanceWords(account: StatementAccount, balance: number): string {
+  return account.kind === 'card'
+    ? `${accountWords.owed} ${money(-balance, account.currency)}`
+    : money(balance, account.currency)
+}
+
 function toComeRows(
   dayFirst: readonly DayFirstRow[],
   positive: readonly PositiveRow[],
   history: readonly HistoryRow[],
 ): ToCome {
-  const visa = STATEMENT_ACCOUNTS.find((account) => account.path === VISA)
-  const wiseCad = STATEMENT_ACCOUNTS.find((account) => account.path === wise('CAD'))
-  if (visa === undefined || wiseCad === undefined) throw new Error('no accounts')
+  const visa = accountAt(VISA)
+  const wiseCad = accountAt(wise('CAD'))
   const cards = (rows: readonly { date: string; description: string; cents: number }[]) => {
     const out: ToComeRow[] = []
     let balance = visa.start
@@ -133,27 +155,12 @@ function walkRows(
   }))
 }
 
-function renderGuide(
+function renderStatementsGuide(
   options: BookOptions,
   start: string,
-  wrote: readonly {
-    file: string
-    account: StatementAccount
-    columns: string
-    simplified: boolean
-  }[],
-  walked: readonly {
-    file: string
-    account: string
-    written: number
-    skipped: number
-    other: number
-    balance: number
-    currency: string
-  }[],
+  walked: readonly Walked<StatementStep>[],
   dayFirst: readonly DayFirstRow[],
 ): string {
-  const accounts = new Map(STATEMENT_ACCOUNTS.map((account) => [account.name, account]))
   const lines = [
     '# The statements ledger',
     '',
@@ -169,35 +176,24 @@ function renderGuide(
     '|---|---|---|',
   ]
   for (const account of STATEMENT_ACCOUNTS) {
-    const shown =
-      account.kind === 'card'
-        ? `${accountWords.owed} ${money(-account.start, account.currency)}`
-        : money(account.start, account.currency)
-    lines.push(`| ${account.name} | ${account.kind} | ${shown} |`)
+    lines.push(`| ${account.name} | ${account.kind} | ${balanceWords(account, account.start)} |`)
   }
   lines.push('', '## Files, in order', '')
-  for (const [i, step] of wrote.entries()) {
-    const result = walked[i]
-    if (result === undefined) throw new Error(`no walk for ${step.file}`)
-    const account = accounts.get(step.account.name)
-    if (account === undefined) throw new Error(`no account ${step.account.name}`)
-    const words = importWords.written(step.file, account.name, result)
-    const balance =
-      account.kind === 'card'
-        ? `${accountWords.owed} ${money(-result.balance, result.currency)}`
-        : money(result.balance, result.currency)
+  for (const [i, step] of walked.entries()) {
+    const words = importWords.written(step.file, step.account.name, step)
+    const balance = balanceWords(step.account, step.balance)
     const simplified = step.simplified ? ' (simplified)' : ''
     lines.push(
-      `${i + 1}. ${step.file}${simplified} into ${account.name}. Pick ${step.columns}. The app says: ${words} Balance after: ${balance}.`,
+      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}. The app says "${words}". Balance after: ${balance}.`,
       '',
     )
   }
   lines.push(
-    `${wrote.length + 1}. card-day-first.csv into visa. Pick Date, Amount and Description, Currency None. Preview only: do not import. Its layout writes dates day first. The preview says "${importWords.preview.unread('card-day-first.csv')}" and "${importWords.lines.date(2, dayFirstDate(dayFirst[0]?.date ?? ''))}", so no Import button shows.`,
+    `${walked.length + 1}. card-day-first.csv into visa. ${NO_CURRENCY}. Preview only: do not import. Its layout writes dates day first. The preview says "${importWords.preview.unread('card-day-first.csv')}" and "${importWords.lines.date(2, dayFirstDate(dayFirst[0]?.date ?? ''))}", so no Import button shows.`,
     '',
-    `${wrote.length + 2}. card-positive.csv into visa. Pick Date = transaction_date, Amount = amount, Description = details, Currency = currency. Preview only: do not import. Its layout writes charges positive, so the charges show under In.`,
+    `${walked.length + 2}. card-positive.csv into visa. Pick Date = transaction_date, Amount = amount, Description = details, Currency = currency. Preview only: do not import. Its layout writes charges positive, so the charges show under In.`,
     '',
-    `${wrote.length + 3}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency. Preview only: do not import. Its layout has a direction column and no sign, so every row shows under In.`,
+    `${walked.length + 3}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency. Preview only: do not import. Its layout has a direction column and no sign, so every row shows under In.`,
     '',
   )
   return `${lines.join('\n')}\n`
@@ -222,8 +218,7 @@ export function statements(options: BookOptions): Statements {
     )
   }
 
-  const chequingStart = STATEMENT_ACCOUNTS.find((account) => account.path === CHEQUING)?.start ?? 0
-  const chequing = chequingRows(options.seed, today, chequingStart)
+  const chequing = chequingRows(options.seed, today, accountAt(CHEQUING).start)
   const chequing1 = chequing.filter(
     (row) => row.date >= chequingStartDay(today) && row.date <= chequingFirstEnd(today),
   )
@@ -237,8 +232,6 @@ export function statements(options: BookOptions): Statements {
   const history = historyRows(options.seed, today)
   const toCome = toComeRows(dayFirst, positive, history)
 
-  const accountByName = new Map(STATEMENT_ACCOUNTS.map((account) => [account.name, account]))
-
   const walkAccounts: WalkAccount[] = STATEMENT_ACCOUNTS.map((account) => ({
     id: account.name,
     name: account.name,
@@ -250,50 +243,59 @@ export function statements(options: BookOptions): Statements {
   const chequingRows2 = walkRows(chequing2)
   const cardWalkRows = walkRows(card)
   const wiseWalkRows = walkRows(wiseSimple)
-  const stepDefs = [
+  const chequingAccount = accountAt(CHEQUING)
+  const steps: StatementStep[] = [
     {
       file: 'chequing-1.csv',
-      account: 'bank:chequing',
-      columns: 'Date, Amount, Description and Currency',
+      account: chequingAccount,
+      columns: WITH_CURRENCY,
+      rows: chequingRows1,
+      simplified: false,
     },
     {
       file: 'chequing-2.csv',
-      account: 'bank:chequing',
-      columns: 'Date, Amount, Description and Currency',
+      account: chequingAccount,
+      columns: WITH_CURRENCY,
+      rows: chequingRows2,
+      simplified: false,
     },
     {
       file: 'chequing-1.csv',
-      account: 'bank:chequing',
-      columns: 'Date, Amount, Description and Currency',
+      account: chequingAccount,
+      columns: WITH_CURRENCY,
+      rows: chequingRows1,
+      simplified: false,
     },
-    { file: 'card.csv', account: 'visa', columns: 'Date, Amount and Description, Currency None' },
-    { file: 'wise.csv', account: 'wise:cad', columns: 'Date, Amount, Description and Currency' },
-    { file: 'wise.csv', account: 'wise:eur', columns: 'Date, Amount, Description and Currency' },
-    { file: 'wise.csv', account: 'wise:czk', columns: 'Date, Amount, Description and Currency' },
+    {
+      file: 'card.csv',
+      account: accountAt(VISA),
+      columns: NO_CURRENCY,
+      rows: cardWalkRows,
+      simplified: true,
+    },
+    {
+      file: 'wise.csv',
+      account: accountAt(wise('CAD')),
+      columns: WITH_CURRENCY,
+      rows: wiseWalkRows,
+      simplified: true,
+    },
+    {
+      file: 'wise.csv',
+      account: accountAt(wise('EUR')),
+      columns: WITH_CURRENCY,
+      rows: wiseWalkRows,
+      simplified: true,
+    },
+    {
+      file: 'wise.csv',
+      account: accountAt(wise('CZK')),
+      columns: WITH_CURRENCY,
+      rows: wiseWalkRows,
+      simplified: true,
+    },
   ]
-  const steps: WalkStep[] = stepDefs.map((step) => ({
-    file: step.file,
-    account: step.account,
-    rows:
-      step.file === 'chequing-1.csv'
-        ? chequingRows1
-        : step.file === 'chequing-2.csv'
-          ? chequingRows2
-          : step.file === 'card.csv'
-            ? cardWalkRows
-            : wiseWalkRows,
-  }))
   const walked = walk(walkAccounts, steps)
-  const wrote = stepDefs.map((step) => {
-    const account = accountByName.get(step.account)
-    if (account === undefined) throw new Error(`no account ${step.account}`)
-    return {
-      file: step.file,
-      account,
-      columns: step.columns,
-      simplified: step.file === 'card.csv' || step.file === 'wise.csv',
-    }
-  })
 
   const files: SeedFile[] = [
     { name: 'chequing-1.csv', text: chequingText(chequing1) },
@@ -304,6 +306,6 @@ export function statements(options: BookOptions): Statements {
     { name: 'card-positive.csv', text: positiveText(positive) },
     { name: 'wise-history.csv', text: historyText(history) },
   ]
-  const guide = renderGuide(options, start, wrote, walked, dayFirst)
+  const guide = renderStatementsGuide(options, start, walked, dayFirst)
   return { book, start, files, guide, toCome }
 }

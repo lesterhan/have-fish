@@ -13,15 +13,15 @@ export type WalkAccount = {
   balance: number
 }
 
+type AccountName = string | { name: string }
+
 export type WalkStep = {
   file: string
-  account: string
+  account: AccountName
   rows: readonly StatementRow[]
 }
 
-export type WalkResult = {
-  file: string
-  account: string
+export type Walked<S extends WalkStep> = S & {
   currency: string
   written: number
   skipped: number
@@ -30,13 +30,19 @@ export type WalkResult = {
   balance: number
 }
 
-export function walk(accounts: readonly WalkAccount[], steps: readonly WalkStep[]): WalkResult[] {
+const nameOf = (account: AccountName) => (typeof account === 'string' ? account : account.name)
+
+export function walk<S extends WalkStep>(
+  accounts: readonly WalkAccount[],
+  steps: readonly S[],
+): Walked<S>[] {
   const state = new Map(
     accounts.map((account) => [account.name, { ...account, held: new Set<string>() }]),
   )
   return steps.map((step) => {
-    const account = state.get(step.account)
-    if (account === undefined) throw new Error(`no account called ${step.account}`)
+    const name = nameOf(step.account)
+    const account = state.get(name)
+    if (account === undefined) throw new Error(`no account called ${name}`)
     const ids = rowIds(account.id, step.rows)
     let written = 0
     let skipped = 0
@@ -57,8 +63,7 @@ export function walk(accounts: readonly WalkAccount[], steps: readonly WalkStep[
       written += 1
     }
     return {
-      file: step.file,
-      account: step.account,
+      ...step,
       currency: account.currency,
       written,
       skipped,

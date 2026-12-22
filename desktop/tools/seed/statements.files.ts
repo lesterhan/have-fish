@@ -2,7 +2,7 @@
 
 import { addDays } from '@have-fish/core/calendar-date'
 import { format } from '@have-fish/core/money'
-import { type Rng, rngFrom } from './random'
+import { rngFrom } from './random'
 
 export type SeedFile = { name: string; text: string }
 
@@ -23,10 +23,6 @@ const TOWNS = ['FENWICK', 'MARLOWE', 'ASHBY', 'DALTON', 'QUARRY']
 const HOLDER = 'Rowan Fields'
 const CATEGORIES = ['Dining', 'Groceries', 'Books', 'Home', 'Transit']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-function pickCents(rng: Rng, min: number, max: number): number {
-  return rng.cents(min, max)
-}
 
 /** A signed amount in the statements' style: `-27.0`, `-4.75`, `1234.5`. */
 export function bankMoney(c: number): string {
@@ -91,7 +87,7 @@ export function chequingRows(seed: string, today: string, start: number): BankRo
     }
     const count = rng.int(0, 2)
     for (let i = 0; i < count; i++) {
-      add(date, 'SPEND', rng.pick(SHOPS), -pickCents(rng, 3.25, 46.8))
+      add(date, 'SPEND', rng.pick(SHOPS), -rng.cents(3.25, 46.8))
     }
   }
   events.sort((a, b) => a.date.localeCompare(b.date))
@@ -110,7 +106,7 @@ export function cardRows(seed: string, today: string): CardRow[] {
   const rows: CardRow[] = []
   for (let i = 0; i < 11; i++) {
     const date = addDays(today, -(31 - i * 2))
-    rows.push({ date, description: rng.pick(SHOPS), cents: -pickCents(rng, 4.25, 96.4) })
+    rows.push({ date, description: rng.pick(SHOPS), cents: -rng.cents(4.25, 96.4) })
   }
   rows.push({ date: addDays(today, -19), description: 'Harbour Books Refund', cents: 2_380 })
   rows.push({ date: cardPaymentDay(today), description: 'Card Payment', cents: cardPaymentCents })
@@ -138,7 +134,7 @@ export function wiseRows(seed: string, today: string): WiseRow[] {
     .map(({ currency, offset, positive }) => ({
       date: addDays(today, offset),
       description: positive ? `${rng.pick(SHOPS)} Refund` : rng.pick(SHOPS),
-      cents: positive ? pickCents(rng, 8.5, 28.4) : -pickCents(rng, 5.2, 68.9),
+      cents: positive ? rng.cents(8.5, 28.4) : -rng.cents(5.2, 68.9),
       currency,
     }))
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -157,7 +153,7 @@ export function dayFirstRows(seed: string, today: string): DayFirstRow[] {
       date,
       processed,
       description,
-      cents: pickCents(rng, 2.5, 88.2),
+      cents: rng.cents(2.5, 88.2),
     })
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date))
@@ -174,7 +170,7 @@ export function positiveRows(seed: string, today: string): PositiveRow[] {
       date,
       posted: addDays(date, rng.int(0, 2)),
       details: rng.pick(SHOPS),
-      cents: pickCents(rng, 3.75, 92.1),
+      cents: rng.cents(3.75, 92.1),
     })
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date))
@@ -194,20 +190,26 @@ export type HistoryRow = {
   category: string
 }
 
+/** `rate` written with sixteen decimals, padding its own digits rather than a float's. */
+function padRate(rate: string): string {
+  const [whole = '0', frac = ''] = rate.split('.')
+  return `${whole}.${frac.padEnd(16, '0')}`
+}
+
 export function historyRows(seed: string, today: string): HistoryRow[] {
   const rng = rngFrom(`${seed}:statements:wise-history`)
   const plan: {
     offset: number
     sourceCents: number
     feeCents: number
-    rate: number
+    rate: string
     target: 'EUR' | 'CZK'
   }[] = [
-    { offset: -28, sourceCents: 8_316, feeCents: 47, rate: 0.68319, target: 'EUR' },
-    { offset: -23, sourceCents: 11_240, feeCents: 63, rate: 16.5127, target: 'CZK' },
-    { offset: -16, sourceCents: 4_725, feeCents: 29, rate: 0.69482, target: 'EUR' },
-    { offset: -11, sourceCents: 21_380, feeCents: 121, rate: 16.3849, target: 'CZK' },
-    { offset: -6, sourceCents: 6_480, feeCents: 37, rate: 0.67845, target: 'EUR' },
+    { offset: -28, sourceCents: 8_316, feeCents: 47, rate: '0.68319', target: 'EUR' },
+    { offset: -23, sourceCents: 11_240, feeCents: 63, rate: '16.5127', target: 'CZK' },
+    { offset: -16, sourceCents: 4_725, feeCents: 29, rate: '0.69482', target: 'EUR' },
+    { offset: -11, sourceCents: 21_380, feeCents: 121, rate: '16.3849', target: 'CZK' },
+    { offset: -6, sourceCents: 6_480, feeCents: 37, rate: '0.67845', target: 'EUR' },
   ]
   const ids = [41027, 41042, 41058, 41071, 41086]
   const times = ['09:12:48', '10:04:17', '13:27:36', '15:41:09', '18:03:52']
@@ -215,7 +217,7 @@ export function historyRows(seed: string, today: string): HistoryRow[] {
     .map((row, i) => {
       const date = addDays(today, row.offset)
       const time = times[i] ?? '09:12:48'
-      const rate = row.rate.toFixed(16)
+      const rate = padRate(row.rate)
       return {
         id: `CARD_TRANSACTION-${ids[i] ?? 0}`,
         date,

@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readCsv } from '@have-fish/core/csv'
+import { type CsvRow, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, format } from '@have-fish/core/money'
 import { readStatement, type StatementRow } from '@have-fish/core/statement'
 import { describe, expect, onTestFinished, test } from 'vitest'
@@ -88,6 +88,22 @@ function fileText(where: Where, name: string): string {
   return readFileSync(inSandbox(where, name), 'utf8')
 }
 
+function tableOf(where: Where, name: string): CsvTable {
+  const parsed = readCsv(fileText(where, name))
+  if (!parsed.ok) throw new Error(`${name} unreadable`)
+  return parsed.table
+}
+
+function cellsOf(table: CsvTable, row: CsvRow): Record<string, string> {
+  return Object.fromEntries(table.header.map((h, i) => [h, row.cells[i] ?? '']))
+}
+
+function expectQuoted(text: string) {
+  for (const line of text.trimEnd().split('\n')) {
+    expect(line).toMatch(/^"(?:[^"]|"")*"(?:,"(?:[^"]|"")*")*$/)
+  }
+}
+
 function bytesOf(where: Where, name: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(readFileSync(inSandbox(where, name)))
 }
@@ -119,9 +135,7 @@ function accountsIn(ctx: Context) {
 }
 
 function statementRows(where: Where, file: keyof typeof MAPPINGS, held: string): StatementRow[] {
-  const parsed = readCsv(fileText(where, file))
-  if (!parsed.ok) throw new Error(`${file} refused: ${JSON.stringify(parsed)}`)
-  const read = readStatement(parsed.table, MAPPINGS[file], held)
+  const read = readStatement(tableOf(where, file), MAPPINGS[file], held)
   if (!read.ok) throw new Error(`${file} has line problems: ${JSON.stringify(read.lines)}`)
   return read.rows
 }
@@ -415,6 +429,12 @@ describe('the statements profile', () => {
     }
     const sharedRows = rows2.filter((r) => shared.has(r.date)).length
     expect(sharedRows).toBeGreaterThan(0)
+    const twins = new Map<string, number>()
+    for (const row of rows1) twins.set(identity(row), (twins.get(identity(row)) ?? 0) + 1)
+    const twin = [...twins].find(([, count]) => count === 2)
+    expect(twin, 'identical coffees').toBeDefined()
+    const twinDate = twin?.[0].split('|')[0] ?? ''
+    expect(shared.has(twinDate), twinDate).toBe(true)
 
     importStep(ctx, where, 'chequing-1.csv', 'bank:chequing')
     const answer = importStep(ctx, where, 'chequing-2.csv', 'bank:chequing')
@@ -424,10 +444,9 @@ describe('the statements profile', () => {
       skipped: sharedRows,
       other: 0,
     })
-    const table = readCsv(fileText(where, 'chequing-2.csv'))
-    if (!table.ok) throw new Error('chequing-2 unreadable')
-    const balanceAt = table.table.header.indexOf('balance')
-    const lastRow = table.table.rows.at(-1)
+    const table = tableOf(where, 'chequing-2.csv')
+    const balanceAt = table.header.indexOf('balance')
+    const lastRow = table.rows.at(-1)
     if (lastRow === undefined) throw new Error('no last row')
     const fromFile = Math.round(Number(lastRow.cells[balanceAt]) * 100)
     const account = accountsIn(ctx).find((a) => a.name === 'bank:chequing')
@@ -472,13 +491,12 @@ describe('the statements profile', () => {
 
   test('card-day-first is refused by date and the guide says so', () => {
     const where = seeded()
-    const parsed = readCsv(fileText(where, 'card-day-first.csv'))
-    if (!parsed.ok) throw new Error('card-day-first unreadable')
-    const read = readStatement(parsed.table, MAPPINGS['card-day-first.csv'], 'CAD')
+    const table = tableOf(where, 'card-day-first.csv')
+    const read = readStatement(table, MAPPINGS['card-day-first.csv'], 'CAD')
     if (read.ok) throw new Error('card-day-first read')
-    const firstDate = parsed.table.rows[0]?.cells[parsed.table.header.indexOf('Date')] ?? ''
+    const firstDate = table.rows[0]?.cells[table.header.indexOf('Date')] ?? ''
 
-    expect(read.lines).toHaveLength(parsed.table.rows.length)
+    expect(read.lines).toHaveLength(table.rows.length)
     expect(read.lines.every((line) => line.why === 'date')).toBe(true)
     const guide = guideOf(where)
     expect(guide).toContain(importWords.preview.unread('card-day-first.csv'))
@@ -488,32 +506,36 @@ describe('the statements profile', () => {
 
   test('card-positive reads as money in and the guide warns', () => {
     const where = seeded()
-    const parsed = readCsv(fileText(where, 'card-positive.csv'))
-    if (!parsed.ok) throw new Error('card-positive unreadable')
-    const read = readStatement(parsed.table, MAPPINGS['card-positive.csv'], 'CAD')
+    const table = tableOf(where, 'card-positive.csv')
+    const read = readStatement(table, MAPPINGS['card-positive.csv'], 'CAD')
     if (!read.ok) throw new Error('card-positive has line problems')
 
     expect(read.rows.length).toBeGreaterThan(0)
     expect(read.rows.every((row) => cents(row.amount) > 0)).toBe(true)
-    const guide = guideOf(where)
-    expect(guide).toContain('Preview only: do not import')
-    expect(guide).toMatch(/charges show under In/i)
+    const line = guideOf(where)
+      .split('\n')
+      .find((l) => l.includes('card-positive.csv into visa'))
+    expect(line).toBeDefined()
+    expect(line).toContain('Preview only: do not import')
+    expect(line).toMatch(/charges show under In/i)
   })
 
   test('wise-history reads as money in and the guide warns', () => {
     const where = seeded()
-    const parsed = readCsv(fileText(where, 'wise-history.csv'))
-    if (!parsed.ok) throw new Error('wise-history unreadable')
-    const directionAt = parsed.table.header.indexOf('Direction')
-    expect(parsed.table.rows.every((row) => row.cells[directionAt] === 'OUT')).toBe(true)
-    const read = readStatement(parsed.table, MAPPINGS['wise-history.csv'], 'CAD')
+    const table = tableOf(where, 'wise-history.csv')
+    const directionAt = table.header.indexOf('Direction')
+    expect(table.rows.every((row) => row.cells[directionAt] === 'OUT')).toBe(true)
+    const read = readStatement(table, MAPPINGS['wise-history.csv'], 'CAD')
     if (!read.ok) throw new Error('wise-history has line problems')
 
     expect(read.rows.length).toBeGreaterThan(0)
     expect(read.rows.every((row) => cents(row.amount) > 0)).toBe(true)
-    const guide = guideOf(where)
-    expect(guide).toContain('Preview only: do not import')
-    expect(guide).toMatch(/every row shows under In/i)
+    const line = guideOf(where)
+      .split('\n')
+      .find((l) => l.includes('wise-history.csv into wise:cad'))
+    expect(line).toBeDefined()
+    expect(line).toContain('Preview only: do not import')
+    expect(line).toMatch(/every row shows under In/i)
   })
 
   test('chequing files quote every cell and write amounts in their style', () => {
@@ -522,18 +544,15 @@ describe('the statements profile', () => {
     const lines = text.trimEnd().split('\n')
 
     expect(lines[0]).toBe('"date","transaction","description","amount","balance","currency"')
-    for (const line of lines) {
-      expect(line).toMatch(/^"(?:[^"]|"")*"(?:,"(?:[^"]|"")*")*$/)
-    }
+    expectQuoted(text)
     expect(bankMoney(-2700)).toBe('-27.0')
     expect(bankMoney(-475)).toBe('-4.75')
     expect(bankMoney(123450)).toBe('1234.5')
-    const parsed = readCsv(text)
-    if (!parsed.ok) throw new Error('chequing-1 unreadable')
-    const codeAt = parsed.table.header.indexOf('transaction')
-    const amountAt = parsed.table.header.indexOf('amount')
-    const balanceAt = parsed.table.header.indexOf('balance')
-    for (const row of parsed.table.rows) {
+    const table = tableOf(where, 'chequing-1.csv')
+    const codeAt = table.header.indexOf('transaction')
+    const amountAt = table.header.indexOf('amount')
+    const balanceAt = table.header.indexOf('balance')
+    for (const row of table.rows) {
       expect(['INT', 'SPEND', 'AFT_OUT', 'AFT_IN']).toContain(row.cells[codeAt])
       expect(row.cells[amountAt], 'amount style').toMatch(/^-?\d+\.(\d[1-9]|\d)$/)
       expect(row.cells[balanceAt], 'balance style').toMatch(/^-?\d+\.(\d[1-9]|\d)$/)
@@ -545,14 +564,13 @@ describe('the statements profile', () => {
     const text = fileText(where, 'card-day-first.csv')
     expect(text.trimEnd().split('\n')[0]).toBe('Date,Date Processed,Description,Amount')
     expect(text).not.toContain('"')
-    const parsed = readCsv(text)
-    if (!parsed.ok) throw new Error('card-day-first unreadable')
-    expect(parsed.table.header).toEqual(['Date', 'Date Processed', 'Description', 'Amount'])
-    const dateAt = parsed.table.header.indexOf('Date')
-    const processedAt = parsed.table.header.indexOf('Date Processed')
-    const amountAt = parsed.table.header.indexOf('Amount')
+    const table = tableOf(where, 'card-day-first.csv')
+    expect(table.header).toEqual(['Date', 'Date Processed', 'Description', 'Amount'])
+    const dateAt = table.header.indexOf('Date')
+    const processedAt = table.header.indexOf('Date Processed')
+    const amountAt = table.header.indexOf('Amount')
     let previous = ''
-    for (const row of parsed.table.rows) {
+    for (const row of table.rows) {
       const date = row.cells[dateAt] ?? ''
       const processed = row.cells[processedAt] ?? ''
       expect(date).toMatch(/^\d{2} [A-Z][a-z]{2} \d{4}$/)
@@ -570,12 +588,9 @@ describe('the statements profile', () => {
     const text = fileText(where, 'card-positive.csv')
     const lines = text.trimEnd().split('\n')
     expect(lines[0]).toBe('"transaction_date","post_date","type","details","amount","currency"')
-    for (const line of lines) {
-      expect(line).toMatch(/^"(?:[^"]|"")*"(?:,"(?:[^"]|"")*")*$/)
-    }
-    const parsed = readCsv(text)
-    if (!parsed.ok) throw new Error('card-positive unreadable')
-    expect(parsed.table.header).toEqual([
+    expectQuoted(text)
+    const table = tableOf(where, 'card-positive.csv')
+    expect(table.header).toEqual([
       'transaction_date',
       'post_date',
       'type',
@@ -583,8 +598,8 @@ describe('the statements profile', () => {
       'amount',
       'currency',
     ])
-    for (const row of parsed.table.rows) {
-      const cells = Object.fromEntries(parsed.table.header.map((h, i) => [h, row.cells[i] ?? '']))
+    for (const row of table.rows) {
+      const cells = cellsOf(table, row)
       expect(cells.type).toBe('Purchase')
       expect(cells.post_date ?? '').toMatch(/^\d{4}-\d{2}-\d{2}$/)
       expect(cells.transaction_date ?? '').toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -598,12 +613,11 @@ describe('the statements profile', () => {
     expect(text.trimEnd().split('\n')[0]).toBe('Date,Description,Amount')
     expect(text).not.toContain('"')
     for (const line of text.trimEnd().split('\n')) expect(line.split(',')).toHaveLength(3)
-    const parsed = readCsv(text)
-    if (!parsed.ok) throw new Error('card.csv unreadable')
+    const table = tableOf(where, 'card.csv')
     let previous = ''
     let below = 0
     let above = 0
-    for (const row of parsed.table.rows) {
+    for (const row of table.rows) {
       const [date, description, amount] = row.cells
       expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
       expect(description ?? '').not.toMatch(/[",]/)
@@ -626,11 +640,10 @@ describe('the statements profile', () => {
     expect(text.trimEnd().split('\n')[0]).toBe('Date,Description,Amount,Currency')
     expect(text).not.toContain('"')
     for (const line of text.trimEnd().split('\n')) expect(line.split(',')).toHaveLength(4)
-    const parsed = readCsv(text)
-    if (!parsed.ok) throw new Error('wise.csv unreadable')
+    const table = tableOf(where, 'wise.csv')
     const currencies = new Set<string>()
     let previous = ''
-    for (const row of parsed.table.rows) {
+    for (const row of table.rows) {
       const [date, description, amount, currency] = row.cells
       expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
       expect(description ?? '').not.toMatch(/[",]/)
@@ -694,11 +707,8 @@ describe('the statements profile', () => {
 
   test('each wise-history row converts its source amount to its target', () => {
     const where = seeded()
-    const parsed = readCsv(fileText(where, 'wise-history.csv'))
-    if (!parsed.ok) throw new Error('wise-history unreadable')
-    const rows = parsed.table.rows.map((row) =>
-      Object.fromEntries(parsed.table.header.map((h, i) => [h, row.cells[i] ?? ''])),
-    )
+    const table = tableOf(where, 'wise-history.csv')
+    const rows = table.rows.map((row) => cellsOf(table, row))
     const ids = new Set<string>()
     const targets = new Set<string>()
     for (const row of rows) {
@@ -722,10 +732,13 @@ describe('the statements profile', () => {
       expect(row['Source fee amount']).toMatch(/^\d+\.\d{2}$/)
       expect(row['Source amount (after fees)']).toMatch(/^\d+\.\d{2}$/)
       expect(row['Target amount (after fees)']).toMatch(/^\d+\.\d{2}$/)
-      expect(row['Exchange rate']).toMatch(/^\d+\.\d{16}$/)
+      const rate = row['Exchange rate'] ?? ''
+      expect(rate).toMatch(/^\d+\.\d{16}$/)
+      const [whole = '', frac = ''] = String(Number(rate)).split('.')
+      expect(rate).toBe(`${whole}.${frac.padEnd(16, '0')}`)
       const source = cents(row['Source amount (after fees)'] ?? '0')
       const target = cents(row['Target amount (after fees)'] ?? '0')
-      expect(Math.round(source * Number(row['Exchange rate']))).toBe(target)
+      expect(Math.round(source * Number(rate))).toBe(target)
     }
     expect(ids.size).toBe(rows.length)
     expect(targets.has('EUR')).toBe(true)
@@ -744,65 +757,75 @@ describe('the statements profile', () => {
     const visaStart = STATEMENT_ACCOUNTS.find((a) => a.path === VISA)?.start ?? 0
     const wiseStart = STATEMENT_ACCOUNTS.find((a) => a.path === wise('CAD'))?.start ?? 0
     const cardFiles = [
-      { name: 'card-day-first.csv', rows: built.toCome.dayFirst, start: visaStart },
-      { name: 'card-positive.csv', rows: built.toCome.positive, start: visaStart },
-    ]
-    for (const { name, rows, start } of cardFiles) {
-      const parsed = readCsv(fileText(where, name))
-      if (!parsed.ok) throw new Error(`${name} unreadable`)
-      expect(rows).toHaveLength(parsed.table.rows.length)
+      {
+        name: 'card-day-first.csv',
+        rows: built.toCome.dayFirst,
+        start: visaStart,
+        dateColumn: 'Date',
+        descriptionColumn: 'Description',
+        amountColumn: 'Amount',
+        isoDate: parseDayFirst,
+      },
+      {
+        name: 'card-positive.csv',
+        rows: built.toCome.positive,
+        start: visaStart,
+        dateColumn: 'transaction_date',
+        descriptionColumn: 'details',
+        amountColumn: 'amount',
+        isoDate: (text: string) => text,
+      },
+    ].map((file) => ({ ...file, table: tableOf(where, file.name) }))
+    for (const {
+      table,
+      rows,
+      start,
+      dateColumn,
+      descriptionColumn,
+      amountColumn,
+      isoDate,
+    } of cardFiles) {
+      expect(rows).toHaveLength(table.rows.length)
       let balance = start
       let previous = ''
       for (const row of rows) {
         expect(row.account).toBe(VISA)
         expect(row.date >= previous).toBe(true)
         previous = row.date
-        const source =
-          name === 'card-day-first.csv'
-            ? parsed.table.rows.find(
-                (r) =>
-                  parseDayFirst(r.cells[parsed.table.header.indexOf('Date')] ?? '') === row.date &&
-                  r.cells[parsed.table.header.indexOf('Description')] === row.description,
-              )
-            : parsed.table.rows.find(
-                (r) =>
-                  r.cells[parsed.table.header.indexOf('transaction_date')] === row.date &&
-                  r.cells[parsed.table.header.indexOf('details')] === row.description,
-              )
+        const source = table.rows.find((r) => {
+          const cells = cellsOf(table, r)
+          return (
+            isoDate(cells[dateColumn] ?? '') === row.date &&
+            cells[descriptionColumn] === row.description
+          )
+        })
         if (source === undefined) throw new Error(`no row for ${row.date}`)
-        const amountAt =
-          name === 'card-day-first.csv'
-            ? parsed.table.header.indexOf('Amount')
-            : parsed.table.header.indexOf('amount')
-        const charge = cents(source.cells[amountAt] ?? '0')
+        const charge = cents(cellsOf(table, source)[amountColumn] ?? '0')
         expect(row.amount).toBe(format(-charge))
         balance += -charge
         expect(row.balance).toBe(format(balance))
         expect(guide).not.toContain(row.description)
       }
     }
-    const parsedHistory = readCsv(fileText(where, 'wise-history.csv'))
-    if (!parsedHistory.ok) throw new Error('wise-history unreadable')
-    expect(built.toCome.history).toHaveLength(parsedHistory.table.rows.length)
+    const historyTable = tableOf(where, 'wise-history.csv')
+    expect(built.toCome.history).toHaveLength(historyTable.rows.length)
     let balance = wiseStart
     let previous = ''
     for (const row of built.toCome.history) {
       expect(row.account).toBe(wise('CAD'))
       expect(row.date >= previous).toBe(true)
       previous = row.date
-      const source = parsedHistory.table.rows.find(
-        (r) =>
-          (r.cells[parsedHistory.table.header.indexOf('Finished on')] ?? '').slice(0, 10) ===
-            row.date &&
-          r.cells[parsedHistory.table.header.indexOf('Target name')] === row.description,
-      )
+      const source = historyTable.rows.find((r) => {
+        const cells = cellsOf(historyTable, r)
+        return (
+          (cells['Finished on'] ?? '').slice(0, 10) === row.date &&
+          cells['Target name'] === row.description
+        )
+      })
       if (source === undefined) throw new Error(`no history row for ${row.date}`)
-      const sourceAmount = cents(
-        source.cells[parsedHistory.table.header.indexOf('Source amount (after fees)')] ?? '0',
-      )
-      const fee = cents(
-        source.cells[parsedHistory.table.header.indexOf('Source fee amount')] ?? '0',
-      )
+      const sourceCells = cellsOf(historyTable, source)
+      const sourceAmount = cents(sourceCells['Source amount (after fees)'] ?? '0')
+      const fee = cents(sourceCells['Source fee amount'] ?? '0')
       expect(row.amount).toBe(format(-(sourceAmount + fee)))
       balance += -(sourceAmount + fee)
       expect(row.balance).toBe(format(balance))

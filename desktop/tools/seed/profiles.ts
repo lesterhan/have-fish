@@ -23,8 +23,6 @@ export type Profile = {
   ledger: boolean
   /** Whether `try` seeds it again each time, the app's settings and install id gone too. */
   fresh: boolean
-  /** Whether it writes files of its own under `statements/` beside the ledger. */
-  files: boolean
   /** Builds it, from `start` when a top-up names the first seed's, else its own. */
   build(options: BookOptions, start?: string): Built
 }
@@ -45,7 +43,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: true,
     ledger: true,
     fresh: false,
-    files: false,
     build: lifeOf(1, 1.3),
   },
   decade: {
@@ -53,7 +50,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: true,
     ledger: true,
     fresh: false,
-    files: false,
     build: lifeOf(10, 6.8),
   },
   traveller: {
@@ -61,7 +57,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: true,
-    files: false,
     build(options) {
       const book = new Book(options)
       return { book, start: travel(book, options.today) }
@@ -72,7 +67,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: true,
-    files: true,
     build(options) {
       const made = statements(options)
       return {
@@ -87,7 +81,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: false,
-    files: false,
     build(options) {
       const book = new Book(options)
       edges(book, options.today)
@@ -99,7 +92,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: false,
-    files: false,
     build(options) {
       const book = new Book(options)
       openAccounts(book, options.today)
@@ -111,7 +103,6 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: false,
     fresh: true,
-    files: false,
     build: () => null,
   },
 }
