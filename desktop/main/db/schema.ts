@@ -246,6 +246,36 @@ export const bankFormats = sqliteTable('bankFormats', {
   originImportId: text(),
 })
 
+/**
+ * One row per balance check: one per account, day and currency, its id derived from them.
+ * A tombstone keeps its row.
+ */
+export const balanceChecks = sqliteTable('balanceChecks', {
+  id: text().primaryKey(),
+  /** No foreign key: under sync, a check can arrive before its account. */
+  accountId: text().notNull(),
+  /** `YYYY-MM-DD`. */
+  date: text().notNull(),
+  /** What the account's own postings add up to, as the document holds it. */
+  amount: text().notNull(),
+  currency: text().notNull(),
+  /** UTC ms. */
+  deletedAt: integer(),
+  /** The version's text form, which sorts in version order. */
+  version: text().notNull(),
+  /** The document's `origin`, flattened as the other tables have it. */
+  originSource: text().$type<OriginSource>().notNull(),
+  /** UTC ms. */
+  originCreatedAt: integer().notNull(),
+  originDeviceId: text().notNull(),
+  /** Always null: nothing imports a check. */
+  originFile: text(),
+  originLine: integer(),
+  originText: text(),
+  /** The import's id when `originSource` is `import`; null in the other tables. */
+  originImportId: text(),
+})
+
 /** A transaction's postings, kept in the document's order by `position`. */
 export const postings = sqliteTable(
   'postings',

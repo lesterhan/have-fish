@@ -6,13 +6,14 @@ import { isCalendarDate } from './calendar-date'
 import { isValidCurrency } from './currencies'
 import type {
   AccountDoc,
+  BalanceCheckDoc,
   BankFormatDoc,
   ImportDoc,
   RateDoc,
   SettingDoc,
   TransactionDoc,
 } from './documents'
-import { cents, format } from './money'
+import { cents, format, parseExact } from './money'
 import type { Outcome } from './outcome'
 import { failure } from './outcome'
 import { validatePostings } from './postings'
@@ -21,6 +22,10 @@ import { readRate } from './rates'
 export function canonicalize(doc: TransactionDoc): TransactionDoc {
   const canonicalPostings = doc.postings.map((p) => ({ ...p, amount: format(cents(p.amount)) }))
   return { ...doc, postings: canonicalPostings }
+}
+
+export function canonicalizeBalanceCheck(doc: BalanceCheckDoc): BalanceCheckDoc {
+  return { ...doc, amount: format(cents(doc.amount)) }
 }
 
 /*
@@ -171,6 +176,25 @@ export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
     }
     if (mapped.has(column)) return failure('BANK_FORMAT_COLUMN_REPEATED', { column })
     mapped.add(column)
+  }
+  return { ok: true, value: undefined }
+}
+
+/*
+ * A balance check must:
+ * - be on a calendar day
+ * - have an amount with nothing past the cent
+ * - be in a supported currency
+ */
+export function checkBalanceCheck(doc: BalanceCheckDoc): Outcome<void> {
+  if (!isCalendarDate(doc.date)) {
+    return failure('DATE_INVALID', { date: doc.date })
+  }
+  if (parseExact(doc.amount) === null) {
+    return failure('AMOUNT_INVALID', { amount: doc.amount })
+  }
+  if (!isValidCurrency(doc.currency)) {
+    return failure('UNSUPPORTED_CURRENCY', { currency: doc.currency })
   }
   return { ok: true, value: undefined }
 }

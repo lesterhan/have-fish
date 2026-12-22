@@ -7,8 +7,9 @@ import { loadClock, saveClock } from '../db/clock'
 import type { Ledger } from '../db/ledger'
 import { editSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
+import { countTransactionsUsing, currenciesPostedTo } from './account-checks'
 import { applyLocal, applyReceived } from './apply'
-import { countTransactionsUsing, currenciesPostedTo } from './document-types'
+import { aBalanceCheck } from './balance-checks.fixtures'
 import { anAccount, aSpend, NOW, ok, tempLedger, tombstoneOf, withHome } from './fixtures'
 import { acknowledge, enqueue, queued, supersede } from './outbox'
 import { getDocument, heldIds, liveAccountAt, pendingReferences, putDocument } from './store'
@@ -68,23 +69,32 @@ describe('a warmed ledger prepares no SQL', () => {
     expect(prepared).toBe(0)
   })
 
-  // Every query a save or a receive makes: the checks on accounts, a lock, a deletion.
+  // Every query a save or a receive makes: the checks on accounts, a lock, a deletion, a check.
   test('in a save and a receive', () => {
     const ledger = tempLedger()
     const cash = anAccount({ currency: 'CAD' })
     const food = anAccount({ path: 'expenses:food', kind: 'category' })
     const spare = anAccount({ path: 'expenses:spare', kind: 'category' })
-    ok(applyLocal(ledger, [cash, food, spare], NOW))
+    const bank = anAccount({ path: 'assets:bank' })
+    const child = anAccount({ path: 'assets:bank:cad' })
+    ok(applyLocal(ledger, [cash, food, spare, bank, child], NOW))
     let wallMs = NOW
+    let day = 0
 
     const prepared = preparedOnSecondRun(ledger, () => {
       const spend = aSpend(cash.id, food.id)
+      const ownSpend = aSpend(bank.id, food.id)
       // Unlocked, then locked again, so the lock is checked on every run, not just the first.
       const relock = [
         { ...food, currency: null },
         { ...food, currency: 'CAD' },
       ]
-      ok(applyLocal(ledger, [spend, ...relock, { ...spare, deletedAt: NOW }], NOW))
+      // A new check each run, on a parent with a live child and a spend of its own, so its put,
+      // get and the child query are prepared once.
+      day += 1
+      const date = new Date(NOW + day * 86_400_000).toISOString().slice(0, 10)
+      const check = aBalanceCheck(bank.id, { date })
+      ok(applyLocal(ledger, [spend, ownSpend, ...relock, { ...spare, deletedAt: NOW }, check], NOW))
       wallMs += 1000
       const edit = { ...spend, description: 'Edited there' }
       const there = { wallMs, counter: 0, deviceId: 'f0e1d2c3b4a59687' }

@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { ACCOUNT_KINDS } from './account-kind'
 import {
   canonicalize,
+  canonicalizeBalanceCheck,
   checkAccount,
+  checkBalanceCheck,
   checkBankFormat,
   checkImport,
   checkRate,
@@ -192,6 +194,29 @@ export const ImportSchema = z.strictObject({
 })
 export type ImportDoc = z.infer<typeof ImportSchema>
 
+export const BalanceCheckSchema = z.strictObject({
+  type: z.literal('balanceCheck'),
+  /**
+   * Derived from the account, the day and the currency, so the day's figure typed again is a new
+   * version.
+   */
+  id: z.uuid(),
+  accountId: z.uuid(),
+  /** The day it holds at the end of. */
+  date: z.string(),
+  /**
+   * What the account's own postings in `currency`, dated on or before `date`, add up to:
+   * the ledger's sign, so a card owing 30.00 is -30.00
+   */
+  amount: z.string(),
+  currency: z.string(),
+  /** UTC ms; set means a tombstone. */
+  deletedAt: utcMs.nullable(),
+  /** Typed here or set by the app: nothing imports a check yet. */
+  origin: AccountOriginSchema,
+})
+export type BalanceCheckDoc = z.infer<typeof BalanceCheckSchema>
+
 export const DocumentSchema = z.discriminatedUnion('type', [
   TransactionSchema,
   AccountSchema,
@@ -199,6 +224,7 @@ export const DocumentSchema = z.discriminatedUnion('type', [
   SettingSchema,
   BankFormatSchema,
   ImportSchema,
+  BalanceCheckSchema,
 ])
 export type LedgerDocument = z.infer<typeof DocumentSchema>
 
@@ -276,6 +302,14 @@ export const DOCUMENT_TYPES: { [T in DocumentTypeName]: DocumentType<DocumentOf<
   bankFormat: {
     check: asWritten(checkBankFormat),
     rank: 5,
+    tombstone: markedDeleted,
+  },
+  balanceCheck: {
+    check: (doc) => {
+      const result = checkBalanceCheck(doc)
+      return result.ok ? { ok: true, value: canonicalizeBalanceCheck(doc) } : result
+    },
+    rank: 6,
     tombstone: markedDeleted,
   },
 }
