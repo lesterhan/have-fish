@@ -21,6 +21,8 @@ import {
 const NAV = 'nav[aria-label=Places]'
 const COMMA = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
 const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
+const STATEMENT =
+  'Date,Date Processed,Description,Amount\n28 Nov 2024,28 Nov 2024,Coffee,12.50\n02 Dec 2024,03 Dec 2024,Payment,-40.00'
 const OTHER =
   'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
 const yearRow = (n: number) => `2026-07-14,-${(n % 900) + 1}.00,Row ${n}`
@@ -101,6 +103,13 @@ async function previewJuly(page: Page): Promise<void> {
   await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
 }
 
+/** Drop the card statement and map it into `account`, waiting for its two rows. */
+async function previewCard(page: Page, account: string): Promise<void> {
+  await dropFile(page, 'card.csv', STATEMENT)
+  await mapTo(page, account)
+  await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
+}
+
 /** Drop the year of 3,000 rows and map it into wise:czk, waiting for its summary. */
 async function previewYear(page: Page): Promise<void> {
   await dropFile(page, 'year.csv', YEAR)
@@ -115,6 +124,9 @@ async function previewYear(page: Page): Promise<void> {
 /** The confirm button on this place. */
 const confirm = (page: Page) =>
   page.getByRole('button', { name: copy.imports.confirm('wise:czk'), exact: true })
+
+/** The switch that reads the amounts as a card's statement writes them. */
+const owedSwitch = (page: Page) => page.getByRole('switch', { name: copy.imports.liability.label })
 
 /** Preview July into wise:czk, confirm it, and wait for the written words. */
 async function confirmJuly(page: Page): Promise<void> {
@@ -592,5 +604,161 @@ describe("Import, writing a statement's rows", () => {
       .toBe(1)
     await expect.poll(() => focusedText(page)).toContain(words)
     expect(await table(page).count()).toBe(0)
+  })
+})
+
+describe('Import, a card statement as what I owe', () => {
+  test('a card statement shows its charges out and payments in with the switch on', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+
+    await previewCard(page, 'visa')
+
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+    const [coffeeCells, paymentCells] = await cellsOf(table(page).locator('tbody tr'))
+    if (coffeeCells === undefined || paymentCells === undefined) {
+      throw new Error('expected two rows')
+    }
+    expect(coffeeCells[0]).toBe(shownDay('2024-11-28'))
+    expect(coffeeCells[1]).toBe('Coffee')
+    expect(coffeeCells[2]).toBe('12.50 CZK')
+    expect(coffeeCells[3]).toBe('')
+    expect(paymentCells[0]).toBe(shownDay('2024-12-02'))
+    expect(paymentCells[1]).toBe('Payment')
+    expect(paymentCells[2]).toBe('')
+    expect(paymentCells[3]).toBe('+40.00 CZK')
+  })
+
+  test("a bank account shows the card statement's positive amounts as money in", async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+
+    await previewCard(page, 'wise:czk')
+
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    const [coffeeCells] = await cellsOf(
+      table(page).locator('tbody tr').filter({ hasText: 'Coffee' }),
+    )
+    if (coffeeCells === undefined) throw new Error('expected the coffee row')
+    expect(coffeeCells[2]).toBe('')
+    expect(coffeeCells[3]).toBe('+12.50 CZK')
+  })
+
+  test('flipping the switch flips the preview at once', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    const coffee = () => table(page).locator('tbody tr').filter({ hasText: 'Coffee' })
+
+    await owedSwitch(page).click()
+
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    await expect.poll(async () => (await cellsOf(coffee()))[0]?.[2]).toBe('')
+    await expect.poll(async () => (await cellsOf(coffee()))[0]?.[3]).toBe('+12.50 CZK')
+  })
+
+  test('a column change after a flip keeps the hand choice', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    await owedSwitch(page).click()
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+
+    await page
+      .getByRole('combobox', { name: copy.imports.columns.date })
+      .selectOption({ label: 'Date Processed' })
+
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    const payment = () => table(page).locator('tbody tr').filter({ hasText: 'Payment' })
+    await expect.poll(async () => (await cellsOf(payment()))[0]?.[0]).toBe(shownDay('2024-12-03'))
+  })
+
+  test('an account change after a flip keeps the hand choice', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    await owedSwitch(page).click()
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    const account = page.getByRole('combobox', { name: copy.imports.account.label })
+
+    await account.selectOption({ label: 'wise:czk' })
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    await account.selectOption({ label: 'visa' })
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+  })
+
+  test('a new file follows the card again', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    await owedSwitch(page).click()
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+
+    await dropFile(page, 'card.csv', STATEMENT)
+    await expect.poll(() => selectedLabel(page, copy.imports.account.label)).toBe('visa')
+    await mapTo(page, 'visa')
+
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+  })
+
+  test('imports a card statement with the switch on and shows its charges as spends', async () => {
+    const { page, press } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+    const words = copy.imports.written('card.csv', 'visa', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+
+    await page.getByRole('button', { name: copy.imports.confirm('visa'), exact: true }).click()
+
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+    press('ctrl+1')
+    await expect.poll(() => current(page)).toMatch(/^Ledger/)
+    await expect
+      .poll(() => rows(page))
+      .toEqual([
+        `${shownDay('2024-12-02')} | Payment | +40.00 CZK`,
+        `${shownDay('2024-11-28')} | Coffee | 12.50 CZK`,
+      ])
+  })
+
+  test('imports a card statement with the switch off and reads its rows signed', async () => {
+    const { page, press } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await previewCard(page, 'visa')
+    await owedSwitch(page).click()
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    const words = copy.imports.written('card.csv', 'visa', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+
+    await page.getByRole('button', { name: copy.imports.confirm('visa'), exact: true }).click()
+
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+    press('ctrl+1')
+    await expect.poll(() => current(page)).toMatch(/^Ledger/)
+    await expect
+      .poll(() => rows(page))
+      .toEqual([
+        `${shownDay('2024-12-02')} | Payment | 40.00 CZK`,
+        `${shownDay('2024-11-28')} | Coffee | +12.50 CZK`,
+      ])
   })
 })

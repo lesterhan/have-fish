@@ -30,6 +30,10 @@ export const imports = {
     choose: 'Choose a column',
     noCurrency: 'None, every row is in the account’s currency',
   },
+  liability: {
+    label: 'Import as what I owe',
+    note: 'On, an amount above zero is money out, as a card’s statement writes it',
+  },
   preview: {
     label: 'The rows',
     out: 'Out',
@@ -42,7 +46,7 @@ export const imports = {
   },
   lines: {
     date: (line: number, text: string) =>
-      `Line ${line}: “${text}” isn’t a date I can read. Dates go year first, like 2026-07-14`,
+      `Line ${line}: “${text}” isn’t a date I can read. Dates go year first, like 2026-07-14, or day, month and year, like 14 Jul 2026`,
     amount: (line: number, text: string) => `Line ${line}: “${text}” isn’t an amount I can read`,
     fits: (line: number, text: string, currency: string) =>
       `Line ${line}: ${currency} has no cents, and “${text}” has some`,

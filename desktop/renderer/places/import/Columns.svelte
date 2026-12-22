@@ -1,22 +1,34 @@
 <script lang="ts">
-  // The account and the column mapping: one column for one role.
-  import type { Mapping } from '@have-fish/core/statement'
+  // The account, the column mapping (one column for one role) and how the amounts read.
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
-  import { columnsOf, type Role } from './importing'
+  import { columnsOf, type Draft, type Role } from './importing'
 
   type Props = {
     accounts: readonly ListedAccount[]
     accountId: string | null
     header: readonly string[]
-    mapping: Partial<Mapping>
+    mapping: Draft
+    /** Whether the amounts read as a card's statement writes them. */
+    liability: boolean
     onaccount: (id: string) => void
     onassign: (role: Role, column: string) => void
     /** Currency's None: every row is in the account's currency. */
     onnone: () => void
+    onliability: (on: boolean) => void
   }
-  let { accounts, accountId, header, mapping, onaccount, onassign, onnone }: Props = $props()
+  let {
+    accounts,
+    accountId,
+    header,
+    mapping,
+    liability,
+    onaccount,
+    onassign,
+    onnone,
+    onliability,
+  }: Props = $props()
 
   const names = $derived(columnsOf(header))
 
@@ -70,7 +82,7 @@
       case 'date':
         return mapping.date ?? ''
       case 'amount':
-        return mapping.amount?.column ?? ''
+        return mapping.amount ?? ''
       case 'description':
         return mapping.description ?? ''
       case 'currency':
@@ -86,6 +98,10 @@
     const column = event.currentTarget.value
     if (column === '') onnone()
     else onassign(role, column)
+  }
+
+  function flipped(event: Event & { currentTarget: HTMLInputElement }) {
+    onliability(event.currentTarget.checked)
   }
 </script>
 
@@ -133,6 +149,23 @@
       </Field>
     </div>
   {/each}
+
+  <div class="column">
+    <Field id="import-liability" label={copy.imports.liability.label}>
+      {#snippet note()}{copy.imports.liability.note}{/snippet}
+      {#snippet children(describedby)}
+        <input
+          id="import-liability"
+          name="liability"
+          type="checkbox"
+          role="switch"
+          aria-describedby={describedby}
+          checked={liability}
+          onchange={flipped}
+        />
+      {/snippet}
+    </Field>
+  </div>
 </section>
 
 <style>

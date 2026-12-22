@@ -47,6 +47,9 @@ export function classOf(kind: AccountKind) {
   return AccountRecord[kind]
 }
 
+/** A card or a loan: what is in it is what I owe. */
+export const owes = (kind: AccountKind): boolean => classOf(kind) === 'liability'
+
 export function rootOf(kind: AccountKind) {
   return ClassRoot[classOf(kind)]
 }

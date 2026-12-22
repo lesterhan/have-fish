@@ -21,6 +21,11 @@ const OUT: Mapping = {
   currency: null,
 }
 
+const OWED: Mapping = {
+  ...OUT,
+  amount: { kind: 'liability', column: 'Amount' },
+}
+
 function rowsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): StatementRow[] {
   const result = readStatement(tableOf(lines.join('\n')), mapping, held)
   if (!result.ok) throw new Error(`expected rows, got ${result.lines.length} line problems`)
@@ -77,9 +82,11 @@ describe('readStatement', () => {
   })
 
   test('refuses a day-first date on its line', () => {
-    expect(problemsOf(['Date,Amount,Description', '14/07/2026,-12.50,Coffee'])).toEqual([
-      { line: 2, why: 'date', text: '14/07/2026' },
-    ])
+    for (const date of ['14/07/2026', '12/09/2026']) {
+      expect(problemsOf(['Date,Amount,Description', `${date},-12.50,Coffee`])).toEqual([
+        { line: 2, why: 'date', text: date },
+      ])
+    }
   })
 
   test('refuses a day that is not on the calendar', () => {
@@ -172,6 +179,102 @@ describe('readStatement', () => {
       'JPY',
     )
     expect(yen[0]?.amount).toBe('1.50')
+  })
+
+  test('reads a liability row with an amount above zero as money out', () => {
+    expect(rowsOf(['Date,Amount,Description', '2026-07-14,12.50,Coffee'], OWED)[0]?.amount).toBe(
+      '-12.50',
+    )
+  })
+
+  test('reads a liability row with an amount below zero as money in', () => {
+    expect(rowsOf(['Date,Amount,Description', '2026-07-15,-40.00,Payment'], OWED)[0]?.amount).toBe(
+      '40.00',
+    )
+  })
+
+  test('keeps a liability zero row as zero money in', () => {
+    expect(rowsOf(['Date,Amount,Description', '2026-07-16,0.00,Card check'], OWED)[0]?.amount).toBe(
+      '0.00',
+    )
+  })
+
+  test('reads a signed row as it is written', () => {
+    expect(rowsOf(['Date,Amount,Description', '2026-07-14,12.50,Coffee'], OUT)[0]?.amount).toBe(
+      '12.50',
+    )
+  })
+
+  test("checks fits on a liability row's cell as written", () => {
+    expect(
+      problemsOf(['Date,Amount,Description', '2026-07-14,1500.50,Ramen'], OWED, 'JPY'),
+    ).toEqual([{ line: 2, why: 'fits', text: '1500.50' }])
+  })
+
+  test('reads a named-month date', () => {
+    expect(rowsOf(['Date,Amount,Description', '28 Nov 2024,-6.35,Coffee'])[0]?.date).toBe(
+      '2024-11-28',
+    )
+  })
+
+  test('reads a one- or two-digit day before an English month', () => {
+    for (const date of ['8 Nov 2026', '08 Nov 2026']) {
+      expect(rowsOf(['Date,Amount,Description', `${date},-1.00,Coffee`])[0]?.date).toBe(
+        '2026-11-08',
+      )
+    }
+  })
+
+  const THREE_LETTER_MONTHS = [
+    ['Jan', '01'],
+    ['Feb', '02'],
+    ['Mar', '03'],
+    ['Apr', '04'],
+    ['May', '05'],
+    ['Jun', '06'],
+    ['Jul', '07'],
+    ['Aug', '08'],
+    ['Sep', '09'],
+    ['Oct', '10'],
+    ['Nov', '11'],
+    ['Dec', '12'],
+  ] as const
+
+  test.each(THREE_LETTER_MONTHS)('reads each three-letter month name', (month, number) => {
+    const date = `15 ${month} 2026`
+    expect(rowsOf(['Date,Amount,Description', `${date},-1.00,Coffee`])[0]?.date).toBe(
+      `2026-${number}-15`,
+    )
+  })
+
+  test('reads each whole month name in any case', () => {
+    for (const date of ['1 january 2026', '1 JAN 2026', '1 January 2026']) {
+      expect(rowsOf(['Date,Amount,Description', `${date},-1.00,Coffee`])[0]?.date).toBe(
+        '2026-01-01',
+      )
+    }
+  })
+
+  test('refuses a named date that is not on the calendar', () => {
+    expect(problemsOf(['Date,Amount,Description', '30 Feb 2026,-1.00,Coffee'])).toEqual([
+      { line: 2, why: 'date', text: '30 Feb 2026' },
+    ])
+  })
+
+  test('refuses named dates that are not the day, month and year by pattern', () => {
+    for (const date of [
+      'Nov 28 2024',
+      '28 Nov 24',
+      '28-Nov-2024',
+      '28 Nev 2024',
+      '28 Sept 2024',
+      '28  Nov 2024',
+      '28 Nov 2024 09:30',
+    ]) {
+      expect(problemsOf(['Date,Amount,Description', `${date},-1.00,Coffee`])).toEqual([
+        { line: 2, why: 'date', text: date },
+      ])
+    }
   })
 
   test('reads a header and 3,000 rows with the last at line 3,001', () => {
