@@ -9,7 +9,7 @@ import { perConnection } from '../db/prepared'
 import { accounts, postings } from '../db/schema'
 import { STORED_TYPES } from './document-types'
 
-const statements = perConnection((orm) => ({
+const statements = perConnection((orm, db) => ({
   liveAccountAt: orm
     .select({ id: accounts.id })
     .from(accounts)
@@ -24,6 +24,9 @@ const statements = perConnection((orm) => ({
     .where(isNull(accounts.id))
     .orderBy(postings.transactionId, postings.accountId)
     .prepare(),
+  heldIds: db.prepare<[string], { id: string }>(
+    `SELECT id FROM transactions WHERE id IN (SELECT value FROM json_each(?))`,
+  ),
 }))
 
 /**
@@ -48,6 +51,12 @@ export function getDocument<T extends DocumentTypeName>(
   id: string,
 ): Versioned<DocumentOf<T>> | null {
   return STORED_TYPES[type].get(db, id)
+}
+
+/** Which of `ids` the transactions table holds, tombstones included. */
+export function heldIds(db: Database.Database, ids: readonly string[]): Set<string> {
+  const rows = statements(db).heldIds.all(JSON.stringify(ids))
+  return new Set(rows.map((row) => row.id))
 }
 
 /**

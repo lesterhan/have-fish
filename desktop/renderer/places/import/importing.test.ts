@@ -12,10 +12,11 @@ import {
   problemWords,
   refusalWords,
   sides,
+  stillOpen,
 } from './importing'
 
 const COMMA_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 
 const account = (id: string, currency: string | null): ListedAccount => ({
   id,
@@ -35,10 +36,15 @@ describe('openFile', () => {
     })
     const comma = readCsv(COMMA_TEXT)
     if (!comma.ok) throw new Error('expected a table')
-    expect(openFile('JULY.CSV', bytesOf(COMMA_TEXT))).toEqual({
+    const bytes = bytesOf(COMMA_TEXT)
+    const opened = openFile('JULY.CSV', bytes)
+    expect(opened).toEqual({
       file: 'JULY.CSV',
       table: comma.table,
+      bytes,
     })
+    if (!('table' in opened)) throw new Error('expected a table')
+    expect(opened.bytes).toBe(bytes)
   })
 
   test('refuses bytes that are not UTF-8 and reads UTF-8', () => {
@@ -59,7 +65,7 @@ describe('openFile', () => {
 
 describe('refusalWords', () => {
   test('names each refused file with its copy, and has none for a table', () => {
-    const refused = (file: string, bytes: Uint8Array): string | null =>
+    const refused = (file: string, bytes: Uint8Array<ArrayBuffer>): string | null =>
       refusalWords(openFile(file, bytes))
     expect(refused('statement.pdf', bytesOf(COMMA_TEXT))).toBe(
       copy.imports.drop.notCsv('statement.pdf'),
@@ -129,6 +135,18 @@ describe('assign', () => {
   })
 })
 
+describe('stillOpen', () => {
+  test('is true only for an opened table with the very bytes', () => {
+    const bytes = bytesOf(COMMA_TEXT)
+    const opened = openFile('july.csv', bytes)
+
+    expect(stillOpen(opened, bytes)).toBe(true)
+    expect(stillOpen(opened, new Uint8Array(bytes))).toBe(false)
+    expect(stillOpen(null, bytes)).toBe(false)
+    expect(stillOpen(openFile('statement.pdf', bytes), bytes)).toBe(false)
+  })
+})
+
 describe('complete', () => {
   test('is null until date, amount and description are set, and defaults currency to null', () => {
     expect(complete({ date: 'Date', amount: { kind: 'signed', column: 'Amount' } })).toBeNull()
@@ -144,6 +162,20 @@ describe('complete', () => {
       description: 'Description',
       currency: null,
     } satisfies Mapping)
+  })
+
+  test('copies the amount layout so the mapping holds no state proxy', () => {
+    const amount = { kind: 'signed' as const, column: 'Amount' }
+    const m = { date: 'Date', amount, description: 'Description' }
+    const done = complete(m)
+
+    expect(done).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(done?.amount).not.toBe(amount)
   })
 })
 

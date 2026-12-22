@@ -12,7 +12,7 @@ import { applyLocal, applyReceived } from './apply'
 import { aBalanceCheck } from './balance-checks.fixtures'
 import { anAccount, aSpend, NOW, ok, tempLedger, tombstoneOf, withHome } from './fixtures'
 import { acknowledge, enqueue, queued, supersede } from './outbox'
-import { getDocument, liveAccountAt, pendingReferences, putDocument } from './store'
+import { getDocument, heldIds, liveAccountAt, pendingReferences, putDocument } from './store'
 
 /** How many statements `work` prepares, the second time it runs. */
 function preparedOnSecondRun(ledger: Ledger, work: () => void): number {
@@ -41,6 +41,7 @@ describe('a warmed ledger prepares no SQL', () => {
       putDocument(ledger.db, { doc: tombstoneOf(spend), version: VERSION })
       getDocument(ledger.db, 'account', cash.id)
       getDocument(ledger.db, 'transaction', spend.id)
+      heldIds(ledger.db, [spend.id])
       countTransactionsUsing(ledger.db, cash.id)
       currenciesPostedTo(ledger.db, cash.id)
       pendingReferences(ledger.db)

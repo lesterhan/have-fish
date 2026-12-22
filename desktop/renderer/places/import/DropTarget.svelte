@@ -9,7 +9,7 @@
     words: string
     /** Whether `words` is a refusal's. */
     refused: boolean
-    onfile: (name: string, bytes: Uint8Array) => void
+    onfile: (name: string, bytes: Uint8Array<ArrayBuffer>) => void
   }
   let { words, refused, onfile }: Props = $props()
 
