@@ -1,5 +1,5 @@
 // The words on the Import place: a statement dropped, its columns mapped, its rows shown
-// and written.
+// and written, and the imports listed.
 
 import type { ImportWritten } from '../shared/commands'
 
@@ -21,6 +21,13 @@ export const imports = {
     label: 'Into',
     choose: 'Choose an account',
     none: 'Add an account that holds one currency, in Accounts, to import into it',
+  },
+  list: {
+    label: 'Imports',
+    left: (n: number) => `${n} left to sort`,
+    sorted: 'nothing left to sort',
+    finished: 'finished',
+    noAccount: 'an account not here yet',
   },
   columns: {
     date: 'Date',

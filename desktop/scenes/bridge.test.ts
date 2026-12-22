@@ -172,6 +172,15 @@ describe('the plain reads', () => {
   })
 })
 
+describe('import.list', () => {
+  test('replays import.list as an empty list', async () => {
+    await expect(replayBridge(aFixture()).invoke('import.list', {})).resolves.toEqual({
+      ok: true,
+      value: [],
+    })
+  })
+})
+
 describe('report.spending', () => {
   test('a recorded week answers its report; one not recorded, an empty one', async () => {
     const fixture = aFixture()

@@ -30,6 +30,7 @@ const ANSWERED = [
   'transaction.get',
   'account.list',
   'path.list',
+  'import.list',
   'report.spending',
   'report.costs',
   'report.costRows',
@@ -101,6 +102,7 @@ export function replayBridge(
     'transaction.days': () => ({ ok: true, value: fixture.days }),
     'account.list': () => ({ ok: true, value: fixture.accounts }),
     'path.list': () => ({ ok: true, value: fixture.paths }),
+    'import.list': () => ({ ok: true, value: [] }),
     'spend.assumedFrom': () => ({ ok: true, value: { id: fixture.assumedFrom } }),
     'report.spending': ({ start }) => ({
       ok: true,
