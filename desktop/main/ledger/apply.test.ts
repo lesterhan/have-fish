@@ -8,6 +8,8 @@ import { applyLocal, byRank } from './apply'
 import { anAccount, aSpend, MAKER, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
 import { getDocument, putDocument } from './store'
 
+const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
+
 const count = (ledger: Ledger, table: string) =>
   ledger.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()
 
@@ -124,6 +126,7 @@ describe('applyLocal, the origin', () => {
     file: 'td-oct.csv',
     line: 15,
     text: 'Alp**Mannerswudaokou',
+    importId: IMPORT_ID,
   } as const
 
   test('an edit keeps the origin, its time and device too, not the edit’s', () => {

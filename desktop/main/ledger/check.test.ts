@@ -15,6 +15,7 @@ import {
   tempLedger,
   tombstoneOf,
 } from './fixtures'
+import { anImport, importedFrom } from './imports.fixtures'
 import { queued } from './outbox'
 
 /** A ledger with cash, food and a spend of 42.10 between them, and its newest version's text. */
@@ -223,26 +224,19 @@ describe('checkLedger', () => {
     expect(checkLedger(ledger.db).faults).toEqual([])
   })
 
-  test('finds each imported transaction missing its file, its line or its text', () => {
+  test('finds each imported transaction missing its file, its line, its text or its import', () => {
     const { ledger, cash, food } = withSpend()
-    const imported = [2, 3, 4].map((line) =>
-      aSpend(cash.id, food.id, '1.00', {
-        origin: {
-          source: 'import',
-          createdAt: NOW,
-          deviceId: MAKER,
-          file: 'bank.csv',
-          line,
-          text: 'GROCER',
-        },
-      }),
+    const imp = anImport()
+    const imported = [2, 3, 4, 5].map((line) =>
+      aSpend(cash.id, food.id, '1.00', { origin: importedFrom(imp, line) }),
     )
     ok(applyLocal(ledger, imported, NOW))
     const ids = imported.map((t) => t.id)
-    const [first, second, third] = ids
+    const [first, second, third, fourth] = ids
     damage(ledger, 'UPDATE transactions SET originFile = NULL WHERE id = ?', first)
     damage(ledger, 'UPDATE transactions SET originLine = NULL WHERE id = ?', second)
     damage(ledger, 'UPDATE transactions SET originText = NULL WHERE id = ?', third)
+    damage(ledger, 'UPDATE transactions SET originImportId = NULL WHERE id = ?', fourth)
     expect(checkLedger(ledger.db).faults).toEqual(
       ids.toSorted().map((transactionId) => ({ code: 'IMPORT_ORIGIN_MISSING', transactionId })),
     )

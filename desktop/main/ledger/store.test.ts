@@ -19,6 +19,7 @@ const GROCERIES = '00000000-0000-4000-8000-0000000000a2'
 const RESTAURANTS = '00000000-0000-4000-8000-0000000000a3'
 const V1 = { wallMs: NOW, counter: 0, deviceId: '0123456789abcdef' }
 const V2 = { ...V1, counter: 1 }
+const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
 const MANUAL = { source: 'manual', createdAt: NOW, deviceId: 'feedfacecafebeef' } as const
 
 const SPEND: Versioned<TransactionDoc> = {
@@ -78,6 +79,7 @@ describe('putDocument and getDocument', () => {
     file: 'td-oct.csv',
     line: 15,
     text: 'Alp**Mannerswudaokou',
+    importId: IMPORT_ID,
   } as const
 
   test.each([

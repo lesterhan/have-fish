@@ -327,7 +327,9 @@ describe('0010_imports', () => {
 
   function fileBefore0010() {
     const db = new Database(':memory:')
-    onTestFinished(() => db.close())
+    onTestFinished(() => {
+      db.close()
+    })
     const before = MIGRATIONS.filter((m) => m.tag < '0010_imports')
     migrate(db, before, NOW, join(tmpdir(), 'havefish-never-written'))
     db.exec(`
