@@ -124,6 +124,7 @@ export function documentsOf(
         date,
         description,
         postings,
+        ruleId: null,
         deletedAt: null,
         origin: { source: 'manual', createdAt, deviceId: made.deviceId },
       },

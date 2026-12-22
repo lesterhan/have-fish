@@ -90,6 +90,8 @@ export const transactions = sqliteTable(
     /** `YYYY-MM-DD`. */
     date: text().notNull(),
     description: text().notNull(),
+    /** The document's `ruleId`: the rule that filled its category in, or null. */
+    ruleId: text(),
     /** UTC ms. */
     deletedAt: integer(),
     /** The version's text form, which sorts in version order. */

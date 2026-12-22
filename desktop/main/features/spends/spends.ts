@@ -114,6 +114,7 @@ export function writeSpend(ctx: Context, input: InputOf<'spend.write'>): Outcome
     date,
     description: input.description.trim(),
     postings: postingsOf(legs),
+    ruleId: null,
     deletedAt: null,
     origin: { source: 'manual', ...made },
   }
@@ -297,7 +298,8 @@ function edit(
       legsOf({ from: { accountId: fx.from.accountId, cents: -cents, currency }, to }),
     )
   }
-  const edited: TransactionDoc = { ...doc, date, description, postings }
+  const ruleId = moved.value.id === into ? doc.ruleId : null
+  const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
   const { applied, changes } = applyKeeping(ctx, [...moved.value.made, edited], now, [edited])
   return { edited: idOf(applied, id), changes }
 }

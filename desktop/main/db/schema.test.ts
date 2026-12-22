@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { formatVersion } from '@have-fish/core/version'
 import { readVersioned } from '@have-fish/core/versioned'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'vitest'
+import { getDocument } from '../ledger/store'
 import { migrate } from './migrate'
 import { MIGRATIONS } from './migrations'
 import { meta } from './schema'
@@ -116,6 +118,7 @@ describe('the ledger tables', () => {
       'originLine INTEGER',
       'originText TEXT',
       'originImportId TEXT',
+      'ruleId TEXT',
     ])
     expect(indexes('transactions')).toEqual(['transactions_date', 'transactions_listed'])
   })
@@ -316,6 +319,35 @@ describe('the ledger tables', () => {
   )
 })
 
+/** An in-memory file stopped before `tag` with `insert`'s rows, then migrated through `tag`. */
+function fileBefore(tag: string, insert: (db: Database.Database) => void): Database.Database {
+  const db = new Database(':memory:')
+  onTestFinished(() => {
+    db.close()
+  })
+  migrate(
+    db,
+    MIGRATIONS.filter((m) => m.tag < tag),
+    NOW,
+    join(tmpdir(), 'havefish-never-written'),
+  )
+  insert(db)
+  const backups = mkdtempSync(join(tmpdir(), 'havefish-migrated-'))
+  onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
+  expect(
+    migrate(
+      db,
+      MIGRATIONS.filter((m) => m.tag <= tag),
+      NOW,
+      backups,
+    ),
+  ).toEqual({
+    ok: true,
+    value: [tag],
+  })
+  return db
+}
+
 describe('0010_imports', () => {
   const MANUAL_ID = '00000000-0000-4000-8000-000000000001'
   const IMPORTED_ID = '00000000-0000-4000-8000-000000000002'
@@ -348,13 +380,7 @@ describe('0010_imports', () => {
   const manualBody = JSON.stringify({ doc: MANUAL_DOC, version: VERSION })
   const importedBody = JSON.stringify({ doc: IMPORTED_DOC, version: VERSION })
 
-  function fileBefore0010() {
-    const db = new Database(':memory:')
-    onTestFinished(() => {
-      db.close()
-    })
-    const before = MIGRATIONS.filter((m) => m.tag < '0010_imports')
-    migrate(db, before, NOW, join(tmpdir(), 'havefish-never-written'))
+  function insert(db: Database.Database) {
     db.exec(`
       INSERT INTO transactions (id, date, description, deletedAt, version, originSource,
         originCreatedAt, originDeviceId, originFile, originLine, originText) VALUES
@@ -368,15 +394,10 @@ describe('0010_imports', () => {
     )
     insertOutbox.run('row-manual', 'transaction', MANUAL_ID, 'v', manualBody)
     insertOutbox.run('row-imported', 'transaction', IMPORTED_ID, 'v', importedBody)
-    const backups = mkdtempSync(join(tmpdir(), 'havefish-imports-'))
-    onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
-    const through = MIGRATIONS.filter((m) => m.tag <= '0010_imports')
-    expect(migrate(db, through, NOW, backups)).toEqual({ ok: true, value: ['0010_imports'] })
-    return db
   }
 
   test('gives an imported row the nil UUID, and a manual row null', () => {
-    const db = fileBefore0010()
+    const db = fileBefore('0010_imports', insert)
     expect(db.prepare('SELECT id, originImportId FROM transactions ORDER BY id').all()).toEqual([
       { id: MANUAL_ID, originImportId: null },
       { id: IMPORTED_ID, originImportId: NIL },
@@ -384,21 +405,80 @@ describe('0010_imports', () => {
   })
 
   test('gives an imported transaction body still queued the nil UUID', () => {
-    const db = fileBefore0010()
+    const db = fileBefore('0010_imports', insert)
     const body = db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(IMPORTED_ID)
-    expect(readVersioned(JSON.parse(body as string))).toEqual({
-      ok: true,
-      value: {
-        doc: { ...IMPORTED_DOC, origin: { ...IMPORTED_DOC.origin, importId: NIL } },
-        version: VERSION,
-      },
+    expect(JSON.parse(body as string).doc).toEqual({
+      ...IMPORTED_DOC,
+      origin: { ...IMPORTED_DOC.origin, importId: NIL },
     })
   })
 
   test('leaves a manual transaction body as it was, byte for byte', () => {
-    const db = fileBefore0010()
+    const db = fileBefore('0010_imports', insert)
     expect(db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(MANUAL_ID)).toBe(
       manualBody,
+    )
+  })
+})
+
+describe('0012_rule-id', () => {
+  const SPEND_ID = '00000000-0000-4000-8000-000000000001'
+  const ACCOUNT_ID = '00000000-0000-4000-8000-000000000002'
+  const VERSION = { wallMs: NOW, counter: 0, deviceId: '0123456789abcdef' }
+  const SPEND_DOC = {
+    type: 'transaction',
+    id: SPEND_ID,
+    date: '2026-10-29',
+    description: 'Groceries',
+    postings: [],
+    deletedAt: 1700,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const ACCOUNT_DOC = {
+    type: 'account',
+    id: ACCOUNT_ID,
+    path: 'assets:cash',
+    kind: 'cash',
+    currency: null,
+    deletedAt: null,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const spendBody = JSON.stringify({ doc: SPEND_DOC, version: VERSION })
+  const accountBody = JSON.stringify({ doc: ACCOUNT_DOC, version: VERSION })
+
+  function insert(db: Database.Database) {
+    db.exec(`
+      INSERT INTO transactions (id, date, description, deletedAt, version, originSource,
+        originCreatedAt, originDeviceId) VALUES
+        ('${SPEND_ID}', '2026-10-29', 'Groceries', 1700, '${formatVersion(VERSION)}', 'manual', 0,
+          '0123456789abcdef');
+    `)
+    const insertOutbox = db.prepare(
+      'INSERT INTO outbox (rowId, docType, docId, version, body) VALUES (?, ?, ?, ?, ?)',
+    )
+    insertOutbox.run('row-spend', 'transaction', SPEND_ID, 'v', spendBody)
+    insertOutbox.run('row-account', 'account', ACCOUNT_ID, 'v', accountBody)
+  }
+
+  test('reads the transactions a file held as marked by no rule', () => {
+    const db = fileBefore('0012_rule-id', insert)
+    expect(getDocument(db, 'transaction', SPEND_ID)?.doc.ruleId).toBeNull()
+  })
+
+  test('gives each transaction body still queued a rule mark of null', () => {
+    const db = fileBefore('0012_rule-id', insert)
+    const body = db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(SPEND_ID)
+    const read = readVersioned(JSON.parse(body as string))
+    if (!read.ok) throw new Error(JSON.stringify(read.failure))
+    const doc = read.value.doc
+    if (doc.type !== 'transaction') throw new Error(`not a transaction: ${doc.type}`)
+    expect(doc.ruleId).toBeNull()
+  })
+
+  test('leaves the body of any other type as it was', () => {
+    const db = fileBefore('0012_rule-id', insert)
+    expect(db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(ACCOUNT_ID)).toBe(
+      accountBody,
     )
   })
 })
