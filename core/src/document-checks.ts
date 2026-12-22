@@ -4,7 +4,7 @@ import { rootOf } from './account-kind'
 import { isValidPath } from './account-path'
 import { isCalendarDate } from './calendar-date'
 import { isValidCurrency } from './currencies'
-import type { AccountDoc, RateDoc, SettingDoc, TransactionDoc } from './documents'
+import type { AccountDoc, ImportDoc, RateDoc, SettingDoc, TransactionDoc } from './documents'
 import { cents, format } from './money'
 import type { Outcome } from './outcome'
 import { failure } from './outcome'
@@ -123,4 +123,21 @@ export function checkSetting(doc: SettingDoc): Outcome<void> {
       return { ok: true, value: undefined }
     }
   }
+}
+
+/*
+ * An import must:
+ * - cover calendar days, its last no earlier than its first
+ */
+export function checkImport(doc: ImportDoc): Outcome<void> {
+  if (!isCalendarDate(doc.from)) {
+    return failure('DATE_INVALID', { date: doc.from })
+  }
+  if (!isCalendarDate(doc.to)) {
+    return failure('DATE_INVALID', { date: doc.to })
+  }
+  if (doc.to < doc.from) {
+    return failure('DATE_INVALID', { date: doc.to })
+  }
+  return { ok: true, value: undefined }
 }

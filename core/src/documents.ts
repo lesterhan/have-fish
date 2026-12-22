@@ -3,6 +3,7 @@ import { ACCOUNT_KINDS } from './account-kind'
 import {
   canonicalize,
   checkAccount,
+  checkImport,
   checkRate,
   checkSetting,
   checkTransaction,
@@ -41,6 +42,8 @@ const ImportOrigin = z.strictObject({
   line: z.int().min(1),
   /** The description as the bank wrote it. */
   text,
+  /** Its import document's id; the nil UUID on a row imported before imports were documents. */
+  importId: z.uuid(),
 })
 
 export const TransactionOriginSchema = z.discriminatedUnion('source', [
@@ -124,11 +127,43 @@ export const SettingSchema = z.strictObject({
 })
 export type SettingDoc = z.infer<typeof SettingSchema>
 
+/** Where an import stands: still being sorted, or marked finished. */
+export const IMPORT_STATES = ['open', 'finished'] as const
+
+/** SHA-256 of the file's bytes, in lowercase hex: a file imported before is known whole. */
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+export const ImportSchema = z.strictObject({
+  type: z.literal('import'),
+  id: z.uuid(),
+  /** The file's name as picked, not its path. */
+  file: text.min(1),
+  /** SHA-256 of the file's bytes, in lowercase hex: a file imported before is known whole. */
+  hash: z.string().regex(SHA256_HEX),
+  /** The account it imports into: a file in two currencies is two accounts, two imports. */
+  accountId: z.uuid(),
+  /** The bank format it was read with, or null when its columns were mapped by hand. */
+  formatId: z.uuid().nullable(),
+  /** The first and last days its rows cover. */
+  from: z.string(),
+  to: z.string(),
+  /** What the write found: rows written, and rows skipped as imported before. Never progress. */
+  written: z.int().min(0),
+  skipped: z.int().min(0),
+  state: z.enum(IMPORT_STATES),
+  /** UTC ms; set means a tombstone. */
+  deletedAt: utcMs.nullable(),
+  /** Typed here or set by the app: nothing imports or fetches an import. */
+  origin: AccountOriginSchema,
+})
+export type ImportDoc = z.infer<typeof ImportSchema>
+
 export const DocumentSchema = z.discriminatedUnion('type', [
   TransactionSchema,
   AccountSchema,
   RateSchema,
   SettingSchema,
+  ImportSchema,
 ])
 export type LedgerDocument = z.infer<typeof DocumentSchema>
 
@@ -196,6 +231,11 @@ export const DOCUMENT_TYPES: { [T in DocumentTypeName]: DocumentType<DocumentOf<
   setting: {
     check: asWritten(checkSetting),
     rank: 3,
+    tombstone: markedDeleted,
+  },
+  import: {
+    check: asWritten(checkImport),
+    rank: 4,
     tombstone: markedDeleted,
   },
 }
