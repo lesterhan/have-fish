@@ -3,6 +3,7 @@ import { accountInputs } from './accounts'
 import { clipboardInputs } from './clipboard'
 import { fileInputs } from './file'
 import { homeInputs } from './home'
+import { importInputs } from './imports'
 import { inputs } from './index'
 import { pathInputs } from './paths'
 import { rateInputs } from './rates'
@@ -23,6 +24,7 @@ const EACH: Record<string, unknown>[] = [
   settingsInputs,
   clipboardInputs,
   fileInputs,
+  importInputs,
 ]
 
 describe('the commands, assembled', () => {

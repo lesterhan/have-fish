@@ -3,7 +3,8 @@
 
 import type { AccountStep } from './commands/accounts'
 import type { HomeStep } from './commands/home'
+import type { ImportStep } from './commands/imports'
 import type { RateStep } from './commands/rates'
 import type { SpendStep } from './commands/spends'
 
-export type StepName = SpendStep | AccountStep | RateStep | HomeStep
+export type StepName = SpendStep | AccountStep | RateStep | HomeStep | ImportStep

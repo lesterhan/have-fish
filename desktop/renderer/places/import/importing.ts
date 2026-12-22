@@ -10,13 +10,13 @@ import type { ListedAccount } from '../../../shared/commands'
 export type Role = 'date' | 'amount' | 'description' | 'currency'
 
 export type Opened =
-  | { file: string; table: CsvTable }
+  | { file: string; table: CsvTable; bytes: Uint8Array<ArrayBuffer> }
   | {
       file: string
       refusal: CsvRefusal | { why: 'notCsv' } | { why: 'encoding' }
     }
 
-export function openFile(file: string, bytes: Uint8Array): Opened {
+export function openFile(file: string, bytes: Uint8Array<ArrayBuffer>): Opened {
   if (!/\.csv$/i.test(file)) return { file, refusal: { why: 'notCsv' } }
   let text: string
   try {
@@ -25,7 +25,12 @@ export function openFile(file: string, bytes: Uint8Array): Opened {
     return { file, refusal: { why: 'encoding' } }
   }
   const read = readCsv(text)
-  return read.ok ? { file, table: read.table } : { file, refusal: read.refusal }
+  return read.ok ? { file, table: read.table, bytes } : { file, refusal: read.refusal }
+}
+
+/** Whether `opened` is still the table whose bytes are those sent. */
+export function stillOpen(opened: Opened | null, bytes: Uint8Array<ArrayBuffer>): boolean {
+  return opened !== null && 'table' in opened && opened.bytes === bytes
 }
 
 export function importable(accounts: readonly ListedAccount[]): ListedAccount[] {
@@ -91,7 +96,7 @@ export function complete(mapping: Partial<Mapping>): Mapping | null {
   }
   return {
     date: mapping.date,
-    amount: mapping.amount,
+    amount: { kind: mapping.amount.kind, column: mapping.amount.column },
     description: mapping.description,
     currency: mapping.currency ?? null,
   }

@@ -1,4 +1,7 @@
-// The words on the Import place: a statement dropped, its columns mapped and its rows shown.
+// The words on the Import place: a statement dropped, its columns mapped, its rows shown
+// and written.
+
+import type { ImportWritten } from '../shared/commands'
 
 export const imports = {
   title: 'Import',
@@ -43,5 +46,22 @@ export const imports = {
     amount: (line: number, text: string) => `Line ${line}: “${text}” isn’t an amount I can read`,
     fits: (line: number, text: string, currency: string) =>
       `Line ${line}: ${currency} has no cents, and “${text}” has some`,
+  },
+  confirm: (account: string) => `Import into ${account}`,
+  written: (
+    file: string,
+    account: string,
+    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other'>,
+  ): string => {
+    const { written, skipped, other } = counts
+    const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
+    const was = (n: number) => (n === 1 ? 'was' : 'were')
+    const head =
+      written === 0
+        ? `${file}: nothing new written into ${account}`
+        : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
+    const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
+    const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
+    return `${head}${wasThere}${leftOut}`
   },
 }
