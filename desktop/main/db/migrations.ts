@@ -91,5 +91,11 @@ export const MIGRATIONS: readonly Migration[] = [
       "UPDATE `transactions` SET `originImportId` = '00000000-0000-0000-0000-000000000000' WHERE `originSource` = 'import';",
       "UPDATE `outbox` SET `body` = json_set(`body`, '$.doc.origin.importId', '00000000-0000-0000-0000-000000000000') WHERE `docType` = 'transaction' AND json_extract(`body`, '$.doc.origin.source') = 'import';"
     ]
+  },
+  {
+    "tag": "0011_bank-formats",
+    "statements": [
+      "CREATE TABLE `bankFormats` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`accountId` text NOT NULL,\n\t`header` text NOT NULL,\n\t`date` text NOT NULL,\n\t`amount` text NOT NULL,\n\t`description` text NOT NULL,\n\t`currency` text,\n\t`deletedAt` integer,\n\t`version` text NOT NULL,\n\t`originSource` text NOT NULL,\n\t`originCreatedAt` integer NOT NULL,\n\t`originDeviceId` text NOT NULL,\n\t`originFile` text,\n\t`originLine` integer,\n\t`originText` text,\n\t`originImportId` text\n);"
+    ]
   }
 ]
