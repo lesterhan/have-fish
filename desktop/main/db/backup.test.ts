@@ -15,8 +15,8 @@ import { describe, expect, onTestFinished, test } from 'vitest'
 import { applyLocal } from '../ledger/apply'
 import {
   aLedgerOf,
-  aSpend,
   anAccount,
+  aSpend,
   NOW,
   ok,
   openTempLedger,

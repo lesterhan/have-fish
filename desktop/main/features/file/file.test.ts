@@ -9,7 +9,7 @@ import { copy } from '../../../copy'
 import { contextFor } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { aSpend, anAccount, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
+import { anAccount, aSpend, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { backUp, backUpDialog, whereIs } from './file'
 
 function fresh(): string {
