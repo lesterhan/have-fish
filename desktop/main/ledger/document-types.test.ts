@@ -419,12 +419,29 @@ describe('STORED_TYPES', () => {
     expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
   })
 
-  test('a parent name with LIKE wildcards matches only its own children', () => {
+  test('a child is found under a parent whose path has capitals', () => {
     const ledger = tempLedger()
-    const wise = anAccount({ path: 'assets:a_b' })
-    const other = anAccount({ path: 'assets:axb:cad' })
-    ok(applyLocal(ledger, [wise, other], NOW))
-    const check = aBalanceCheck(wise.id)
+    const parent = anAccount({ path: 'assets:Wise' })
+    const child = anAccount({ path: 'assets:Wise:CAD' })
+    ok(applyLocal(ledger, [parent, child], NOW))
+    const check = aBalanceCheck(parent.id)
+    expect(applyLocal(ledger, [check], NOW)).toEqual({
+      ok: false,
+      failure: {
+        at: 0,
+        code: 'BALANCE_CHECK_PARENT_EMPTY',
+        details: { accountId: parent.id },
+      },
+    })
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)).toBeNull()
+  })
+
+  test("an account that sorts after the parent's children is not under it", () => {
+    const ledger = tempLedger()
+    const ab = anAccount({ path: 'assets:a_b' })
+    const axb = anAccount({ path: 'assets:axb:cad' })
+    ok(applyLocal(ledger, [ab, axb], NOW))
+    const check = aBalanceCheck(ab.id)
     ok(applyLocal(ledger, [check], NOW))
     expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
   })

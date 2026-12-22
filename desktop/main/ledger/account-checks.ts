@@ -153,6 +153,7 @@ export function checkNewChecks(
     const account = liveAccount(db, doc.accountId)
     if (!account.ok) continue
     const pathKey = account.value.path.toLowerCase()
+    // ';' is the byte after ':', so the range holds exactly the paths under this one.
     const low = `${pathKey}:`
     const high = `${pathKey};`
     if (statements(db).childAccount.get({ low, high }) === undefined) continue
