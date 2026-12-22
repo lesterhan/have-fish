@@ -96,12 +96,14 @@ describe('Import, a bank statement before it is imported', () => {
   test('Enter on the drop target picks a CSV and shows the columns', async () => {
     const home = aHome()
     const { page, press } = await launch(home)
+    // Listening starts well before Enter: started just before it, Chromium can handle the key first
+    // and open the native picker, which the test never hears of.
+    const chooser = page.waitForEvent('filechooser', { timeout: 20_000 })
     await addAccount(page, 'wise:czk', 'bank', 'CZK')
     writeFileSync(join(home, 'july.csv'), COMMA)
 
     press('ctrl+i')
     await expect.poll(() => focusedText(page)).toMatch(/^Drop a bank statement/)
-    const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
     await (await chooser).setFiles(join(home, 'july.csv'))
 
