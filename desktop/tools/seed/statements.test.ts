@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type CsvRow, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, format } from '@have-fish/core/money'
-import { readStatement, type StatementRow } from '@have-fish/core/statement'
+import { type Mapping, readStatement, type StatementRow } from '@have-fish/core/statement'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { accounts as accountWords } from '../../copy/accounts'
 import { imports as importWords } from '../../copy/imports'
@@ -46,13 +46,13 @@ const MAPPINGS = {
   },
   'card-day-first.csv': {
     date: 'Date',
-    amount: { kind: 'signed', column: 'Amount' },
+    amount: { kind: 'liability', column: 'Amount' },
     description: 'Description',
     currency: null,
   },
   'card-positive.csv': {
     date: 'transaction_date',
-    amount: { kind: 'signed', column: 'amount' },
+    amount: { kind: 'liability', column: 'amount' },
     description: 'details',
     currency: 'currency',
   },
@@ -72,6 +72,8 @@ const IMPORTS = [
   ['wise.csv', 'wise:cad'],
   ['wise.csv', 'wise:eur'],
   ['wise.csv', 'wise:czk'],
+  ['card-day-first.csv', 'visa'],
+  ['card-positive.csv', 'visa'],
 ] as const
 
 function seeded(): Where {
@@ -167,14 +169,20 @@ function walkData(where: Where, accounts: ReturnType<typeof accountsIn>) {
   return { steps, walked: walk(walkAccounts, steps) }
 }
 
-function importStep(ctx: Context, where: Where, file: string, accountName: string) {
+function importStep(
+  ctx: Context,
+  where: Where,
+  file: string,
+  accountName: string,
+  mapping: Mapping = MAPPINGS[file as keyof typeof MAPPINGS],
+) {
   const account = accountsIn(ctx).find((a) => a.name === accountName)
   if (account === undefined) throw new Error(`no ${accountName}`)
   return ask(ctx, 'import.write', {
     file,
     bytes: bytesOf(where, file),
     accountId: account.id,
-    mapping: MAPPINGS[file as keyof typeof MAPPINGS],
+    mapping,
   })
 }
 
@@ -301,6 +309,11 @@ describe('the statements profile', () => {
     const { walked } = walkData(where, accounts)
     const guide = guideOf(where)
     let last = -1
+    const balances: number[] = []
+    const sumColumn = (file: string, column: string): number => {
+      const table = tableOf(where, file)
+      return table.rows.reduce((total, row) => total + cents(cellsOf(table, row)[column] ?? '0'), 0)
+    }
 
     for (const [i, [file, accountName]] of IMPORTS.entries()) {
       const expected = walked[i]
@@ -324,11 +337,24 @@ describe('the statements profile', () => {
       expect(after?.balance).toEqual([
         { amount: format(expected.balance), currency: expected.currency },
       ])
+      balances.push(cents(after?.balance[0]?.amount ?? '0'))
+      if (i === 7 || i === 8) {
+        expect({
+          written: answer.written,
+          skipped: answer.skipped,
+          other: answer.other,
+        }).toEqual({ written: 8, skipped: 0, other: 0 })
+      }
       const writtenWords = importWords.written(file, accountName, answer)
       const lineAt = guide.indexOf(writtenWords)
       expect(lineAt, `${file} into ${accountName}`).toBeGreaterThan(last)
       last = lineAt
     }
+
+    const step4 = walked[3]?.balance ?? 0
+    const expected8 = step4 - sumColumn('card-day-first.csv', 'Amount')
+    expect(balances[7]).toBe(expected8)
+    expect(balances[8]).toBe(expected8 - sumColumn('card-positive.csv', 'amount'))
   })
 
   test("the guide's written lines are the app's words and the balance after", () => {
@@ -350,12 +376,28 @@ describe('the statements profile', () => {
           ? `${accountWords.owed} ${money(-result.balance, result.currency)}`
           : money(result.balance, result.currency)
       const columns =
-        MAPPINGS[file].currency === null
-          ? 'Date, Amount and Description, Currency None'
-          : 'Date, Amount, Description and Currency'
-      expect(guide).toContain(
-        ` into ${accountName}. Pick ${columns}. The app says "${written}". Balance after: ${balance}.`,
-      )
+        file === 'card-positive.csv'
+          ? 'Date = transaction_date, Amount = amount, Description = details, Currency = currency'
+          : MAPPINGS[file].currency === null
+            ? 'Date, Amount and Description, Currency None'
+            : 'Date, Amount, Description and Currency'
+      if (file === 'card.csv') {
+        expect(guide).toContain(
+          `4. card.csv (simplified) into visa. Pick ${columns}. Turn "${importWords.liability.label}" off: this file writes its charges below zero already. The app says "${written}". Balance after: ${balance}.`,
+        )
+      } else if (file === 'card-day-first.csv') {
+        expect(guide).toContain(
+          `8. card-day-first.csv into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app says "${written}". Balance after: ${balance}.`,
+        )
+      } else if (file === 'card-positive.csv') {
+        expect(guide).toContain(
+          `9. card-positive.csv into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app says "${written}". Balance after: ${balance}.`,
+        )
+      } else {
+        expect(guide).toContain(
+          ` into ${accountName}. Pick ${columns}. The app says "${written}". Balance after: ${balance}.`,
+        )
+      }
     }
   })
 
@@ -492,38 +534,18 @@ describe('the statements profile', () => {
     expect(totalWritten).toBe(rows.length)
   })
 
-  test('card-day-first is refused by date and the guide says so', () => {
+  test('the guide keeps only wise-history as preview only', () => {
     const where = seeded()
-    const table = tableOf(where, 'card-day-first.csv')
-    const read = readStatement(table, MAPPINGS['card-day-first.csv'], 'CAD')
-    if (read.ok) throw new Error('card-day-first read')
-    const firstDate = table.rows[0]?.cells[table.header.indexOf('Date')] ?? ''
-
-    expect(read.lines).toHaveLength(table.rows.length)
-    expect(read.lines.every((line) => line.why === 'date')).toBe(true)
     const guide = guideOf(where)
+
+    for (const line of guide.split('\n')) {
+      if (line.includes('card-day-first.csv') || line.includes('card-positive.csv')) {
+        expect(line).not.toContain('Preview only')
+      }
+    }
     expect(guide).toContain(
-      'card-day-first.csv into visa. Pick Date, Amount and Description, Currency None. Preview only',
+      '10. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency. Preview only: do not import. Its layout has a direction column and no sign, so every row shows under In.',
     )
-    expect(guide).toContain(importWords.preview.unread('card-day-first.csv'))
-    expect(guide).toContain(importWords.lines.date(2, firstDate))
-    expect(guide).toMatch(/no Import button shows/i)
-  })
-
-  test('card-positive reads as money in and the guide warns', () => {
-    const where = seeded()
-    const table = tableOf(where, 'card-positive.csv')
-    const read = readStatement(table, MAPPINGS['card-positive.csv'], 'CAD')
-    if (!read.ok) throw new Error('card-positive has line problems')
-
-    expect(read.rows.length).toBeGreaterThan(0)
-    expect(read.rows.every((row) => cents(row.amount) > 0)).toBe(true)
-    const line = guideOf(where)
-      .split('\n')
-      .find((l) => l.includes('card-positive.csv into visa'))
-    expect(line).toBeDefined()
-    expect(line).toContain('Preview only: do not import')
-    expect(line).toMatch(/charges show under In/i)
   })
 
   test('wise-history reads as money in and the guide warns', () => {
@@ -751,7 +773,46 @@ describe('the statements profile', () => {
     expect(targets.has('CZK')).toBe(true)
   })
 
-  test('the unreadable files keep their rows to come and the guide prints none', () => {
+  test('card.csv into visa with the switch on turns its charges into money in', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const start = STATEMENT_ACCOUNTS.find((a) => a.path === VISA)?.start ?? 0
+    const step4 = walked[3]?.balance ?? 0
+    const owed: Mapping = {
+      ...MAPPINGS['card.csv'],
+      amount: { kind: 'liability', column: 'Amount' },
+    }
+
+    importStep(ctx, where, 'card.csv', 'visa', owed)
+
+    const visa = accountsIn(ctx).find((a) => a.name === 'visa')
+    const expected = start - (step4 - start)
+    expect(cents(visa?.balance[0]?.amount ?? '0')).toBe(expected)
+    expect(expected).not.toBe(step4)
+    const line = guideOf(where)
+      .split('\n')
+      .find((one) => one.includes('4. card.csv'))
+    expect(line).toContain(
+      `Turn "${importWords.liability.label}" off: this file writes its charges below zero already.`,
+    )
+  })
+
+  test('card-day-first reads its processed dates too', () => {
+    const where = seeded()
+    const table = tableOf(where, 'card-day-first.csv')
+    const mapping: Mapping = { ...MAPPINGS['card-day-first.csv'], date: 'Date Processed' }
+    const read = readStatement(table, mapping, 'CAD')
+    if (!read.ok) throw new Error('card-day-first processed dates unreadable')
+
+    expect(read.rows).toHaveLength(table.rows.length)
+    for (const [i, row] of table.rows.entries()) {
+      expect(read.rows[i]?.date).toBe(parseDayFirst(cellsOf(table, row)['Date Processed'] ?? ''))
+    }
+  })
+
+  test('wise-history keeps its rows to come and the guide prints none', () => {
     const where = seeded()
     const built: Statements = statements({
       seed: at.seed,
@@ -760,59 +821,8 @@ describe('the statements profile', () => {
       deviceId: '0123456789abcdef',
     })
     const guide = guideOf(where)
-    const visaStart = STATEMENT_ACCOUNTS.find((a) => a.path === VISA)?.start ?? 0
     const wiseStart = STATEMENT_ACCOUNTS.find((a) => a.path === wise('CAD'))?.start ?? 0
-    const cardFiles = [
-      {
-        name: 'card-day-first.csv',
-        rows: built.toCome.dayFirst,
-        start: visaStart,
-        dateColumn: 'Date',
-        descriptionColumn: 'Description',
-        amountColumn: 'Amount',
-        isoDate: parseDayFirst,
-      },
-      {
-        name: 'card-positive.csv',
-        rows: built.toCome.positive,
-        start: visaStart,
-        dateColumn: 'transaction_date',
-        descriptionColumn: 'details',
-        amountColumn: 'amount',
-        isoDate: (text: string) => text,
-      },
-    ].map((file) => ({ ...file, table: tableOf(where, file.name) }))
-    for (const {
-      table,
-      rows,
-      start,
-      dateColumn,
-      descriptionColumn,
-      amountColumn,
-      isoDate,
-    } of cardFiles) {
-      expect(rows).toHaveLength(table.rows.length)
-      let balance = start
-      let previous = ''
-      for (const row of rows) {
-        expect(row.account).toBe(VISA)
-        expect(row.date >= previous).toBe(true)
-        previous = row.date
-        const source = table.rows.find((r) => {
-          const cells = cellsOf(table, r)
-          return (
-            isoDate(cells[dateColumn] ?? '') === row.date &&
-            cells[descriptionColumn] === row.description
-          )
-        })
-        if (source === undefined) throw new Error(`no row for ${row.date}`)
-        const charge = cents(cellsOf(table, source)[amountColumn] ?? '0')
-        expect(row.amount).toBe(format(-charge))
-        balance += -charge
-        expect(row.balance).toBe(format(balance))
-        expect(guide).not.toContain(row.description)
-      }
-    }
+    expect(Object.keys(built.toCome)).toEqual(['history'])
     const historyTable = tableOf(where, 'wise-history.csv')
     expect(built.toCome.history).toHaveLength(historyTable.rows.length)
     let balance = wiseStart
