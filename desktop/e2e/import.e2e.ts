@@ -3,14 +3,16 @@
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { addAccount, aHome, focusedText, goTo, launch, rows, shownDay } from './app'
+import { addAccount, aHome, cellsOf, focusedText, goTo, launch, rows, shownDay } from './app'
 
 const NAV = 'nav[aria-label=Places]'
 const COMMA = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
 const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
+const OTHER =
+  'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
 
 const region = (page: Page) => page.getByRole('region', { name: copy.imports.title })
 const dropTarget = (page: Page) => region(page).getByRole('button').first()
@@ -23,9 +25,10 @@ async function dropFile(page: Page, name: string, text: string): Promise<void> {
     (element, file) => {
       const data = new DataTransfer()
       data.items.add(new File([file.text], file.name, { type: 'text/csv' }))
-      element.dispatchEvent(
+      const accepted = element.dispatchEvent(
         new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
       )
+      if (accepted) throw new Error('dragover was not prevented')
       element.dispatchEvent(
         new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }),
       )
@@ -61,9 +64,6 @@ const selectedLabel = async (page: Page, label: string): Promise<string> =>
       .evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? '')
   ).trim()
 
-const cellsOf = async (row: Locator): Promise<string[]> =>
-  (await row.locator('td').allInnerTexts()).map((text) => text.trim())
-
 /** With wise:czk ready, on the Import place. */
 async function onImport(page: Page): Promise<void> {
   await addAccount(page, 'wise:czk', 'bank', 'CZK')
@@ -71,7 +71,7 @@ async function onImport(page: Page): Promise<void> {
 }
 
 /** Drop July's statement and map it into wise:czk, waiting for its rows. */
-async function previewJul(page: Page): Promise<void> {
+async function previewJuly(page: Page): Promise<void> {
   await dropFile(page, 'july.csv', JULY)
   await mapTo(page, 'wise:czk')
   await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
@@ -100,7 +100,12 @@ describe('Import, a bank statement before it is imported', () => {
     writeFileSync(join(home, 'july.csv'), COMMA)
 
     press('ctrl+i')
+    const button = region(page).getByRole('button', {
+      name: copy.imports.drop.prompt,
+      exact: true,
+    })
     await expect.poll(() => focusedText(page)).toMatch(/^Drop a bank statement/)
+    await button.focus()
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
     await (await chooser).setFiles(join(home, 'july.csv'))
@@ -134,36 +139,33 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('a dropped statement shows its rows, money out apart from money in', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await onImport(page)
 
-    await previewJul(page)
+    await previewJuly(page)
 
-    const [coffee, salary] = await table(page).locator('tbody tr').all()
-    if (coffee === undefined || salary === undefined) throw new Error('expected two rows')
-    const coffeeCells = await cellsOf(coffee)
+    const rowsCells = await cellsOf(table(page).locator('tbody tr'))
+    const [coffeeCells, salaryCells] = rowsCells
+    if (coffeeCells === undefined || salaryCells === undefined) {
+      throw new Error('expected two rows')
+    }
     expect(coffeeCells[0]).toBe(shownDay('2026-07-14'))
-    expect(coffeeCells[1]).toContain('Coffee')
-    expect(coffeeCells[2]).toContain('12.50')
-    expect(coffeeCells[2]).not.toContain('−')
+    expect(coffeeCells[1]).toBe('Coffee')
+    expect(coffeeCells[2]).toBe('12.50 CZK')
     expect(coffeeCells[3]).toBe('')
-    const salaryCells = await cellsOf(salary)
     expect(salaryCells[0]).toBe(shownDay('2026-07-15'))
-    expect(salaryCells[1]).toContain('Salary')
+    expect(salaryCells[1]).toBe('Salary')
     expect(salaryCells[2]).toBe('')
-    expect(salaryCells[3]).toContain('1,500.00')
-    expect(salaryCells[3]).not.toContain('−')
+    expect(salaryCells[3]).toBe('+1,500.00 CZK')
     await expect
       .poll(() => page.getByText(copy.imports.preview.summary('july.csv', 2)).count())
       .toBe(1)
   })
 
   test('previewing a statement writes nothing to the ledger', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await onImport(page)
-    await previewJul(page)
+    await previewJuly(page)
 
     await goTo(page, 'Ledger')
 
@@ -171,8 +173,7 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('a PDF is refused on the drop target, and a CSV after it shows the columns', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await onImport(page)
 
     await dropFile(page, 'statement.pdf', 'not a statement')
@@ -226,8 +227,7 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('a bad date refuses the file and names its line under unread', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await onImport(page)
 
     await dropFile(
@@ -245,28 +245,43 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('a row in another currency says in its description it will not be written', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await onImport(page)
 
-    await dropFile(
-      page,
-      'july.csv',
-      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR',
-    )
+    await dropFile(page, 'july.csv', OTHER)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
 
-    const czk = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Coffee' }))
-    expect(czk[1]).toContain('Coffee')
-    expect(czk[1]).not.toContain('In EUR')
-    const eur = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Tea' }))
+    const [czk] = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Coffee' }))
+    if (czk === undefined) throw new Error('expected the coffee row')
+    expect(czk[1]).toBe('Coffee')
+    const [eur] = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Tea' }))
+    if (eur === undefined) throw new Error('expected the tea row')
     expect(eur[1]).toContain(copy.imports.preview.other('EUR', 'CZK'))
   })
 
+  test('picking None for Currency puts every row back in the account currency', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+
+    await dropFile(page, 'july.csv', OTHER)
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
+
+    await page
+      .getByRole('combobox', { name: copy.imports.columns.currency })
+      .selectOption({ label: copy.imports.columns.noCurrency })
+
+    await expect
+      .poll(() => selectedLabel(page, copy.imports.columns.currency))
+      .toBe(copy.imports.columns.noCurrency)
+    const [tea] = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Tea' }))
+    if (tea === undefined) throw new Error('expected the tea row')
+    expect(tea[1]).toBe('Tea')
+  })
+
   test('the preview follows the account picked to its currency', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await addAccount(page, 'wise:czk', 'bank', 'CZK')
     await addAccount(page, 'yen', 'bank', 'JPY')
     await goTo(page, 'Import')
@@ -286,10 +301,17 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('dropping another CSV resets the columns and keeps the account', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
-    await onImport(page)
-    await previewJul(page)
+    const { page } = await launch(aHome())
+    await addAccount(page, 'wise:czk', 'bank', 'CZK')
+    await addAccount(page, 'yen', 'bank', 'JPY')
+    await goTo(page, 'Import')
+
+    await dropFile(page, 'july.csv', JULY)
+    await expect
+      .poll(() => selectedLabel(page, copy.imports.account.label))
+      .toBe(copy.imports.account.choose)
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
 
     await dropFile(page, 'again.csv', 'Date,Amount,Description\n2026-07-16,-3.00,Tea')
 
@@ -305,8 +327,7 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('with no account holding one currency, Import says to add one', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await addAccount(page, 'cash', 'cash')
     await goTo(page, 'Import')
 
@@ -317,21 +338,21 @@ describe('Import, a bank statement before it is imported', () => {
   })
 
   test('a year of 3,000 rows previews with its last row in view', async () => {
-    const home = aHome()
-    const { page } = await launch(home)
+    const { page } = await launch(aHome())
     await onImport(page)
     const lines = ['Date,Amount,Description']
     for (let i = 1; i <= 3000; i++) lines.push(`2026-07-14,-${(i % 900) + 1}.00,Row ${i}`)
 
-    const started = Date.now()
     await dropFile(page, 'year.csv', lines.join('\n'))
     await mapTo(page, 'wise:czk')
     await expect
-      .poll(() => page.getByText(copy.imports.preview.summary('year.csv', 3000)).count())
+      .poll(() => page.getByText(copy.imports.preview.summary('year.csv', 3000)).count(), {
+        timeout: 15_000,
+      })
       .toBe(1)
     const last = table(page).locator('tbody tr').last()
     await last.scrollIntoViewIfNeeded()
-    await expect.poll(async () => (await cellsOf(last))[1]).toContain('Row 3000')
-    expect(Date.now() - started).toBeLessThan(20_000)
+    const lastCells = await cellsOf(table(page).locator('tbody tr').last())
+    expect(lastCells[0]?.[1]).toContain('Row 3000')
   })
 })

@@ -47,8 +47,8 @@ describe('readCsv', () => {
   })
 
   test('ignores a comma inside a quoted header when choosing the delimiter', () => {
-    expect(tableOf('"Name, full";Amount;Date\nx;1;2026-07-14').header).toEqual([
-      'Name, full',
+    expect(tableOf('"Name, first, last";Amount;Date\nx;1;2026-07-14').header).toEqual([
+      'Name, first, last',
       'Amount',
       'Date',
     ])
@@ -69,7 +69,7 @@ describe('readCsv', () => {
   })
 
   test('drops a BOM before the header', () => {
-    expect(tableOf('\uFEFFDate,Amount,Description\n2026-07-14,-12.50,Coffee').header[0]).toBe(
+    expect(tableOf('\uFEFF"Date",Amount,Description\n2026-07-14,-12.50,Coffee').header[0]).toBe(
       'Date',
     )
   })
@@ -128,9 +128,11 @@ describe('readCsv', () => {
   })
 
   test('refuses an unclosed quote at the line that opened it', () => {
-    expect(readCsv('Date,Amount,Description\n2026-07-14,"-12.50,Coffee')).toEqual({
+    expect(
+      readCsv('Date,Description,Amount\n2026-07-14,"two\nlines","-12.50\n2026-07-15,-1'),
+    ).toEqual({
       ok: false,
-      refusal: { why: 'quote', line: 2 },
+      refusal: { why: 'quote', line: 3 },
     })
   })
 

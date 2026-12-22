@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { type CsvTable, readCsv } from './csv'
-import { type AmountLayout, type Mapping, readStatement, type StatementRow } from './statement'
+import {
+  type AmountLayout,
+  type LineProblem,
+  type Mapping,
+  readStatement,
+  type StatementRow,
+} from './statement'
 
 const tableOf = (text: string): CsvTable => {
   const result = readCsv(text)
@@ -19,6 +25,12 @@ function rowsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): Statemen
   const result = readStatement(tableOf(lines.join('\n')), mapping, held)
   if (!result.ok) throw new Error(`expected rows, got ${result.lines.length} line problems`)
   return result.rows
+}
+
+function problemsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): LineProblem[] {
+  const result = readStatement(tableOf(lines.join('\n')), mapping, held)
+  if (result.ok) throw new Error('expected line problems')
+  return result.lines
 }
 
 const COMMA = ['Date,Amount,Description', '2026-07-14,-12.50,Coffee']
@@ -65,83 +77,59 @@ describe('readStatement', () => {
   })
 
   test('refuses a day-first date on its line', () => {
-    expect(
-      readStatement(tableOf('Date,Amount,Description\n14/07/2026,-12.50,Coffee'), OUT, 'CZK'),
-    ).toEqual({
-      ok: false,
-      lines: [{ line: 2, why: 'date', text: '14/07/2026' }],
-    })
+    expect(problemsOf(['Date,Amount,Description', '14/07/2026,-12.50,Coffee'])).toEqual([
+      { line: 2, why: 'date', text: '14/07/2026' },
+    ])
   })
 
   test('refuses a day that is not on the calendar', () => {
-    expect(
-      readStatement(tableOf('Date,Amount,Description\n2026-02-30,-12.50,Coffee'), OUT, 'CZK'),
-    ).toEqual({
-      ok: false,
-      lines: [{ line: 2, why: 'date', text: '2026-02-30' }],
-    })
+    expect(problemsOf(['Date,Amount,Description', '2026-02-30,-12.50,Coffee'])).toEqual([
+      { line: 2, why: 'date', text: '2026-02-30' },
+    ])
   })
 
   test('refuses typed-date shorthands', () => {
     for (const date of ['t', '07-14']) {
-      expect(
-        readStatement(tableOf(`Date,Amount,Description\n${date},-12.50,Coffee`), OUT, 'CZK'),
-      ).toEqual({
-        ok: false,
-        lines: [{ line: 2, why: 'date', text: date }],
-      })
+      expect(problemsOf(['Date,Amount,Description', `${date},-12.50,Coffee`])).toEqual([
+        { line: 2, why: 'date', text: date },
+      ])
     }
   })
 
   test('refuses an amount with thousands separators and an empty amount', () => {
     for (const amount of ['1,234.56', '']) {
-      expect(
-        readStatement(
-          tableOf(`Date,Amount,Description\n2026-07-14,"${amount}",Coffee`),
-          OUT,
-          'CZK',
-        ),
-      ).toEqual({
-        ok: false,
-        lines: [{ line: 2, why: 'amount', text: amount }],
-      })
+      expect(problemsOf(['Date,Amount,Description', `2026-07-14,"${amount}",Coffee`])).toEqual([
+        { line: 2, why: 'amount', text: amount },
+      ])
     }
   })
 
   test('refuses an amount past the cent', () => {
-    expect(
-      readStatement(tableOf('Date,Amount,Description\n2026-07-14,12.505,Coffee'), OUT, 'CZK'),
-    ).toEqual({
-      ok: false,
-      lines: [{ line: 2, why: 'amount', text: '12.505' }],
-    })
+    expect(problemsOf(['Date,Amount,Description', '2026-07-14,12.505,Coffee'])).toEqual([
+      { line: 2, why: 'amount', text: '12.505' },
+    ])
   })
 
   test('refuses an amount with cents in a whole-currency account and formats one without', () => {
     expect(
-      readStatement(tableOf('Date,Amount,Description\n2026-07-14,1500.50,Coffee'), OUT, 'JPY'),
-    ).toEqual({
-      ok: false,
-      lines: [{ line: 2, why: 'fits', text: '1500.50' }],
-    })
+      problemsOf(['Date,Amount,Description', '2026-07-14,1500.50,Coffee'], OUT, 'JPY'),
+    ).toEqual([{ line: 2, why: 'fits', text: '1500.50' }])
     expect(
       rowsOf(['Date,Amount,Description', '2026-07-14,1500,Coffee'], OUT, 'JPY')[0]?.amount,
     ).toBe('1500.00')
   })
 
   test('lists every unreadable line in order and returns no rows', () => {
-    const table = tableOf(
-      'Date,Amount,Description\n' +
-        '2026-07-14,-1,a\n' +
-        'bad,-2,b\n' +
-        '2026-07-16,-3,c\n' +
-        'bad,-4,d\n' +
+    expect(
+      problemsOf([
+        'Date,Amount,Description',
+        '2026-07-14,-1,a',
+        'bad,-2,b',
+        '2026-07-16,-3,c',
+        'bad,-4,d',
         '2026-07-18,-5,e',
-    )
-    const result = readStatement(table, OUT, 'CZK')
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.lines).toEqual([
+      ]),
+    ).toEqual([
       { line: 3, why: 'date', text: 'bad' },
       { line: 5, why: 'date', text: 'bad' },
     ])
@@ -169,15 +157,9 @@ describe('readStatement', () => {
 
   test("does not refuse another currency's amount and checks fits only for the account's currency", () => {
     const mapping: Mapping = { ...OUT, currency: 'Currency' }
-    const bad = readStatement(
-      tableOf('Date,Amount,Description,Currency\n2026-07-14,12.505,Tea,EUR'),
-      mapping,
-      'CZK',
-    )
-    expect(bad).toEqual({
-      ok: false,
-      lines: [{ line: 2, why: 'amount', text: '12.505' }],
-    })
+    expect(
+      problemsOf(['Date,Amount,Description,Currency', '2026-07-14,12.505,Tea,EUR'], mapping, 'CZK'),
+    ).toEqual([{ line: 2, why: 'amount', text: '12.505' }])
     const shown = rowsOf(
       ['Date,Amount,Description,Currency', '2026-07-14,12.50,Tea,EUR'],
       mapping,

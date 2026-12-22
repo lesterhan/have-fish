@@ -21,8 +21,20 @@ function countOutsideQuotes(line: string, delimiter: string): number {
   return count
 }
 
+function headerLineOf(text: string): string {
+  let from = 0
+  while (from <= text.length) {
+    const at = text.indexOf('\n', from)
+    const line = text.slice(from, at === -1 ? text.length : at)
+    if (line.trim().length > 0) return line
+    if (at === -1) break
+    from = at + 1
+  }
+  return ''
+}
+
 function detectDelimiter(text: string): string {
-  const headerLine = text.split('\n').find((line) => line.trim().length > 0) ?? ''
+  const headerLine = headerLineOf(text)
   let best: string = ','
   let bestCount = -1
   for (const delimiter of DELIMITERS) {
@@ -35,29 +47,26 @@ function detectDelimiter(text: string): string {
   return best
 }
 
-export function readCsv(
+function recordsOf(
   text: string,
-): { ok: true; table: CsvTable } | { ok: false; refusal: CsvRefusal } {
-  const clean = (text.startsWith('\uFEFF') ? text.slice(1) : text)
-    .replaceAll('\r\n', '\n')
-    .replaceAll('\r', '\n')
-  const delimiter = detectDelimiter(clean)
+  delimiter: string,
+): { ok: true; records: CsvRow[] } | { ok: false; refusal: { why: 'quote'; line: number } } {
   const records: CsvRow[] = []
   let i = 0
   let line = 1
 
-  while (i < clean.length) {
+  while (i < text.length) {
     const start = i
     const startLine = line
     const cells: string[] = []
     let field = ''
     let inQuotes = false
     let quoteLine = 0
-    while (i < clean.length) {
-      const ch = clean[i]
+    while (i < text.length) {
+      const ch = text[i]
       if (inQuotes) {
         if (ch === '"') {
-          if (clean[i + 1] === '"') {
+          if (text[i + 1] === '"') {
             field += '"'
             i += 2
             continue
@@ -93,12 +102,21 @@ export function readCsv(
     }
     if (inQuotes) return { ok: false, refusal: { why: 'quote', line: quoteLine } }
     cells.push(field)
-    if (clean.slice(start, i).trim() === '') continue
+    if (text.slice(start, i).trim() === '') continue
     records.push({ line: startLine, cells })
   }
+  return { ok: true, records }
+}
 
-  if (records.length === 0) return { ok: false, refusal: { why: 'empty' } }
-  const [head, ...body] = records
+export function readCsv(
+  text: string,
+): { ok: true; table: CsvTable } | { ok: false; refusal: CsvRefusal } {
+  const clean = (text.startsWith('\uFEFF') ? text.slice(1) : text)
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+  const parsed = recordsOf(clean, detectDelimiter(clean))
+  if (!parsed.ok) return parsed
+  const [head, ...body] = parsed.records
   if (head === undefined) return { ok: false, refusal: { why: 'empty' } }
   const header = head.cells.map((name) => name.trim())
   const seen = new Set<string>()

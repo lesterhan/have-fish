@@ -4,7 +4,7 @@
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
-  import { sides } from './importing'
+  import { problemWords, sides } from './importing'
 
   type Result = { ok: true; rows: StatementRow[] } | { ok: false; lines: LineProblem[] }
   type Props = {
@@ -14,17 +14,6 @@
     held: string
   }
   let { file, result, held }: Props = $props()
-
-  function wordsOf(problem: LineProblem): string {
-    switch (problem.why) {
-      case 'date':
-        return copy.imports.lines.date(problem.line, problem.text)
-      case 'amount':
-        return copy.imports.lines.amount(problem.line, problem.text)
-      case 'fits':
-        return copy.imports.lines.fits(problem.line, problem.text, held)
-    }
-  }
 </script>
 
 {#if result.ok}
@@ -45,11 +34,13 @@
             {@const side = sides(row.amount)}
             <tr>
               <td><Day date={row.date} /></td>
-              <td class="bank">
-                <span>{row.description}</span>
-                {#if row.currency !== held}
-                  <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
-                {/if}
+              <td>
+                <div class="bank">
+                  <span>{row.description}</span>
+                  {#if row.currency !== held}
+                    <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+                  {/if}
+                </div>
               </td>
               <td class="amount">
                 {#if side.out !== null}
@@ -70,11 +61,13 @@
 {:else}
   <section class="preview unread">
     <p class="unread-words">{copy.imports.preview.unread(file)}</p>
-    <ul>
-      {#each result.lines as problem (problem.line)}
-        <li>{wordsOf(problem)}</li>
-      {/each}
-    </ul>
+    <div class="scroll">
+      <ul>
+        {#each result.lines as problem (problem.line)}
+          <li>{problemWords(problem, held)}</li>
+        {/each}
+      </ul>
+    </div>
   </section>
 {/if}
 
@@ -144,17 +137,13 @@
     white-space: nowrap;
   }
 
-  .unread {
-    grid-template-rows: none;
-  }
-
   .unread-words {
     margin: 0;
   }
 
   ul {
     margin: 0;
-    padding-inline-start: var(--space-5);
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
     display: grid;
     gap: var(--space-1);
     font-family: var(--font-code);

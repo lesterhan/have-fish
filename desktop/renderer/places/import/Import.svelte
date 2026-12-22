@@ -9,7 +9,15 @@
   import Notice from '../../parts/Notice.svelte'
   import Columns from './Columns.svelte'
   import DropTarget from './DropTarget.svelte'
-  import { assign, complete, importable, openFile, type Opened, type Role } from './importing'
+  import {
+    assign,
+    complete,
+    importable,
+    openFile,
+    type Opened,
+    refusalWords,
+    type Role,
+  } from './importing'
   import Preview from './Preview.svelte'
 
   type Props = {
@@ -31,50 +39,36 @@
       (accounts.length === 1 ? accounts[0] : undefined) ??
       null,
   )
-
-  const dropRefused = $derived(opened !== null && 'refusal' in opened)
-  const dropWords = $derived.by(() => {
-    if (opened === null || !('refusal' in opened)) return copy.imports.drop.prompt
-    const { file, refusal } = opened
-    switch (refusal.why) {
-      case 'notCsv':
-        return copy.imports.drop.notCsv(file)
-      case 'empty':
-        return copy.imports.drop.empty(file)
-      case 'tooFew':
-        return copy.imports.drop.tooFew(file)
-      case 'repeated':
-        return copy.imports.drop.repeated(file, refusal.name)
-      case 'quote':
-        return copy.imports.drop.quote(file, refusal.line)
-      case 'ragged':
-        return copy.imports.drop.ragged(file, refusal.line, refusal.cells, refusal.columns)
-    }
-  })
+  const held = $derived(picked?.currency ?? null)
+  const refusal = $derived(opened === null ? null : refusalWords(opened))
 
   const preview = $derived.by(() => {
     if (opened === null || !('table' in opened)) return null
-    if (picked === null || picked.currency === null) return null
+    if (held === null) return null
     const done = complete(mapping)
     if (done === null) return null
     return {
       file: opened.file,
-      held: picked.currency,
-      result: readStatement(opened.table, done, picked.currency),
+      held,
+      result: readStatement(opened.table, done, held),
     }
   })
 
-  function takeFile(name: string, text: string) {
-    opened = openFile(name, text)
+  function takeFile(name: string, bytes: Uint8Array) {
+    opened = openFile(name, bytes)
     mapping = {}
   }
 
-  function changeAccount(id: string | null) {
+  function changeAccount(id: string) {
     accountId = id
   }
 
   function changeColumn(role: Role, column: string | null) {
-    mapping = assign(mapping, role, column)
+    if (role === 'currency') {
+      mapping = column === null ? assign(mapping, 'currency', null) : assign(mapping, 'currency', column)
+    } else if (column !== null) {
+      mapping = assign(mapping, role, column)
+    }
   }
 
   function dismiss() {
@@ -103,7 +97,12 @@
       <Header title={copy.imports.title} />
       {#if error}<Notice words={error} ondismiss={dismiss} />{/if}
     </div>
-    <DropTarget bind:this={drop} words={dropWords} refused={dropRefused} onfile={takeFile} />
+    <DropTarget
+      bind:this={drop}
+      words={refusal ?? copy.imports.drop.prompt}
+      refused={refusal !== null}
+      onfile={takeFile}
+    />
     {#if opened !== null && 'table' in opened}
       <Columns
         {accounts}

@@ -1,17 +1,21 @@
-import type { CsvTable } from '@have-fish/core/csv'
 import { readCsv } from '@have-fish/core/csv'
 import type { Mapping } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
+import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
-import { assign, columnsOf, complete, importable, openFile, sides } from './importing'
-
-const tableOf = (text: string): CsvTable => {
-  const result = readCsv(text)
-  if (!result.ok) throw new Error(`expected a table, got ${result.refusal.why}`)
-  return result.table
-}
+import {
+  assign,
+  columnsOf,
+  complete,
+  importable,
+  openFile,
+  problemWords,
+  refusalWords,
+  sides,
+} from './importing'
 
 const COMMA_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
+const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 const account = (id: string, currency: string | null): ListedAccount => ({
   id,
@@ -25,14 +29,72 @@ const account = (id: string, currency: string | null): ListedAccount => ({
 
 describe('openFile', () => {
   test('refuses a file whose name is not a CSV, and reads one whose name is, in any case', () => {
-    expect(openFile('statement.pdf', COMMA_TEXT)).toEqual({
+    expect(openFile('statement.pdf', bytesOf(COMMA_TEXT))).toEqual({
       file: 'statement.pdf',
       refusal: { why: 'notCsv' },
     })
-    expect(openFile('JULY.CSV', COMMA_TEXT)).toEqual({
+    const comma = readCsv(COMMA_TEXT)
+    if (!comma.ok) throw new Error('expected a table')
+    expect(openFile('JULY.CSV', bytesOf(COMMA_TEXT))).toEqual({
       file: 'JULY.CSV',
-      table: tableOf(COMMA_TEXT),
+      table: comma.table,
     })
+  })
+
+  test('refuses bytes that are not UTF-8 and reads UTF-8', () => {
+    const windows1252 = new Uint8Array(
+      bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Caf').length + 1,
+    )
+    windows1252.set(bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Caf'))
+    windows1252[windows1252.length - 1] = 0xe9
+    expect(openFile('july.csv', windows1252)).toEqual({
+      file: 'july.csv',
+      refusal: { why: 'encoding' },
+    })
+    const utf8 = openFile('july.csv', bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Café'))
+    expect(utf8).toMatchObject({ file: 'july.csv' })
+    if (!('table' in utf8)) throw new Error('expected a table')
+    expect(utf8.table.rows[0]?.cells.at(-1)).toBe('Café')
+  })
+})
+
+describe('refusalWords', () => {
+  test('names each refused file with its copy, and has none for a table', () => {
+    const refused = (file: string, bytes: Uint8Array): string | null =>
+      refusalWords(openFile(file, bytes))
+    expect(refused('statement.pdf', bytesOf(COMMA_TEXT))).toBe(
+      copy.imports.drop.notCsv('statement.pdf'),
+    )
+    const bad = new Uint8Array([0xe9])
+    expect(refused('july.csv', bad)).toBe(copy.imports.drop.encoding('july.csv'))
+    expect(refused('empty.csv', bytesOf(''))).toBe(copy.imports.drop.empty('empty.csv'))
+    expect(refused('few.csv', bytesOf('Date,Amount\n2026-07-14,1'))).toBe(
+      copy.imports.drop.tooFew('few.csv'),
+    )
+    expect(refused('twice.csv', bytesOf('Date,Amount,Amount\n2026-07-14,1,2'))).toBe(
+      copy.imports.drop.repeated('twice.csv', 'Amount'),
+    )
+    expect(refused('quote.csv', bytesOf('Date,Amount,Description\n2026-07-14,"-12.50,x'))).toBe(
+      copy.imports.drop.quote('quote.csv', 2),
+    )
+    expect(refused('ragged.csv', bytesOf('Date,Amount,Description\n2026-07-14,-1'))).toBe(
+      copy.imports.drop.ragged('ragged.csv', 2, 2, 3),
+    )
+    expect(refused('ok.csv', bytesOf(COMMA_TEXT))).toBeNull()
+  })
+})
+
+describe('problemWords', () => {
+  test('names each line problem with its copy', () => {
+    expect(problemWords({ line: 2, why: 'date', text: '14/07/2026' }, 'CZK')).toBe(
+      copy.imports.lines.date(2, '14/07/2026'),
+    )
+    expect(problemWords({ line: 3, why: 'amount', text: '1,234.56' }, 'CZK')).toBe(
+      copy.imports.lines.amount(3, '1,234.56'),
+    )
+    expect(problemWords({ line: 4, why: 'fits', text: '1500.50' }, 'JPY')).toBe(
+      copy.imports.lines.fits(4, '1500.50', 'JPY'),
+    )
   })
 })
 
@@ -47,21 +109,24 @@ describe('importable', () => {
 })
 
 describe('assign', () => {
-  test('takes a column from another role, and sets currency to null', () => {
+  test('unsets each role that loses its column to another, and sets currency to null', () => {
     expect(
       assign({ date: 'Date', amount: { kind: 'signed', column: 'Amount' } }, 'description', 'Date'),
     ).toEqual({ amount: { kind: 'signed', column: 'Amount' }, description: 'Date' })
+    expect(assign({ description: 'Description' }, 'date', 'Description')).toEqual({
+      date: 'Description',
+    })
+    expect(
+      assign({ amount: { kind: 'signed', column: 'Amount' } }, 'description', 'Amount'),
+    ).toEqual({ description: 'Amount' })
+    expect(assign({ currency: 'Currency' }, 'amount', 'Currency')).toEqual({
+      amount: { kind: 'signed', column: 'Currency' },
+      currency: null,
+    })
     expect(assign({ date: 'Date', currency: 'Currency' }, 'currency', null)).toEqual({
       date: 'Date',
       currency: null,
     })
-  })
-
-  test('unsets a date or amount column when given null', () => {
-    expect(assign({ date: 'Date', description: 'Description' }, 'date', null)).toEqual({
-      description: 'Description',
-    })
-    expect(assign({ amount: { kind: 'signed', column: 'Amount' } }, 'amount', null)).toEqual({})
   })
 })
 

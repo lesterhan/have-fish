@@ -47,19 +47,19 @@ export function readStatement(
     if (index === -1) throw new RangeError('a mapped column is not in the header')
     return index
   }
-  const dateAt = columnOf(mapping.date)
-  const descriptionAt = columnOf(mapping.description)
-  let amountAt = 0
-  const layout = mapping.amount
-  switch (layout.kind) {
-    case 'signed':
-      amountAt = columnOf(layout.column)
-      break
-    default: {
-      const never: never = layout.kind
-      throw new RangeError(`unknown amount layout: ${String(never)}`)
+  const amountColumn = (layout: AmountLayout): number => {
+    switch (layout.kind) {
+      case 'signed':
+        return columnOf(layout.column)
+      default: {
+        const never: never = layout.kind
+        throw new RangeError(`unknown amount layout: ${String(never)}`)
+      }
     }
   }
+  const dateAt = columnOf(mapping.date)
+  const amountAt = amountColumn(mapping.amount)
+  const descriptionAt = columnOf(mapping.description)
   const currencyAt = mapping.currency === null ? null : columnOf(mapping.currency)
 
   const rows: StatementRow[] = []

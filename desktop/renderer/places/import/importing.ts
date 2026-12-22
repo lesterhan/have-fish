@@ -2,17 +2,27 @@
 
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'
-import type { Mapping } from '@have-fish/core/statement'
+import type { LineProblem, Mapping } from '@have-fish/core/statement'
+import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 
 export type Role = 'date' | 'amount' | 'description' | 'currency'
 
 export type Opened =
   | { file: string; table: CsvTable }
-  | { file: string; refusal: CsvRefusal | { why: 'notCsv' } }
+  | {
+      file: string
+      refusal: CsvRefusal | { why: 'notCsv' } | { why: 'encoding' }
+    }
 
-export function openFile(file: string, text: string): Opened {
+export function openFile(file: string, bytes: Uint8Array): Opened {
   if (!/\.csv$/i.test(file)) return { file, refusal: { why: 'notCsv' } }
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return { file, refusal: { why: 'encoding' } }
+  }
   const read = readCsv(text)
   return read.ok ? { file, table: read.table } : { file, refusal: read.refusal }
 }
@@ -21,23 +31,51 @@ export function importable(accounts: readonly ListedAccount[]): ListedAccount[] 
   return accounts.filter((account) => account.currency !== null)
 }
 
+export function refusalWords(opened: Opened): string | null {
+  if (!('refusal' in opened)) return null
+  const { file, refusal } = opened
+  switch (refusal.why) {
+    case 'notCsv':
+      return copy.imports.drop.notCsv(file)
+    case 'encoding':
+      return copy.imports.drop.encoding(file)
+    case 'empty':
+      return copy.imports.drop.empty(file)
+    case 'tooFew':
+      return copy.imports.drop.tooFew(file)
+    case 'repeated':
+      return copy.imports.drop.repeated(file, refusal.name)
+    case 'quote':
+      return copy.imports.drop.quote(file, refusal.line)
+    case 'ragged':
+      return copy.imports.drop.ragged(file, refusal.line, refusal.cells, refusal.columns)
+  }
+}
+
+export function problemWords(problem: LineProblem, held: string): string {
+  switch (problem.why) {
+    case 'date':
+      return copy.imports.lines.date(problem.line, problem.text)
+    case 'amount':
+      return copy.imports.lines.amount(problem.line, problem.text)
+    case 'fits':
+      return copy.imports.lines.fits(problem.line, problem.text, held)
+  }
+}
+
+export function assign(mapping: Partial<Mapping>, role: Role, column: string): Partial<Mapping>
+export function assign(mapping: Partial<Mapping>, role: 'currency', column: null): Partial<Mapping>
 export function assign(
   mapping: Partial<Mapping>,
   role: Role,
   column: string | null,
 ): Partial<Mapping> {
   const next = { ...mapping }
-  if (column !== null) {
-    if (role !== 'date' && next.date === column) delete next.date
-    if (role !== 'description' && next.description === column) delete next.description
-    if (role !== 'amount' && next.amount?.column === column) delete next.amount
-    if (role !== 'currency' && next.currency === column) next.currency = null
-  }
-  if (role === 'currency') return { ...next, currency: column }
-  if (column === null) {
-    delete next[role]
-    return next
-  }
+  if (column === null) return { ...next, currency: null }
+  if (role !== 'date' && next.date === column) delete next.date
+  if (role !== 'description' && next.description === column) delete next.description
+  if (role !== 'amount' && next.amount?.column === column) delete next.amount
+  if (role !== 'currency' && next.currency === column) next.currency = null
   if (role === 'amount') return { ...next, amount: { kind: 'signed', column } }
   return { ...next, [role]: column }
 }

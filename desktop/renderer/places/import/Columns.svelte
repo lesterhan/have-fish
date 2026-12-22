@@ -11,19 +11,73 @@
     accountId: string | null
     header: readonly string[]
     mapping: Partial<Mapping>
-    onaccount: (id: string | null) => void
+    onaccount: (id: string) => void
     onassign: (role: Role, column: string | null) => void
   }
   let { accounts, accountId, header, mapping, onaccount, onassign }: Props = $props()
 
   const names = $derived(columnsOf(header))
 
+  type Column = {
+    role: Role
+    id: string
+    label: string
+    first: string
+    /** The first option is a Choose placeholder and can't be chosen back. */
+    placeholder: boolean
+  }
+  const COLUMNS: readonly Column[] = [
+    {
+      role: 'date',
+      id: 'import-date',
+      label: copy.imports.columns.date,
+      first: copy.imports.columns.choose,
+      placeholder: true,
+    },
+    {
+      role: 'amount',
+      id: 'import-amount',
+      label: copy.imports.columns.amount,
+      first: copy.imports.columns.choose,
+      placeholder: true,
+    },
+    {
+      role: 'description',
+      id: 'import-description',
+      label: copy.imports.columns.description,
+      first: copy.imports.columns.choose,
+      placeholder: true,
+    },
+    {
+      role: 'currency',
+      id: 'import-currency',
+      label: copy.imports.columns.currency,
+      first: copy.imports.columns.noCurrency,
+      placeholder: false,
+    },
+  ]
+
+  function valueOf(role: Role): string {
+    switch (role) {
+      case 'date':
+        return mapping.date ?? ''
+      case 'amount':
+        return mapping.amount?.column ?? ''
+      case 'description':
+        return mapping.description ?? ''
+      case 'currency':
+        return mapping.currency ?? ''
+    }
+  }
+
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {
-    onaccount(event.currentTarget.value === '' ? null : event.currentTarget.value)
+    onaccount(event.currentTarget.value)
   }
 
   function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
-    onassign(role, event.currentTarget.value === '' ? null : event.currentTarget.value)
+    const column = event.currentTarget.value
+    if (role === 'currency') onassign('currency', column === '' ? null : column)
+    else onassign(role, column)
   }
 </script>
 
@@ -51,86 +105,32 @@
     </Field>
   {/if}
 
-  <Field id="import-date" label={copy.imports.columns.date}>
-    {#snippet children(describedby)}
-      <select
-        id="import-date"
-        name="date"
-        aria-describedby={describedby}
-        value={mapping.date ?? ''}
-        onchange={(event) => picked('date', event)}
-      >
-        <option value="" disabled>{copy.imports.columns.choose}</option>
-        {#each names as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    {/snippet}
-  </Field>
-
-  <Field id="import-amount" label={copy.imports.columns.amount}>
-    {#snippet children(describedby)}
-      <select
-        id="import-amount"
-        name="amount"
-        aria-describedby={describedby}
-        value={mapping.amount?.column ?? ''}
-        onchange={(event) => picked('amount', event)}
-      >
-        <option value="" disabled>{copy.imports.columns.choose}</option>
-        {#each names as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    {/snippet}
-  </Field>
-
-  <Field id="import-description" label={copy.imports.columns.description}>
-    {#snippet children(describedby)}
-      <select
-        id="import-description"
-        name="description"
-        aria-describedby={describedby}
-        value={mapping.description ?? ''}
-        onchange={(event) => picked('description', event)}
-      >
-        <option value="" disabled>{copy.imports.columns.choose}</option>
-        {#each names as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    {/snippet}
-  </Field>
-
-  <Field id="import-currency" label={copy.imports.columns.currency}>
-    {#snippet children(describedby)}
-      <select
-        id="import-currency"
-        name="currency"
-        aria-describedby={describedby}
-        value={mapping.currency ?? ''}
-        onchange={(event) => picked('currency', event)}
-      >
-        <option value="" disabled>{copy.imports.columns.noCurrency}</option>
-        {#each names as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    {/snippet}
-  </Field>
+  {#each COLUMNS as column (column.role)}
+    <Field id={column.id} label={column.label}>
+      {#snippet children(describedby)}
+        <select
+          id={column.id}
+          name={column.role}
+          aria-describedby={describedby}
+          value={valueOf(column.role)}
+          onchange={(event) => picked(column.role, event)}
+        >
+          <option value="" disabled={column.placeholder}>{column.first}</option>
+          {#each names as name (name)}
+            <option value={name}>{name}</option>
+          {/each}
+        </select>
+      {/snippet}
+    </Field>
+  {/each}
 </section>
 
 <style>
   .columns {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
     align-items: start;
     gap: var(--space-3);
-  }
-
-  .columns :global(.field) {
-    flex: 1 1 9rem;
-    min-inline-size: 9rem;
   }
 
   .none {

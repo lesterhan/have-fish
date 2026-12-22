@@ -1,6 +1,6 @@
 <script lang="ts">
   // A button a bank statement lands on: a drop, Enter or a click picks one file and hands its
-  // name and text up.
+  // name and bytes up.
   import Icon from '../../parts/Icon.svelte'
   import Keys from '../../parts/Keys.svelte'
 
@@ -8,12 +8,12 @@
     /** The prompt, or the reason the last file was refused. */
     words: string
     /** Whether `words` is a refusal's. */
-    refused?: boolean
-    onfile: (name: string, text: string) => void
+    refused: boolean
+    onfile: (name: string, bytes: Uint8Array) => void
   }
-  let { words, refused = false, onfile }: Props = $props()
+  let { words, refused, onfile }: Props = $props()
 
-  let button: HTMLButtonElement | undefined = $state()
+  let button: HTMLButtonElement | undefined
   let picker: HTMLInputElement | undefined
 
   export function focus() {
@@ -22,7 +22,7 @@
 
   async function hand(file: File | undefined) {
     if (file === undefined) return
-    onfile(file.name, await file.text())
+    onfile(file.name, new Uint8Array(await file.arrayBuffer()))
   }
 
   function chose(event: Event & { currentTarget: HTMLInputElement }) {
@@ -72,11 +72,6 @@
   .drop:hover,
   .drop:focus-visible {
     border-color: var(--color-accent);
-  }
-
-  .drop:focus-visible {
-    outline: none;
-    box-shadow: var(--shadow-compose);
   }
 
   .drop.refused {

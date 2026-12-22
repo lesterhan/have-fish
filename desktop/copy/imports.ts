@@ -5,6 +5,7 @@ export const imports = {
   drop: {
     prompt: 'Drop a bank statement',
     notCsv: (file: string) => `${file} isn’t a CSV`,
+    encoding: (file: string) => `${file} isn’t saved as UTF-8, so its letters can’t be read`,
     empty: (file: string) => `${file} has no rows under its header`,
     tooFew: (file: string) =>
       `${file} needs a column each for the date, the amount and the description`,
