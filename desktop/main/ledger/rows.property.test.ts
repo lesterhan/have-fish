@@ -3,10 +3,20 @@ import type { Versioned } from '@have-fish/core/versioned'
 import { readVersioned } from '@have-fish/core/versioned'
 import fc from 'fast-check'
 import { expect, test } from 'vitest'
-import { account, anyImport, bankFormat, rate, setting, transaction } from './arbitrary'
+import {
+  account,
+  anyImport,
+  balanceCheck,
+  bankFormat,
+  rate,
+  setting,
+  transaction,
+} from './arbitrary'
 import {
   accountOf,
   accountRows,
+  balanceCheckOf,
+  balanceCheckRows,
   bankFormatOf,
   bankFormatRows,
   importOf,
@@ -28,6 +38,7 @@ test.each([
   ['settings', setting],
   ['imports', anyImport],
   ['bankFormats', bankFormat],
+  ['balanceChecks', balanceCheck],
 ] as const)(
   'the generated %s are valid documents, as readVersioned would return them',
   (_, arb) => {
@@ -90,6 +101,17 @@ test('a bank format comes back from its row as the same JSON text', () => {
   fc.assert(
     fc.property(bankFormat, (v) => {
       expect(JSON.stringify(bankFormatOf(bankFormatRows(v).bankFormat))).toBe(JSON.stringify(v))
+    }),
+    RUNS,
+  )
+})
+
+test('a balance check comes back from its row as the same JSON text', () => {
+  fc.assert(
+    fc.property(balanceCheck, (v) => {
+      expect(JSON.stringify(balanceCheckOf(balanceCheckRows(v).balanceCheck))).toBe(
+        JSON.stringify(v),
+      )
     }),
     RUNS,
   )

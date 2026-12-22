@@ -104,5 +104,11 @@ export const MIGRATIONS: readonly Migration[] = [
       "-- Written by hand over drizzle-kit's output: each transaction body still waiting to sync\n-- gets ruleId null, as each row has, so sync never reads a body today's schema refuses.\nALTER TABLE `transactions` ADD `ruleId` text;",
       "UPDATE `outbox` SET `body` = json_set(`body`, '$.doc.ruleId', json('null')) WHERE `docType` = 'transaction';"
     ]
+  },
+  {
+    "tag": "0013_balance-checks",
+    "statements": [
+      "CREATE TABLE `balanceChecks` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`accountId` text NOT NULL,\n\t`date` text NOT NULL,\n\t`amount` text NOT NULL,\n\t`currency` text NOT NULL,\n\t`deletedAt` integer,\n\t`version` text NOT NULL,\n\t`originSource` text NOT NULL,\n\t`originCreatedAt` integer NOT NULL,\n\t`originDeviceId` text NOT NULL,\n\t`originFile` text,\n\t`originLine` integer,\n\t`originText` text,\n\t`originImportId` text\n);"
+    ]
   }
 ]

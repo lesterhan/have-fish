@@ -1,12 +1,15 @@
 import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, test } from 'vitest'
+import { aBalanceCheck } from './balance-checks.fixtures'
 import { aBankFormat } from './bank-formats.fixtures'
 import { aRate, aSetting } from './fixtures'
 import { anImport } from './imports.fixtures'
 import {
   accountOf,
   accountRows,
+  balanceCheckOf,
+  balanceCheckRows,
   bankFormatOf,
   bankFormatRows,
   importOf,
@@ -355,5 +358,30 @@ describe('bankFormatRows and bankFormatOf', () => {
       version: VERSION,
     })
     expect(() => bankFormatOf({ ...row, originSource: 'import' })).toThrow(`${row.id} is imported`)
+  })
+})
+
+describe('balanceCheckRows and balanceCheckOf', () => {
+  test('a balance check fills its row and comes back as it went in', () => {
+    const v = { doc: aBalanceCheck(ACCOUNT_ID), version: VERSION }
+    const row = balanceCheckRows(v).balanceCheck
+    expect(row).toMatchObject({
+      accountId: ACCOUNT_ID,
+      date: '2026-10-31',
+      amount: '1234.56',
+      currency: 'CAD',
+      originImportId: null,
+    })
+    expect(balanceCheckOf(row)).toEqual(v)
+  })
+
+  test('a balance check row that says it was imported is refused, naming the row', () => {
+    const { balanceCheck: row } = balanceCheckRows({
+      doc: aBalanceCheck(ACCOUNT_ID),
+      version: VERSION,
+    })
+    expect(() => balanceCheckOf({ ...row, originSource: 'import' })).toThrow(
+      `${row.id} is imported`,
+    )
   })
 })

@@ -92,6 +92,13 @@
       "when": 1797939142759,
       "tag": "0012_rule-id",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797943183271,
+      "tag": "0013_balance-checks",
+      "breakpoints": true
     }
   ]
 }

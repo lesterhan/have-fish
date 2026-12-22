@@ -4,6 +4,7 @@ import {
   type AccountDoc,
   type AccountOrigin,
   AmountLayoutSchema,
+  type BalanceCheckDoc,
   type BankFormatDoc,
   BankFormatSchema,
   DateLayoutSchema,
@@ -19,6 +20,7 @@ import type { Versioned } from '@have-fish/core/versioned'
 import type { z } from 'zod'
 import type {
   accounts,
+  balanceChecks,
   bankFormats,
   imports,
   postings,
@@ -34,6 +36,7 @@ export type RateRow = typeof rates.$inferSelect
 export type SettingRow = typeof settings.$inferSelect
 export type ImportRow = typeof imports.$inferSelect
 export type BankFormatRow = typeof bankFormats.$inferSelect
+export type BalanceCheckRow = typeof balanceChecks.$inferSelect
 
 /** The rows a transaction is stored as. */
 export function transactionRows(v: Versioned<TransactionDoc>): {
@@ -116,6 +119,22 @@ export function bankFormatRows(v: Versioned<BankFormatDoc>): { bankFormat: BankF
       date: JSON.stringify(v.doc.date),
       amount: JSON.stringify(v.doc.amount),
       description: v.doc.description,
+      currency: v.doc.currency,
+      deletedAt: v.doc.deletedAt,
+      version: formatVersion(v.version),
+      ...originColumns(v.doc.origin),
+    },
+  }
+}
+
+/** The row a balance check is stored as. */
+export function balanceCheckRows(v: Versioned<BalanceCheckDoc>): { balanceCheck: BalanceCheckRow } {
+  return {
+    balanceCheck: {
+      id: v.doc.id,
+      accountId: v.doc.accountId,
+      date: v.doc.date,
+      amount: v.doc.amount,
       currency: v.doc.currency,
       deletedAt: v.doc.deletedAt,
       version: formatVersion(v.version),
@@ -266,6 +285,23 @@ function unreadableColumn(row: BankFormatRow, column: 'header' | 'date' | 'amoun
   return new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`)
 }
 
+/** The balance check its row holds. */
+export function balanceCheckOf(row: BalanceCheckRow): Versioned<BalanceCheckDoc> {
+  return {
+    doc: {
+      type: 'balanceCheck',
+      id: row.id,
+      accountId: row.accountId,
+      date: row.date,
+      amount: row.amount,
+      currency: row.currency,
+      deletedAt: row.deletedAt,
+      origin: accountOriginOf(row),
+    },
+    version: versionOf(row),
+  }
+}
+
 /** The import its row holds. */
 export function importOf(row: ImportRow): Versioned<ImportDoc> {
   return {
@@ -324,7 +360,7 @@ function originOf(row: TransactionRow): TransactionOrigin {
 
 /** The origin of every type but a transaction: nothing imports any of them. */
 function accountOriginOf(
-  row: AccountRow | RateRow | SettingRow | ImportRow | BankFormatRow,
+  row: AccountRow | RateRow | SettingRow | ImportRow | BankFormatRow | BalanceCheckRow,
 ): AccountOrigin {
   const source = row.originSource
   if (source === 'import') throw new Error(`Could not read origin: ${row.id} is imported`)

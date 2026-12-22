@@ -1,10 +1,15 @@
 // What a local write must hold of the accounts it names.
 
-import type { AccountDoc, BankFormatDoc, TransactionDoc } from '@have-fish/core/documents'
-import { failure, type Outcome } from '@have-fish/core/outcome'
+import type {
+  AccountDoc,
+  BalanceCheckDoc,
+  BankFormatDoc,
+  TransactionDoc,
+} from '@have-fish/core/documents'
+import { type Failure, failure, type Outcome } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
-import { countDistinct, eq, sql } from 'drizzle-orm'
+import { and, countDistinct, eq, isNull, sql } from 'drizzle-orm'
 import { perConnection } from '../db/prepared'
 import { accounts, postings } from '../db/schema'
 import type { Refusal } from './apply'
@@ -28,6 +33,17 @@ const statements = perConnection((orm) => ({
     .where(eq(postings.accountId, sql.placeholder('accountId')))
     .orderBy(postings.currency)
     .prepare(),
+  childAccount: orm
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(
+      and(
+        isNull(accounts.deletedAt),
+        sql`${accounts.pathKey} LIKE ${sql.placeholder('pattern')} ESCAPE '\\'`,
+      ),
+    )
+    .limit(1)
+    .prepare(),
 }))
 
 export function getAccount(db: Database.Database, id: string): Versioned<AccountDoc> | null {
@@ -50,20 +66,29 @@ export function checkFormatAccount(db: Database.Database, doc: BankFormatDoc): F
   return account.ok ? null : account.failure
 }
 
+/**
+ * An account this file holds and has not deleted, or the lock that refuses one of its currencies.
+ */
+export function accountRefusal(
+  db: Database.Database,
+  accountId: string,
+  currencies: readonly string[],
+): Failure | null {
+  const account = liveAccount(db, accountId)
+  if (!account.ok) return account.failure
+  const locked = account.value.currency
+  if (locked === null) return null
+  const currency = currencies.find((c) => c !== locked)
+  if (currency === undefined) return null
+  return { code: 'ACCOUNT_CURRENCY_LOCKED', details: { accountId, currency, locked } }
+}
+
 /** A local posting points at an account this file holds, that is live, in a currency it takes. */
 export function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
   for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const account = liveAccount(db, accountId)
-    if (!account.ok) return account.failure
-    const locked = account.value.currency
-    if (locked === null) continue
-    const other = doc.postings.find((p) => p.accountId === accountId && p.currency !== locked)
-    if (other !== undefined) {
-      return {
-        code: 'ACCOUNT_CURRENCY_LOCKED',
-        details: { accountId, currency: other.currency, locked },
-      }
-    }
+    const currencies = doc.postings.filter((p) => p.accountId === accountId).map((p) => p.currency)
+    const refusal = accountRefusal(db, accountId, currencies)
+    if (refusal !== null) return refusal
   }
   return null
 }
@@ -111,4 +136,26 @@ export function currenciesPostedTo(db: Database.Database, accountId: string): st
   return statements(db)
     .currenciesPostedTo.all({ accountId })
     .map((r) => r.currency)
+}
+
+/**
+ * After the whole batch: a new live check may not sit on an account with accounts under it and no
+ * postings of its own.
+ */
+export function checkNewChecks(
+  db: Database.Database,
+  written: WrittenItem<BalanceCheckDoc>[],
+): Refusal | null {
+  for (const { at, doc, previous } of written) {
+    if (previous !== null || doc.deletedAt !== null) continue
+    const account = liveAccount(db, doc.accountId)
+    if (!account.ok) continue
+    const prefix = `${account.value.path.toLowerCase()}:`
+    const pattern = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    if (statements(db).childAccount.get({ pattern }) === undefined) continue
+    if (countTransactionsUsing(db, doc.accountId) === 0) {
+      return { at, code: 'BALANCE_CHECK_PARENT_EMPTY', details: { accountId: doc.accountId } }
+    }
+  }
+  return null
 }

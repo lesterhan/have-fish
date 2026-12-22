@@ -2,6 +2,7 @@
 // undo of it moves. A new type is one entry here, beside its entry in core's `DOCUMENT_TYPES`.
 
 import type {
+  BalanceCheckDoc,
   BankFormatDoc,
   DocumentOf,
   DocumentTypeName,
@@ -19,6 +20,7 @@ import type { Moved } from '../../shared/commands'
 import { excludedRow, perConnection, placeholderRow } from '../db/prepared'
 import {
   accounts,
+  balanceChecks,
   bankFormats,
   imports,
   postings,
@@ -27,15 +29,20 @@ import {
   transactions,
 } from '../db/schema'
 import {
+  accountRefusal,
   checkAccounts,
   checkFormatAccount,
+  checkNewChecks,
   checkPostedAccounts,
   getAccount,
 } from './account-checks'
 import type { Refusal } from './apply'
+import { balanceCheckId } from './balance-check-id'
 import { rateId } from './rate-id'
 import {
   accountRows,
+  balanceCheckOf,
+  balanceCheckRows,
   bankFormatOf,
   bankFormatRows,
   importOf,
@@ -48,6 +55,13 @@ import {
   transactionRows,
 } from './rows'
 import { settingId } from './setting-id'
+
+export {
+  checkAccounts,
+  checkPostedAccounts,
+  countTransactionsUsing,
+  currenciesPostedTo,
+} from './account-checks'
 
 /** One document a local batch wrote, where it was in the batch, and what it replaced. */
 export type WrittenItem<D extends LedgerDocument> = { at: number; doc: D; previous: D | null }
@@ -184,7 +198,29 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     shows: null,
     table: getTableName(bankFormats),
   },
+  balanceCheck: {
+    put: putBalanceCheck,
+    get: getBalanceCheck,
+    checkEach: checkBalanceCheckWrite,
+    checkBatch: checkNewChecks,
+    shows: null,
+    table: getTableName(balanceChecks),
+  },
 }
+
+// Built apart, so a file stopped before its migration never prepares these statements.
+const balanceCheckStatements = perConnection((orm) => ({
+  putBalanceCheck: orm
+    .insert(balanceChecks)
+    .values(placeholderRow(balanceChecks))
+    .onConflictDoUpdate({ target: balanceChecks.id, set: excludedRow(balanceChecks) })
+    .prepare(),
+  balanceCheck: orm
+    .select()
+    .from(balanceChecks)
+    .where(eq(balanceChecks.id, sql.placeholder('id')))
+    .prepare(),
+}))
 
 function getRate(db: Database.Database, id: string): Versioned<RateDoc> | null {
   const rate = statements(db).rate.get({ id })
@@ -206,6 +242,15 @@ function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatD
   return row === undefined ? null : bankFormatOf(row)
 }
 
+function putBalanceCheck(db: Database.Database, v: Versioned<BalanceCheckDoc>): void {
+  balanceCheckStatements(db).putBalanceCheck.run(balanceCheckRows(v).balanceCheck)
+}
+
+function getBalanceCheck(db: Database.Database, id: string): Versioned<BalanceCheckDoc> | null {
+  const row = balanceCheckStatements(db).balanceCheck.get({ id })
+  return row === undefined ? null : balanceCheckOf(row)
+}
+
 /** A local rate's id is the one its source, day and pair derive. */
 function checkRateId(_db: Database.Database, doc: RateDoc): Failure | null {
   return doc.id === rateId(doc) ? null : { code: 'RATE_ID_MISMATCH', details: { id: doc.id } }
@@ -216,6 +261,17 @@ function checkSettingId(_db: Database.Database, doc: SettingDoc): Failure | null
   return doc.id === settingId(doc.name)
     ? null
     : { code: 'SETTING_ID_MISMATCH', details: { id: doc.id } }
+}
+
+/**
+ * A local check's id is the one its account, day and currency derive, and its account is usable.
+ */
+function checkBalanceCheckWrite(db: Database.Database, doc: BalanceCheckDoc): Failure | null {
+  if (doc.id !== balanceCheckId(doc)) {
+    return { code: 'BALANCE_CHECK_ID_MISMATCH', details: { id: doc.id } }
+  }
+  if (doc.deletedAt !== null) return null
+  return accountRefusal(db, doc.accountId, [doc.currency])
 }
 
 /** Its root row and postings, inside `putDocument`'s transaction. */
