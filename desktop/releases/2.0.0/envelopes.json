@@ -1,0 +1,588 @@
+[
+  {
+    "doc": {
+      "type": "account",
+      "id": "f294870f-3d0f-4e4d-bcae-91d187a225e7",
+      "path": "assets:bank:chequing",
+      "kind": "bank",
+      "currency": "CAD",
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 0,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "7297a25a-2afc-4da1-a4b2-483045e2189b",
+      "path": "assets:cash",
+      "kind": "cash",
+      "currency": null,
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 1,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "f6982281-e229-4232-9f9d-787a438e3889",
+      "path": "assets:cash:jpy",
+      "kind": "cash",
+      "currency": "JPY",
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 2,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "e83ae34f-5003-458c-b807-d21880866cbf",
+      "path": "liabilities:visa",
+      "kind": "card",
+      "currency": "CAD",
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 3,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "21c2dc6d-9b1b-482c-94d6-91b9cb2bb3a8",
+      "path": "liabilities:loan:car",
+      "kind": "loan",
+      "currency": "CAD",
+      "deletedAt": 1797076800000,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 4,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+      "path": "expenses:food",
+      "kind": "category",
+      "currency": null,
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 5,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "9bfa307e-fd40-42d8-ad7a-7ee96567afa5",
+      "path": "income:salary",
+      "kind": "income",
+      "currency": null,
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 6,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "024e201f-563c-48f5-acb2-65812b823667",
+      "path": "equity:opening",
+      "kind": "opening",
+      "currency": null,
+      "deletedAt": null,
+      "origin": {
+        "source": "system",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 7,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "account",
+      "id": "024cc44e-994a-428a-adca-de066da684fd",
+      "path": "equity:conversion",
+      "kind": "conversion",
+      "currency": null,
+      "deletedAt": null,
+      "origin": {
+        "source": "system",
+        "createdAt": 1796907600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 8,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "04613103-f497-401a-88fd-3c14e6b75a4d",
+      "date": "2026-12-10",
+      "description": "Starting balance",
+      "postings": [
+        {
+          "accountId": "f294870f-3d0f-4e4d-bcae-91d187a225e7",
+          "amount": "10000.00",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "024e201f-563c-48f5-acb2-65812b823667",
+          "amount": "-10000.00",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796911200000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 9,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "c3ce4231-4aca-43b4-85c8-776c3b072854",
+      "date": "2026-12-10",
+      "description": "Starting yen",
+      "postings": [
+        {
+          "accountId": "f6982281-e229-4232-9f9d-787a438e3889",
+          "amount": "5000.00",
+          "currency": "JPY"
+        },
+        {
+          "accountId": "024e201f-563c-48f5-acb2-65812b823667",
+          "amount": "-5000.00",
+          "currency": "JPY"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796912580000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 10,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "d8f3b007-faf6-43d8-aca8-d51d89af822d",
+      "date": "2026-12-11",
+      "description": "Groceries",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "12.50",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "f294870f-3d0f-4e4d-bcae-91d187a225e7",
+          "amount": "-12.50",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1796997600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 11,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "4299fcf4-bf8a-467a-bd09-d3f8d323e2cc",
+      "date": "2026-12-12",
+      "description": "CAFÉ ÉPICERIE",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "25.00",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "f294870f-3d0f-4e4d-bcae-91d187a225e7",
+          "amount": "-25.00",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "import",
+        "createdAt": 1797084000000,
+        "deviceId": "feb8b62969eab866",
+        "file": "statement.csv",
+        "line": 37,
+        "text": "CAFÉ ÉPICERIE"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 12,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "6f1caf44-eb35-409e-a684-9711c550d50b",
+      "date": "2026-12-14",
+      "description": "Café 🎂 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "4.50",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "e83ae34f-5003-458c-b807-d21880866cbf",
+          "amount": "-4.50",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797256800000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 14,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "a36a1b84-b43e-471f-af5a-dee19b1497ee",
+      "date": "2026-12-14",
+      "description": "Saved twice then deleted",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "6.00",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "e83ae34f-5003-458c-b807-d21880866cbf",
+          "amount": "-6.00",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797258180000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 15,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "6b1f0065-8af6-4ee7-b06b-7f3d2e7d7c5a",
+      "date": "2026-12-15",
+      "description": "Largest spend",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "999999999.99",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "e83ae34f-5003-458c-b807-d21880866cbf",
+          "amount": "-999999999.99",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797343200000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 17,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "2a8bf8aa-f505-4687-aed8-9ecc5b41a9c8",
+      "date": "2026-12-15",
+      "description": "Yen lunch",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "1500.00",
+          "currency": "JPY"
+        },
+        {
+          "accountId": "f6982281-e229-4232-9f9d-787a438e3889",
+          "amount": "-1500.00",
+          "currency": "JPY"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797344580000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 18,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "548546e9-2d40-41bf-8eef-f91b2463d0af",
+      "date": "2026-12-16",
+      "description": "Changed CAD to yen",
+      "postings": [
+        {
+          "accountId": "f294870f-3d0f-4e4d-bcae-91d187a225e7",
+          "amount": "-1000.00",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "024cc44e-994a-428a-adca-de066da684fd",
+          "amount": "1000.00",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "024cc44e-994a-428a-adca-de066da684fd",
+          "amount": "-15000.00",
+          "currency": "JPY"
+        },
+        {
+          "accountId": "f6982281-e229-4232-9f9d-787a438e3889",
+          "amount": "15000.00",
+          "currency": "JPY"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "system",
+        "createdAt": 1797429600000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 19,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "976bf68d-a400-40b8-9adc-8f072e16007e",
+      "date": "2026-12-13",
+      "description": "Mistyped then fixed",
+      "postings": [
+        {
+          "accountId": "7b2cffeb-8bda-4f8b-a265-380f049850a3",
+          "amount": "9.99",
+          "currency": "CAD"
+        },
+        {
+          "accountId": "f294870f-3d0f-4e4d-bcae-91d187a225e7",
+          "amount": "-9.99",
+          "currency": "CAD"
+        }
+      ],
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797170400000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233135,
+      "counter": 0,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "transaction",
+      "id": "4ef5ebdf-ca91-4d67-9b96-e36243c9ba6e",
+      "date": "2026-12-14",
+      "description": "Saved twice then deleted",
+      "postings": [],
+      "deletedAt": 1797264000000,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797258240000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233135,
+      "counter": 1,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "rate",
+      "id": "2c9fd24e-1e68-57ed-a51c-0ad61c48fe54",
+      "date": "2026-12-15",
+      "from": "USD",
+      "to": "CAD",
+      "rate": "1.38",
+      "published": null,
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797354000000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 20,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "rate",
+      "id": "ea06995e-1822-58d0-a48f-da870aaadcd5",
+      "date": "2026-12-16",
+      "from": "EUR",
+      "to": "CAD",
+      "rate": "1.48",
+      "published": "2026-12-16",
+      "deletedAt": null,
+      "origin": {
+        "source": "system",
+        "createdAt": 1797440400000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 21,
+      "deviceId": "feb8b62969eab866"
+    }
+  },
+  {
+    "doc": {
+      "type": "setting",
+      "id": "d95b5cfb-a1f5-5e41-aaf4-af708a946bae",
+      "name": "homeCurrency",
+      "chosen": "CAD",
+      "deletedAt": null,
+      "origin": {
+        "source": "manual",
+        "createdAt": 1797786000000,
+        "deviceId": "feb8b62969eab866"
+      }
+    },
+    "version": {
+      "wallMs": 1797904233129,
+      "counter": 22,
+      "deviceId": "feb8b62969eab866"
+    }
+  }
+]
