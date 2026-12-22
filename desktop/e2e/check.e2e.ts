@@ -43,6 +43,14 @@ function aChequing(
   return home
 }
 
+/** The home of (e2e-card): chequing and a visa card owing 30.00 for Dinner on Oct 31. */
+function aChequingWithCard(): string {
+  return aChequing(({ food }) => {
+    const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
+    return [visa, aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' })]
+  })
+}
+
 const bands = (page: Page) => page.locator(BAND).allInnerTexts()
 const folded = (text: string) => text.replace(/\s+/g, ' ')
 
@@ -69,6 +77,17 @@ async function checkFrom(page: Page, account: string, day: string, amount: strin
   return form
 }
 
+/** Selects Lunch and changes its amount to 60.00, as a person edits the chip. */
+async function lunchTo60(page: Page) {
+  await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
+  await openSelected(page)
+  await openChip(page, 'amount')
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type('60')
+  await page.keyboard.press('Enter')
+}
+
 describe('checking a balance in the Ledger', () => {
   test('a matching check shows on its day band, and the toast says it matches', async () => {
     const { page } = await launch(aChequing())
@@ -93,9 +112,15 @@ describe('checking a balance in the Ledger', () => {
 
     const gap = await bandGap(page)
     expect(gap).toBeGreaterThan(0)
+    const band = await boxNth(page, `${BAND} > div`, 0)
+    const paddingEnd = await page
+      .locator(`${BAND} > div`)
+      .first()
+      .evaluate((el) => parseFloat(getComputedStyle(el).paddingInlineEnd))
     const check = await boxOf(page, `${BAND} [data-check]`)
     const net = await boxOf(page, `${BAND} [data-net]`)
     expect(Math.abs(net.x - (check.x + check.width) - gap)).toBeLessThanOrEqual(1)
+    expect(Math.abs(net.x + net.width - (band.x + band.width - paddingEnd))).toBeLessThanOrEqual(1)
   })
 
   test('changing the spend makes the check fail, showing both figures and the difference', async () => {
@@ -105,12 +130,7 @@ describe('checking a balance in the Ledger', () => {
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('chequing 1,234.56 CAD matches')
 
-    await openSelected(page)
-    await openChip(page, 'amount')
-    await page.keyboard.press('ControlOrMeta+A')
-    await page.keyboard.press('Backspace')
-    await page.keyboard.type('60')
-    await page.keyboard.press('Enter')
+    await lunchTo60(page)
 
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
@@ -119,17 +139,7 @@ describe('checking a balance in the Ledger', () => {
   })
 
   test('a card owing 30.00 is checked as -30.00', async () => {
-    const home = aChequing(({ food }) => {
-      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
-      return [
-        visa,
-        aSpend(visa.id, food.id, '30.00', {
-          date: '2026-10-31',
-          description: 'Dinner',
-        }),
-      ]
-    })
-    const { page } = await launch(home)
+    const { page } = await launch(aChequingWithCard())
     await checkFrom(page, 'visa', '2026-10-31', '-30')
 
     await expect
@@ -138,14 +148,7 @@ describe('checking a balance in the Ledger', () => {
   })
 
   test('two checks on a day stand the band gap apart, the last against the net', async () => {
-    const home = aChequing(({ food }) => {
-      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
-      return [
-        visa,
-        aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' }),
-      ]
-    })
-    const { page } = await launch(home)
+    const { page } = await launch(aChequingWithCard())
     await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
     await checkFrom(page, 'visa', '2026-10-31', '-30')
     await expect.poll(() => page.locator(`${BAND} [data-check]`).count()).toBe(2)
@@ -223,14 +226,7 @@ describe('checking a balance in the Ledger', () => {
   })
 
   test('Cancel closes the form, writing nothing, and returns to the button', async () => {
-    const home = aChequing(({ food }) => {
-      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
-      return [
-        visa,
-        aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' }),
-      ]
-    })
-    const { page } = await launch(home)
+    const { page } = await launch(aChequingWithCard())
     const before = await bands(page)
     await page.getByRole('button', { name: copy.actions.labels.checkBalance, exact: true }).click()
     const form = page.locator(FORM)
@@ -243,14 +239,7 @@ describe('checking a balance in the Ledger', () => {
   })
 
   test('reopening starts afresh on the first account with no typing and no refusal', async () => {
-    const home = aChequing(({ food }) => {
-      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
-      return [
-        visa,
-        aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' }),
-      ]
-    })
-    const { page } = await launch(home)
+    const { page } = await launch(aChequingWithCard())
     const openButton = page.getByRole('button', {
       name: copy.actions.labels.checkBalance,
       exact: true,
@@ -338,27 +327,14 @@ describe('checking a balance in the Ledger', () => {
   })
 
   test('a narrow window cuts the checks and keeps the net whole', async () => {
-    const home = aChequing(({ food }) => {
-      const visa = anAccount({ path: 'liabilities:visa', kind: 'card' })
-      return [
-        visa,
-        aSpend(visa.id, food.id, '30.00', { date: '2026-10-31', description: 'Dinner' }),
-      ]
-    })
-    const { page } = await launch(home)
+    const { page } = await launch(aChequingWithCard())
     await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
     await checkFrom(page, 'visa', '2026-10-31', '-30')
     await expect.poll(() => page.locator(`${BAND} [data-check]`).count()).toBe(2)
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('chequing 1,234.56 CAD matches')
-    await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
-    await openSelected(page)
-    await openChip(page, 'amount')
-    await page.keyboard.press('ControlOrMeta+A')
-    await page.keyboard.press('Backspace')
-    await page.keyboard.type('60')
-    await page.keyboard.press('Enter')
+    await lunchTo60(page)
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('chequing 1,234.56 CAD ledger says 1,204.56 CAD 30.00 CAD off')
@@ -376,22 +352,28 @@ describe('checking a balance in the Ledger', () => {
       .locator(`${BAND} [data-check]`)
       .first()
       .evaluate((el) => {
-        const box = el.parentElement as HTMLElement
+        const box = el.parentElement
+        if (box === null) throw new Error('the check has no box to measure')
         const rect = box.getBoundingClientRect()
         return {
           right: rect.right,
-          scrollWidth: box.scrollWidth,
-          clientWidth: box.clientWidth,
-          spans: [...box.children].map((child) => ({
-            scrollWidth: child.scrollWidth,
-            clientWidth: child.clientWidth,
-          })),
+          spans: [...box.children].map((child) => {
+            const style = getComputedStyle(child)
+            return {
+              scrollWidth: child.scrollWidth,
+              clientWidth: child.clientWidth,
+              overflowX: style.overflowX,
+              textOverflow: style.textOverflow,
+            }
+          }),
         }
       })
     expect(checks.right).toBeLessThanOrEqual(net.x - gap + 1)
-    const cut =
-      checks.scrollWidth > checks.clientWidth ||
-      checks.spans.some((span) => span.scrollWidth > span.clientWidth)
-    expect(cut).toBe(true)
+    const clipped = checks.spans.filter((span) => span.scrollWidth > span.clientWidth)
+    expect(clipped.length).toBeGreaterThan(0)
+    for (const span of clipped) {
+      expect(span.overflowX).toBe('hidden')
+      expect(span.textOverflow).toBe('ellipsis')
+    }
   })
 })
