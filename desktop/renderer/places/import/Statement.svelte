@@ -28,7 +28,7 @@
     ledger: LedgerStore
     /** A write refused: its words, for the place's notice. */
     onrefused: (words: string) => void
-    /** What the place shows under the drop target until a file is read: none yet, or one refused. */
+    /** What the place shows under the drop target until a file is read: none, or one refused. */
     idle: Snippet
   }
   let { ledger, onrefused, idle }: Props = $props()
