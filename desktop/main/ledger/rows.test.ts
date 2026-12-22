@@ -1,11 +1,14 @@
 import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, test } from 'vitest'
+import { aBankFormat } from './bank-formats.fixtures'
 import { aRate, aSetting } from './fixtures'
 import { anImport } from './imports.fixtures'
 import {
   accountOf,
   accountRows,
+  bankFormatOf,
+  bankFormatRows,
   importOf,
   importRows,
   rateOf,
@@ -289,5 +292,56 @@ describe('importRows and importOf', () => {
   test('an import row that says it was imported is refused, naming the row', () => {
     const { import: row } = importRows({ doc: anImport(), version: VERSION })
     expect(() => importOf({ ...row, originSource: 'import' })).toThrow(`${row.id} is imported`)
+  })
+})
+
+describe('bankFormatRows and bankFormatOf', () => {
+  test('a bank format fills its row and comes back as it went in', () => {
+    const v = {
+      doc: aBankFormat(ACCOUNT_ID, {
+        currency: 'Currency',
+        header: ['Date', 'Amount', 'Description', 'Currency'],
+      }),
+      version: VERSION,
+    }
+    expect(bankFormatRows(v).bankFormat).toMatchObject({
+      header: '["Date","Amount","Description","Currency"]',
+      date: '{"kind":"iso","column":"Date"}',
+      amount: '{"kind":"signed","column":"Amount"}',
+      currency: 'Currency',
+    })
+    expect(bankFormatOf(bankFormatRows(v).bankFormat)).toStrictEqual(v)
+  })
+
+  test('keeps the header in its order, blank name and all', () => {
+    const doc = aBankFormat(ACCOUNT_ID, { header: ['Description', 'Date', '', 'Amount'] })
+    const v = { doc, version: VERSION }
+    expect(bankFormatOf(bankFormatRows(v).bankFormat)).toStrictEqual(v)
+  })
+
+  test('a row whose amount layout does not read is refused, naming its id and column', () => {
+    const { bankFormat: row } = bankFormatRows({
+      doc: aBankFormat(ACCOUNT_ID),
+      version: VERSION,
+    })
+    const bad = { ...row, amount: '{"kind":"debitCredit","column":"Amount"}' }
+    let error: Error | null = null
+    try {
+      bankFormatOf(bad)
+    } catch (e) {
+      error = e as Error
+    }
+    expect(error).toBeInstanceOf(Error)
+    expect(error?.message).toContain(row.id)
+    expect(error?.message).toContain('amount')
+    expect(error?.message).not.toContain('debitCredit')
+  })
+
+  test('a bank format row that says it was imported is refused, naming the row', () => {
+    const { bankFormat: row } = bankFormatRows({
+      doc: aBankFormat(ACCOUNT_ID),
+      version: VERSION,
+    })
+    expect(() => bankFormatOf({ ...row, originSource: 'import' })).toThrow(`${row.id} is imported`)
   })
 })

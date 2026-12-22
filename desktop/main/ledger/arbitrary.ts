@@ -6,6 +6,7 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import {
   type AccountDoc,
   type AccountOrigin,
+  type BankFormatDoc,
   IMPORT_STATES,
   type ImportDoc,
   type PostingDoc,
@@ -224,5 +225,43 @@ const importDoc: fc.Arbitrary<ImportDoc> = fc
 
 export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
   doc: importDoc,
+  version,
+})
+
+const headerNames = fc.uniqueArray(
+  text.filter((s) => s.length > 0),
+  {
+    minLength: 3,
+    maxLength: 8,
+  },
+)
+
+const bankFormatHeader = fc
+  .tuple(headerNames, fc.boolean())
+  .map(([names, blank]) => (blank ? [...names.slice(0, -1), ''] : names))
+
+const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((header) => {
+  const named = header.filter((name) => name !== '')
+  const column = fc.constantFrom(...named)
+  return (
+    fc
+      .record({
+        id: fc.uuid({ version: 4 }),
+        accountId: fc.uuid({ version: 4 }),
+        header: fc.constant(header),
+        date: column.map((c) => ({ kind: 'iso' as const, column: c })),
+        amount: column.map((c) => ({ kind: 'signed' as const, column: c })),
+        description: column,
+        currency: fc.option(column, { nil: null }),
+        deletedAt: fc.option(deletedAt, { nil: null }),
+        origin: accountOrigin,
+      })
+      // Keys in the schema's order, so a document compares equal as JSON text too.
+      .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d }))
+  )
+})
+
+export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({
+  doc: bankFormatDoc,
   version,
 })

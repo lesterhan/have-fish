@@ -16,6 +16,7 @@ const READ = ['main', 'preload', 'renderer', 'shared']
 const SKIPPED: Record<string, string> = {
   'main/db/migrations.ts': 'generated: the SQL of each migration',
   'main/ledger/fixtures.ts': 'test data, imported only by tests',
+  'main/ledger/bank-formats.fixtures.ts': 'test data, imported only by tests',
   'main/ledger/arbitrary.ts': 'test data, imported only by tests',
   'main/features/reports/reports.fixtures.ts': 'test data, imported only by tests',
 }

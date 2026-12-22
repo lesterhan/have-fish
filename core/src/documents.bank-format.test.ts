@@ -77,9 +77,9 @@ describe('readDocument of a bank format', () => {
   })
 
   it('refuses a mapped column with no name', () => {
-    expect(
-      readDocument({ ...BANK_FORMAT, amount: { kind: 'signed', column: '' } }),
-    ).toStrictEqual(MALFORMED('amount.column', 'too_small'))
+    expect(readDocument({ ...BANK_FORMAT, amount: { kind: 'signed', column: '' } })).toStrictEqual(
+      MALFORMED('amount.column', 'too_small'),
+    )
   })
 
   it('refuses a header name that is not well-formed text', () => {

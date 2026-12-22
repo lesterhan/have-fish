@@ -5,6 +5,7 @@ import { type Changed, type CommandName, type InputOf, inputs } from '../../shar
 import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
+import { aBankFormat } from '../ledger/bank-formats.fixtures'
 import { anAccount, aRate, aSpend, NOW, ok, tempLedger, withHome } from '../ledger/fixtures'
 import { anImport } from '../ledger/imports.fixtures'
 import { type Log, runCommand } from './run'
@@ -67,6 +68,11 @@ const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boole
   setting: (ctx) => runCommand(ctx, 'home.choose', { currency: 'EUR' }, log).ok,
   import: (ctx, cardId) => {
     const saved = ctx.apply([anImport({ accountId: cardId })], NOW).ok
+    ctx.flush()
+    return saved
+  },
+  bankFormat: (ctx, cardId) => {
+    const saved = ctx.apply([aBankFormat(cardId)], NOW).ok
     ctx.flush()
     return saved
   },

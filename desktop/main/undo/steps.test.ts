@@ -5,6 +5,7 @@ import { type Context, contextFor, type Time } from '../context'
 import { editSpend, removeSpend, writeSpend } from '../features/spends/spends'
 import { listTransactions } from '../features/spends/transactions'
 import { applyReceived } from '../ledger/apply'
+import { aBankFormat } from '../ledger/bank-formats.fixtures'
 import { STORED_TYPES } from '../ledger/document-types'
 import { anAccount, aRate, aSetting, aSpend, ok, tempLedger, withHome } from '../ledger/fixtures'
 import { anImport, importedFrom } from '../ledger/imports.fixtures'
@@ -87,6 +88,18 @@ describe('undo and redo', () => {
     expect(changes.map((c) => c.type)).toEqual(['setting'])
     expect(ok(undoLast(ctx))).toEqual({ spends: [], accounts: [] })
     expect(getDocument(ledger.db, 'setting', setting.id)?.doc.deletedAt).not.toBeNull()
+  })
+
+  test('an undo step over a bank format moves no list', () => {
+    const { ledger, ctx } = setup()
+    const card = anAccount({ path: 'liabilities:card', kind: 'card' })
+    const format = aBankFormat(card.id)
+    const { changes } = applyKeeping(ctx, [card, format], ctx.now(), [format])
+
+    expect(changes.map((c) => c.type)).toEqual(['bankFormat'])
+    record(ctx, { action: 'write', description: 'Bank format' }, changes)
+    expect(ok(undoLast(ctx))).toEqual({ spends: [], accounts: [] })
+    expect(getDocument(ledger.db, 'bankFormat', format.id)?.doc.deletedAt).toBe(ctx.now())
   })
 
   test('an undo step over an import and its rows takes back all of them', () => {
