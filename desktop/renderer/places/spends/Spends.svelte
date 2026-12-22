@@ -10,11 +10,9 @@
   import { wordsFor } from '../../ledger/refusals'
   import Batch from '../../ledger/Batch.svelte'
   import Composer from '../../ledger/Composer.svelte'
-  import Button from '../../parts/Button.svelte'
-  import Header from '../../parts/Header.svelte'
-  import Notice from '../../parts/Notice.svelte'
   import SpendCard from '../../ledger/SpendCard.svelte'
   import SpendList from '../../ledger/SpendList.svelte'
+  import LedgerHeader from './LedgerHeader.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
 
   type Props = {
@@ -53,9 +51,6 @@
   const unloaded = $derived($ledger.failure && wordsFor($ledger.failure))
   /** An undo or redo refused here, until I put it away. */
   let refusal = $state<string | null>(null)
-  /** The load failure I put away; a different one shows again. */
-  let dismissed = $state<string | null>(null)
-  const notice = $derived(refusal ?? (unloaded !== dismissed ? unloaded : null))
   let selectedId = $state<string | null>(null)
   /** What this opening of the line has written, under it, newest first. */
   let batch = $state(EMPTY)
@@ -151,11 +146,6 @@
   /** An undo or redo refused while this place is showing. */
   export function refused(words: string) {
     refusal = words
-  }
-
-  function dismiss() {
-    if (refusal !== null) refusal = null
-    else dismissed = unloaded
   }
 
   /** Ctrl+N or + New: today's page comes in first, then the line opens above it. */
@@ -273,18 +263,13 @@
 <svelte:window onkeydown={escapeAnywhere} />
 
 <main class="spends" {hidden} bind:this={area}>
-  <div class="top">
-    <Header title={copy.app.places.ledger}>
-      <Button
-        action="newSpend"
-        variant={composing ? 'plain' : 'primary'}
-        onclick={() => void newSpend()}
-      >
-        {copy.spends.composer.new}
-      </Button>
-    </Header>
-    {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
-  </div>
+  <LedgerHeader
+    {refusal}
+    {unloaded}
+    {composing}
+    onnew={() => void newSpend()}
+    onclear={() => (refusal = null)}
+  />
 
   <SpendList
     bind:this={list}
@@ -360,13 +345,6 @@
     padding-block-start: var(--space-4);
   }
 
-  .top {
-    grid-area: top;
-    display: grid;
-    gap: var(--space-3);
-    padding-inline: var(--space-4);
-  }
-
   /* The line, and its batch under it. */
   .write {
     display: grid;
@@ -389,10 +367,6 @@
   @media (max-width: 44rem) {
     main {
       padding-block-start: var(--space-3);
-    }
-
-    .top {
-      padding-inline: var(--space-3);
     }
   }
 </style>
