@@ -49,6 +49,11 @@ describe('the words for an import', () => {
     expect(copy.imports.confirm('wise:czk')).toBe('Import into wise:czk')
   })
 
+  test('says left to sort with the count', () => {
+    expect(copy.imports.list.left(2)).toBe('2 left to sort')
+    expect(copy.imports.list.left(1)).toBe('1 left to sort')
+  })
+
   test('gives the bug-only refusals the try-again words', () => {
     expect(copy.errors.codes.STATEMENT_UNREADABLE).toBe('Something went wrong. Try again.')
     expect(copy.errors.codes.ACCOUNT_NOT_LOCKED).toBe('Something went wrong. Try again.')

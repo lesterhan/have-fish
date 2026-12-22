@@ -1,5 +1,6 @@
 // What importing a bank statement asks of main, and what it answers.
 
+import type { ImportDoc } from '@have-fish/core/documents'
 import type { Mapping } from '@have-fish/core/statement'
 import { z } from 'zod'
 import { typed } from './wire'
@@ -25,6 +26,7 @@ export const importInputs = {
     accountId: z.uuid(),
     mapping,
   }),
+  'import.list': z.strictObject({}),
 }
 
 /** What one write did: the import it made, and the rows written, skipped or in another currency. */
@@ -35,8 +37,20 @@ export type ImportWritten = {
   other: number
 }
 
+/** One import: its file, account, days and state, and how many of its rows are left to sort. */
+export type ListedImport = {
+  id: string
+  file: string
+  account: string | null
+  from: string
+  to: string
+  state: ImportDoc['state']
+  left: number
+}
+
 export interface ImportValues {
   'import.write': ImportWritten
+  'import.list': ListedImport[]
 }
 
 /** What an undo step of an import is called. */
