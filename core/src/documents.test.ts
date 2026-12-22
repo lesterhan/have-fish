@@ -20,6 +20,7 @@ import { failure } from './outcome'
 import { MAX_WALL_MS } from './version'
 
 const B = '697100f4-7ad0-4d4c-bc61-b61abbf3dd6f'
+const RULE = '5f0c3a9e-2b7d-4e1a-9c6f-8d4b2a7e1f03'
 
 const SPEND = {
   type: 'transaction',
@@ -30,6 +31,7 @@ const SPEND = {
     { accountId: A, amount: '59.99', currency: 'CAD' },
     { accountId: B, amount: '-59.99', currency: 'CAD' },
   ],
+  ruleId: null,
   deletedAt: null,
   origin: MANUAL,
 } as const
@@ -205,6 +207,8 @@ describe('readShape', () => {
       'postings.0.year',
       'unrecognized_keys',
     ],
+    ['a transaction with no rule mark', { ...SPEND, ruleId: undefined }, 'ruleId', 'invalid_type'],
+    ['a rule mark that is not a uuid', { ...SPEND, ruleId: 'rule-1' }, 'ruleId', 'invalid_format'],
     ['invalid account kind', { ...ACCOUNT, kind: 'piggybank' }, 'kind', 'invalid_value'],
     [
       'an account with no currency field',
@@ -295,6 +299,13 @@ describe('text that isn’t well-formed', () => {
 describe('readDocument', () => {
   it('reads a valid spend', () => {
     expect(readDocument(SPEND)).toStrictEqual({ ok: true, value: SPEND })
+  })
+
+  it('reads a transaction marked by a rule', () => {
+    expect(readDocument({ ...SPEND, ruleId: RULE })).toStrictEqual({
+      ok: true,
+      value: { ...SPEND, ruleId: RULE },
+    })
   })
 
   it('passes through a shape failure', () => {
@@ -532,6 +543,26 @@ describe('canonical form', () => {
       expect(readDocument(canonicalDoc)).toStrictEqual({ ok: true, value: canonicalDoc })
     },
   )
+
+  it('keeps the rule mark while it writes the amounts canonically', () => {
+    const loose = {
+      ...SPEND,
+      ruleId: RULE,
+      postings: [
+        { accountId: A, amount: '5.0', currency: 'CAD' },
+        { accountId: B, amount: '-5.0', currency: 'CAD' },
+      ],
+    }
+    const canonical = {
+      ...SPEND,
+      ruleId: RULE,
+      postings: [
+        { accountId: A, amount: '5.00', currency: 'CAD' },
+        { accountId: B, amount: '-5.00', currency: 'CAD' },
+      ],
+    }
+    expect(readDocument(loose)).toStrictEqual({ ok: true, value: canonical })
+  })
 })
 
 describe('readDocument of a rate', () => {
@@ -825,6 +856,7 @@ describe('JSON round trip', () => {
     ['transaction doc', SPEND],
     ['account doc', ACCOUNT],
     ['imported transaction', { ...SPEND, origin: IMPORTED }],
+    ['marked transaction', { ...SPEND, ruleId: RULE }],
     ['import doc', { ...TD_IMPORT, formatId: B, state: 'finished' }],
     ['tombstoned transaction', { ...SPEND, deletedAt: 1760000000000, postings: [] }],
   ])('%s is read back without change', (_title, doc) => {
@@ -887,6 +919,16 @@ describe('DOCUMENT_TYPES', () => {
     const spend: TransactionDoc = { ...SPEND, postings: [...SPEND.postings] }
     expect(DOCUMENT_TYPES.transaction.tombstone(spend, 1700)).toStrictEqual({
       ...SPEND,
+      postings: [],
+      deletedAt: 1700,
+    })
+  })
+
+  it("a transaction's tombstone keeps its rule mark", () => {
+    const spend: TransactionDoc = { ...SPEND, ruleId: RULE, postings: [...SPEND.postings] }
+    expect(DOCUMENT_TYPES.transaction.tombstone(spend, 1700)).toStrictEqual({
+      ...SPEND,
+      ruleId: RULE,
       postings: [],
       deletedAt: 1700,
     })
