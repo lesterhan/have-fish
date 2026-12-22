@@ -82,7 +82,7 @@ const bands = (page: Page) => page.locator(BAND).allInnerTexts()
 const folded = (text: string) => text.replace(/\s+/g, ' ')
 
 /** Whether `target`'s box lies inside the Ledger list's scroller, within 1 px. */
-async function inScroller(page: Page, target: Locator): Promise<boolean> {
+async function inScroller(target: Locator): Promise<boolean> {
   return target.evaluate((el, ledger) => {
     const scroller = document.querySelector(ledger)?.parentElement
     if (scroller === undefined || scroller === null) return false
@@ -463,7 +463,7 @@ describe('checking a balance in the Ledger', () => {
       .poll(async () => {
         if ((await band.count()) !== 1 || (await selected.count()) !== 1) return false
         const text = await selected.innerText()
-        return (await inScroller(page, band)) && text.includes(day) && text.includes(prev)
+        return (await inScroller(band)) && text.includes(day) && text.includes(prev)
       })
       .toBe(true)
   })
@@ -477,7 +477,7 @@ describe('checking a balance in the Ledger', () => {
       .poll(async () => {
         if ((await row.count()) !== 1) return false
         const text = folded(await row.innerText())
-        return text.startsWith(day) && (await inScroller(page, row))
+        return text.startsWith(day) && (await inScroller(row))
       })
       .toBe(true)
   })
