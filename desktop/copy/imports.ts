@@ -54,19 +54,14 @@ export const imports = {
     counts: Pick<ImportWritten, 'written' | 'skipped' | 'other'>,
   ): string => {
     const { written, skipped, other } = counts
-    const rows = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+    const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
+    const was = (n: number) => (n === 1 ? 'was' : 'were')
     const head =
       written === 0
         ? `${file}: nothing new written into ${account}`
-        : `${file}: ${rows(written, 'row', 'rows')} written into ${account}, ${written} left to sort`
-    const was =
-      skipped > 0
-        ? `. ${rows(skipped, 'row', 'rows')} ${skipped === 1 ? 'was' : 'were'} there already`
-        : ''
-    const left =
-      other > 0
-        ? `. ${rows(other, 'row', 'rows')} in another currency ${other === 1 ? 'was' : 'were'} left out`
-        : ''
-    return `${head}${was}${left}`
+        : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
+    const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
+    const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
+    return `${head}${wasThere}${leftOut}`
   },
 }

@@ -12,10 +12,11 @@ import {
   problemWords,
   refusalWords,
   sides,
+  stillOpen,
 } from './importing'
 
 const COMMA_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 
 const account = (id: string, currency: string | null): ListedAccount => ({
   id,
@@ -64,7 +65,7 @@ describe('openFile', () => {
 
 describe('refusalWords', () => {
   test('names each refused file with its copy, and has none for a table', () => {
-    const refused = (file: string, bytes: Uint8Array): string | null =>
+    const refused = (file: string, bytes: Uint8Array<ArrayBuffer>): string | null =>
       refusalWords(openFile(file, bytes))
     expect(refused('statement.pdf', bytesOf(COMMA_TEXT))).toBe(
       copy.imports.drop.notCsv('statement.pdf'),
@@ -131,6 +132,18 @@ describe('assign', () => {
       date: 'Date',
       currency: null,
     })
+  })
+})
+
+describe('stillOpen', () => {
+  test('is true only for an opened table with the very bytes', () => {
+    const bytes = bytesOf(COMMA_TEXT)
+    const opened = openFile('july.csv', bytes)
+
+    expect(stillOpen(opened, bytes)).toBe(true)
+    expect(stillOpen(opened, new Uint8Array(bytes))).toBe(false)
+    expect(stillOpen(null, bytes)).toBe(false)
+    expect(stillOpen(openFile('statement.pdf', bytes), bytes)).toBe(false)
   })
 })
 

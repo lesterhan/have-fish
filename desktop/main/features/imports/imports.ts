@@ -28,8 +28,9 @@ function sha256(parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex')
 }
 
-/** One id per statement row, in order, from its content and its account. */
-export function rowIds(accountId: string, rows: readonly StatementRow[]): string[] {
+type IdentifiedRow = { row: StatementRow; id: string }
+
+function withRowIds(accountId: string, rows: readonly StatementRow[]): IdentifiedRow[] {
   const seen = new Map<string, number>()
   return rows.map((row) => {
     const identity = JSON.stringify([
@@ -43,8 +44,41 @@ export function rowIds(accountId: string, rows: readonly StatementRow[]): string
     seen.set(identity, occurrence + 1)
     const key = sha256([VERSION, identity, String(occurrence)])
     const fingerprint = sha256([VERSION, accountId, key])
-    return uuidV5(ID_NAMESPACE, fingerprint)
+    return { row, id: uuidV5(ID_NAMESPACE, fingerprint) }
   })
+}
+
+/** One id per statement row, in order, from its content and its account. */
+export function rowIds(accountId: string, rows: readonly StatementRow[]): string[] {
+  return withRowIds(accountId, rows).map(({ id }) => id)
+}
+
+function readStatementRows(
+  input: Pick<InputOf<'import.write'>, 'file' | 'bytes' | 'mapping'>,
+  locked: string,
+): Outcome<StatementRow[]> {
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes)
+  } catch {
+    return failure('STATEMENT_UNREADABLE', { file: input.file })
+  }
+  const parsed = readCsv(text)
+  if (!parsed.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
+  const mapping: Mapping = input.mapping
+  const columns = [
+    mapping.date,
+    mapping.amount.column,
+    mapping.description,
+    ...(mapping.currency === null ? [] : [mapping.currency]),
+  ]
+  if (!columns.every((column) => parsed.table.header.includes(column))) {
+    return failure('STATEMENT_UNREADABLE', { file: input.file })
+  }
+  const read = readStatement(parsed.table, mapping, locked)
+  return read.ok
+    ? { ok: true, value: read.rows }
+    : failure('STATEMENT_UNREADABLE', { file: input.file })
 }
 
 /**
@@ -65,31 +99,14 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     return failure('ACCOUNT_NOT_LOCKED', { accountId: input.accountId })
   }
   const locked = account.currency
+  const read = readStatementRows(input, locked)
+  if (!read.ok) return read
 
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes)
-  } catch {
-    return failure('STATEMENT_UNREADABLE', { file: input.file })
-  }
-  const parsed = readCsv(text)
-  if (!parsed.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
-  const mapping: Mapping = input.mapping
-  const columns = [
-    mapping.date,
-    mapping.amount.column,
-    mapping.description,
-    ...(mapping.currency === null ? [] : [mapping.currency]),
-  ]
-  if (!columns.every((column) => parsed.table.header.includes(column))) {
-    return failure('STATEMENT_UNREADABLE', { file: input.file })
-  }
-  const read = readStatement(parsed.table, mapping, locked)
-  if (!read.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
-
-  const rows = read.rows
-  const ids = rowIds(input.accountId, rows)
-  const known = heldIds(db, ids)
+  const rowsWithIds = withRowIds(input.accountId, read.value)
+  const known = heldIds(
+    db,
+    rowsWithIds.map(({ id }) => id),
+  )
   const now = ctx.now()
   const made = { createdAt: now, deviceId: ctx.ledger.meta.deviceId }
   const importId = randomUUID()
@@ -100,18 +117,23 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   let other = 0
   let from = ''
   let to = ''
-  let unsortedId: string | undefined
-  let incomeId: string | undefined
+  const ownIds = new Map<string, string>()
+  const own = (at: typeof UNSORTED | typeof UNSORTED_INCOME): string => {
+    const existing = ownIds.get(at.path)
+    if (existing !== undefined) return existing
+    const madeAccount = accountFor(db, at, made)
+    ownIds.set(at.path, madeAccount.id)
+    accounts.push(...madeAccount.made)
+    return madeAccount.id
+  }
 
-  for (const [index, row] of rows.entries()) {
+  for (const { row, id } of rowsWithIds) {
     if (row.currency !== locked) {
       other += 1
       continue
     }
     if (from === '' || row.date < from) from = row.date
     if (to === '' || row.date > to) to = row.date
-    const id = ids[index]
-    if (id === undefined) throw new RangeError('rowId')
     if (known.has(id)) {
       skipped += 1
       continue
@@ -119,23 +141,15 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     const amount = cents(row.amount)
     let legs: ReturnType<typeof legsOf>
     if (amount < 0) {
-      if (unsortedId === undefined) {
-        const madeAccount = accountFor(db, UNSORTED, made)
-        unsortedId = madeAccount.id
-        accounts.push(...madeAccount.made)
-      }
+      const unsorted = own(UNSORTED)
       legs = legsOf({
         from: { accountId: input.accountId, cents: amount, currency: locked },
-        to: { accountId: unsortedId, cents: -amount, currency: locked },
+        to: { accountId: unsorted, cents: -amount, currency: locked },
       })
     } else {
-      if (incomeId === undefined) {
-        const madeAccount = accountFor(db, UNSORTED_INCOME, made)
-        incomeId = madeAccount.id
-        accounts.push(...madeAccount.made)
-      }
+      const income = own(UNSORTED_INCOME)
       legs = legsOf({
-        from: { accountId: incomeId, cents: -amount, currency: locked },
+        from: { accountId: income, cents: -amount, currency: locked },
         to: { accountId: input.accountId, cents: amount, currency: locked },
       })
     }

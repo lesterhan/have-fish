@@ -10,13 +10,13 @@ import type { ListedAccount } from '../../../shared/commands'
 export type Role = 'date' | 'amount' | 'description' | 'currency'
 
 export type Opened =
-  | { file: string; table: CsvTable; bytes: Uint8Array }
+  | { file: string; table: CsvTable; bytes: Uint8Array<ArrayBuffer> }
   | {
       file: string
       refusal: CsvRefusal | { why: 'notCsv' } | { why: 'encoding' }
     }
 
-export function openFile(file: string, bytes: Uint8Array): Opened {
+export function openFile(file: string, bytes: Uint8Array<ArrayBuffer>): Opened {
   if (!/\.csv$/i.test(file)) return { file, refusal: { why: 'notCsv' } }
   let text: string
   try {
@@ -26,6 +26,11 @@ export function openFile(file: string, bytes: Uint8Array): Opened {
   }
   const read = readCsv(text)
   return read.ok ? { file, table: read.table, bytes } : { file, refusal: read.refusal }
+}
+
+/** Whether `opened` is still the table whose bytes are those sent. */
+export function stillOpen(opened: Opened | null, bytes: Uint8Array<ArrayBuffer>): boolean {
+  return opened !== null && 'table' in opened && opened.bytes === bytes
 }
 
 export function importable(accounts: readonly ListedAccount[]): ListedAccount[] {

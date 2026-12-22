@@ -107,6 +107,20 @@ async function previewYear(page: Page): Promise<void> {
 const confirm = (page: Page) =>
   page.getByRole('button', { name: copy.imports.confirm('wise:czk'), exact: true })
 
+/** Preview July into wise:czk, confirm it, and wait for the written words. */
+async function confirmJuly(page: Page): Promise<void> {
+  await previewJuly(page)
+  await confirm(page).click()
+  const words = copy.imports.written('july.csv', 'wise:czk', {
+    written: 2,
+    skipped: 0,
+    other: 0,
+  })
+  await expect
+    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+    .toBe(1)
+}
+
 describe('Import, a bank statement before it is imported', () => {
   test('Ctrl+I opens Import on the drop target with its Enter keycap', async () => {
     const { page, press } = await launch(aHome())
@@ -391,15 +405,7 @@ describe("Import, writing a statement's rows", () => {
   test('shows the written rows in the Ledger, newest first', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
-    await previewJuly(page)
-    await confirm(page).click()
-    await expect
-      .poll(() =>
-        region(page)
-          .getByRole('button', { name: /left to sort/ })
-          .count(),
-      )
-      .toBe(1)
+    await confirmJuly(page)
 
     await goTo(page, 'Ledger')
 
@@ -414,15 +420,7 @@ describe("Import, writing a statement's rows", () => {
   test('says nothing new when July is imported again', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
-    await previewJuly(page)
-    await confirm(page).click()
-    await expect
-      .poll(() =>
-        region(page)
-          .getByRole('button', { name: /left to sort/ })
-          .count(),
-      )
-      .toBe(1)
+    await confirmJuly(page)
     await previewJuly(page)
     const words = copy.imports.written('july.csv', 'wise:czk', {
       written: 0,
@@ -463,15 +461,7 @@ describe("Import, writing a statement's rows", () => {
   test('undoes the import in one step from the drop target', async () => {
     const { page, press } = await launch(aHome())
     await onImport(page)
-    await previewJuly(page)
-    await confirm(page).click()
-    await expect
-      .poll(() =>
-        region(page)
-          .getByRole('button', { name: /left to sort/ })
-          .count(),
-      )
-      .toBe(1)
+    await confirmJuly(page)
 
     press('ctrl+z')
 
@@ -543,5 +533,21 @@ describe("Import, writing a statement's rows", () => {
     await expect
       .poll(() => region(page).getByRole('button', { name: again, exact: true }).count())
       .toBe(0)
+  })
+
+  test('keeps a file dropped while the write is sent open', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await previewYear(page)
+    await confirm(page).focus()
+
+    await page.keyboard.press('Enter')
+    await dropFile(page, 'july.csv', JULY)
+    await keptHome(page)
+
+    await expect
+      .poll(() => page.getByRole('combobox', { name: copy.imports.columns.date }).count())
+      .toBe(1)
+    await expect.poll(() => selectedLabel(page, copy.imports.account.label)).toBe('wise:czk')
   })
 })

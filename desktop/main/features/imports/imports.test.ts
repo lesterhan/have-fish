@@ -365,13 +365,15 @@ describe('writeImport skips rows the ledger holds', () => {
 
   test('matches a description with different spacing and case', () => {
     const { ledger, ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
-    const spaced = bytesOf('Date,Amount,Description\n2026-07-14,-12.50, COFFEE  ')
+    const first = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee shop')
+    const spaced = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,COFFEE   shop')
+    const initial = written(ctx, inputOf(czk.id, { file: 'shop.csv', bytes: first }))
 
     const second = written(ctx, inputOf(czk.id, { file: 'spaced.csv', bytes: spaced }))
 
+    expect(initial).toMatchObject({ written: 1, skipped: 0 })
     expect(second).toMatchObject({ id: null, written: 0, skipped: 1 })
-    expect(all(ledger).filter((doc) => doc.description === 'Coffee')).toHaveLength(1)
+    expect(all(ledger).filter((doc) => doc.description === 'Coffee shop')).toHaveLength(1)
   })
 
   test('matches an amount written with fewer decimal places', () => {
@@ -484,23 +486,21 @@ describe('writeImport undo and refusals', () => {
   })
 
   test('refuses an account the ledger lacks without writing', () => {
-    const { ctx, czk } = withCzk()
+    const { ctx } = withCzk()
     const absent = randomUUID()
 
     expect(refused(ctx, inputOf(absent), 'ACCOUNT_NOT_FOUND')).toMatchObject({
       error: 'ACCOUNT_NOT_FOUND',
       detail: { accountId: absent },
     })
-    expect(czk.id).not.toBe(absent)
   })
 
   test('refuses an account that is not addable', () => {
-    const { ledger, ctx, czk } = withCzk()
+    const { ledger, ctx } = withCzk()
     const food = anAccount({ path: 'expenses:food', kind: 'category' })
     ok(applyLocal(ledger, [food], NOW))
 
     refused(ctx, inputOf(food.id), 'ACCOUNT_NOT_FOUND')
-    expect(czk.id).not.toBe(food.id)
   })
 
   test('refuses a deleted account', () => {
@@ -585,9 +585,27 @@ describe('rowIds', () => {
         description: 'Coffee',
         currency: 'CZK',
       },
+      {
+        line: 3,
+        date: '2026-07-15',
+        amount: '-4.50',
+        description: 'Cafe\u0301  Au LAIT',
+        currency: 'CZK',
+      },
+      {
+        line: 4,
+        date: '2026-07-15',
+        amount: '-4.50',
+        description: 'caf\u00e9 au lait',
+        currency: 'CZK',
+      },
     ]
 
-    expect(rowIds(accountId, rows)).toEqual(['8508e7f3-99b8-58c1-be35-fc68a1eb2ba5'])
+    expect(rowIds(accountId, rows)).toEqual([
+      '8508e7f3-99b8-58c1-be35-fc68a1eb2ba5',
+      'f932d096-8f1c-51ce-930f-e72324abec80',
+      '75051375-0960-5cfb-892c-066a81cf05ad',
+    ])
   })
 })
 

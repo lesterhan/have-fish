@@ -18,6 +18,7 @@
     type Opened,
     refusalWords,
     type Role,
+    stillOpen,
   } from './importing'
   import Preview from './Preview.svelte'
 
@@ -58,16 +59,17 @@
     }
   })
 
-  function takeFile(name: string, bytes: Uint8Array) {
+  function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     opened = openFile(name, bytes)
     mapping = {}
     lastWrite = null
   }
 
-  function wrote(words: string) {
+  function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
+    lastWrite = words
+    if (!stillOpen(opened, bytes)) return
     opened = null
     mapping = {}
-    lastWrite = words
     drop?.focus()
   }
 

@@ -8,10 +8,10 @@
 
   type Props = {
     file: string
-    bytes: Uint8Array
+    bytes: Uint8Array<ArrayBuffer>
     account: ListedAccount
     mapping: Mapping
-    ondone: (words: string) => void
+    ondone: (words: string, bytes: Uint8Array<ArrayBuffer>) => void
     onrefused: (words: string) => void
   }
   let { file, bytes, account, mapping, ondone, onrefused }: Props = $props()
@@ -20,19 +20,25 @@
   async function write(): Promise<void> {
     if (sending) return
     sending = true
-    // IPC hands main an ArrayBuffer-backed view, though the prop is typed broadly.
+    const sentFile = file
+    const sentBytes = bytes
+    const accountId = account.id
+    const accountName = account.name
+    const sentMapping = mapping
+    const done = ondone
+    const refused = onrefused
     const answer = await window.haveFish.invoke('import.write', {
-      file,
-      bytes: bytes as Uint8Array<ArrayBuffer>,
-      accountId: account.id,
-      mapping,
+      file: sentFile,
+      bytes: sentBytes,
+      accountId,
+      mapping: sentMapping,
     })
     sending = false
     if (!answer.ok) {
-      onrefused(wordsFor(answer))
+      refused(wordsFor(answer))
       return
     }
-    ondone(copy.imports.written(file, account.name, answer.value))
+    done(copy.imports.written(sentFile, accountName, answer.value), sentBytes)
   }
 </script>
 
