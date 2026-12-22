@@ -5,6 +5,7 @@
 ### Added
 
 - See where my ledger file is, and back up a copy of it where I choose.
+- See what I spent in a month by category, against the month before, a month at a time.
 
 ## [2.0.0] - 2026-12-22
 
@@ -20,7 +21,6 @@
 - Undo a change with Ctrl+Z and redo it with Ctrl+Shift+Z.
 - Enter spends in a batch, one line after another.
 - See what I spent this week by category, against last week.
-- See what I spent in a month by category, against the month before, a month at a time.
 - See the amounts in Reports as paid or in my home currency, and which rates a figure used.
 - See and fix missing currency rates, type one, use the nearest day's, or fetch the published ones online.
 - See the currencies I hold, what each cost, and the day rates for a pair.
