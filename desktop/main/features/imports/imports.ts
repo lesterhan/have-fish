@@ -145,6 +145,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
       date: row.date,
       description: row.description,
       postings: postingsOf(legs),
+      ruleId: null,
       deletedAt: null,
       origin: {
         source: 'import',

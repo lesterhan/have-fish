@@ -112,6 +112,7 @@ describe('writeImport writes the rows', () => {
     const coffee = only(ledger, 'Coffee')
     const unsorted = accountAt(ledger, 'expenses:unsorted')
     expect(coffee.date).toBe('2026-07-14')
+    expect(coffee.ruleId).toBeNull()
     expect(coffee.postings).toEqual([
       { accountId: unsorted.id, amount: '12.50', currency: 'CZK' },
       { accountId: czk.id, amount: '-12.50', currency: 'CZK' },
@@ -125,6 +126,7 @@ describe('writeImport writes the rows', () => {
     const salary = only(ledger, 'Salary')
     const income = accountAt(ledger, 'income:unsorted')
     expect(salary.date).toBe('2026-07-15')
+    expect(salary.ruleId).toBeNull()
     expect(salary.postings).toEqual([
       { accountId: czk.id, amount: '1500.00', currency: 'CZK' },
       { accountId: income.id, amount: '-1500.00', currency: 'CZK' },
