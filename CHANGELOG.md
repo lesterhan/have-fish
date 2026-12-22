@@ -12,6 +12,7 @@
 - Import a card's statement as what I owe, and dates written like 28 Nov 2024.
 - Check an account's balance against my statement, and see on the day's band whether my ledger agrees.
 - See my imports, newest first, with how many rows each has left to sort.
+- Open an import and sort the rows it left, one at a time.
 
 ## [2.0.0] - 2026-12-22
 
