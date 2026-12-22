@@ -134,6 +134,15 @@ describe('writing a balance check', () => {
     expect(checksOn(ledger.db, ['2026-10-31'])).toMatchObject([{ held: '1224.56' }])
   })
 
+  test('sums from the start on a day with more after it than before', () => {
+    const { ledger, ctx, chequing, food, spendOn } = setup()
+    spendOn(chequing.id, food.id, '10.00', '2026-10-01')
+    spendOn(chequing.id, food.id, '5.00', '2026-10-15')
+    spendOn(chequing.id, food.id, '5.00', '2026-10-20')
+    ok(writeCheck(ctx, { accountId: chequing.id, date: '2026-10-01', amount: '1,254.56' }))
+    expect(checksOn(ledger.db, ['2026-10-01'])).toMatchObject([{ held: '1254.56', off: null }])
+  })
+
   test('a removed spend stops counting', () => {
     const { ledger, ctx, chequing, food, spendOn } = setup()
     ok(writeCheck(ctx, { accountId: chequing.id, date: '2026-10-31', amount: '1,234.56' }))

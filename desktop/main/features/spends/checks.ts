@@ -28,11 +28,24 @@ type Row = {
 
 // Built apart, so a file before migration 0013 never prepares this statement.
 const statements = perConnection((_orm, db) => ({
+  // Each check sums whichever side of its day holds fewer transactions: the account's whole
+  // balance, from postings_account_balance alone, less what came after the day; or what came on
+  // or before it. At the list's two ends that is a few days; at its middle, half the ledger.
   checks: db.prepare<[string], Row>(
     `SELECT c.id, c.date, a.path, c.amount, c.currency,
-      (SELECT coalesce(sum(p.amountCents), 0) FROM postings AS p CROSS JOIN transactions AS t
-        WHERE p.accountId = c.accountId AND p.currency = c.currency
-          AND t.id = p.transactionId AND t.date <= c.date) AS held
+      CASE WHEN 2 * (SELECT count(*) FROM transactions WHERE deletedAt IS NULL AND date > c.date)
+          <= (SELECT count(*) FROM transactions WHERE deletedAt IS NULL)
+        THEN (SELECT coalesce(sum(amountCents), 0) FROM postings
+            WHERE accountId = c.accountId AND currency = c.currency)
+          - (SELECT coalesce(sum(p.amountCents), 0)
+            FROM transactions AS t CROSS JOIN postings AS p
+            WHERE t.deletedAt IS NULL AND t.date > c.date AND p.accountId = c.accountId
+              AND p.transactionId = t.id AND p.currency = c.currency)
+        ELSE (SELECT coalesce(sum(p.amountCents), 0)
+            FROM transactions AS t CROSS JOIN postings AS p
+            WHERE t.deletedAt IS NULL AND t.date <= c.date AND p.accountId = c.accountId
+              AND p.transactionId = t.id AND p.currency = c.currency)
+      END AS held
       FROM balanceChecks AS c CROSS JOIN accounts AS a
       WHERE c.date IN (SELECT value FROM json_each(?)) AND c.deletedAt IS NULL
         AND a.id = c.accountId AND a.deletedAt IS NULL

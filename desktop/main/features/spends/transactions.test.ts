@@ -432,20 +432,24 @@ describe('at ten years', { timeout: 60_000 }, () => {
     )
     ok(applyLocal(ledger, checks, NOW))
 
-    // Warm the statements before timing the two calls.
+    // Warm the statements before timing the three pages.
     pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    pageOfTransactions(ledger.db, { from: 25_000, limit: 100 })
     pageOfTransactions(ledger.db, { from: 49_900, limit: 100 })
     const started = performance.now()
     const first = pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    const middle = pageOfTransactions(ledger.db, { from: 25_000, limit: 100 })
     const last = pageOfTransactions(ledger.db, { from: 49_900, limit: 100 })
     const took = performance.now() - started
     const onPage = (page: typeof first) => page.nets.flatMap((d) => d.checks)
     expect(onPage(first)).toHaveLength(4)
+    expect(onPage(middle)).toHaveLength(2)
     expect(onPage(last)).toHaveLength(4)
     expect(onPage(first).every((c) => c.date === newest || c.date === addDays(newest, -6))).toBe(
       true,
     )
-    // Measured at about 135 ms warm; the bound is loose so a slow runner doesn't fail it.
+    // Measured at about 37 ms warm, most of it the middle page; the bound is loose so a slow
+    // runner doesn't fail it.
     expect(took).toBeLessThan(250)
   })
 })
