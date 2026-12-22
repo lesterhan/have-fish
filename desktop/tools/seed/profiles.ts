@@ -5,9 +5,15 @@ import { Book, type BookOptions } from './book'
 import { edges } from './edge'
 import { finish } from './finish'
 import { live, openAccounts } from './life'
+import { type SeedFile, statements } from './statements'
 import { travel } from './traveller'
 
-export type Built = { book: Book; start: string } | null
+export type Built = {
+  book: Book
+  start: string
+  /** A profile's own files and guide beside the ledger. */
+  notes?: { files: SeedFile[]; guide: string }
+} | null
 
 export type Profile = {
   about: string
@@ -54,6 +60,20 @@ export const PROFILES: Record<string, Profile> = {
     build(options) {
       const book = new Book(options)
       return { book, start: travel(book, options.today) }
+    },
+  },
+  statements: {
+    about: 'Made-up bank statements to import into accounts ready for them: GUIDE.md, statements/.',
+    grows: false,
+    ledger: true,
+    fresh: true,
+    build(options) {
+      const made = statements(options)
+      return {
+        book: made.book,
+        start: made.start,
+        notes: { files: made.files, guide: made.guide },
+      }
     },
   },
   edge: {
