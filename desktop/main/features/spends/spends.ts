@@ -6,7 +6,7 @@ import { pathFor } from '@have-fish/core/account-path'
 import { calendarDateAt, isCalendarDate } from '@have-fish/core/calendar-date'
 import { fitsCurrency, isValidCurrency } from '@have-fish/core/currencies'
 import type { AccountDoc, PostingDoc, TransactionDoc } from '@have-fish/core/documents'
-import { format, parseTyped, splitCode, cents as toCents } from '@have-fish/core/money'
+import { format, cents as toCents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, INCOME, UNSORTED, WALLET } from '@have-fish/core/own-accounts'
 import { amountOf, legsOf, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
@@ -17,6 +17,7 @@ import type { Context } from '../../context'
 import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, type Change, record } from '../../undo/steps'
+import { arrivedOf, chargedOf, spendAmount, waits } from './amounts'
 
 /**
  * A spend from the account that paid to its category, a transfer to another account of mine, or
@@ -361,49 +362,4 @@ export function removeSpend(ctx: Context, input: InputOf<'spend.remove'>): Outco
   const { applied, changes } = applyKeeping(ctx, [tombstone], now, [tombstone])
   record(ctx, { action: 'remove', description: doc.description }, changes)
   return idOf(applied, id)
-}
-
-/** What the account paying was charged, as typed, in cents of the one currency it holds. */
-function chargedOf(typed: string | undefined, currency: string): Outcome<number> {
-  if (typed === undefined) return failure('CHARGED_INVALID', { charged: '' })
-  const cents = spendAmount(typed)
-  if (!cents.ok || !fitsCurrency(cents.value, currency)) {
-    return failure('CHARGED_INVALID', { charged: typed })
-  }
-  return cents
-}
-
-/** A charge left empty: the spend waits for the one the bank posts. */
-const waits = (typed: string | undefined) => typed === undefined || typed.trim() === ''
-
-/** What arrived, as typed: in its code, else its account's lock, and never the one sent. */
-function arrivedOf(
-  typed: string | undefined,
-  keptTo: string | null,
-  sent: string,
-): Outcome<{ cents: number; currency: string }> {
-  if (typed === undefined) return failure('ARRIVED_INVALID', { arrived: '' })
-  const { amount, currency: code } = splitCode(typed)
-  const currency = code ?? keptTo
-  if (
-    currency === null ||
-    !isValidCurrency(currency) ||
-    currency === sent ||
-    (keptTo !== null && currency !== keptTo)
-  ) {
-    return failure('ARRIVED_INVALID', { arrived: typed })
-  }
-  const cents = spendAmount(amount)
-  if (!cents.ok || !fitsCurrency(cents.value, currency)) {
-    return failure('ARRIVED_INVALID', { arrived: typed })
-  }
-  return { ok: true, value: { cents: cents.value, currency } }
-}
-
-/** A spend's amount as typed, in cents: a number, and more than zero. */
-function spendAmount(typed: string): Outcome<number> {
-  const cents = parseTyped(typed)
-  if (cents === null) return failure('AMOUNT_INVALID', { amount: typed })
-  if (cents <= 0) return failure('AMOUNT_NOT_POSITIVE', { amount: typed })
-  return { ok: true, value: cents }
 }
