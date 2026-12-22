@@ -46,6 +46,7 @@ describe('SHOW', () => {
       'CmdOrCtrl+1',
       'CmdOrCtrl+2',
       'CmdOrCtrl+3',
+      'CmdOrCtrl+I',
       'CmdOrCtrl+,',
     ])
   })
@@ -63,13 +64,15 @@ describe('showHandlers', () => {
     const handlers = showHandlers((p) => went.push(p))
     handlers.showAccounts()
     handlers.showReports()
+    handlers.showImport()
     handlers.showSettings()
     handlers.showLedger()
-    expect(went).toEqual(['accounts', 'reports', 'settings', 'ledger'])
+    expect(went).toEqual(['accounts', 'reports', 'import', 'settings', 'ledger'])
     expect(Object.keys(handlers)).toEqual([
       'showLedger',
       'showAccounts',
       'showReports',
+      'showImport',
       'showSettings',
     ])
   })
@@ -115,7 +118,7 @@ describe('placeHandlers', () => {
     for (const view of [v.ledger, v.reports]) expect(view.flipAmounts).not.toHaveBeenCalled()
   })
 
-  test.each(['ledger', 'accounts', 'settings'] as const)(
+  test.each(['ledger', 'accounts', 'import', 'settings'] as const)(
     'Fix guessed rates in %s says there is nothing to fix, and asks no place',
     (place) => {
       const v = listing()
@@ -140,7 +143,7 @@ describe('placeHandlers', () => {
     },
   )
 
-  test.each(['accounts', 'settings'] as const)(
+  test.each(['accounts', 'import', 'settings'] as const)(
     'Remove, Show postings and Refile in %s do nothing',
     (place) => {
       const v = listing()

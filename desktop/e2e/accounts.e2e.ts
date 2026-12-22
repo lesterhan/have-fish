@@ -72,6 +72,7 @@ describe('the places', () => {
       expect.stringMatching(/^Ledger\s+Ctrl\s+1$/),
       expect.stringMatching(/^Accounts\s+Ctrl\s+2$/),
       expect.stringMatching(/^Reports\s+Ctrl\s+3$/),
+      expect.stringMatching(/^Import\s+Ctrl\s+I$/),
       expect.stringMatching(/^Settings\s+Ctrl\s+,$/),
     ])
     expect(await current(page)).toMatch(/^Ledger/)

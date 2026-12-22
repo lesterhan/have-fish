@@ -20,6 +20,7 @@
     ledger: 'list-details',
     accounts: 'building-bank',
     reports: 'chart-pie',
+    import: 'file-import',
     settings: 'settings',
   } as const satisfies Record<Place, string>
 

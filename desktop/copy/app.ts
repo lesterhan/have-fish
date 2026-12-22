@@ -7,6 +7,7 @@ export const app = {
     ledger: 'Ledger',
     accounts: 'Accounts',
     reports: 'Reports',
+    import: 'Import',
     settings: 'Settings',
     collapse: 'Collapse the sidebar',
     expand: 'Expand the sidebar',
