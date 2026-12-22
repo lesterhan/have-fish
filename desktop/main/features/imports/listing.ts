@@ -30,7 +30,7 @@ const statements = perConnection((_, db) => ({
       FROM accounts AS a CROSS JOIN postings AS p CROSS JOIN transactions AS t
       WHERE a.pathKey IN (:unsorted, :income)
         AND p.accountId = a.id AND t.id = p.transactionId
-        AND t.deletedAt IS NULL AND t.originImportId IS NOT NULL
+        AND t.originImportId IS NOT NULL
       GROUP BY t.originImportId`,
   ),
 }))

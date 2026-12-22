@@ -18,6 +18,7 @@ import {
   launch,
   pickPath,
   rows,
+  selectedRow,
   shownDay,
   writeInto,
 } from './app'
@@ -165,28 +166,26 @@ const importLines = (page: Page) =>
   cellsOf(importOptions(page)).then((all) => all.map((cells) => cells.join(' | ')))
 
 const julyDays = () => copy.app.days.span(shownDay('2026-07-14'), shownDay('2026-07-15'))
-const juneDays = () => copy.app.days.span(shownDay('2026-10-01'), shownDay('2026-10-31'))
+const juneDays = () => copy.app.days.span(shownDay('2026-06-01'), shownDay('2026-06-30'))
 const augDays = () => shownDay('2026-08-02')
 
-/** A home with a category to refile Coffee into, since a list's refile picks an existing path. */
+/** A home with a category to refile into, since a list's refile picks an existing path. */
 function homeWithFood(): string {
   const home = aHome()
   writeInto(home, [anAccount({ path: 'expenses:food', kind: 'category' })])
   return home
 }
 
-async function refileCoffee(page: Page): Promise<void> {
+async function refile(page: Page, description: string): Promise<void> {
   const list = 'ol[aria-label=Ledger]'
   await page.locator(list).focus()
   await page.keyboard.press('End')
-  await expect
-    .poll(() => page.locator(`${list} li[aria-selected=true]`).innerText())
-    .toContain('Coffee')
+  await expect.poll(async () => await selectedRow(page).innerText()).toContain(description)
   await page.keyboard.press('r')
   await expect.poll(() => page.locator(`${list} input[name=to]`).isVisible()).toBe(true)
   await pickPath(page, `${list} input[name=to]`, 'food')
   await expect
-    .poll(() => page.locator(`${list} li`, { hasText: 'Coffee' }).innerText())
+    .poll(() => page.locator(`${list} li`, { hasText: description }).innerText())
     .toContain('food')
 }
 
@@ -833,8 +832,8 @@ describe('Import, the list of imports', () => {
       file: 'june.csv',
       accountId: czk.id,
       state: 'finished',
-      from: '2026-10-01',
-      to: '2026-10-31',
+      from: '2026-06-01',
+      to: '2026-06-30',
     })
     writeInto(home, [czk, june])
     const { page } = await launch(home)
@@ -849,13 +848,13 @@ describe('Import, the list of imports', () => {
       ])
   })
 
-  test('counts a row down after refiling Coffee from the list', async () => {
+  test('counts a row down after refiling Coffee in the Ledger', async () => {
     const { page } = await launch(homeWithFood())
     await onImport(page)
     await confirmJuly(page)
     await confirmFile(page, 'aug.csv', AUG, augWords)
     await goTo(page, 'Ledger')
-    await refileCoffee(page)
+    await refile(page, 'Coffee')
     await goTo(page, 'Import')
 
     await expect
@@ -873,7 +872,7 @@ describe('Import, the list of imports', () => {
     await confirmJuly(first.page)
     await confirmFile(first.page, 'aug.csv', AUG, augWords)
     await goTo(first.page, 'Ledger')
-    await refileCoffee(first.page)
+    await refile(first.page, 'Coffee')
     await first.quit()
 
     const again = await launch(home)
@@ -913,5 +912,44 @@ describe('Import, the list of imports', () => {
     await goTo(page, 'Import')
 
     await expect.poll(() => importsList(page).count()).toBe(0)
+  })
+
+  test('keeps the list under the drop target when a dropped file is refused', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+
+    await dropFile(page, 'notes.txt', 'not a statement')
+    const refused = copy.imports.drop.notCsv('notes.txt')
+    await expect
+      .poll(() => region(page).getByRole('button', { name: refused, exact: true }).count())
+      .toBe(1)
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([`aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`])
+  })
+
+  test('says nothing left to sort when a one-row import is refiled', async () => {
+    const { page } = await launch(homeWithFood())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await goTo(page, 'Ledger')
+    await refile(page, 'Tea')
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([`aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.sorted}`])
+  })
+
+  test('says no account is here yet when its import names a missing one', async () => {
+    const home = aHome()
+    writeInto(home, [anImport({ file: 'aug.csv' })])
+    const { page } = await launch(home)
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(async () => (await cellsOf(importOptions(page)))[0]?.[1])
+      .toBe(copy.imports.list.noAccount)
   })
 })

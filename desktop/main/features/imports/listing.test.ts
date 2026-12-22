@@ -1,30 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import { runCommand } from '../../commands/run'
-import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { aLedgerOf, anAccount, aSpend, NOW, ok, recorded } from '../../ledger/fixtures'
+import { aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, setup } from '../spends/spends.fixtures'
-import { listTransactions } from '../spends/transactions'
 import { listImports } from './listing'
-import { bytesOf, log, withCzk, writeJuly } from './statement.fixtures'
+import { bytesOf, log, only, withCzk, writeJuly } from './statement.fixtures'
 
 const NIL = '00000000-0000-0000-0000-000000000000'
-
-function idNamed(ledger: Ledger, description: string): string {
-  const row = listTransactions(ledger.db).find((one) => one.description === description)
-  if (row === undefined) throw new Error(`no row named ${description}`)
-  return row.id
-}
-
-function czkPostings(from: string, to: string, amount: string) {
-  return [
-    { accountId: from, amount: `-${amount}`, currency: 'CZK' },
-    { accountId: to, amount, currency: 'CZK' },
-  ]
-}
 
 describe('listImports', () => {
   test('lists a written import with its account, days, state and count left', () => {
@@ -62,7 +47,7 @@ describe('listImports', () => {
   test('counts one row left after Coffee is refiled to a category', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
-    const coffee = idNamed(ledger, 'Coffee')
+    const coffee = only(ledger, 'Coffee').id
     ok(
       editSpend(ctx, {
         id: coffee,
@@ -85,7 +70,7 @@ describe('listImports', () => {
   test('counts a row again when Coffee goes back to unsorted', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
-    const coffee = idNamed(ledger, 'Coffee')
+    const coffee = only(ledger, 'Coffee').id
     ok(
       editSpend(ctx, {
         id: coffee,
@@ -102,7 +87,7 @@ describe('listImports', () => {
   test('counts one row left after Salary is given an income source', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
-    const salary = idNamed(ledger, 'Salary')
+    const salary = only(ledger, 'Salary').id
     ok(
       editSpend(ctx, {
         id: salary,
@@ -118,7 +103,7 @@ describe('listImports', () => {
   test('counts one row left after Coffee is removed', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
-    ok(removeSpend(ctx, { id: idNamed(ledger, 'Coffee') }))
+    ok(removeSpend(ctx, { id: only(ledger, 'Coffee').id }))
 
     expect(listImports(ledger.db)[0]?.left).toBe(1)
   })
@@ -135,10 +120,7 @@ describe('listImports', () => {
     const { ledger, czk } = withCzk()
     const imp = anImport({ state: 'finished', accountId: czk.id })
     const unsorted = anAccount({ path: 'expenses:unsorted', kind: 'category' })
-    const row = aSpend(czk.id, unsorted.id, '12.50', {
-      postings: czkPostings(czk.id, unsorted.id, '12.50'),
-      origin: importedFrom(imp),
-    })
+    const row = aSpendIn('CZK', czk.id, unsorted.id, '12.50', { origin: importedFrom(imp) })
     ok(applyLocal(ledger, [imp, unsorted, row], NOW))
 
     expect(listImports(ledger.db)).toEqual([
@@ -173,10 +155,7 @@ describe('listImports', () => {
     writeJuly(ctx, czk.id)
     const unsorted = accountAt(ledger, 'expenses:unsorted')
     const nil = anImport({ id: NIL })
-    const row = aSpend(czk.id, unsorted.id, '1.00', {
-      postings: czkPostings(czk.id, unsorted.id, '1.00'),
-      origin: importedFrom(nil),
-    })
+    const row = aSpendIn('CZK', czk.id, unsorted.id, '1.00', { origin: importedFrom(nil) })
     ok(applyLocal(ledger, [row], NOW))
 
     const listed = listImports(ledger.db)
@@ -251,7 +230,8 @@ describe('at ten years', { timeout: 120_000 }, () => {
     listImports(ledger.db)
     const took = performance.now() - started
 
-    // About 0 ms warm, bounded about seven times over for a cold or busy runner.
+    // About 0.02 ms warm; bounded at 100 ms, seven times that rounded up to the next 100 ms,
+    // for a cold or busy runner.
     expect(took).toBeLessThan(100)
   })
 

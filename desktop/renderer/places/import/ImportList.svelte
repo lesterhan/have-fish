@@ -37,10 +37,7 @@
         <span data-cell="file">{item.file}</span>
         <span data-cell="account">{item.account ?? copy.imports.list.noAccount}</span>
         <span data-cell="days"
-          >{#if item.from === item.to}<Day date={item.from} />{:else}<Day
-              date={item.from}
-              until={item.to}
-            />{/if}</span
+          ><Day date={item.from} until={item.to === item.from ? undefined : item.to} /></span
         >
         <span data-cell="state">{stands(item)}</span>
       {/snippet}

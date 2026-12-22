@@ -37,7 +37,7 @@ export type ImportWritten = {
   other: number
 }
 
-/** One import, newest written first, and how many of its rows are still left to sort. */
+/** One import: its file, account, days and state, and how many of its rows are left to sort. */
 export type ListedImport = {
   id: string
   file: string

@@ -1,12 +1,16 @@
 // Test-only: the statement builders the import tests share.
 
+import type { TransactionDoc } from '@have-fish/core/documents'
 import type { Mapping } from '@have-fish/core/statement'
+import { expect } from 'vitest'
 import type { ImportWritten, Wire } from '../../../shared/commands'
 import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
+import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
-import { setup } from '../spends/spends.fixtures'
+import { setup, spendOf } from '../spends/spends.fixtures'
+import { listTransactions } from '../spends/transactions'
 
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
 export const JULY_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
@@ -50,4 +54,16 @@ export function written(ctx: Context, input: unknown): ImportWritten {
 
 export function writeJuly(ctx: Context, accountId: string, fields: Partial<FileInput> = {}) {
   return written(ctx, inputOf(accountId, fields))
+}
+
+export function all(ledger: Ledger): TransactionDoc[] {
+  return listTransactions(ledger.db).map((row) => spendOf(ledger, row.id))
+}
+
+export function only(ledger: Ledger, description: string): TransactionDoc {
+  const found = all(ledger).filter((doc) => doc.description === description)
+  expect(found).toHaveLength(1)
+  const doc = found[0]
+  if (doc === undefined) throw new Error('expected one transaction')
+  return doc
 }

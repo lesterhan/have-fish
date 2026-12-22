@@ -16,12 +16,14 @@ import { accountAt, count, LATE, setup, spendOf } from '../spends/spends.fixture
 import { listTransactions } from '../spends/transactions'
 import { rowIds } from './imports'
 import {
+  all,
   bytesOf,
   call,
   inputOf,
   JULY,
   JULY_TEXT,
   M,
+  only,
   withCzk,
   writeJuly,
   written,
@@ -54,24 +56,12 @@ function importDoc(ledger: Ledger, id: string | null): ImportDoc {
   return stored.doc
 }
 
-function all(ledger: Ledger): TransactionDoc[] {
-  return listTransactions(ledger.db).map((row) => spendOf(ledger, row.id))
-}
-
 function allDocs(ledger: Ledger): TransactionDoc[] {
   const ids = ledger.db
     .prepare<[], { id: string }>('SELECT id FROM transactions ORDER BY id')
     .all()
     .map((row) => row.id)
   return ids.map((id) => spendOf(ledger, id))
-}
-
-function only(ledger: Ledger, description: string): TransactionDoc {
-  const found = all(ledger).filter((doc) => doc.description === description)
-  expect(found).toHaveLength(1)
-  const doc = found[0]
-  if (doc === undefined) throw new Error('expected one transaction')
-  return doc
 }
 
 function writeAB(ctx: Context, accountId: string) {

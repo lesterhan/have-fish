@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The Import place: a bank statement dropped, its columns mapped, its rows shown, and a
-  // confirm that writes them.
+  // The statement being read: a file dropped, its columns mapped, its rows shown, and a confirm
+  // that writes them; while none is being read, what the place shows under the drop target.
   import { readStatement } from '@have-fish/core/statement'
   import type { Snippet } from 'svelte'
   import { copy } from '../../../copy'
@@ -24,7 +24,7 @@
   import Preview from './Preview.svelte'
 
   type Props = {
-    /** Every list this place shows, shared with the others. */
+    /** The ledger's lists: its accounts to import into. */
     ledger: LedgerStore
     /** A write refused: its words, for the place's notice. */
     onrefused: (words: string) => void
@@ -99,7 +99,7 @@
   }
 </script>
 
-<div class="statement" class:idle={opened === null}>
+<div class="statement" class:idle={!(opened !== null && 'table' in opened)}>
   <DropTarget
     bind:this={drop}
     words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
@@ -127,11 +127,11 @@
           account={picked}
           mapping={preview.mapping}
           ondone={wrote}
-          onrefused={onrefused}
+          {onrefused}
         />
       {/if}
     {/if}
-  {:else if opened === null}
+  {:else}
     {@render idle()}
   {/if}
 </div>

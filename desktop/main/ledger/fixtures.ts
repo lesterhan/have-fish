@@ -72,7 +72,7 @@ export function anAccount(fields: Partial<AccountDoc> = {}): AccountDoc {
 }
 
 /** A live spend of `amount` in `currency`, from one account to another, with a new id. */
-function aSpendIn(
+export function aSpendIn(
   currency: string,
   fromId: string,
   toId: string,
