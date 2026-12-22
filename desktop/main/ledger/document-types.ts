@@ -2,7 +2,6 @@
 // undo of it moves. A new type is one entry here, beside its entry in core's `DOCUMENT_TYPES`.
 
 import type {
-  AccountDoc,
   BankFormatDoc,
   DocumentOf,
   DocumentTypeName,
@@ -12,10 +11,10 @@ import type {
   SettingDoc,
   TransactionDoc,
 } from '@have-fish/core/documents'
-import { type Failure, failure, type Outcome } from '@have-fish/core/outcome'
+import type { Failure } from '@have-fish/core/outcome'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
-import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
+import { eq, getTableName, sql } from 'drizzle-orm'
 import type { Moved } from '../../shared/commands'
 import { excludedRow, perConnection, placeholderRow } from '../db/prepared'
 import {
@@ -27,10 +26,15 @@ import {
   settings,
   transactions,
 } from '../db/schema'
+import {
+  checkAccounts,
+  checkFormatAccount,
+  checkPostedAccounts,
+  getAccount,
+} from './account-checks'
 import type { Refusal } from './apply'
 import { rateId } from './rate-id'
 import {
-  accountOf,
   accountRows,
   bankFormatOf,
   bankFormatRows,
@@ -99,11 +103,6 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(bankFormats))
     .onConflictDoUpdate({ target: bankFormats.id, set: excludedRow(bankFormats) })
     .prepare(),
-  account: orm
-    .select()
-    .from(accounts)
-    .where(eq(accounts.id, sql.placeholder('id')))
-    .prepare(),
   transaction: orm
     .select()
     .from(transactions)
@@ -133,17 +132,6 @@ const statements = perConnection((orm) => ({
     .select()
     .from(postings)
     .where(eq(postings.transactionId, sql.placeholder('transactionId')))
-    .prepare(),
-  transactionsUsing: orm
-    .select({ n: countDistinct(postings.transactionId) })
-    .from(postings)
-    .where(eq(postings.accountId, sql.placeholder('accountId')))
-    .prepare(),
-  currenciesPostedTo: orm
-    .selectDistinct({ currency: postings.currency })
-    .from(postings)
-    .where(eq(postings.accountId, sql.placeholder('accountId')))
-    .orderBy(postings.currency)
     .prepare(),
 }))
 
@@ -198,11 +186,6 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
   },
 }
 
-function getAccount(db: Database.Database, id: string): Versioned<AccountDoc> | null {
-  const account = statements(db).account.get({ id })
-  return account === undefined ? null : accountOf(account)
-}
-
 function getRate(db: Database.Database, id: string): Versioned<RateDoc> | null {
   const rate = statements(db).rate.get({ id })
   return rate === undefined ? null : rateOf(rate)
@@ -221,21 +204,6 @@ function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | nu
 function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatDoc> | null {
   const row = statements(db).bankFormat.get({ id })
   return row === undefined ? null : bankFormatOf(row)
-}
-
-/** The account this file holds and has not deleted, or why it can't be used. */
-function liveAccount(db: Database.Database, accountId: string): Outcome<AccountDoc> {
-  const account = getAccount(db, accountId)
-  if (account === null) return failure('ACCOUNT_NOT_FOUND', { accountId })
-  if (account.doc.deletedAt !== null) return failure('ACCOUNT_DELETED', { accountId })
-  return { ok: true, value: account.doc }
-}
-
-/** A local bank format points at an account this file holds and has not deleted. */
-function checkFormatAccount(db: Database.Database, doc: BankFormatDoc): Failure | null {
-  if (doc.deletedAt !== null) return null
-  const account = liveAccount(db, doc.accountId)
-  return account.ok ? null : account.failure
 }
 
 /** A local rate's id is the one its source, day and pair derive. */
@@ -265,64 +233,4 @@ function getTransaction(db: Database.Database, id: string): Versioned<Transactio
   if (transaction === undefined) return null
   // In any order: `transactionOf` sorts them by position.
   return transactionOf(transaction, s.postingsOf.all({ transactionId: id }))
-}
-
-/** A local posting points at an account this file holds, that is live, in a currency it takes. */
-function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
-  for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const account = liveAccount(db, accountId)
-    if (!account.ok) return account.failure
-    const locked = account.value.currency
-    if (locked === null) continue
-    const other = doc.postings.find((p) => p.accountId === accountId && p.currency !== locked)
-    if (other !== undefined) {
-      return {
-        code: 'ACCOUNT_CURRENCY_LOCKED',
-        details: { accountId, currency: other.currency, locked },
-      }
-    }
-  }
-  return null
-}
-
-/**
- * After the whole batch, so deleting an account with the transactions that used it succeeds, and
- * so does locking one in the batch that moves its other currencies off it.
- */
-function checkAccounts(db: Database.Database, written: WrittenItem<AccountDoc>[]): Refusal | null {
-  for (const { at, doc } of written) {
-    if (doc.deletedAt === null) continue
-    const transactions = countTransactionsUsing(db, doc.id)
-    if (transactions > 0) {
-      return { at, code: 'ACCOUNT_IN_USE', details: { accountId: doc.id, transactions } }
-    }
-  }
-
-  // Only a lock the batch sets, and its last word on each account: a rename keeps the lock.
-  const locks = new Map<string, { at: number; locked: string }>()
-  for (const { at, doc, previous } of written) {
-    if (doc.currency === null) locks.delete(doc.id)
-    else if (doc.currency !== (previous?.currency ?? null)) {
-      locks.set(doc.id, { at, locked: doc.currency })
-    }
-  }
-  for (const [accountId, { at, locked }] of locks) {
-    const currencies = currenciesPostedTo(db, accountId).filter((c) => c !== locked)
-    if (currencies.length > 0) {
-      return { at, code: 'ACCOUNT_HOLDS_OTHER_CURRENCIES', details: { accountId, currencies } }
-    }
-  }
-  return null
-}
-
-/** How many transactions post to this account. A tombstone has no postings, so all are live. */
-export function countTransactionsUsing(db: Database.Database, accountId: string): number {
-  return statements(db).transactionsUsing.get({ accountId })?.n ?? 0
-}
-
-/** The currencies posted to this account, sorted. A tombstone has no postings, so all are live. */
-export function currenciesPostedTo(db: Database.Database, accountId: string): string[] {
-  return statements(db)
-    .currenciesPostedTo.all({ accountId })
-    .map((r) => r.currency)
 }
