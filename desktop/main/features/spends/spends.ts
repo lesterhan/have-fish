@@ -173,6 +173,7 @@ function payer(db: Database.Database, id: string): Outcome<AccountDoc> {
  * The positive leg gets the amount and the other its negative; the id, account paying and origin
  * stay. A converted spend keeps its charge unless given a new one, and is a plain spend again in
  * the currency its account paid in.
+ * Income given `from` comes from that source instead, found by its name or made in the batch.
  */
 export function editSpend(ctx: Context, input: InputOf<'spend.edit'>): Outcome<{ id: string }> {
   const { edited, changes } = edit(ctx, input)
@@ -239,20 +240,26 @@ function edit(
   }
 
   const now = ctx.now()
+  const made = { createdAt: now, deviceId: ctx.ledger.meta.deviceId }
   // Only a spend, transfer or income can go elsewhere: a start's and an other's accounts stay.
   const ends = 'to' in shape ? shape : null
   if (ends?.shape === 'income' && input.to !== undefined && 'category' in input.to) {
     return refused(failure('INCOME_NOT_TO_ACCOUNT', { accountId: ends.from.accountId }))
   }
+  // Only income's source can change: a spend's or a transfer's comes out of an account of mine.
+  if (input.from !== undefined && shape.shape !== 'income') {
+    return refused(failure('TRANSACTION_NOT_SIMPLE', { id }))
+  }
   const into = ends?.to.accountId
   const moved =
     ends !== null && input.to !== undefined
-      ? destination(db, input.to, ends.from.accountId, {
-          createdAt: now,
-          deviceId: ctx.ledger.meta.deviceId,
-        })
+      ? destination(db, input.to, ends.from.accountId, made)
       : { ok: true as const, value: { id: into, made: [] } }
   if (!moved.ok) return refused(moved)
+  const source =
+    input.from !== undefined
+      ? namedFor(db, INCOME, input.from.income, made)
+      : { id: ends?.from.accountId, made: [] as AccountDoc[] }
 
   const description = input.description.trim()
   const date = input.date ?? doc.date
@@ -262,6 +269,7 @@ function edit(
     cents === simple.cents &&
     description === doc.description &&
     moved.value.id === into &&
+    source.id === ends?.from.accountId &&
     date === doc.date &&
     (fx === null || chargeCents === -fx.from.cents)
   ) {
@@ -276,7 +284,7 @@ function edit(
       const positive = toCents(p.amount) > 0
       return {
         ...p,
-        accountId: positive && moved.value.id !== undefined ? moved.value.id : p.accountId,
+        accountId: positive ? (moved.value.id ?? p.accountId) : (source.id ?? p.accountId),
         amount: format(positive ? cents : -cents),
         currency,
       }
@@ -299,9 +307,15 @@ function edit(
       legsOf({ from: { accountId: fx.from.accountId, cents: -cents, currency }, to }),
     )
   }
-  const ruleId = moved.value.id === into ? doc.ruleId : null
+  const ruleId =
+    moved.value.id === into && source.id === ends?.from.accountId ? doc.ruleId : null
   const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
-  const { applied, changes } = applyKeeping(ctx, [...moved.value.made, edited], now, [edited])
+  const { applied, changes } = applyKeeping(
+    ctx,
+    [...moved.value.made, ...source.made, edited],
+    now,
+    [edited],
+  )
   return { edited: idOf(applied, id), changes }
 }
 
