@@ -19,6 +19,7 @@ breaks.
   pointing at nothing is rolled back".
 - Every migration upgrades a file with data in it, with no new test: `migrations.test.ts`.
 - The file is copied through SQLite (`VACUUM INTO`), never with `fs`: `ledger.test.ts`, "the
-  backup has commits still in the WAL, which a file copy would miss".
+  backup has commits still in the WAL, which a file copy would miss", and `backup.test.ts`, "the
+  copy has commits still in the WAL".
 - A file a newer build migrated is refused untouched: `ledger.test.ts`, "a file a newer build
   migrated is refused, and its bytes are unchanged".

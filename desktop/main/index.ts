@@ -95,6 +95,8 @@ if (!app.requestSingleInstanceLock()) {
       machine,
       showTheme,
       copy: (text) => clipboard.writeText(text),
+      chooseSavePath: (options) =>
+        window === undefined ? '' : dialog.showSaveDialogSync(window, options),
       rateSource: ratesFrom(ratesUrlFor(app.isPackaged, process.env)),
     })
     let typing: Typing = { undo: false, redo: false }

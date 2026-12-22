@@ -60,6 +60,7 @@ test('every code takes the detail the table gives it', () => {
   failure('RATE_NOT_FOUND', { id: '00000000-0000-4000-8000-000000000001' })
   failure('RATES_NOT_FETCHED')
   failure('RATES_UNREADABLE')
+  failure('BACKUP_NOT_WRITTEN')
 })
 
 test('a code with detail refuses to compile without it', () => {

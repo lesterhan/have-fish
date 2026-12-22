@@ -1,4 +1,4 @@
-// The words main shows itself, in dialogs before the window exists.
+// The words main shows itself, in its own dialogs: before the window exists, and a backup's.
 
 import type { Failure } from '@have-fish/core/outcome'
 
@@ -47,4 +47,11 @@ const failedToStart = {
   message: 'Something went wrong opening your ledger. Start have-fish from a terminal to see why.',
 }
 
-export const dialogs = { cannotOpen, ledgerMissing, failedToStart }
+const backUp = {
+  title: 'Back up your ledger',
+  button: 'Back up',
+  filter: 'have-fish ledger',
+  name: (date: string) => `have-fish-${date}.sqlite`,
+}
+
+export const dialogs = { cannotOpen, ledgerMissing, failedToStart, backUp }
