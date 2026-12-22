@@ -3,7 +3,6 @@
   import { tick, untrack } from 'svelte'
   import { copy } from '../../../copy'
   import { todayIn } from '../../format'
-  import Day from '../../parts/Day.svelte'
   import type { LedgerStore } from '../../ledger/ledger'
   import { query } from '../../ledger/query'
   import { wordsFor } from '../../ledger/refusals'
@@ -18,12 +17,11 @@
     thisWeek,
     treeRows,
     type Week,
-    weekAfter,
     weekSpending,
   } from './report'
-  import Button from '../../parts/Button.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
+  import PeriodNav from './PeriodNav.svelte'
   import SpendingTree from './SpendingTree.svelte'
   import WeekSpends from './WeekSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
@@ -149,11 +147,6 @@
     error = words
   }
 
-  function goWeek(by: number) {
-    week = weekAfter(week, by)
-    spending.set(week)
-  }
-
   /** A category opens or closes. */
   function toggle(category: string) {
     const next = new Set(opened)
@@ -194,20 +187,14 @@
     {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
   </div>
 
-  <div class="week" role="group" aria-label={copy.reports.week.label}>
-    <Button aria-label={copy.reports.week.before} onclick={() => goWeek(-1)}>
-      {copy.reports.week.earlier}
-    </Button>
-    <p>
-      {#if isThisWeek}<strong>{copy.reports.week.thisWeek}</strong>{/if}
-      <span class="span">
-        <Day date={week.start} until={week.end} />
-      </span>
-    </p>
-    <Button aria-label={copy.reports.week.after} onclick={() => goWeek(1)}>
-      {copy.reports.week.later}
-    </Button>
-  </div>
+  <PeriodNav
+    week={week}
+    today={todayIn()}
+    onchange={(next) => {
+      week = next
+      spending.set(next)
+    }}
+  />
 
   <div class="left">
     <SpendingTree
@@ -311,28 +298,6 @@
       align-content: start;
       padding: var(--space-3);
     }
-  }
-
-  p {
-    margin: 0;
-  }
-
-  .week {
-    grid-area: week;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .week p {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  .span {
-    font-family: var(--font-figures);
-    font-variant-numeric: tabular-nums;
-    color: var(--color-muted);
   }
 
   .top {
