@@ -159,16 +159,13 @@ const augWords = copy.imports.written('aug.csv', 'wise:czk', {
   skipped: 0,
   other: 0,
 })
-const importsList = (page: Page) =>
-  page.getByRole('listbox', { name: copy.imports.list.label })
+const importsList = (page: Page) => page.getByRole('listbox', { name: copy.imports.list.label })
 const importOptions = (page: Page) => importsList(page).getByRole('option')
 const importLines = (page: Page) =>
   cellsOf(importOptions(page)).then((all) => all.map((cells) => cells.join(' | ')))
 
-const julyDays = () =>
-  copy.app.days.span(shownDay('2026-07-14'), shownDay('2026-07-15'))
-const juneDays = () =>
-  copy.app.days.span(shownDay('2026-10-01'), shownDay('2026-10-31'))
+const julyDays = () => copy.app.days.span(shownDay('2026-07-14'), shownDay('2026-07-15'))
+const juneDays = () => copy.app.days.span(shownDay('2026-10-01'), shownDay('2026-10-31'))
 const augDays = () => shownDay('2026-08-02')
 
 /** A home with a category to refile Coffee into, since a list's refile picks a path already there. */
@@ -821,10 +818,12 @@ describe('Import, the list of imports', () => {
     await confirmJuly(page)
     await confirmFile(page, 'aug.csv', AUG, augWords)
 
-    await expect.poll(() => importLines(page)).toEqual([
-      `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
-      `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
-    ])
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
+      ])
   })
 
   test('lists a finished import after an open one', async () => {
@@ -842,10 +841,12 @@ describe('Import, the list of imports', () => {
     await goTo(page, 'Import')
     await confirmJuly(page)
 
-    await expect.poll(() => importLines(page)).toEqual([
-      `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
-      `june.csv | wise:czk | ${juneDays()} | ${copy.imports.list.finished}`,
-    ])
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
+        `june.csv | wise:czk | ${juneDays()} | ${copy.imports.list.finished}`,
+      ])
   })
 
   test('counts a row down after refiling Coffee from the list', async () => {
@@ -857,10 +858,12 @@ describe('Import, the list of imports', () => {
     await refileCoffee(page)
     await goTo(page, 'Import')
 
-    await expect.poll(() => importLines(page)).toEqual([
-      `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
-      `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(1)}`,
-    ])
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(1)}`,
+      ])
   })
 
   test('keeps the rows left after a restart', async () => {
@@ -875,10 +878,12 @@ describe('Import, the list of imports', () => {
 
     const again = await launch(home)
     await goTo(again.page, 'Import')
-    await expect.poll(() => importLines(again.page)).toEqual([
-      `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
-      `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(1)}`,
-    ])
+    await expect
+      .poll(() => importLines(again.page))
+      .toEqual([
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(1)}`,
+      ])
   })
 
   test('hides the list while a statement is read and shows it again after confirming', async () => {
@@ -895,10 +900,12 @@ describe('Import, the list of imports', () => {
     await mapTo(page, 'wise:czk')
     await expect.poll(() => confirm(page).count()).toBe(1)
     await confirm(page).click()
-    await expect.poll(() => importLines(page)).toEqual([
-      `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
-      `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
-    ])
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+      ])
   })
 
   test('draws no list of imports on a fresh ledger', async () => {

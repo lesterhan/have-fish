@@ -63,7 +63,14 @@ describe('listImports', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
     const coffee = idNamed(ledger, 'Coffee')
-    ok(editSpend(ctx, { id: coffee, amount: '12.50', description: 'Coffee', to: { category: 'food' } }))
+    ok(
+      editSpend(ctx, {
+        id: coffee,
+        amount: '12.50',
+        description: 'Coffee',
+        to: { category: 'food' },
+      }),
+    )
 
     expect(listImports(ledger.db)[0]?.left).toBe(1)
   })
@@ -79,7 +86,14 @@ describe('listImports', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
     const coffee = idNamed(ledger, 'Coffee')
-    ok(editSpend(ctx, { id: coffee, amount: '12.50', description: 'Coffee', to: { category: 'food' } }))
+    ok(
+      editSpend(ctx, {
+        id: coffee,
+        amount: '12.50',
+        description: 'Coffee',
+        to: { category: 'food' },
+      }),
+    )
     ok(editSpend(ctx, { id: coffee, amount: '12.50', description: 'Coffee', to: { category: '' } }))
 
     expect(listImports(ledger.db)[0]?.left).toBe(2)
@@ -89,7 +103,14 @@ describe('listImports', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
     const salary = idNamed(ledger, 'Salary')
-    ok(editSpend(ctx, { id: salary, amount: '1500', description: 'Salary', from: { income: 'salary' } }))
+    ok(
+      editSpend(ctx, {
+        id: salary,
+        amount: '1500',
+        description: 'Salary',
+        from: { income: 'salary' },
+      }),
+    )
 
     expect(listImports(ledger.db)[0]?.left).toBe(1)
   })
