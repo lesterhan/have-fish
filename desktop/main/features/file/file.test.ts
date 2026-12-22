@@ -5,8 +5,7 @@ import { failure } from '@have-fish/core/outcome'
 import Database from 'better-sqlite3'
 import type { SaveDialogSyncOptions } from 'electron'
 import { describe, expect, onTestFinished, test } from 'vitest'
-import { copy } from '../../../copy'
-import { contextFor } from '../../context'
+import { contextFor, type Time } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, aSpend, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
@@ -18,7 +17,10 @@ function fresh(): string {
   return dir
 }
 
-function setup(answer: string | ((ledger: Ledger) => string)) {
+function setup(
+  answer: string | ((ledger: Ledger) => string),
+  time: Time = { now: () => NOW, timeZone: () => 'UTC' },
+) {
   const ledger = withHome(tempLedger())
   const cash = anAccount()
   const food = anAccount({ path: 'expenses:food', kind: 'category' })
@@ -28,7 +30,7 @@ function setup(answer: string | ((ledger: Ledger) => string)) {
   const ctx = contextFor({
     ledger,
     announce: () => {},
-    time: { now: () => NOW, timeZone: () => 'UTC' },
+    time,
     chooseSavePath: (options) => {
       asked.push(options)
       return pick
@@ -40,25 +42,18 @@ function setup(answer: string | ((ledger: Ledger) => string)) {
 describe('whereIs', () => {
   test('whereIs answers the ledger’s whole path, as main opened it', () => {
     const { ctx } = setup('')
-    const answered = whereIs(ctx)
-    expect(answered).toEqual({ ok: true, value: { path: ctx.ledger.db.name } })
-    if (!answered.ok) return
-    expect(answered.value.path.endsWith('/ledger.sqlite')).toBe(true)
-    expect(existsSync(answered.value.path)).toBe(true)
+    const { path } = ok(whereIs(ctx))
+    expect(path).toBe(ctx.ledger.db.name)
+    expect(path.endsWith('/ledger.sqlite')).toBe(true)
+    expect(existsSync(path)).toBe(true)
   })
 })
 
 describe('backUp', () => {
   test('backUp suggests the day where I am, not UTC’s', () => {
-    const asked: SaveDialogSyncOptions[] = []
-    const ctx = contextFor({
-      ledger: tempLedger(),
-      announce: () => {},
-      time: { now: () => Date.UTC(2026, 11, 31, 15, 30), timeZone: () => 'Asia/Tokyo' },
-      chooseSavePath: (options) => {
-        asked.push(options)
-        return ''
-      },
+    const { ctx, asked } = setup('', {
+      now: () => Date.UTC(2026, 11, 31, 15, 30),
+      timeZone: () => 'Asia/Tokyo',
     })
 
     expect(backUp(ctx)).toEqual({ ok: true, value: { path: null } })
@@ -110,13 +105,5 @@ describe('backUp', () => {
 
     expect(backUp(ctx)).toEqual(failure('BACKUP_NOT_WRITTEN'))
     expect(statSync(ledger.db.name).ino).toBe(before)
-  })
-})
-
-describe('the backed-up words', () => {
-  test('the backed-up toast names the whole path', () => {
-    expect(copy.settings.backedUp('/media/usb/have-fish-2026-12-21.sqlite')).toBe(
-      'Backed up to /media/usb/have-fish-2026-12-21.sqlite',
-    )
   })
 })

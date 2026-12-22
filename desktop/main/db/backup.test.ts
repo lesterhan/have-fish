@@ -13,15 +13,7 @@ import { basename, dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { applyLocal } from '../ledger/apply'
-import {
-  aLedgerOf,
-  anAccount,
-  aSpend,
-  NOW,
-  ok,
-  openTempLedger,
-  tempLedger,
-} from '../ledger/fixtures'
+import { aLedgerOf, anAccount, aSpend, NOW, ok, tempLedger } from '../ledger/fixtures'
 import { writeCopy } from './backup'
 import type { Ledger } from './ledger'
 
@@ -158,9 +150,7 @@ describe('writeCopy', () => {
 
 describe('at ten years', { timeout: 120_000 }, () => {
   test('at ten years, writeCopy finishes under 10,000 ms', () => {
-    const temp = openTempLedger()
-    onTestFinished(temp.dispose)
-    const ledger = aLedgerOf(50_000, temp.ledger)
+    const ledger = aLedgerOf(50_000)
     expect(
       ledger.db.prepare('SELECT count(*) FROM transactions').pluck().get(),
     ).toBeGreaterThanOrEqual(50_000)
