@@ -2,6 +2,7 @@
 
 import type { spendInputs } from '../../../shared/commands'
 import type { HandlersFor } from '../../commands/handlers'
+import { writeCheck } from './checks'
 import { assumedFrom, editSpend, removeSpend, writeSpend } from './spends'
 import {
   daysOfTransactions,
@@ -28,4 +29,5 @@ export const handlers: HandlersFor<keyof typeof spendInputs> = {
     ok: true,
     value: transactionsWithIds(ctx.ledger.db, ids),
   }),
+  'balanceCheck.write': writeCheck,
 }

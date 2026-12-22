@@ -15,23 +15,25 @@
     net?: readonly Amount[] | undefined
     /** Says the code of every net, the home currency's too, as Accounts does. */
     code?: boolean
+    /** Drawn before the net: in the ledger, the day's balance checks. */
+    beside?: Snippet | undefined
     children?: Snippet | undefined
   }
-  let { date, today, net, code = false, children }: Props = $props()
+  let { date, today, net, code = false, beside, children }: Props = $props()
 </script>
 
 <div class="band">
   <span class="what"
     >{#if children}{@render children()}{:else if date !== undefined}<Day {date} {today} band />{/if}</span
   >
-  {#if net !== undefined && net.length > 0}<span class="net"><Money of={net} {code} /></span>{/if}
+  {@render beside?.()}
+  {#if net !== undefined && net.length > 0}<span class="net" data-net><Money of={net} {code} /></span>{/if}
 </div>
 
 <style>
   .band {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
     block-size: var(--band);
     padding-inline: var(--space-2);
@@ -40,6 +42,15 @@
     color: var(--color-muted);
     background: var(--color-band);
     border-block-end: var(--border-width) solid var(--color-rule);
+  }
+
+  .what {
+    flex: none;
+    margin-inline-end: auto;
+  }
+
+  .net {
+    flex: none;
   }
 
   /* On glass, a darker tint, and the rows that scroll under it blurred. */

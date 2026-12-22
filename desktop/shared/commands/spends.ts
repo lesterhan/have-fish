@@ -72,6 +72,14 @@ export const spendInputs = {
   'transaction.days': z.strictObject({}),
   /** The live ones of these, in the list's order. */
   'transaction.get': z.strictObject({ ids: z.array(z.uuid()).max(1000) }),
+  /** What a statement says an account held at the end of a day, written as a balance check. */
+  'balanceCheck.write': z.strictObject({
+    accountId: z.uuid(),
+    /** Left out, or empty: today, where I am. */
+    date: date.default(''),
+    /** As typed, in the ledger's sign, with its code after it, or none for the account's own. */
+    amount: typed(64),
+  }),
 }
 
 /**
@@ -142,11 +150,26 @@ export type ListedTransaction = {
 /** A day of the ledger's list, and how many rows it has. */
 export type ListedDay = { date: string; count: number }
 
+/** A balance check on a day, and whether the ledger agrees: worked out each time it is read. */
+export type ListedCheck = {
+  id: string
+  date: string
+  /** Its account's whole path, root and all, for its tag. */
+  path: string
+  /** What the statement says the account held at the end of the day, in the ledger's sign. */
+  amount: string
+  currency: string
+  /** What the account's own postings in `currency`, dated on or before the day, add up to. */
+  held: string
+  /** How far apart the two are, above zero; null when they agree. */
+  off: string | null
+}
+
 /**
- * What a day came to: money in less money out, per currency. A move between my accounts is
- * neither.
+ * What a day came to, money in less money out per currency, and the balance checks on it. A move
+ * between my accounts is neither in nor out.
  */
-export type DayNet = { date: string; net: Money[] }
+export type DayNet = { date: string; net: Money[]; checks: ListedCheck[] }
 
 export interface SpendValues {
   'spend.write': { id: string }
@@ -163,10 +186,12 @@ export interface SpendValues {
   /** Counting from 0; null when it isn't live. */
   'transaction.position': { at: number | null }
   'transaction.get': ListedTransaction[]
+  'balanceCheck.write': ListedCheck
 }
 
-/** What an undo step of a spend is called. */
+/** What an undo step of a spend or a balance check is called. */
 export type SpendStep =
   | { action: 'write'; description: string }
   | { action: 'edit'; description: string }
   | { action: 'remove'; description: string }
+  | { action: 'checkBalance'; name: string; date: string }
