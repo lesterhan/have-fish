@@ -98,6 +98,17 @@ function cellsOf(table: CsvTable, row: CsvRow): Record<string, string> {
   return Object.fromEntries(table.header.map((h, i) => [h, row.cells[i] ?? '']))
 }
 
+const identityOf = (row: StatementRow) =>
+  `${row.date}|${row.description}|${row.amount}|${row.currency}`
+
+function twinOf(rows: readonly StatementRow[]): StatementRow {
+  const twin = rows.find(
+    (row) => rows.filter((other) => identityOf(other) === identityOf(row)).length === 2,
+  )
+  if (twin === undefined) throw new Error('no identical pair')
+  return twin
+}
+
 function expectQuoted(text: string) {
   for (const line of text.trimEnd().split('\n')) {
     expect(line).toMatch(/^"(?:[^"]|"")*"(?:,"(?:[^"]|"")*")*$/)
@@ -151,7 +162,7 @@ function walkData(where: Where, accounts: ReturnType<typeof accountsIn>) {
   const steps: WalkStep[] = IMPORTS.map(([file, accountName]) => {
     const account = byName.get(accountName)
     if (account === undefined || account.currency === null) throw new Error(`no ${accountName}`)
-    return { file, account: accountName, rows: statementRows(where, file, account.currency) }
+    return { file, account, rows: statementRows(where, file, account.currency) }
   })
   return { steps, walked: walk(walkAccounts, steps) }
 }
@@ -338,9 +349,13 @@ describe('the statements profile', () => {
         account.kind === 'card'
           ? `${accountWords.owed} ${money(-result.balance, result.currency)}`
           : money(result.balance, result.currency)
-      const line = guide.split('\n').find((l) => l.includes(written))
-      expect(line, `${file} into ${accountName}`).toBeDefined()
-      expect(line, `${file} into ${accountName}`).toContain(balance)
+      const columns =
+        MAPPINGS[file].currency === null
+          ? 'Date, Amount and Description, Currency None'
+          : 'Date, Amount, Description and Currency'
+      expect(guide).toContain(
+        ` into ${accountName}. Pick ${columns}. The app says "${written}". Balance after: ${balance}.`,
+      )
     }
   })
 
@@ -375,8 +390,8 @@ describe('the statements profile', () => {
     const results = walk(
       [account],
       [
-        { file: 'one.csv', account: 'bank:chequing', rows: [first] },
-        { file: 'two.csv', account: 'bank:chequing', rows: [first, fresh, other] },
+        { file: 'one.csv', account, rows: [first] },
+        { file: 'two.csv', account, rows: [first, fresh, other] },
       ],
     )
 
@@ -387,14 +402,7 @@ describe('the statements profile', () => {
     const where = seeded()
     const { ctx } = ledgerIn(where)
     const rows = statementRows(where, 'chequing-1.csv', 'CAD')
-    const counts = new Map<string, number>()
-    for (const row of rows) {
-      const key = `${row.date}|${row.description}|${row.amount}`
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-    }
-    const twins = [...counts].find(([, n]) => n === 2)
-    if (twins === undefined) throw new Error('no identical pair')
-    const [date, description] = twins[0].split('|')
+    const { date, description } = twinOf(rows)
 
     importStep(ctx, where, 'chequing-1.csv', 'bank:chequing')
 
@@ -415,26 +423,21 @@ describe('the statements profile', () => {
     const dates1 = new Set(rows1.map((r) => r.date))
     const shared = new Set(rows2.map((r) => r.date).filter((d) => dates1.has(d)))
     expect(shared.size).toBeGreaterThan(0)
-    const identity = (r: StatementRow) => `${r.date}|${r.description}|${r.amount}|${r.currency}`
     for (const date of shared) {
       const a = rows1
         .filter((r) => r.date === date)
-        .map(identity)
+        .map(identityOf)
         .sort()
       const b = rows2
         .filter((r) => r.date === date)
-        .map(identity)
+        .map(identityOf)
         .sort()
       expect(a, date).toEqual(b)
     }
     const sharedRows = rows2.filter((r) => shared.has(r.date)).length
     expect(sharedRows).toBeGreaterThan(0)
-    const twins = new Map<string, number>()
-    for (const row of rows1) twins.set(identity(row), (twins.get(identity(row)) ?? 0) + 1)
-    const twin = [...twins].find(([, count]) => count === 2)
-    expect(twin, 'identical coffees').toBeDefined()
-    const twinDate = twin?.[0].split('|')[0] ?? ''
-    expect(shared.has(twinDate), twinDate).toBe(true)
+    const twin = twinOf(rows1)
+    expect(shared.has(twin.date), twin.date).toBe(true)
 
     importStep(ctx, where, 'chequing-1.csv', 'bank:chequing')
     const answer = importStep(ctx, where, 'chequing-2.csv', 'bank:chequing')
@@ -499,6 +502,9 @@ describe('the statements profile', () => {
     expect(read.lines).toHaveLength(table.rows.length)
     expect(read.lines.every((line) => line.why === 'date')).toBe(true)
     const guide = guideOf(where)
+    expect(guide).toContain(
+      'card-day-first.csv into visa. Pick Date, Amount and Description, Currency None. Preview only',
+    )
     expect(guide).toContain(importWords.preview.unread('card-day-first.csv'))
     expect(guide).toContain(importWords.lines.date(2, firstDate))
     expect(guide).toMatch(/no Import button shows/i)

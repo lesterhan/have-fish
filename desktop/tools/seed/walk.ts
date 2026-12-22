@@ -13,11 +13,9 @@ export type WalkAccount = {
   balance: number
 }
 
-type AccountName = string | { name: string }
-
 export type WalkStep = {
   file: string
-  account: AccountName
+  account: { name: string }
   rows: readonly StatementRow[]
 }
 
@@ -30,8 +28,6 @@ export type Walked<S extends WalkStep> = S & {
   balance: number
 }
 
-const nameOf = (account: AccountName) => (typeof account === 'string' ? account : account.name)
-
 export function walk<S extends WalkStep>(
   accounts: readonly WalkAccount[],
   steps: readonly S[],
@@ -40,7 +36,7 @@ export function walk<S extends WalkStep>(
     accounts.map((account) => [account.name, { ...account, held: new Set<string>() }]),
   )
   return steps.map((step) => {
-    const name = nameOf(step.account)
+    const { name } = step.account
     const account = state.get(name)
     if (account === undefined) throw new Error(`no account called ${name}`)
     const ids = rowIds(account.id, step.rows)

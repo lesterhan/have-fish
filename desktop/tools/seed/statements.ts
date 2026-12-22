@@ -189,7 +189,7 @@ function renderStatementsGuide(
     )
   }
   lines.push(
-    `${walked.length + 1}. card-day-first.csv into visa. ${NO_CURRENCY}. Preview only: do not import. Its layout writes dates day first. The preview says "${importWords.preview.unread('card-day-first.csv')}" and "${importWords.lines.date(2, dayFirstDate(dayFirst[0]?.date ?? ''))}", so no Import button shows.`,
+    `${walked.length + 1}. card-day-first.csv into visa. Pick ${NO_CURRENCY}. Preview only: do not import. Its layout writes dates day first. The preview says "${importWords.preview.unread('card-day-first.csv')}" and "${importWords.lines.date(2, dayFirstDate(dayFirst[0]?.date ?? ''))}", so no Import button shows.`,
     '',
     `${walked.length + 2}. card-positive.csv into visa. Pick Date = transaction_date, Amount = amount, Description = details, Currency = currency. Preview only: do not import. Its layout writes charges positive, so the charges show under In.`,
     '',
