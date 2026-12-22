@@ -54,6 +54,8 @@ export interface FailureDetails {
   RATES_NOT_FETCHED: undefined
   /** A fetch of published rates whose answer couldn't be read. */
   RATES_UNREADABLE: undefined
+  /** A backup that couldn't be written where I chose, or would have replaced the ledger itself. */
+  BACKUP_NOT_WRITTEN: undefined
   /** A rate written or fetched while the ledger has no home currency to hold it against. */
   HOME_NOT_CHOSEN: undefined
   /** A command's input doesn't fit its schema: Zod's first issue, as `DOCUMENT_MALFORMED`. */

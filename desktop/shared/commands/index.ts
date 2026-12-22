@@ -4,6 +4,7 @@
 import type { z } from 'zod'
 import { type AccountValues, accountInputs } from './accounts'
 import { type ClipboardValues, clipboardInputs } from './clipboard'
+import { type FileValues, fileInputs } from './file'
 import { type HomeValues, homeInputs } from './home'
 import { type PathValues, pathInputs } from './paths'
 import { type RateValues, rateInputs } from './rates'
@@ -15,6 +16,7 @@ import type { Changed, Typing, Wire } from './wire'
 
 export * from './accounts'
 export * from './clipboard'
+export * from './file'
 export * from './home'
 export * from './paths'
 export * from './rates'
@@ -34,6 +36,7 @@ export const inputs = {
   ...undoInputs,
   ...settingsInputs,
   ...clipboardInputs,
+  ...fileInputs,
 }
 
 export interface Values
@@ -45,7 +48,8 @@ export interface Values
     HomeValues,
     UndoValues,
     SettingsValues,
-    ClipboardValues {}
+    ClipboardValues,
+    FileValues {}
 
 export type CommandName = keyof typeof inputs
 export type InputOf<N extends CommandName> = z.input<(typeof inputs)[N]>

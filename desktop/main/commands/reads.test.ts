@@ -19,6 +19,8 @@ const SAMPLES: { [N in CommandName]?: InputOf<N> } = {
   'settings.updates.set': { on: false },
   'home.get': {},
   'clipboard.copy': { text: 'Groceries 12.50' },
+  'file.where': {},
+  'file.backUp': {},
 }
 
 const KINDS = Object.keys(DOCUMENT_TYPES) as DocumentTypeName[]
