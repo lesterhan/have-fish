@@ -307,8 +307,7 @@ function edit(
       legsOf({ from: { accountId: fx.from.accountId, cents: -cents, currency }, to }),
     )
   }
-  const ruleId =
-    moved.value.id === into && source.id === ends?.from.accountId ? doc.ruleId : null
+  const ruleId = moved.value.id === into && source.id === ends?.from.accountId ? doc.ruleId : null
   const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
   const { applied, changes } = applyKeeping(
     ctx,

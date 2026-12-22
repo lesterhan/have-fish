@@ -188,7 +188,10 @@ describe('changing where income came from', () => {
       { accountId: salary.id, amount: '-2000.00', currency: 'CAD' },
     ])
     expect(
-      ledger.db.prepare('SELECT count(*) FROM postings WHERE accountId = ?').pluck().get(unsorted.id),
+      ledger.db
+        .prepare('SELECT count(*) FROM postings WHERE accountId = ?')
+        .pluck()
+        .get(unsorted.id),
     ).toBe(0)
     expect(listTransactions(ledger.db)[0]).toMatchObject({
       from: 'salary',
@@ -250,9 +253,7 @@ describe('changing where income came from', () => {
 
     ok(undoLast(ctx))
     expect(listTransactions(ledger.db)[0]?.from).toBe('unsorted')
-    expect(spendOf(ledger, id).postings[1]?.accountId).toBe(
-      accountAt(ledger, 'income:unsorted').id,
-    )
+    expect(spendOf(ledger, id).postings[1]?.accountId).toBe(accountAt(ledger, 'income:unsorted').id)
 
     ok(redoLast(ctx))
     expect(listTransactions(ledger.db)[0]?.from).toBe('salary')

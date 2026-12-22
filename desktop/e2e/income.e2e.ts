@@ -144,8 +144,7 @@ describe('write down money coming in', () => {
 })
 
 const SOURCE_OPTIONS = `${PANE} [role=listbox][aria-label="Your income"]`
-const offeredIncome = (page: Page) =>
-  offeredPaths(page.locator(`${SOURCE_OPTIONS} [role=option]`))
+const offeredIncome = (page: Page) => offeredPaths(page.locator(`${SOURCE_OPTIONS} [role=option]`))
 const fromText = async (page: Page) =>
   ((await fromLine(page).textContent()) ?? '').replace('✓', '').replace(/\s+/g, ' ').trim()
 
