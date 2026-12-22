@@ -149,16 +149,20 @@ function writeBack(ctx: Context, step: Step, direction: Direction): Outcome<Writ
  * was this step's after (redo). A version written anywhere else is a change since, and stays one.
  */
 function followed(step: Step, direction: Direction, written: Written) {
-  const moves = step.changes.map((c) => ({
-    key: keyOf(c),
-    from: direction === 'undo' ? c.before.version : c.after.version,
-    to: written.get(keyOf(c)),
-  }))
+  const moves = new Map<string, { from: Version | null; to: Version | undefined }>(
+    step.changes.map((c) => [
+      keyOf(c),
+      {
+        from: direction === 'undo' ? c.before.version : c.after.version,
+        to: written.get(keyOf(c)),
+      },
+    ]),
+  )
 
   return (other: Step): Step => ({
     ...other,
     changes: other.changes.map((c) => {
-      const move = moves.find((m) => m.key === keyOf(c))
+      const move = moves.get(keyOf(c))
       if (move?.to === undefined) return c
       if (other === step) {
         return direction === 'undo'

@@ -20,7 +20,13 @@ export type Traits = {
 }
 
 /** Every type of document: core's `DOCUMENT_TYPES` is a value, so this can't import it. */
-export const ALL_TYPES: readonly DocumentTypeName[] = ['transaction', 'account', 'rate', 'setting']
+export const ALL_TYPES: readonly DocumentTypeName[] = [
+  'transaction',
+  'account',
+  'rate',
+  'setting',
+  'import',
+]
 
 export type TraitsTable = { [N in CommandName]: Traits }
 

@@ -5,6 +5,7 @@ import type {
   AccountDoc,
   DocumentOf,
   DocumentTypeName,
+  ImportDoc,
   LedgerDocument,
   RateDoc,
   SettingDoc,
@@ -16,12 +17,14 @@ import type Database from 'better-sqlite3'
 import { countDistinct, eq, getTableName, sql } from 'drizzle-orm'
 import type { Moved } from '../../shared/commands'
 import { excludedRow, perConnection, placeholderRow } from '../db/prepared'
-import { accounts, postings, rates, settings, transactions } from '../db/schema'
+import { accounts, imports, postings, rates, settings, transactions } from '../db/schema'
 import type { Refusal } from './apply'
 import { rateId } from './rate-id'
 import {
   accountOf,
   accountRows,
+  importOf,
+  importRows,
   rateOf,
   rateRows,
   settingOf,
@@ -75,6 +78,11 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(settings))
     .onConflictDoUpdate({ target: settings.id, set: excludedRow(settings) })
     .prepare(),
+  putImport: orm
+    .insert(imports)
+    .values(placeholderRow(imports))
+    .onConflictDoUpdate({ target: imports.id, set: excludedRow(imports) })
+    .prepare(),
   account: orm
     .select()
     .from(accounts)
@@ -94,6 +102,11 @@ const statements = perConnection((orm) => ({
     .select()
     .from(settings)
     .where(eq(settings.id, sql.placeholder('id')))
+    .prepare(),
+  importById: orm
+    .select()
+    .from(imports)
+    .where(eq(imports.id, sql.placeholder('id')))
     .prepare(),
   postingsOf: orm
     .select()
@@ -146,6 +159,14 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     shows: null,
     table: getTableName(settings),
   },
+  import: {
+    put: (db, v) => statements(db).putImport.run(importRows(v).import),
+    get: getImport,
+    checkEach: () => null,
+    checkBatch: () => null,
+    shows: null,
+    table: getTableName(imports),
+  },
 }
 
 function getAccount(db: Database.Database, id: string): Versioned<AccountDoc> | null {
@@ -161,6 +182,11 @@ function getRate(db: Database.Database, id: string): Versioned<RateDoc> | null {
 function getSetting(db: Database.Database, id: string): Versioned<SettingDoc> | null {
   const setting = statements(db).setting.get({ id })
   return setting === undefined ? null : settingOf(setting)
+}
+
+function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
+  const imp = statements(db).importById.get({ id })
+  return imp === undefined ? null : importOf(imp)
 }
 
 /** A local rate's id is the one its source, day and pair derive. */

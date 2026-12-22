@@ -3,6 +3,7 @@
 import type {
   AccountDoc,
   AccountOrigin,
+  ImportDoc,
   RateDoc,
   SettingDoc,
   TransactionDoc,
@@ -11,13 +12,14 @@ import type {
 import { cents, format } from '@have-fish/core/money'
 import { formatVersion, parseVersion, type Version } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
-import type { accounts, postings, rates, settings, transactions } from '../db/schema'
+import type { accounts, imports, postings, rates, settings, transactions } from '../db/schema'
 
 export type AccountRow = typeof accounts.$inferSelect
 export type TransactionRow = typeof transactions.$inferSelect
 export type PostingRow = typeof postings.$inferSelect
 export type RateRow = typeof rates.$inferSelect
 export type SettingRow = typeof settings.$inferSelect
+export type ImportRow = typeof imports.$inferSelect
 
 /** The rows a transaction is stored as. */
 export function transactionRows(v: Versioned<TransactionDoc>): {
@@ -82,6 +84,27 @@ export function settingRows(v: Versioned<SettingDoc>): { setting: SettingRow } {
       id: v.doc.id,
       name: v.doc.name,
       chosen: v.doc.chosen,
+      deletedAt: v.doc.deletedAt,
+      version: formatVersion(v.version),
+      ...originColumns(v.doc.origin),
+    },
+  }
+}
+
+/** The row an import is stored as. */
+export function importRows(v: Versioned<ImportDoc>): { import: ImportRow } {
+  return {
+    import: {
+      id: v.doc.id,
+      file: v.doc.file,
+      hash: v.doc.hash,
+      accountId: v.doc.accountId,
+      formatId: v.doc.formatId,
+      fromDate: v.doc.from,
+      toDate: v.doc.to,
+      written: v.doc.written,
+      skipped: v.doc.skipped,
+      state: v.doc.state,
       deletedAt: v.doc.deletedAt,
       version: formatVersion(v.version),
       ...originColumns(v.doc.origin),
@@ -168,6 +191,28 @@ export function settingOf(row: SettingRow): Versioned<SettingDoc> {
   }
 }
 
+/** The import its row holds. */
+export function importOf(row: ImportRow): Versioned<ImportDoc> {
+  return {
+    doc: {
+      type: 'import',
+      id: row.id,
+      file: row.file,
+      hash: row.hash,
+      accountId: row.accountId,
+      formatId: row.formatId,
+      from: row.fromDate,
+      to: row.toDate,
+      written: row.written,
+      skipped: row.skipped,
+      state: row.state,
+      deletedAt: row.deletedAt,
+      origin: accountOriginOf(row),
+    },
+    version: versionOf(row),
+  }
+}
+
 function versionOf(row: { id: string; version: string }): Version {
   const version = parseVersion(row.version)
   if (!version.ok)
@@ -175,7 +220,7 @@ function versionOf(row: { id: string; version: string }): Version {
   return version.value
 }
 
-/** An origin as its columns. The last three are null unless it's an import. */
+/** An origin as its columns. The last four are null unless it's an import. */
 function originColumns(origin: TransactionOrigin) {
   const imported = origin.source === 'import' ? origin : null
   return {
@@ -185,6 +230,7 @@ function originColumns(origin: TransactionOrigin) {
     originFile: imported?.file ?? null,
     originLine: imported?.line ?? null,
     originText: imported?.text ?? null,
+    originImportId: imported?.importId ?? null,
   }
 }
 
@@ -192,15 +238,17 @@ function originOf(row: TransactionRow): TransactionOrigin {
   const made = { createdAt: row.originCreatedAt, deviceId: row.originDeviceId }
   if (row.originSource !== 'import') return { source: row.originSource, ...made }
 
-  const { originFile: file, originLine: line, originText: text } = row
-  if (file === null || line === null || text === null) {
-    throw new Error(`Could not read origin: ${row.id} is an import without its file, line or text`)
+  const { originFile: file, originLine: line, originText: text, originImportId: importId } = row
+  if (file === null || line === null || text === null || importId === null) {
+    throw new Error(
+      `Could not read origin: ${row.id} is an import without its file, line, text or import`,
+    )
   }
-  return { source: 'import', ...made, file, line, text }
+  return { source: 'import', ...made, file, line, text, importId }
 }
 
-/** An account's, a rate's or a setting's origin: nothing imports any of them. */
-function accountOriginOf(row: AccountRow | RateRow | SettingRow): AccountOrigin {
+/** An account's, a rate's, a setting's or an import's origin: nothing imports any of them. */
+function accountOriginOf(row: AccountRow | RateRow | SettingRow | ImportRow): AccountOrigin {
   const source = row.originSource
   if (source === 'import') throw new Error(`Could not read origin: ${row.id} is imported`)
   return { source, createdAt: row.originCreatedAt, deviceId: row.originDeviceId }

@@ -7,7 +7,7 @@ import { cents, format } from '@have-fish/core/money'
 import { type Book, dayMs, type Entry } from './book'
 import { city, type Life } from './life'
 import { VISA } from './moves'
-import { hash32 } from './random'
+import { hash32, uuidFrom } from './random'
 
 const HOUR_MS = 3_600_000
 
@@ -47,6 +47,7 @@ function imports(book: Book, life: Life) {
           file: `visa-${month}.csv`,
           line: i + 2,
           text: bankText(e, city(life, e.doc.date)),
+          importId: uuidFrom(`${book.options.seed}:import:${month}`),
         },
       }
       e.final = e.doc

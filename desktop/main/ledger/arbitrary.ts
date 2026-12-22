@@ -6,6 +6,8 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import {
   type AccountDoc,
   type AccountOrigin,
+  IMPORT_STATES,
+  type ImportDoc,
   type PostingDoc,
   type RateDoc,
   SETTING_NAMES,
@@ -49,6 +51,7 @@ const imported = fc.record({
   file: text.filter((s) => s.length > 0),
   line: fc.integer({ min: 1, max: 1_000_000 }),
   text,
+  importId: fc.uuid(),
 })
 
 export const transactionOrigin: fc.Arbitrary<TransactionOrigin> = fc.oneof(manual, imported, system)
@@ -195,5 +198,31 @@ const settingDoc: fc.Arbitrary<SettingDoc> = fc
 
 export const setting: fc.Arbitrary<Versioned<SettingDoc>> = fc.record({
   doc: settingDoc,
+  version,
+})
+
+const importDoc: fc.Arbitrary<ImportDoc> = fc
+  .record({
+    id: fc.uuid(),
+    file: text.filter((s) => s.length > 0),
+    hash: fc.stringMatching(/^[0-9a-f]{64}$/),
+    accountId: fc.uuid(),
+    formatId: fc.option(fc.uuid(), { nil: null }),
+    from: date,
+    to: date,
+    written: fc.nat(),
+    skipped: fc.nat(),
+    state: fc.constantFrom(...IMPORT_STATES),
+    deletedAt: fc.option(deletedAt, { nil: null }),
+    origin: accountOrigin,
+  })
+  // Keys in the schema's order, so a document compares equal as JSON text too.
+  .map(
+    (d): ImportDoc =>
+      d.to < d.from ? { type: 'import', ...d, from: d.to, to: d.from } : { type: 'import', ...d },
+  )
+
+export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
+  doc: importDoc,
   version,
 })

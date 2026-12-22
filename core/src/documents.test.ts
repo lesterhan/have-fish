@@ -5,9 +5,9 @@ import {
   AccountSchema,
   DOCUMENT_TYPES,
   DocumentSchema,
+  type ImportDoc,
   PostingSchema,
   type RateDoc,
-  rateFromTyped,
   readDocument,
   readShape,
   type SettingDoc,
@@ -32,6 +32,7 @@ const IMPORTED = {
   file: 'td-oct.csv',
   line: 15,
   text: 'Alp**Mannerswudaokou',
+  importId: C,
 } as const
 
 const SPEND = {
@@ -78,6 +79,22 @@ const SETTING: SettingDoc = {
   origin: MANUAL,
 }
 
+const TD_IMPORT: ImportDoc = {
+  type: 'import',
+  id: UUID,
+  file: 'td-oct.csv',
+  hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  accountId: A,
+  formatId: null,
+  from: '2026-10-01',
+  to: '2026-10-31',
+  written: 42,
+  skipped: 3,
+  state: 'open',
+  deletedAt: null,
+  origin: MANUAL,
+}
+
 describe('TransactionOriginSchema', () => {
   it.each([
     ['manual', MANUAL],
@@ -85,6 +102,11 @@ describe('TransactionOriginSchema', () => {
     ['system', SYSTEM],
   ])('accepts a %s origin', (_title, origin) => {
     expect(TransactionOriginSchema.safeParse(origin)).toStrictEqual({ success: true, data: origin })
+  })
+
+  it('accepts the nil UUID as an import id', () => {
+    const nil = { ...IMPORTED, importId: '00000000-0000-0000-0000-000000000000' }
+    expect(TransactionOriginSchema.safeParse(nil)).toStrictEqual({ success: true, data: nil })
   })
 
   it.each([
@@ -96,6 +118,9 @@ describe('TransactionOriginSchema', () => {
     ['an import on line 0', { ...IMPORTED, line: 0 }],
     ['an import on a fractional line', { ...IMPORTED, line: 1.5 }],
     ['an import without its text', { ...IMPORTED, text: undefined }],
+    ['an import without its import id', { ...IMPORTED, importId: undefined }],
+    ['an import whose import id is not a uuid', { ...IMPORTED, importId: 'td-oct' }],
+    ['a manual origin with an import id', { ...MANUAL, importId: C }],
     ['a manual origin with a file', { ...MANUAL, file: 'td-oct.csv' }],
     ['no createdAt', { ...MANUAL, createdAt: undefined }],
     ['a negative createdAt', { ...MANUAL, createdAt: -1 }],
@@ -623,31 +648,6 @@ describe('readDocument of a rate', () => {
   })
 })
 
-describe('rateFromTyped', () => {
-  it('gives a rate typed with no whole part its 0', () => {
-    expect(rateFromTyped('.08')).toBe('0.08')
-    expect(rateFromTyped('.7')).toBe('0.7')
-  })
-
-  it('trims the rate before it gives a bare point its 0', () => {
-    expect(rateFromTyped(' .08 ')).toBe('0.08')
-  })
-
-  it('keeps a rate that has a whole part as it was typed', () => {
-    expect(rateFromTyped('0.08')).toBe('0.08')
-    expect(rateFromTyped('1.50')).toBe('1.50')
-    expect(rateFromTyped('110.5')).toBe('110.5')
-  })
-
-  it('leaves a rate typed with a sign as it was', () => {
-    expect(rateFromTyped('-.08')).toBe('-.08')
-  })
-
-  it('leaves a lone point as it was', () => {
-    expect(rateFromTyped('.')).toBe('.')
-  })
-})
-
 describe('readDocument of a setting', () => {
   it('reads a home currency as it came', () => {
     expect(readDocument(SETTING)).toStrictEqual({ ok: true, value: SETTING })
@@ -683,11 +683,163 @@ describe('readDocument of a setting', () => {
   })
 })
 
+describe('readDocument of an import', () => {
+  it('reads an import as it came', () => {
+    expect(readDocument(TD_IMPORT)).toStrictEqual({ ok: true, value: TD_IMPORT })
+  })
+
+  it('reads a format id, and refuses one that is not a uuid', () => {
+    expect(readDocument({ ...TD_IMPORT, formatId: B })).toStrictEqual({
+      ok: true,
+      value: { ...TD_IMPORT, formatId: B },
+    })
+    expect(readDocument({ ...TD_IMPORT, formatId: 'td' })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'formatId', issue: 'invalid_format' },
+      },
+    })
+  })
+
+  it('reads an open or finished import, and refuses another state', () => {
+    expect(readDocument({ ...TD_IMPORT, state: 'finished' })).toStrictEqual({
+      ok: true,
+      value: { ...TD_IMPORT, state: 'finished' },
+    })
+    expect(readDocument({ ...TD_IMPORT, state: 'done' })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'state', issue: 'invalid_value' },
+      },
+    })
+  })
+
+  it.each([
+    ['uppercase', TD_IMPORT.hash.toUpperCase()],
+    ['63 characters', TD_IMPORT.hash.slice(1)],
+    ['65 characters', `${TD_IMPORT.hash}0`],
+    ['not hex', 'g'.repeat(64)],
+  ])('refuses a hash that is not 64 lowercase hex: %s', (_why, hash) => {
+    expect(readDocument({ ...TD_IMPORT, hash })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'hash', issue: 'invalid_format' },
+      },
+    })
+  })
+
+  it('refuses an import with an empty file name', () => {
+    expect(readDocument({ ...TD_IMPORT, file: '' })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'file', issue: 'too_small' },
+      },
+    })
+  })
+
+  it('refuses a negative count, and reads zero counts', () => {
+    expect(readDocument({ ...TD_IMPORT, written: -1 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'written', issue: 'too_small' },
+      },
+    })
+    expect(readDocument({ ...TD_IMPORT, skipped: -1 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'skipped', issue: 'too_small' },
+      },
+    })
+    expect(readDocument({ ...TD_IMPORT, written: 0, skipped: 0 })).toStrictEqual({
+      ok: true,
+      value: { ...TD_IMPORT, written: 0, skipped: 0 },
+    })
+  })
+
+  it('refuses a count that is not a whole number', () => {
+    expect(readDocument({ ...TD_IMPORT, written: 1.5 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'written', issue: 'invalid_type' },
+      },
+    })
+    expect(readDocument({ ...TD_IMPORT, skipped: 1.5 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'skipped', issue: 'invalid_type' },
+      },
+    })
+  })
+
+  it('refuses an account id that is not a uuid', () => {
+    expect(readDocument({ ...TD_IMPORT, accountId: 'td' })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'accountId', issue: 'invalid_format' },
+      },
+    })
+  })
+
+  it('refuses a stored progress field', () => {
+    expect(readDocument({ ...TD_IMPORT, progress: 3 })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'progress', issue: 'unrecognized_keys' },
+      },
+    })
+  })
+
+  it('reads a system origin and refuses an imported one', () => {
+    expect(readDocument({ ...TD_IMPORT, origin: SYSTEM })).toStrictEqual({
+      ok: true,
+      value: { ...TD_IMPORT, origin: SYSTEM },
+    })
+    expect(readDocument({ ...TD_IMPORT, origin: IMPORTED })).toStrictEqual({
+      ok: false,
+      failure: {
+        code: 'DOCUMENT_MALFORMED',
+        details: { path: 'origin.source', issue: 'invalid_union' },
+      },
+    })
+  })
+
+  it('refuses a day the calendar lacks, as from or to', () => {
+    expect(readDocument({ ...TD_IMPORT, from: '2026-02-30' })).toStrictEqual(
+      failure('DATE_INVALID', { date: '2026-02-30' }),
+    )
+    expect(readDocument({ ...TD_IMPORT, to: '2026-11-31' })).toStrictEqual(
+      failure('DATE_INVALID', { date: '2026-11-31' }),
+    )
+  })
+
+  it('refuses an import whose last day is before its first', () => {
+    expect(readDocument({ ...TD_IMPORT, from: '2026-10-31', to: '2026-10-01' })).toStrictEqual(
+      failure('DATE_INVALID', { date: '2026-10-01' }),
+    )
+  })
+
+  it('reads an import that covers one day', () => {
+    const oneDay = { ...TD_IMPORT, from: '2026-10-31', to: '2026-10-31' }
+    expect(readDocument(oneDay)).toStrictEqual({ ok: true, value: oneDay })
+  })
+})
+
 describe('JSON round trip', () => {
   it.each([
     ['transaction doc', SPEND],
     ['account doc', ACCOUNT],
     ['imported transaction', { ...SPEND, origin: IMPORTED }],
+    ['import doc', { ...TD_IMPORT, formatId: B, state: 'finished' }],
     ['tombstoned transaction', { ...SPEND, deletedAt: 1760000000000, postings: [] }],
   ])('%s is read back without change', (_title, doc) => {
     const jsonWire = JSON.parse(JSON.stringify(doc))
@@ -700,6 +852,7 @@ describe('DOCUMENT_TYPES', () => {
     const types = DocumentSchema.options.map((o) => o.shape.type.value).sort()
     expect(Object.keys(DOCUMENT_TYPES).sort()).toEqual([
       'account',
+      'import',
       'rate',
       'setting',
       'transaction',
@@ -719,6 +872,11 @@ describe('DOCUMENT_TYPES', () => {
   it('ranks a setting after a rate', () => {
     expect(DOCUMENT_TYPES.setting.rank).toBe(3)
     expect(DOCUMENT_TYPES.rate.rank).toBe(2)
+  })
+
+  it('ranks an import after a setting', () => {
+    expect(DOCUMENT_TYPES.import.rank).toBe(4)
+    expect(DOCUMENT_TYPES.setting.rank).toBe(3)
   })
 
   it("readDocument reads a valid account and a valid transaction through its type's check", () => {
@@ -761,6 +919,12 @@ describe('DOCUMENT_TYPES', () => {
   it("a setting's tombstone sets deletedAt, keeps its chosen, and reads", () => {
     const tombstoned = DOCUMENT_TYPES.setting.tombstone(SETTING, 1700)
     expect(tombstoned).toStrictEqual({ ...SETTING, deletedAt: 1700 })
+    expect(readDocument(tombstoned)).toStrictEqual({ ok: true, value: tombstoned })
+  })
+
+  it("an import's tombstone sets deletedAt, keeps all else, and reads", () => {
+    const tombstoned = DOCUMENT_TYPES.import.tombstone(TD_IMPORT, 1700)
+    expect(tombstoned).toStrictEqual({ ...TD_IMPORT, deletedAt: 1700 })
     expect(readDocument(tombstoned)).toStrictEqual({ ok: true, value: tombstoned })
   })
 })

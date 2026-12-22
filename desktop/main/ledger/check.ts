@@ -124,7 +124,9 @@ export function checkLedger(db: Database.Database): LedgerCheck {
     const unsourced = db
       .prepare<[], string>(
         `SELECT id FROM transactions WHERE originSource = 'import'
-         AND (originFile IS NULL OR originLine IS NULL OR originText IS NULL) ORDER BY id`,
+         AND (originFile IS NULL OR originLine IS NULL OR originText IS NULL
+           OR originImportId IS NULL)
+         ORDER BY id`,
       )
       .pluck()
       .all()

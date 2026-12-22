@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { applyLocal } from './apply'
 import { currenciesPostedTo, STORED_TYPES } from './document-types'
 import { anAccount, aRate, aSetting, aSpend, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
+import { anImport, importedFrom } from './imports.fixtures'
 import { getDocument, putDocument } from './store'
 
 const VERSION = { wallMs: NOW, counter: 0, deviceId: 'a1b2c3d4e5f60718' }
@@ -19,7 +20,7 @@ describe('STORED_TYPES', () => {
     const ledger = tempLedger()
     const cash = anAccount()
     const spend = aSpend(cash.id, anAccount().id)
-    for (const doc of [cash, spend, aRate(), aSetting()]) {
+    for (const doc of [cash, spend, aRate(), aSetting(), anImport()]) {
       const put = vi.spyOn(STORED_TYPES[doc.type], 'put')
       const get = vi.spyOn(STORED_TYPES[doc.type], 'get')
       putDocument(ledger.db, { doc, version: VERSION })
@@ -157,6 +158,30 @@ describe('STORED_TYPES', () => {
     })
   })
 
+  test('an import is stored without its account', () => {
+    const ledger = tempLedger()
+    const imp = anImport()
+    ok(applyLocal(ledger, [imp], NOW))
+    expect(getDocument(ledger.db, 'import', imp.id)?.doc).toEqual(imp)
+  })
+
+  test("an import's tombstone sets deletedAt and keeps all else", () => {
+    const ledger = tempLedger()
+    const imp = anImport()
+    ok(applyLocal(ledger, [imp], NOW))
+    ok(applyLocal(ledger, [DOCUMENT_TYPES.import.tombstone(imp, NOW)], NOW))
+    expect(getDocument(ledger.db, 'import', imp.id)?.doc).toEqual({ ...imp, deletedAt: NOW })
+  })
+
+  test('a row naming its import needs no import document', () => {
+    const ledger = tempLedger()
+    const cash = anAccount()
+    const food = anAccount({ path: 'expenses:food', kind: 'category' })
+    const spend = aSpend(cash.id, food.id, '1.00', { origin: importedFrom(anImport()) })
+    ok(applyLocal(ledger, [cash, food, spend], NOW))
+    expect(getDocument(ledger.db, 'transaction', spend.id)?.doc.origin).toEqual(spend.origin)
+  })
+
   test("a transaction's checkBatch passes", () => {
     const ledger = tempLedger()
     const spend = aSpend(anAccount().id, anAccount().id)
@@ -192,6 +217,9 @@ const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 /** The two files that may ask a document's type what to do. */
 const TABLES = ['core/src/documents.ts', 'desktop/main/ledger/document-types.ts']
 
+/** The SQL db:bundle writes from drizzle/: a migration may pick rows by their type. */
+const GENERATED = 'desktop/main/db/migrations.ts'
+
 const DISPATCH =
   /(?:===|!==|\s=)\s*'(?:account|transaction|rate)'|\bcase\s+'(?:account|transaction|rate)'\s*:/
 
@@ -206,10 +234,13 @@ const SOURCES = ['core/src', 'desktop/main']
   .flatMap((dir) =>
     readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' }).map((f) => join(dir, f)),
   )
-  .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !TABLES.includes(f))
+  .filter(
+    (f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !TABLES.includes(f) && f !== GENERATED,
+  )
 
 describe('the guard on dispatch by type', () => {
   test('finds none outside the two tables', () => {
+    expect(existsSync(join(ROOT, GENERATED))).toBe(true)
     expect(SOURCES).toEqual(expect.arrayContaining(['desktop/main/ledger/apply.ts']))
     const found = SOURCES.flatMap((f) => dispatchIn(f, readFileSync(join(ROOT, f), 'utf8')))
     expect(found).toEqual([])

@@ -6,6 +6,7 @@ import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
 import { anAccount, aRate, aSpend, NOW, ok, tempLedger, withHome } from '../ledger/fixtures'
+import { anImport } from '../ledger/imports.fixtures'
 import { type Log, runCommand } from './run'
 
 /** An input for each command whose `reads` leaves a kind out, and for no other. */
@@ -64,6 +65,11 @@ const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boole
   rate: (ctx) =>
     runCommand(ctx, 'rate.write', { date: '2026-11-05', currency: 'GBP', rate: '1.72' }, log).ok,
   setting: (ctx) => runCommand(ctx, 'home.choose', { currency: 'EUR' }, log).ok,
+  import: (ctx, cardId) => {
+    const saved = ctx.apply([anImport({ accountId: cardId })], NOW).ok
+    ctx.flush()
+    return saved
+  },
 }
 
 describe("a command's reads", () => {

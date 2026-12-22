@@ -82,6 +82,8 @@ function oneOfEach() {
   return (description: string) => rows.find((r) => r.description === description)
 }
 
+const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
+
 describe('a page of the list', () => {
   test('newest day first, and the newest written first within a day', () => {
     const { ledger } = aWeek()
@@ -162,6 +164,7 @@ describe('a row as the list draws it', () => {
         file: 'wise-statement.csv',
         line: 15,
         text: 'CAFE',
+        importId: IMPORT_ID,
       },
     })
     ok(ctx.apply([imported], NOW + 1_000_000))
