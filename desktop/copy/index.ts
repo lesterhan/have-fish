@@ -16,6 +16,7 @@ import { actions } from './actions'
 import { app } from './app'
 import { dialogs } from './dialogs'
 import { errors } from './errors'
+import { imports } from './imports'
 import { palette } from './palette'
 import { reports } from './reports'
 import { settings } from './settings'
@@ -32,6 +33,7 @@ export const copy = {
   app,
   dialogs,
   errors,
+  imports,
   palette,
   reports,
   settings,

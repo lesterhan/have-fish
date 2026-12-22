@@ -1,0 +1,153 @@
+<script lang="ts">
+  // The Import place: a bank statement dropped, its columns mapped, and its rows shown as they
+  // would be written. Nothing here writes.
+  import type { Mapping } from '@have-fish/core/statement'
+  import { readStatement } from '@have-fish/core/statement'
+  import { copy } from '../../../copy'
+  import type { LedgerStore } from '../../ledger/ledger'
+  import Header from '../../parts/Header.svelte'
+  import Notice from '../../parts/Notice.svelte'
+  import Columns from './Columns.svelte'
+  import DropTarget from './DropTarget.svelte'
+  import {
+    assign,
+    complete,
+    importable,
+    openFile,
+    type Opened,
+    refusalWords,
+    type Role,
+  } from './importing'
+  import Preview from './Preview.svelte'
+
+  type Props = {
+    hidden: boolean
+    /** Every list this place shows, shared with the others. */
+    ledger: LedgerStore
+  }
+  let { hidden, ledger }: Props = $props()
+
+  let opened = $state<Opened | null>(null)
+  let accountId = $state<string | null>(null)
+  let mapping = $state<Partial<Mapping>>({})
+  let error = $state<string | null>(null)
+  let drop: DropTarget | undefined
+
+  const accounts = $derived(importable($ledger.accounts))
+  const picked = $derived(
+    accounts.find((account) => account.id === accountId) ??
+      (accounts.length === 1 ? accounts[0] : undefined) ??
+      null,
+  )
+  const held = $derived(picked?.currency ?? null)
+  const refusal = $derived(opened === null ? null : refusalWords(opened))
+
+  const preview = $derived.by(() => {
+    if (opened === null || !('table' in opened)) return null
+    if (held === null) return null
+    const done = complete(mapping)
+    if (done === null) return null
+    return {
+      file: opened.file,
+      held,
+      result: readStatement(opened.table, done, held),
+    }
+  })
+
+  function takeFile(name: string, bytes: Uint8Array) {
+    opened = openFile(name, bytes)
+    mapping = {}
+  }
+
+  function changeAccount(id: string) {
+    accountId = id
+  }
+
+  function changeColumn(role: Role, column: string) {
+    mapping = assign(mapping, role, column)
+  }
+
+  function noCurrency() {
+    mapping = assign(mapping, 'currency', null)
+  }
+
+  function dismiss() {
+    error = null
+  }
+
+  /** Coming here from another place, or from Ctrl+I: the cursor on the drop target. */
+  export function focus() {
+    drop?.focus()
+  }
+
+  /** Nothing here to select: an undo never shows Import. */
+  export function show(_id: string): Promise<void> {
+    return Promise.resolve()
+  }
+
+  /** An undo or redo refused while this place is showing. */
+  export function refused(words: string) {
+    error = words
+  }
+</script>
+
+<main class="import" {hidden}>
+  <section class="place" aria-label={copy.imports.title}>
+    <div class="top">
+      <Header title={copy.imports.title} />
+      {#if error}<Notice words={error} ondismiss={dismiss} />{/if}
+    </div>
+    <DropTarget
+      bind:this={drop}
+      words={refusal ?? copy.imports.drop.prompt}
+      refused={refusal !== null}
+      onfile={takeFile}
+    />
+    {#if opened !== null && 'table' in opened}
+      <Columns
+        {accounts}
+        accountId={picked?.id ?? null}
+        header={opened.table.header}
+        {mapping}
+        onaccount={changeAccount}
+        onassign={changeColumn}
+        onnone={noCurrency}
+      />
+      {#if preview !== null}
+        <Preview file={preview.file} result={preview.result} held={preview.held} />
+      {/if}
+    {/if}
+  </section>
+</main>
+
+<style>
+  main {
+    min-height: 0;
+    display: grid;
+    padding: var(--space-4);
+  }
+
+  main[hidden] {
+    display: none;
+  }
+
+  .place {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-4);
+  }
+
+  .top {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  /* NARROW in narrow.ts. */
+  @media (max-width: 44rem) {
+    main {
+      padding: var(--space-3);
+    }
+  }
+</style>

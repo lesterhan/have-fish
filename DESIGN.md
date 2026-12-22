@@ -339,8 +339,8 @@ the other windows on the machine before it has any look of its own.
   window carries out, under Actions, Go to and Settings, found by the letters typed in order;
   Electron's own (cut, copy, paste, zoom, quit) stay in the menu. A packaged build has no Reload and no
   developer tools.
-- **Places down the left**: Ledger, Accounts, Reports, each with its shortcut, Ctrl+1 and on,
-  in the order they're listed. A place stays open while another shows,
+- **Places down the left**: Ledger, Accounts, Reports, Import and Settings, each with its
+  shortcut, in the order they're listed. A place stays open while another shows,
   so going somewhere else loses nothing half-typed. Below the narrow width they go across the
   top.
 - **Picking is typing.** A field that takes one of a list (From) filters it by the letters typed,

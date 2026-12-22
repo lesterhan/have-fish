@@ -6,7 +6,7 @@ import type { Moved } from '../../shared/commands'
 import { showToast } from '../parts/toast'
 import { TYPING, windowKeyOf } from '../shortcuts'
 
-export const PLACES = ['ledger', 'accounts', 'reports', 'settings'] as const
+export const PLACES = ['ledger', 'accounts', 'reports', 'import', 'settings'] as const
 export type Place = (typeof PLACES)[number]
 
 /** What App asks of every place. */
@@ -41,6 +41,7 @@ export const SHOW = {
   ledger: 'showLedger',
   accounts: 'showAccounts',
   reports: 'showReports',
+  import: 'showImport',
   settings: 'showSettings',
 } as const satisfies Record<Place, WindowActionId & KeyedActionId>
 
