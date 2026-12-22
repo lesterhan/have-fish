@@ -1,0 +1,99 @@
+import type { FailureCode, FailureDetails } from '@have-fish/core/outcome'
+import { describe, expect, test } from 'vitest'
+import { copy } from '../../../copy'
+import type { ListedCheck, WireFailure } from '../../../shared/commands'
+import { checkFieldOf, checkInputOf, checkToastOf } from './checkForm'
+
+const refused = <C extends FailureCode>(error: C, detail: FailureDetails[C]) =>
+  ({ ok: false, error, detail }) as WireFailure
+
+describe('which field shows a refusal', () => {
+  test('a day that is not one is Day', () => {
+    expect(checkFieldOf(refused('DATE_INVALID', { date: '2026-02-30' }))).toBe('day')
+  })
+
+  test('an amount failure is Amount', () => {
+    expect(checkFieldOf(refused('AMOUNT_INVALID', { amount: 'abc' }))).toBe('amount')
+    expect(
+      checkFieldOf(refused('AMOUNT_TOO_PRECISE', { amount: '1500.5 JPY', currency: 'JPY' })),
+    ).toBe('amount')
+    expect(checkFieldOf(refused('UNSUPPORTED_CURRENCY', { currency: 'XYZ' }))).toBe('amount')
+    expect(checkFieldOf(refused('CURRENCY_MISSING', undefined))).toBe('amount')
+  })
+
+  test('an account failure is Account', () => {
+    expect(checkFieldOf(refused('ACCOUNT_NOT_FOUND', { accountId: 'a' }))).toBe('account')
+    expect(checkFieldOf(refused('ACCOUNT_DELETED', { accountId: 'a' }))).toBe('account')
+    expect(
+      checkFieldOf(
+        refused('ACCOUNT_CURRENCY_LOCKED', { accountId: 'a', currency: 'CAD', locked: 'USD' }),
+      ),
+    ).toBe('account')
+    expect(checkFieldOf(refused('BALANCE_CHECK_PARENT_EMPTY', { accountId: 'a' }))).toBe('account')
+  })
+
+  test('a malformed input reads its path onto the form', () => {
+    const malformed = (path: string) =>
+      checkFieldOf(refused('INPUT_MALFORMED', { path, issue: 'too_big' }))
+    expect(malformed('date')).toBe('day')
+    expect(malformed('amount')).toBe('amount')
+    expect(malformed('accountId')).toBe('account')
+  })
+})
+
+describe('what Check sends', () => {
+  test('the account, the day read from today, and the amount as typed', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '10-31', amount: '1,234.56' }, '2026-12-22'),
+    ).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: '2026-10-31', amount: '1,234.56' },
+    })
+  })
+
+  test('an empty day stays empty for main to date today', () => {
+    expect(checkInputOf({ accountId: 'a', day: '', amount: '0' }, '2026-12-22')).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: '', amount: '0' },
+    })
+  })
+
+  test('a day it cannot read goes as typed for main to refuse', () => {
+    expect(checkInputOf({ accountId: 'a', day: 'blue', amount: '0' }, '2026-12-22')).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: 'blue', amount: '0' },
+    })
+  })
+
+  test('no account is a refusal under Account', () => {
+    expect(checkInputOf({ accountId: '', day: '10-31', amount: '0' }, '2026-12-22')).toEqual({
+      ok: false,
+      field: 'account',
+      words: copy.spends.check.noAccounts,
+    })
+  })
+})
+
+describe('what the toast says', () => {
+  const matched: ListedCheck = {
+    id: 'c',
+    date: '2026-10-31',
+    path: 'assets:chequing',
+    amount: '1234.56',
+    currency: 'CAD',
+    held: '1234.56',
+    off: null,
+  }
+
+  test('a matching check says the account matches at the end of the day', () => {
+    expect(checkToastOf(matched, '2026-12-22')).toBe(
+      'chequing matches your statement at the end of Sat 31 Oct.',
+    )
+  })
+
+  test('a check off says how far, in its code, at the end of the day', () => {
+    expect(checkToastOf({ ...matched, off: '30.00' }, '2026-12-22')).toBe(
+      'chequing is 30.00 CAD off your statement at the end of Sat 31 Oct.',
+    )
+  })
+})

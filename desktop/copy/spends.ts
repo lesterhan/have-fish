@@ -167,4 +167,24 @@ export const spends = {
   },
   /** A transaction shown where I am, from a row that stands for it. */
   peek: { label: 'The transaction', ledger: 'Show in the Ledger' },
+  /** A balance check against a statement: its form, and what a band says of one. */
+  check: {
+    /** The form's label, read out. */
+    label: 'Check a balance against a statement',
+    account: 'Account',
+    day: 'At the end of',
+    today: 'today',
+    amount: 'It held',
+    owes: 'What I owe is below zero: a card owing 30.00 is -30.00.',
+    save: 'Check',
+    cancel: 'Cancel',
+    noAccounts: 'Add an account to check first.',
+    matches: 'matches',
+    ledger: 'ledger says',
+    off: 'off',
+    toastMatches: (name: string, day: string) =>
+      `${name} matches your statement at the end of ${day}.`,
+    toastOff: (name: string, off: string, day: string) =>
+      `${name} is ${off} off your statement at the end of ${day}.`,
+  },
 }

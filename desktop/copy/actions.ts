@@ -7,6 +7,7 @@ import type { ActionId } from '../shared/actions'
 const labels: { [A in ActionId]: string } = {
   newSpend: 'New spend',
   addAccount: 'Add account',
+  checkBalance: 'Check a balance',
   quit: 'Quit',
   undo: 'Undo',
   redo: 'Redo',

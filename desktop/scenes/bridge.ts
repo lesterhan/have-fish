@@ -53,6 +53,7 @@ const REFUSED = [
   'spend.write',
   'spend.edit',
   'spend.remove',
+  'balanceCheck.write',
   'account.add',
   'account.start',
   'account.cost',

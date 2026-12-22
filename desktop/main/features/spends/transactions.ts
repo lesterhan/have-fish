@@ -17,6 +17,7 @@ import type {
   Values,
 } from '../../../shared/commands'
 import { perConnection } from '../../db/prepared'
+import { checksOn } from './checks'
 
 type Head = {
   id: string
@@ -105,15 +106,16 @@ export function pageOfTransactions(
 /** Every day of the list, newest first, and how many rows each has. */
 export const daysOfTransactions = (db: Database.Database): ListedDay[] => statements(db).days.all()
 
-/** The net of each day these rows are on, newest first; a day that nets to nothing has none. */
+/** The net of each day these rows are on, and its balance checks, newest first. */
 function netsOf(db: Database.Database, heads: readonly Head[]): DayNet[] {
   const dates = [...new Set(heads.map((h) => h.date))]
   if (dates.length === 0) return []
-  const byDay = new Map<string, Money[]>(dates.map((d) => [d, []]))
+  const byDay = new Map<string, DayNet>(dates.map((d) => [d, { date: d, net: [], checks: [] }]))
   for (const { date, currency, cents } of statements(db).nets.all(JSON.stringify(dates))) {
-    if (cents !== 0) byDay.get(date)?.push({ amount: format(cents), currency })
+    if (cents !== 0) byDay.get(date)?.net.push({ amount: format(cents), currency })
   }
-  return [...byDay].map(([date, net]) => ({ date, net }))
+  for (const check of checksOn(db, dates)) byDay.get(check.date)?.checks.push(check)
+  return [...byDay.values()]
 }
 
 /** Where the transaction sits in the list, counting from 0; null when it isn't live. */

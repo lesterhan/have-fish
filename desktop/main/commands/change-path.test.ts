@@ -32,7 +32,7 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
     })
   load()
 
-  test('each query reads an index, and only the one-row meta, the counts, the days and the balances read one whole', () => {
+  test('each query reads an index, and only the one-row meta, the counts, the days, the balances and the checks read one whole', () => {
     const plans = load().map(({ sql, args }) =>
       ledger.db
         .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
@@ -84,6 +84,29 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
         'SEARCH p USING INDEX sqlite_autoindex_postings_1 (transactionId=?)',
         'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
         'USE TEMP B-TREE FOR GROUP BY',
+      ],
+      // A day's balance checks: the checks read whole (no index, about 1,200 rows at ten years);
+      // each one counts the transactions after its day and the ledger's (read whole, once), then
+      // sums the fewer: its account's balance less what came after, or what came on or before.
+      [
+        'SCAN c',
+        'LIST SUBQUERY 6',
+        'SCAN json_each VIRTUAL TABLE INDEX 1:',
+        'CREATE BLOOM FILTER',
+        'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+        'CORRELATED SCALAR SUBQUERY 1',
+        'SEARCH transactions USING COVERING INDEX transactions_listed (date>?)',
+        'SCALAR SUBQUERY 2',
+        'SCAN transactions USING COVERING INDEX transactions_listed',
+        'CORRELATED SCALAR SUBQUERY 3',
+        'SEARCH postings USING COVERING INDEX postings_account_balance (accountId=? AND currency=?)',
+        'CORRELATED SCALAR SUBQUERY 4',
+        'SEARCH t USING COVERING INDEX transactions_listed (date>?)',
+        'SEARCH p USING INDEX postings_account_transaction (accountId=? AND transactionId=?)',
+        'CORRELATED SCALAR SUBQUERY 5',
+        'SEARCH t USING COVERING INDEX transactions_listed (date<?)',
+        'SEARCH p USING INDEX postings_account_transaction (accountId=? AND transactionId=?)',
+        'USE TEMP B-TREE FOR ORDER BY',
       ],
       // transaction.get: the kept rows, by id.
       [

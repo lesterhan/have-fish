@@ -17,6 +17,7 @@ describe('runAction', () => {
     showImport: vi.fn(),
     showSettings: vi.fn(),
     addAccount: vi.fn(),
+    checkBalance: vi.fn(),
     densityCompact: vi.fn(),
     densityRegular: vi.fn(),
     densityComfortable: vi.fn(),
@@ -31,6 +32,12 @@ describe('runAction', () => {
     const h = handlers()
     runAction('newSpend', h)
     expect(h.newSpend).toHaveBeenCalledOnce()
+  })
+
+  test('runs Check a balance, which has no accelerator', () => {
+    const h = handlers()
+    runAction('checkBalance', h)
+    expect(h.checkBalance).toHaveBeenCalledOnce()
   })
 
   test('ignores an id it does not know', () => {

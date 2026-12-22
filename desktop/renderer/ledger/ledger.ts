@@ -10,7 +10,6 @@ import type {
   ListedDay,
   ListedPath,
   ListedTransaction,
-  Money,
   Wire,
   WireFailure,
 } from '../../shared/commands'
@@ -26,8 +25,8 @@ export type LedgerState = {
   pages: ReadonlyMap<number, readonly ListedTransaction[]>
   /** Every day of the list, newest first, with how many rows it has: where its bands fall. */
   days: readonly ListedDay[]
-  /** What each day of the pages held came to, by date. */
-  nets: ReadonlyMap<string, readonly Money[]>
+  /** What each day of the pages held came to, and its checks, by date. */
+  nets: ReadonlyMap<string, DayNet>
   /** The rows a place asked to keep, wherever they are in the list. A row that's gone isn't. */
   kept: ReadonlyMap<string, ListedTransaction>
   /** My accounts, which can pay or be paid into. */
@@ -72,8 +71,8 @@ export const rowWithId = (state: LedgerState, id: string | null): ListedTransact
     : (state.kept.get(id) ?? [...state.pages.values()].flat().find((t) => t.id === id))
 
 /** The nets a page brought, added to `into`. */
-function netsInto(into: Map<string, readonly Money[]>, nets: readonly DayNet[]) {
-  for (const { date, net } of nets) into.set(date, net)
+function netsInto(into: Map<string, DayNet>, nets: readonly DayNet[]) {
+  for (const day of nets) into.set(day.date, day)
   return into
 }
 
@@ -128,7 +127,7 @@ export function ledgerStore(bridge: Pick<Bridge, 'invoke' | 'onChanged'>) {
     if (mine !== epoch) return
     const all = [kept, accounts, from, days, ...answers]
     const held = new Map<number, readonly ListedTransaction[]>()
-    const nets = new Map<string, readonly Money[]>()
+    const nets = new Map<string, DayNet>()
     let total = state.total
     pages.forEach((page, i) => {
       const answer = present(answers[i], 'answers[i]')
@@ -140,8 +139,8 @@ export function ledgerStore(bridge: Pick<Bridge, 'invoke' | 'onChanged'>) {
         const old = state.pages.get(page)
         if (old !== undefined) held.set(page, old)
         for (const t of old ?? []) {
-          const net = state.nets.get(t.date)
-          if (net !== undefined) nets.set(t.date, net)
+          const day = state.nets.get(t.date)
+          if (day !== undefined) nets.set(t.date, day)
         }
       }
     })

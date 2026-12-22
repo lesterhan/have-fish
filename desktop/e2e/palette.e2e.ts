@@ -64,10 +64,10 @@ describe('do anything from Ctrl+K', () => {
     expect(all.slice(0, 5)).toEqual([
       'Actions: New spend Ctrl N',
       'Actions: Add account Ctrl Shift N',
+      'Actions: Check a balance',
       // Undo names its step, as the menu does.
       'Actions: Undo write Coffee Ctrl Z',
       'Actions: Redo Ctrl Shift Z',
-      'Actions: Remove spend Delete',
     ])
     expect(all).toContain('Go to: Reports Ctrl 3')
     expect(all).toContain('Actions: Fix guessed rates G')

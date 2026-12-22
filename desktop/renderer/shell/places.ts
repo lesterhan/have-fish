@@ -63,14 +63,22 @@ export function showHandlers(go: (place: Place) => void): Record<ShowAction, () 
 }
 
 /** The places whose lists the actions below reach. */
-type Listing = { ledger: SpendView; reports: ReportsView }
+type Listing = {
+  /** What the `checkBalance` action asks of the Ledger: its form, from the palette or the menu. */
+  ledger: SpendView & { checkBalance(): void }
+  reports: ReportsView
+}
 
 /**
  * A handler for each action on what a place lists: Remove, Refile and Show postings where spends
  * show and nowhere else, the amounts' flip in Reports alone, and Fix guessed rates in Reports,
  * which elsewhere says there is nothing to fix.
  */
-export function placeHandlers(here: () => Place, views: Listing) {
+export function placeHandlers(
+  here: () => Place,
+  views: Listing,
+  go: (place: Place) => Promise<void>,
+) {
   const whereSpendsShow = (act: (p: SpendView) => unknown) => () => {
     const place = here()
     if (listsSpends(place)) void act(views[place])
@@ -79,6 +87,10 @@ export function placeHandlers(here: () => Place, views: Listing) {
     remove: whereSpendsShow((p) => p.remove()),
     postings: whereSpendsShow((p) => p.postings()),
     refile: whereSpendsShow((p) => p.refile()),
+    checkBalance: async () => {
+      await go('ledger')
+      views.ledger.checkBalance()
+    },
     fixGuesses: () => {
       if (here() === 'reports') views.reports.fixGuesses()
       else showToast(copy.app.toast.nothingToFix)
