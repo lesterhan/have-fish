@@ -105,6 +105,7 @@ const liveTransaction: fc.Arbitrary<TransactionDoc> = fc.record({
   date,
   description: text,
   postings,
+  ruleId: fc.option(fc.uuid(), { nil: null }),
   deletedAt: fc.constant(null),
   origin: transactionOrigin,
 })
@@ -115,6 +116,7 @@ const tombstone: fc.Arbitrary<TransactionDoc> = fc.record({
   date,
   description: text,
   postings: fc.constant([]),
+  ruleId: fc.option(fc.uuid(), { nil: null }),
   deletedAt,
   origin: transactionOrigin,
 })

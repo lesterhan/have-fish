@@ -74,6 +74,7 @@ function aWeekInNothing(): string {
       { accountId: from, amount: '-10.00', currency: 'EUR' },
       { accountId: to, amount: '10.00', currency: 'EUR' },
     ],
+    ruleId: null,
     deletedAt: null,
     origin: MANUAL,
   })

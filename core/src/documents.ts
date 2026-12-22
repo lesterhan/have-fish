@@ -72,6 +72,8 @@ export const TransactionSchema = z.strictObject({
   date: z.string(),
   description: text,
   postings: z.array(PostingSchema),
+  /** The rule that filled its category in, or null. Changing the category by hand clears it. */
+  ruleId: z.uuid().nullable(),
   deletedAt: utcMs.nullable(),
   origin: TransactionOriginSchema,
 })

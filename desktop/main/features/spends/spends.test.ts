@@ -39,6 +39,7 @@ describe('writeSpend', () => {
         { accountId: unsorted.id, amount: '4.50', currency: HOME_CURRENCY },
         { accountId: wallet.id, amount: '-4.50', currency: HOME_CURRENCY },
       ],
+      ruleId: null,
       deletedAt: null,
       origin: { source: 'manual', createdAt: LATE, deviceId: ledger.meta.deviceId },
     })

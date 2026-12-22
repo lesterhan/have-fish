@@ -184,6 +184,7 @@ describe('opening the rates a converted figure used', () => {
         { accountId: from, amount: `-${amount}`, currency },
         { accountId: food.id, amount, currency },
       ],
+      ruleId: null,
       deletedAt: null,
       origin: MANUAL,
     })

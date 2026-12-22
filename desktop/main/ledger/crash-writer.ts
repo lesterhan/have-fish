@@ -48,6 +48,7 @@ for (let n = 1; ; n++) {
         { accountId: cash.id, amount: '-12.50', currency: 'CAD' },
         { accountId: food.id, amount: '12.50', currency: 'CAD' },
       ],
+      ruleId: null,
       deletedAt: null,
       origin,
     }),

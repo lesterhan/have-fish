@@ -45,6 +45,7 @@ const SPEND: Versioned<TransactionDoc> = {
       { accountId: CASH, amount: '-12.50', currency: 'CAD' },
       { accountId: FOOD, amount: '12.50', currency: 'CAD' },
     ],
+    ruleId: null,
     deletedAt: null,
     origin: MANUAL,
   },
