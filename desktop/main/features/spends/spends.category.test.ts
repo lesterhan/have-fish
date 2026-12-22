@@ -203,9 +203,15 @@ describe('a rule’s mark on a spend', () => {
   test('the same category by another case keeps it', () => {
     const { ledger, ctx, id } = markedSpend()
 
-    ok(editSpend(ctx, { id, amount: '12', description: 'Lunch', to: { category: 'Food' } }))
+    ok(editSpend(ctx, { id, amount: '13', description: 'Lunch', to: { category: 'Food' } }))
 
-    expect(spendOf(ledger, id).ruleId).toBe(RULE)
+    const spend = spendOf(ledger, id)
+    expect(spend.postings[0]).toEqual({
+      accountId: accountAt(ledger, 'expenses:food').id,
+      amount: '13.00',
+      currency: 'CAD',
+    })
+    expect(spend.ruleId).toBe(RULE)
   })
 
   test('undo brings it back with the category, and redo clears it again', () => {
