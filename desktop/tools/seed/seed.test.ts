@@ -1,11 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addDays, weekOf } from '@have-fish/core/calendar-date'
@@ -29,16 +22,7 @@ import { money, SHAPES } from './guide'
 import { checkSandbox } from './journal'
 import { CASH, FX, WISE_HOLDS, wise } from './moves'
 import { PROFILES } from './profiles'
-import {
-  hasLedger,
-  ledgerPath,
-  open,
-  realFolders,
-  restore,
-  snap,
-  type Where,
-  write,
-} from './sandbox'
+import { ledgerPath, open, realFolders, restore, snap, type Where, write } from './sandbox'
 import { aSandbox, at, NOW, TODAY } from './sandbox.fixtures'
 
 function build(name: string, options = at) {
@@ -640,7 +624,6 @@ describe("a traveller's guide", () => {
     expect(readFileSync(join(where.root, 'GUIDE.md'), 'utf8')).not.toContain('## Rates')
   })
 })
-
 
 describe('when try seeds first', () => {
   test.each([

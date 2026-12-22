@@ -1,7 +1,7 @@
 // What the command line does, as functions the tests can call too.
 
 import { renderGuide, renderTags } from './guide'
-import { PROFILES, type Profile } from './profiles'
+import { type Built, PROFILES, type Profile } from './profiles'
 import {
   hasLedger,
   open,
@@ -14,6 +14,7 @@ import {
   type Where,
   write,
   writeNotes,
+  writeStatements,
 } from './sandbox'
 
 export type SeedOptions = {
@@ -78,7 +79,7 @@ export function seedInto(where: Where, name: string, options: SeedOptions): Repo
     const built = profile.build({ ...seeded, deviceId: ledger.meta.deviceId, nowMs })
     if (built === null) throw new Error(`${name} built nothing`)
     const wrote = write(ledger, built.book, '', options.progress)
-    finishNotes(where, { ...seeded, start: built.start }, built.book, profile.about)
+    finishNotes(where, { ...seeded, start: built.start }, built.book, profile.about, built)
     return { ...wrote, ms: Date.now() - t }
   } finally {
     ledger.close()
@@ -106,7 +107,7 @@ export function topUp(where: Where, options: Omit<SeedOptions, 'seed'>): Report 
     )
     if (built === null) return none
     const wrote = write(ledger, built.book, seeded.today, options.progress)
-    finishNotes(where, { ...seeded, today: options.today }, built.book, profile.about)
+    finishNotes(where, { ...seeded, today: options.today }, built.book, profile.about, built)
     return { ...wrote, ms: Date.now() - t, from: seeded.today }
   } finally {
     ledger.close()
@@ -118,7 +119,13 @@ function finishNotes(
   seeded: Seeded,
   book: Parameters<typeof renderTags>[0],
   about: string,
+  built: Exclude<Built, null>,
 ) {
+  if (built.notes !== undefined) {
+    writeStatements(where, built.notes.files)
+    writeNotes(where, seeded, built.notes.guide, renderTags(book))
+    return
+  }
   const guide = renderGuide(book, {
     profile: seeded.profile,
     about,

@@ -1,12 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, onTestFinished, test } from 'vitest'
@@ -24,9 +17,16 @@ function settingsIn(where: Where): string {
 }
 
 describe('a profile that starts fresh', () => {
-  test('traveller and empty do, and no other', () => {
+  test('traveller, statements and empty do, and no other', () => {
     const fresh = Object.entries(PROFILES).filter(([, p]) => p.fresh)
-    expect(fresh.map(([name]) => name)).toEqual(['traveller', 'empty'])
+    expect(fresh.map(([name]) => name)).toEqual(['traveller', 'statements', 'empty'])
+    const profile = PROFILES.statements
+    if (profile === undefined) throw new Error('no statements profile')
+    expect({ fresh: profile.fresh, grows: profile.grows, ledger: profile.ledger }).toEqual({
+      fresh: true,
+      grows: false,
+      ledger: true,
+    })
   })
 
   test('its seed leaves no settings and no install id', () => {

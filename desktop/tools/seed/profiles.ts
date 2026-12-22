@@ -5,9 +5,15 @@ import { Book, type BookOptions } from './book'
 import { edges } from './edge'
 import { finish } from './finish'
 import { live, openAccounts } from './life'
+import { type SeedFile, statements } from './statements'
 import { travel } from './traveller'
 
-export type Built = { book: Book; start: string } | null
+export type Built = {
+  book: Book
+  start: string
+  /** A profile's own files and guide beside the ledger. */
+  notes?: { files: SeedFile[]; guide: string }
+} | null
 
 export type Profile = {
   about: string
@@ -17,6 +23,8 @@ export type Profile = {
   ledger: boolean
   /** Whether `try` seeds it again each time, the app's settings and install id gone too. */
   fresh: boolean
+  /** Whether it writes files of its own under `statements/` beside the ledger. */
+  files: boolean
   /** Builds it, from `start` when a top-up names the first seed's, else its own. */
   build(options: BookOptions, start?: string): Built
 }
@@ -37,6 +45,7 @@ export const PROFILES: Record<string, Profile> = {
     grows: true,
     ledger: true,
     fresh: false,
+    files: false,
     build: lifeOf(1, 1.3),
   },
   decade: {
@@ -44,6 +53,7 @@ export const PROFILES: Record<string, Profile> = {
     grows: true,
     ledger: true,
     fresh: false,
+    files: false,
     build: lifeOf(10, 6.8),
   },
   traveller: {
@@ -51,9 +61,25 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: true,
+    files: false,
     build(options) {
       const book = new Book(options)
       return { book, start: travel(book, options.today) }
+    },
+  },
+  statements: {
+    about: 'Made-up bank statements to import into accounts ready for them: GUIDE.md, statements/.',
+    grows: false,
+    ledger: true,
+    fresh: true,
+    files: true,
+    build(options) {
+      const made = statements(options)
+      return {
+        book: made.book,
+        start: made.start,
+        notes: { files: made.files, guide: made.guide },
+      }
     },
   },
   edge: {
@@ -61,6 +87,7 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: false,
+    files: false,
     build(options) {
       const book = new Book(options)
       edges(book, options.today)
@@ -72,6 +99,7 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: true,
     fresh: false,
+    files: false,
     build(options) {
       const book = new Book(options)
       openAccounts(book, options.today)
@@ -83,6 +111,7 @@ export const PROFILES: Record<string, Profile> = {
     grows: false,
     ledger: false,
     fresh: true,
+    files: false,
     build: () => null,
   },
 }

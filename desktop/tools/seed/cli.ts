@@ -95,6 +95,7 @@ function warnIfStale() {
 
 function seed(args: Args, profile: string) {
   const at = where(args, profile)
+  const written = profileNamed(profile)
   console.log(`Seeding ${profile}…`)
   const r = seedInto(at, profile, { seed: seedOf(args), today: todayFrom(args), progress })
   console.log(
@@ -103,6 +104,7 @@ function seed(args: Args, profile: string) {
   )
   console.log(`  ledger  ${at.data}`)
   if (!at.real) console.log(`  guide   ${join(at.root, 'GUIDE.md')}`)
+  if (!at.real && written.files) console.log(`  files   ${join(at.root, 'statements')}`)
   warnIfStale()
 }
 
