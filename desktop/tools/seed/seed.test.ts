@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto'
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -37,22 +35,11 @@ import {
   open,
   realFolders,
   restore,
-  sandbox,
   snap,
   type Where,
   write,
 } from './sandbox'
-
-const TODAY = '2026-11-08'
-const NOW = Date.UTC(2026, 10, 9, 3)
-const at = { seed: '1', today: TODAY, nowMs: NOW }
-
-/** A sandbox under a temp folder, deleted when the test finishes. */
-function aSandbox(profile = 'year'): Where {
-  const base = mkdtempSync(join(tmpdir(), 'havefish-seed-'))
-  onTestFinished(() => rmSync(base, { recursive: true, force: true }))
-  return sandbox(profile, base)
-}
+import { aSandbox, at, NOW, TODAY } from './sandbox.fixtures'
 
 function build(name: string, options = at) {
   const built = PROFILES[name]?.build({ ...options, deviceId: '0123456789abcdef' })
@@ -654,86 +641,6 @@ describe("a traveller's guide", () => {
   })
 })
 
-/** A settings file in `where`'s app folder, as the app leaves one. */
-function settingsIn(where: Where): string {
-  mkdirSync(where.config, { recursive: true })
-  const file = join(where.config, 'settings.json')
-  writeFileSync(file, '{"theme":"dark"}')
-  return file
-}
-
-describe('a profile that starts fresh', () => {
-  test('traveller and empty do, and no other', () => {
-    const fresh = Object.entries(PROFILES).filter(([, p]) => p.fresh)
-    expect(fresh.map(([name]) => name)).toEqual(['traveller', 'empty'])
-  })
-
-  test('its seed leaves no settings and no install id', () => {
-    const where = aSandbox('empty')
-    const settings = settingsIn(where)
-    writeFileSync(join(where.config, 'install-id'), 'an old one')
-
-    seedInto(where, 'empty', at)
-
-    expect(existsSync(settings)).toBe(false)
-    expect(existsSync(join(where.config, 'install-id'))).toBe(false)
-  })
-
-  test('and no ledger the app made last time', () => {
-    const where = aSandbox('empty')
-    mkdirSync(where.data, { recursive: true })
-    writeFileSync(ledgerPath(where), 'the last try')
-
-    seedInto(where, 'empty', at)
-
-    expect(existsSync(ledgerPath(where))).toBe(false)
-  })
-
-  test("the traveller's seed leaves no settings and a new install id, and writes a ledger", () => {
-    const where = aSandbox('traveller')
-    const settings = settingsIn(where)
-    const installId = join(where.config, 'install-id')
-    const planted = randomUUID()
-    writeFileSync(installId, `${planted}\n`)
-
-    seedInto(where, 'traveller', at)
-
-    expect(existsSync(settings)).toBe(false)
-    expect(readFileSync(installId, 'utf8').trim()).not.toBe(planted)
-    expect(hasLedger(where)).toBe(true)
-  })
-
-  test('a top-up refuses the traveller', () => {
-    const where = aSandbox('traveller')
-    seedInto(where, 'traveller', at)
-
-    expect(() => topUp(where, { today: TODAY, nowMs: NOW })).toThrow(/traveller has no days to add/)
-  })
-
-  test('another profile keeps its settings', () => {
-    const where = aSandbox('starter')
-    const settings = settingsIn(where)
-
-    seedInto(where, 'starter', at)
-
-    expect(readFileSync(settings, 'utf8')).toBe('{"theme":"dark"}')
-  })
-
-  test("the real folder keeps the app's own settings", () => {
-    const home = mkdtempSync(join(tmpdir(), 'havefish-real-'))
-    onTestFinished(() => rmSync(home, { recursive: true, force: true }))
-    // Its notes go under the temp folder, not desktop/.sandbox/real.
-    const real = {
-      ...realFolders({ XDG_DATA_HOME: join(home, 'data'), XDG_CONFIG_HOME: join(home, 'config') }),
-      root: join(home, 'notes'),
-    }
-    const settings = settingsIn(real)
-
-    seedInto(real, 'empty', at)
-
-    expect(readFileSync(settings, 'utf8')).toBe('{"theme":"dark"}')
-  })
-})
 
 describe('when try seeds first', () => {
   test.each([
