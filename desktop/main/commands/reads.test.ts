@@ -9,6 +9,7 @@ import { type Changed, type CommandName, type InputOf, inputs } from '../../shar
 import { traits } from '../../shared/traits'
 import { type Context, contextFor } from '../context'
 import { applyLocal } from '../ledger/apply'
+import { aBalanceCheck } from '../ledger/balance-checks.fixtures'
 import { aBankFormat } from '../ledger/bank-formats.fixtures'
 import { anAccount, aRate, aSpend, NOW, ok, tempLedger, withHome } from '../ledger/fixtures'
 import { anImport } from '../ledger/imports.fixtures'
@@ -79,6 +80,7 @@ const CHANGE: { [K in DocumentTypeName]: (ctx: Context, cardId: string) => boole
   setting: (ctx) => runCommand(ctx, 'home.choose', { currency: 'EUR' }, log).ok,
   import: (ctx, cardId) => applyAndFlush(ctx, anImport({ accountId: cardId })),
   bankFormat: (ctx, cardId) => applyAndFlush(ctx, aBankFormat(cardId)),
+  balanceCheck: (ctx, cardId) => applyAndFlush(ctx, aBalanceCheck(cardId)),
 }
 
 describe("a command's reads", () => {

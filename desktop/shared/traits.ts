@@ -27,6 +27,7 @@ export const ALL_TYPES: readonly DocumentTypeName[] = [
   'setting',
   'import',
   'bankFormat',
+  'balanceCheck',
 ]
 
 export type TraitsTable = { [N in CommandName]: Traits }

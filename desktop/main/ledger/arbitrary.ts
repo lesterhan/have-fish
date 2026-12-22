@@ -6,6 +6,7 @@ import { CURRENCIES } from '@have-fish/core/currencies'
 import {
   type AccountDoc,
   type AccountOrigin,
+  type BalanceCheckDoc,
   type BankFormatDoc,
   IMPORT_STATES,
   type ImportDoc,
@@ -271,5 +272,21 @@ const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((heade
 
 export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({
   doc: bankFormatDoc,
+  version,
+})
+
+const balanceCheckDoc: fc.Arbitrary<BalanceCheckDoc> = fc.record({
+  type: fc.constant('balanceCheck'),
+  id: fc.uuid(),
+  accountId: fc.uuid(),
+  date,
+  amount: cents.map((c) => format(c)),
+  currency: fc.constantFrom(...CURRENCIES),
+  deletedAt: fc.option(deletedAt, { nil: null }),
+  origin: accountOrigin,
+})
+
+export const balanceCheck: fc.Arbitrary<Versioned<BalanceCheckDoc>> = fc.record({
+  doc: balanceCheckDoc,
   version,
 })

@@ -870,6 +870,7 @@ describe('DOCUMENT_TYPES', () => {
     const types = DocumentSchema.options.map((o) => o.shape.type.value).sort()
     expect(Object.keys(DOCUMENT_TYPES).sort()).toEqual([
       'account',
+      'balanceCheck',
       'bankFormat',
       'import',
       'rate',

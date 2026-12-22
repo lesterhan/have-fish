@@ -3,9 +3,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DOCUMENT_TYPES, type RateDoc } from '@have-fish/core/documents'
 import { describe, expect, test, vi } from 'vitest'
+import { currenciesPostedTo } from './account-checks'
 import { applyLocal, applyReceived } from './apply'
+import { aBalanceCheck } from './balance-checks.fixtures'
 import { aBankFormat } from './bank-formats.fixtures'
-import { currenciesPostedTo, STORED_TYPES } from './document-types'
+import { STORED_TYPES } from './document-types'
 import { anAccount, aRate, aSetting, aSpend, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
 import { anImport, importedFrom } from './imports.fixtures'
 import { getDocument, putDocument } from './store'
@@ -21,7 +23,15 @@ describe('STORED_TYPES', () => {
     const ledger = tempLedger()
     const cash = anAccount()
     const spend = aSpend(cash.id, anAccount().id)
-    for (const doc of [cash, spend, aRate(), aSetting(), anImport(), aBankFormat(cash.id)]) {
+    for (const doc of [
+      cash,
+      spend,
+      aRate(),
+      aSetting(),
+      anImport(),
+      aBankFormat(cash.id),
+      aBalanceCheck(cash.id),
+    ]) {
       const put = vi.spyOn(STORED_TYPES[doc.type], 'put')
       const get = vi.spyOn(STORED_TYPES[doc.type], 'get')
       putDocument(ledger.db, { doc, version: VERSION })
@@ -276,6 +286,223 @@ describe('STORED_TYPES', () => {
     expect(applied.written).toEqual([{ type: 'bankFormat', id: format.id, version }])
     expect(applied.refused).toEqual([])
     expect(getDocument(ledger.db, 'bankFormat', format.id)?.doc).toEqual(format)
+  })
+
+  test("a balance check's checkEach refuses an id that isn't derived, and passes a valid one", () => {
+    const ledger = tempLedger()
+    const cash = anAccount()
+    ok(applyLocal(ledger, [cash], NOW))
+    const { checkEach } = STORED_TYPES.balanceCheck
+    const id = '00000000-0000-4000-8000-000000000001'
+    expect(checkEach(ledger.db, aBalanceCheck(cash.id, { id }))).toEqual({
+      code: 'BALANCE_CHECK_ID_MISMATCH',
+      details: { id },
+    })
+    expect(checkEach(ledger.db, aBalanceCheck(cash.id))).toBeNull()
+  })
+
+  test("a balance check's checkEach refuses an account missing, deleted, or locked to another currency", () => {
+    const ledger = tempLedger()
+    const gone = anAccount({ deletedAt: NOW })
+    const card = anAccount({ path: 'liabilities:card', kind: 'card', currency: 'CAD' })
+    ok(applyLocal(ledger, [gone, card], NOW))
+    const { checkEach } = STORED_TYPES.balanceCheck
+    const missing = anAccount().id
+
+    expect(checkEach(ledger.db, aBalanceCheck(missing))).toEqual({
+      code: 'ACCOUNT_NOT_FOUND',
+      details: { accountId: missing },
+    })
+    expect(checkEach(ledger.db, aBalanceCheck(gone.id))).toEqual({
+      code: 'ACCOUNT_DELETED',
+      details: { accountId: gone.id },
+    })
+    expect(checkEach(ledger.db, aBalanceCheck(card.id, { currency: 'USD' }))).toEqual({
+      code: 'ACCOUNT_CURRENCY_LOCKED',
+      details: { accountId: card.id, currency: 'USD', locked: 'CAD' },
+    })
+  })
+
+  test('a tombstoned balance check passes checkEach on a removed account', () => {
+    const ledger = tempLedger()
+    const gone = anAccount({ deletedAt: NOW })
+    ok(applyLocal(ledger, [gone], NOW))
+    const tombstoned = DOCUMENT_TYPES.balanceCheck.tombstone(aBalanceCheck(gone.id), NOW)
+    expect(STORED_TYPES.balanceCheck.checkEach(ledger.db, tombstoned)).toBeNull()
+  })
+
+  test('a tombstoned balance check with a wrong id is refused on a removed account', () => {
+    const ledger = tempLedger()
+    const gone = anAccount({ deletedAt: NOW })
+    ok(applyLocal(ledger, [gone], NOW))
+    const id = '00000000-0000-4000-8000-000000000001'
+    const wrong = aBalanceCheck(gone.id, { id, deletedAt: NOW })
+    expect(STORED_TYPES.balanceCheck.checkEach(ledger.db, wrong)).toEqual({
+      code: 'BALANCE_CHECK_ID_MISMATCH',
+      details: { id },
+    })
+  })
+
+  test('the same check written again keeps its id and replaces the one row', () => {
+    const ledger = tempLedger()
+    const cash = anAccount()
+    ok(applyLocal(ledger, [cash], NOW))
+    const check = aBalanceCheck(cash.id)
+    ok(applyLocal(ledger, [check], NOW))
+    const again = aBalanceCheck(cash.id, { amount: '1200.00' })
+    expect(again.id).toBe(check.id)
+    ok(applyLocal(ledger, [again], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(again)
+    expect(ledger.db.prepare('SELECT count(*) FROM balanceChecks').pluck().get()).toBe(1)
+  })
+
+  test('a tombstoned check written again comes back live at its new amount', () => {
+    const ledger = tempLedger()
+    const cash = anAccount()
+    ok(applyLocal(ledger, [cash], NOW))
+    const check = aBalanceCheck(cash.id)
+    ok(applyLocal(ledger, [check], NOW))
+    ok(applyLocal(ledger, [DOCUMENT_TYPES.balanceCheck.tombstone(check, NOW)], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc.deletedAt).toBe(NOW)
+    const back = aBalanceCheck(cash.id, { amount: '99.00' })
+    ok(applyLocal(ledger, [back], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(back)
+  })
+
+  test('a new check on a parent with no postings of its own is refused, and nothing is written', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    const child = anAccount({ path: 'assets:wise:cad' })
+    ok(applyLocal(ledger, [wise, child], NOW))
+    const check = aBalanceCheck(wise.id)
+    expect(applyLocal(ledger, [check], NOW)).toEqual({
+      ok: false,
+      failure: {
+        at: 0,
+        code: 'BALANCE_CHECK_PARENT_EMPTY',
+        details: { accountId: wise.id },
+      },
+    })
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)).toBeNull()
+  })
+
+  test('a parent with a spend of its own in another currency takes a CAD check', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    const child = anAccount({ path: 'assets:wise:cad' })
+    const food = anAccount({ path: 'expenses:food', kind: 'category' })
+    const spend = aSpend(wise.id, food.id)
+    spend.postings = spend.postings.map((p) => ({ ...p, currency: 'EUR' }))
+    ok(applyLocal(ledger, [wise, child, food, spend], NOW))
+    const check = aBalanceCheck(wise.id)
+    ok(applyLocal(ledger, [check], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+  })
+
+  test('an empty leaf takes a check', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    const child = anAccount({ path: 'assets:wise:cad' })
+    ok(applyLocal(ledger, [wise, child], NOW))
+    const check = aBalanceCheck(child.id)
+    ok(applyLocal(ledger, [check], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+  })
+
+  test('an account whose name only starts like the parent is not under it', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    const wisdom = anAccount({ path: 'assets:wisdom' })
+    ok(applyLocal(ledger, [wise, wisdom], NOW))
+    const check = aBalanceCheck(wise.id)
+    ok(applyLocal(ledger, [check], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+  })
+
+  test('a child is found under a parent whose path has capitals', () => {
+    const ledger = tempLedger()
+    const parent = anAccount({ path: 'assets:Wise' })
+    const child = anAccount({ path: 'assets:Wise:CAD' })
+    ok(applyLocal(ledger, [parent, child], NOW))
+    const check = aBalanceCheck(parent.id)
+    expect(applyLocal(ledger, [check], NOW)).toEqual({
+      ok: false,
+      failure: {
+        at: 0,
+        code: 'BALANCE_CHECK_PARENT_EMPTY',
+        details: { accountId: parent.id },
+      },
+    })
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)).toBeNull()
+  })
+
+  test("an account that sorts after the parent's children is not under it", () => {
+    const ledger = tempLedger()
+    const ab = anAccount({ path: 'assets:a_b' })
+    const axb = anAccount({ path: 'assets:axb:cad' })
+    ok(applyLocal(ledger, [ab, axb], NOW))
+    const check = aBalanceCheck(ab.id)
+    ok(applyLocal(ledger, [check], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+  })
+
+  test('a removed child does not make its parent a parent with accounts under it', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    const child = anAccount({ path: 'assets:wise:cad' })
+    ok(applyLocal(ledger, [wise, child], NOW))
+    ok(applyLocal(ledger, [{ ...child, deletedAt: NOW }], NOW))
+    const check = aBalanceCheck(wise.id)
+    ok(applyLocal(ledger, [check], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+  })
+
+  test('a check on a leaf stays when a child is added, and is written again at another amount', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    ok(applyLocal(ledger, [wise], NOW))
+    const check = aBalanceCheck(wise.id)
+    ok(applyLocal(ledger, [check], NOW))
+    const child = anAccount({ path: 'assets:wise:cad' })
+    const applied = ok(applyLocal(ledger, [child, check], NOW))
+    expect(applied.written.map((w) => w.type)).toEqual(['account', 'balanceCheck'])
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(check)
+    const again = aBalanceCheck(wise.id, { amount: '77.00' })
+    ok(applyLocal(ledger, [again], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(again)
+  })
+
+  test('a check written once on a parent whose postings are then removed stays writable', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    const child = anAccount({ path: 'assets:wise:cad' })
+    const food = anAccount({ path: 'expenses:food', kind: 'category' })
+    const spend = aSpend(wise.id, food.id)
+    ok(applyLocal(ledger, [wise, child, food, spend], NOW))
+    const check = aBalanceCheck(wise.id)
+    ok(applyLocal(ledger, [check], NOW))
+    ok(applyLocal(ledger, [tombstoneOf(spend)], NOW))
+    const again = aBalanceCheck(wise.id, { amount: '88.00' })
+    ok(applyLocal(ledger, [again], NOW))
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc).toEqual(again)
+  })
+
+  test('a batch that adds a child and a check on its parent is refused after the whole batch', () => {
+    const ledger = tempLedger()
+    const wise = anAccount({ path: 'assets:wise' })
+    ok(applyLocal(ledger, [wise], NOW))
+    const child = anAccount({ path: 'assets:wise:cad' })
+    const check = aBalanceCheck(wise.id)
+    expect(applyLocal(ledger, [child, check], NOW)).toEqual({
+      ok: false,
+      failure: {
+        at: 1,
+        code: 'BALANCE_CHECK_PARENT_EMPTY',
+        details: { accountId: wise.id },
+      },
+    })
+    expect(getDocument(ledger.db, 'account', child.id)).toBeNull()
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)).toBeNull()
   })
 })
 

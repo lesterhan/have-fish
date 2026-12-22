@@ -211,6 +211,27 @@ describe('the ledger tables', () => {
     expect(foreignKeys('bankFormats')).toEqual([])
   })
 
+  test('balanceChecks', () => {
+    expect(columns('balanceChecks')).toEqual([
+      'id TEXT not null',
+      'accountId TEXT not null',
+      'date TEXT not null',
+      'amount TEXT not null',
+      'currency TEXT not null',
+      'deletedAt INTEGER',
+      'version TEXT not null',
+      'originSource TEXT not null',
+      'originCreatedAt INTEGER not null',
+      'originDeviceId TEXT not null',
+      'originFile TEXT',
+      'originLine INTEGER',
+      'originText TEXT',
+      'originImportId TEXT',
+    ])
+    expect(indexes('balanceChecks')).toEqual([])
+    expect(foreignKeys('balanceChecks')).toEqual([])
+  })
+
   test('postings, keyed by transaction and position', () => {
     expect(columns('postings')).toEqual([
       'transactionId TEXT not null',
@@ -302,7 +323,7 @@ describe('the ledger tables', () => {
     expect(db.prepare('SELECT count(*) FROM accounts').pluck().get()).toBe(2)
   })
 
-  test.each(['accounts', 'transactions', 'rates', 'settings'])(
+  test.each(['accounts', 'transactions', 'rates', 'settings', 'balanceChecks'])(
     '%s refuse a row with no origin',
     (table) => {
       // Every other column is given, so only the origin's can refuse it.

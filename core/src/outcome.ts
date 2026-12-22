@@ -90,6 +90,10 @@ export interface FailureDetails {
   BANK_FORMAT_COLUMN_MISSING: { column: string }
   /** A bank format maps one column to two roles. */
   BANK_FORMAT_COLUMN_REPEATED: { column: string }
+  /** A balance check written here whose id isn't the one its account, day and currency derive. */
+  BALANCE_CHECK_ID_MISMATCH: { id: string }
+  /** A new check on an account with accounts under it and no postings of its own. */
+  BALANCE_CHECK_PARENT_EMPTY: { accountId: string }
 }
 
 export type FailureCode = keyof FailureDetails
