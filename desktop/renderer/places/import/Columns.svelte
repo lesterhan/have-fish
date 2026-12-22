@@ -12,9 +12,11 @@
     header: readonly string[]
     mapping: Partial<Mapping>
     onaccount: (id: string) => void
-    onassign: (role: Role, column: string | null) => void
+    onassign: (role: Role, column: string) => void
+    /** Currency's None: every row is in the account's currency. */
+    onnone: () => void
   }
-  let { accounts, accountId, header, mapping, onaccount, onassign }: Props = $props()
+  let { accounts, accountId, header, mapping, onaccount, onassign, onnone }: Props = $props()
 
   const names = $derived(columnsOf(header))
 
@@ -25,6 +27,8 @@
     first: string
     /** The first option is a Choose placeholder and can't be chosen back. */
     placeholder: boolean
+    /** Two tracks, for words longer than one holds. */
+    wide: boolean
   }
   const COLUMNS: readonly Column[] = [
     {
@@ -33,6 +37,7 @@
       label: copy.imports.columns.date,
       first: copy.imports.columns.choose,
       placeholder: true,
+      wide: false,
     },
     {
       role: 'amount',
@@ -40,6 +45,7 @@
       label: copy.imports.columns.amount,
       first: copy.imports.columns.choose,
       placeholder: true,
+      wide: false,
     },
     {
       role: 'description',
@@ -47,6 +53,7 @@
       label: copy.imports.columns.description,
       first: copy.imports.columns.choose,
       placeholder: true,
+      wide: false,
     },
     {
       role: 'currency',
@@ -54,6 +61,7 @@
       label: copy.imports.columns.currency,
       first: copy.imports.columns.noCurrency,
       placeholder: false,
+      wide: true,
     },
   ]
 
@@ -76,7 +84,7 @@
 
   function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
-    if (role === 'currency') onassign('currency', column === '' ? null : column)
+    if (column === '') onnone()
     else onassign(role, column)
   }
 </script>
@@ -106,22 +114,24 @@
   {/if}
 
   {#each COLUMNS as column (column.role)}
-    <Field id={column.id} label={column.label}>
-      {#snippet children(describedby)}
-        <select
-          id={column.id}
-          name={column.role}
-          aria-describedby={describedby}
-          value={valueOf(column.role)}
-          onchange={(event) => picked(column.role, event)}
-        >
-          <option value="" disabled={column.placeholder}>{column.first}</option>
-          {#each names as name (name)}
-            <option value={name}>{name}</option>
-          {/each}
-        </select>
-      {/snippet}
-    </Field>
+    <div class="column" class:wide={column.wide}>
+      <Field id={column.id} label={column.label}>
+        {#snippet children(describedby)}
+          <select
+            id={column.id}
+            name={column.role}
+            aria-describedby={describedby}
+            value={valueOf(column.role)}
+            onchange={(event) => picked(column.role, event)}
+          >
+            <option value="" disabled={column.placeholder}>{column.first}</option>
+            {#each names as name (name)}
+              <option value={name}>{name}</option>
+            {/each}
+          </select>
+        {/snippet}
+      </Field>
+    </div>
   {/each}
 </section>
 
@@ -133,7 +143,16 @@
     gap: var(--space-3);
   }
 
+  .column {
+    min-width: 0;
+  }
+
+  .wide {
+    grid-column: span 2;
+  }
+
   .none {
+    grid-column: 1 / -1;
     margin: 0;
     color: var(--color-muted);
   }

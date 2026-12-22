@@ -59,7 +59,7 @@
     </div>
   </section>
 {:else}
-  <section class="preview unread">
+  <section class="preview">
     <p class="unread-words">{copy.imports.preview.unread(file)}</p>
     <div class="scroll">
       <ul>

@@ -1,4 +1,5 @@
-// The Import place's rules: opening a file, the offers, the mapping and an amount's side.
+// The Import place's rules: opening a file, the offers, the mapping, the words for a refusal or a
+// line it can't read, and an amount's side.
 
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'

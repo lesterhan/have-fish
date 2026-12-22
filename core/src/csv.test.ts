@@ -80,6 +80,13 @@ describe('readCsv', () => {
     ])
   })
 
+  test('skips a blank line before the header and takes its delimiter from the header', () => {
+    expect(tableOf('\nDate;Amount;Description\n2026-07-14;-12.50;Coffee')).toEqual({
+      header: ['Date', 'Amount', 'Description'],
+      rows: [{ line: 3, cells: ['2026-07-14', '-12.50', 'Coffee'] }],
+    })
+  })
+
   test('refuses repeated header names after trimming', () => {
     expect(readCsv('Date,Amount,Amount\n2026-07-14,1,2')).toEqual({
       ok: false,

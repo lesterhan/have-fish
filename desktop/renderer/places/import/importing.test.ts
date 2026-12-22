@@ -42,11 +42,10 @@ describe('openFile', () => {
   })
 
   test('refuses bytes that are not UTF-8 and reads UTF-8', () => {
-    const windows1252 = new Uint8Array(
-      bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Caf').length + 1,
-    )
-    windows1252.set(bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Caf'))
-    windows1252[windows1252.length - 1] = 0xe9
+    const windows1252 = new Uint8Array([
+      ...bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Caf'),
+      0xe9,
+    ])
     expect(openFile('july.csv', windows1252)).toEqual({
       file: 'july.csv',
       refusal: { why: 'encoding' },

@@ -63,12 +63,12 @@
     accountId = id
   }
 
-  function changeColumn(role: Role, column: string | null) {
-    if (role === 'currency') {
-      mapping = column === null ? assign(mapping, 'currency', null) : assign(mapping, 'currency', column)
-    } else if (column !== null) {
-      mapping = assign(mapping, role, column)
-    }
+  function changeColumn(role: Role, column: string) {
+    mapping = assign(mapping, role, column)
+  }
+
+  function noCurrency() {
+    mapping = assign(mapping, 'currency', null)
   }
 
   function dismiss() {
@@ -111,6 +111,7 @@
         {mapping}
         onaccount={changeAccount}
         onassign={changeColumn}
+        onnone={noCurrency}
       />
       {#if preview !== null}
         <Preview file={preview.file} result={preview.result} held={preview.held} />

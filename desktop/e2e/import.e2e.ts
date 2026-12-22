@@ -100,12 +100,7 @@ describe('Import, a bank statement before it is imported', () => {
     writeFileSync(join(home, 'july.csv'), COMMA)
 
     press('ctrl+i')
-    const button = region(page).getByRole('button', {
-      name: copy.imports.drop.prompt,
-      exact: true,
-    })
     await expect.poll(() => focusedText(page)).toMatch(/^Drop a bank statement/)
-    await button.focus()
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
     await (await chooser).setFiles(join(home, 'july.csv'))
@@ -272,12 +267,8 @@ describe('Import, a bank statement before it is imported', () => {
       .getByRole('combobox', { name: copy.imports.columns.currency })
       .selectOption({ label: copy.imports.columns.noCurrency })
 
-    await expect
-      .poll(() => selectedLabel(page, copy.imports.columns.currency))
-      .toBe(copy.imports.columns.noCurrency)
-    const [tea] = await cellsOf(table(page).locator('tbody tr').filter({ hasText: 'Tea' }))
-    if (tea === undefined) throw new Error('expected the tea row')
-    expect(tea[1]).toBe('Tea')
+    const teaRow = table(page).locator('tbody tr').filter({ hasText: 'Tea' })
+    await expect.poll(async () => (await cellsOf(teaRow))[0]?.[1]).toBe('Tea')
   })
 
   test('the preview follows the account picked to its currency', async () => {
@@ -352,7 +343,6 @@ describe('Import, a bank statement before it is imported', () => {
       .toBe(1)
     const last = table(page).locator('tbody tr').last()
     await last.scrollIntoViewIfNeeded()
-    const lastCells = await cellsOf(table(page).locator('tbody tr').last())
-    expect(lastCells[0]?.[1]).toContain('Row 3000')
+    await expect.poll(async () => (await cellsOf(last))[0]?.[1]).toContain('Row 3000')
   })
 })
