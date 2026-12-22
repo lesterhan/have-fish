@@ -9,7 +9,7 @@
   import SpendCard from '../../ledger/SpendCard.svelte'
   import SpendList from '../../ledger/SpendList.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
-  import { homeFiguresOf, type PeriodKind, spentOf } from './report'
+  import { homeFiguresOf, PERIODS, type PeriodKind, spentOf } from './report'
 
   type Props = {
     /** The spends behind the row picked, or the whole period's when none is. */
@@ -22,7 +22,7 @@
     ledger: LedgerStore
     /** What a spend can do, shared with the others. */
     actions: SpendActions
-    /** The week's report, for each spend's figure in the home currency. */
+    /** The period's report, for each spend's figure in the home currency. */
     report: Values['report.spending'] | null
     /** After a write: the lists, then the report, as they are now. */
     onSaved: () => Promise<void>
@@ -163,5 +163,5 @@
   {/snippet}
 </SpendList>
 {#if rowPicked && shown.length === 0}
-  <Empty>{kind === 'month' ? copy.reports.spends.nothingMonth : copy.reports.spends.nothing}</Empty>
+  <Empty>{PERIODS[kind].words.nothing}</Empty>
 {/if}

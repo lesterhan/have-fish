@@ -7,6 +7,7 @@ import {
   changeFigureOf,
   changeMarkOf,
   changeOf,
+  choosePeriod,
   figureOf,
   homeFiguresOf,
   idsWanted,
@@ -25,7 +26,6 @@ import {
   treeKey,
   treeRows,
   weekAfter,
-  weekSpending,
 } from './report'
 
 describe('the week shown', () => {
@@ -93,6 +93,16 @@ describe('switching the period', () => {
       start: '2027-01-04',
       end: '2027-01-10',
     })
+  })
+
+  test('choosing the kind already shown asks nothing', () => {
+    expect(
+      choosePeriod(
+        { kind: 'month', start: '2026-12-01', end: '2026-12-31' },
+        'month',
+        '2026-12-23',
+      ),
+    ).toBeNull()
   })
 })
 
@@ -646,7 +656,7 @@ describe('spendsBehind', () => {
 
 describe('the load', () => {
   type Report = Values['report.spending']
-  const week = { start: '2026-11-02', end: '2026-11-08' }
+  const week = { kind: 'week', start: '2026-11-02', end: '2026-11-08' } as const
   const refused = { ok: false, error: 'UNEXPECTED', detail: undefined } as const
   const reportOf = (ids: string[]): Report => ({
     currency: 'CAD',
@@ -657,7 +667,7 @@ describe('the load', () => {
 
   /**
    * A bridge that answers at once from fixed values and counts what it is asked: `report` for
-   * the week, `earlier` for the week before, `spends` for the transactions.
+   * the shown period, `earlier` for the one before, `spends` for the transactions.
    */
   function answering(
     answers: {
@@ -665,7 +675,7 @@ describe('the load', () => {
       earlier?: Wire<Report>
       spends?: Wire<ListedTransaction[]>
     },
-    shown = week.start,
+    shown: string = week.start,
   ) {
     const asked: { name: CommandName; input: unknown }[] = []
     const bridge = {
@@ -690,7 +700,10 @@ describe('the load', () => {
     const report = reportOf(['lunch', 'snack', 'lunch'])
     const { ask, asked } = answering({ report: { ok: true, value: report } })
 
-    expect(await weekSpending(ask, week)).toEqual({ ok: true, value: { report, earlier, spends } })
+    expect(await periodSpending(ask, week)).toEqual({
+      ok: true,
+      value: { report, earlier, spends },
+    })
     expect(asked).toEqual([
       { name: 'report.spending', input: { start: '2026-11-02', end: '2026-11-08' } },
       { name: 'report.spending', input: { start: '2026-10-26', end: '2026-11-01' } },
@@ -702,7 +715,7 @@ describe('the load', () => {
     const report = reportOf([])
     const { ask, count } = answering({ report: { ok: true, value: report } })
 
-    expect(await weekSpending(ask, week)).toEqual({
+    expect(await periodSpending(ask, week)).toEqual({
       ok: true,
       value: { report, earlier, spends: [] },
     })
@@ -713,19 +726,19 @@ describe('the load', () => {
   test('the week’s report refused is the answer, and the spends aren’t asked', async () => {
     const { ask, count } = answering({ report: refused })
 
-    expect(await weekSpending(ask, week)).toEqual(refused)
+    expect(await periodSpending(ask, week)).toEqual(refused)
     expect(count('transaction.get')).toBe(0)
   })
 
   test('the spends refused is the answer', async () => {
     const { ask } = answering({ report: { ok: true, value: reportOf(['lunch']) }, spends: refused })
 
-    expect(await weekSpending(ask, week)).toEqual(refused)
+    expect(await periodSpending(ask, week)).toEqual(refused)
   })
 
   test('once answered, subscribing, showing and catching up ask nothing more', async () => {
     const { bridge, asked } = answering({ report: { ok: true, value: reportOf(['lunch']) } })
-    const spending = query(bridge, ['report.spending', 'transaction.get'], weekSpending)
+    const spending = query(bridge, ['report.spending', 'transaction.get'], periodSpending)
     spending.start()
     spending.show(true)
     spending.set(week)

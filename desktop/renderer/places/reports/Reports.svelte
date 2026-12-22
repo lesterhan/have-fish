@@ -88,8 +88,8 @@
   /** Runs only the latest load's then, once caught up: an older load never sets the guesses. */
   const afterLoads = lastAfter(() => spending.caughtUp())
   $effect(() => {
-    const bothWeeks = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
-    void afterLoads(() => (guessedNow = guessesOf(bothWeeks)))
+    const bothPeriods = [...(report?.spent ?? []), ...(earlier?.spent ?? [])]
+    void afterLoads(() => (guessedNow = guessesOf(bothPeriods)))
   })
 
   // A row the tree no longer shows, as when the period moves: nothing is selected.
@@ -192,6 +192,7 @@
   <PeriodNav
     {period}
     today={todayIn()}
+    {isThis}
     onchange={(next) => {
       period = next
       spending.set(next)
@@ -257,7 +258,7 @@
     grid-template-rows: auto auto minmax(8rem, 1fr);
     grid-template-areas:
       'top top'
-      'week week'
+      'period period'
       'breakdown list';
     column-gap: var(--space-6);
     row-gap: var(--space-2);
@@ -295,7 +296,7 @@
       grid-template-rows: none;
       grid-template-areas:
         'top'
-        'week'
+        'period'
         'breakdown'
         'list';
       align-content: start;

@@ -1,5 +1,46 @@
 // The words on the Reports place: spending as a tree, over a week or a month beside the one before.
 
+const weekWords = {
+  label: 'The week shown',
+  before: 'The week before',
+  after: 'The week after',
+  earlier: '◀',
+  later: '▶',
+  thisOne: 'This week',
+  button: 'Week',
+  sum: {
+    thisOne: (spent: string, before: string) => `Spent ${spent}, against ${before} last week`,
+    another: (spent: string, before: string) => `Spent ${spent}, against ${before} the week before`,
+  },
+  headings: {
+    thisOne: { shown: 'This week', before: 'Last week' },
+    another: { shown: 'That week', before: 'Week before' },
+  },
+  empty: 'No spending in this week or the week before.',
+  nothing: 'Nothing in the week shown.',
+}
+
+const monthWords = {
+  label: 'The month shown',
+  before: 'The month before',
+  after: 'The month after',
+  earlier: '◀',
+  later: '▶',
+  thisOne: 'This month',
+  button: 'Month',
+  sum: {
+    thisOne: (spent: string, before: string) => `Spent ${spent}, against ${before} last month`,
+    another: (spent: string, before: string) =>
+      `Spent ${spent}, against ${before} the month before`,
+  },
+  headings: {
+    thisOne: { shown: 'This month', before: 'Last month' },
+    another: { shown: 'That month', before: 'Month before' },
+  },
+  empty: 'No spending in this month or the month before.',
+  nothing: 'Nothing in the month shown.',
+}
+
 export const reports = {
   title: 'Spending',
   /** The popover of a guessed figure's lines. */
@@ -115,62 +156,44 @@ export const reports = {
       `The closest ${currency} rate is ${rate}, from ${from}.`,
     use: 'Use it',
   },
-  week: {
-    label: 'The week shown',
-    /** The buttons' words, read out; they show as arrows. */
-    before: 'The week before',
-    after: 'The week after',
-    earlier: '◀',
-    later: '▶',
-    thisWeek: 'This week',
-    /** Monday to Sunday, as two dates. */
-  },
-  month: {
-    label: 'The month shown',
-    /** The buttons' words, read out; they show as arrows. */
-    before: 'The month before',
-    after: 'The month after',
-    earlier: '◀',
-    later: '▶',
-    thisMonth: 'This month',
-  },
+  week: { ...weekWords, thisWeek: weekWords.thisOne },
+  month: { ...monthWords, thisMonth: monthWords.thisOne },
   /** The switch between a week and a month. */
   by: {
     label: 'Show by',
-    week: 'Week',
-    month: 'Month',
+    week: weekWords.button,
+    month: monthWords.button,
   },
   /** The header's quiet line: what went out, against the period before. */
   sum: {
-    thisWeek: (spent: string, before: string) => `Spent ${spent}, against ${before} last week`,
-    another: (spent: string, before: string) => `Spent ${spent}, against ${before} the week before`,
-    thisMonth: (spent: string, before: string) => `Spent ${spent}, against ${before} last month`,
-    anotherMonth: (spent: string, before: string) =>
-      `Spent ${spent}, against ${before} the month before`,
+    thisWeek: weekWords.sum.thisOne,
+    another: weekWords.sum.another,
+    thisMonth: monthWords.sum.thisOne,
+    anotherMonth: monthWords.sum.another,
   },
   tree: {
     label: 'Spending by category',
     headings: {
       name: 'Where it went',
-      thisWeek: { shown: 'This week', before: 'Last week' },
-      another: { shown: 'That week', before: 'Week before' },
-      thisMonth: { shown: 'This month', before: 'Last month' },
-      anotherMonth: { shown: 'That month', before: 'Month before' },
+      thisWeek: weekWords.headings.thisOne,
+      another: weekWords.headings.another,
+      thisMonth: monthWords.headings.thisOne,
+      anotherMonth: monthWords.headings.another,
       change: 'Change',
     },
     /** A category with categories under it: closed, then open. */
     closed: '▶',
     open: '▼',
-    /** A week with nothing spent on it. */
+    /** A period with nothing spent on it. */
     dash: '–',
-    /** `+`, before each uncounted amount above zero; in a week's figure, not the first alone. */
+    /** `+`, before each uncounted amount above zero; in a period's figure, not the first alone. */
     plus: '+',
-    /** `−`, the same place, below zero: a refund, or in the change, one last week had more of. */
+    /** `−`, the same place, below zero: a refund, or in the change, one last period had more. */
     minus: '−',
     change: { more: 'more', less: 'less', same: 'same' },
     total: 'All spending',
-    empty: 'No spending in this week or the week before.',
-    emptyMonth: 'No spending in this month or the month before.',
+    empty: weekWords.empty,
+    emptyMonth: monthWords.empty,
     unsorted: 'Unsorted',
     /** What went to a category itself, beside the ones under it. */
     own: (name: string) => `Just ${name}`,
@@ -182,9 +205,9 @@ export const reports = {
   },
   spends: {
     label: 'Its spends',
-    /** A row with nothing spent on it this week, so its spends list has nothing. */
-    nothing: 'Nothing in the week shown.',
-    nothingMonth: 'Nothing in the month shown.',
+    /** A row with nothing spent on it this period, so its spends list has nothing. */
+    nothing: weekWords.nothing,
+    nothingMonth: monthWords.nothing,
     asPaid: 'As paid',
     inHome: (code: string) => `In ${code}`,
   },

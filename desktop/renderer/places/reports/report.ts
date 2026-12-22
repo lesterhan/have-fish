@@ -20,69 +20,98 @@ import type { HomeFigure } from '../../ledger/amounts'
 import type { Ask } from '../../ledger/query'
 import type { TreeSpot } from '../../parts/listbox'
 
-export type Week = { start: string; end: string }
+export type Span = { start: string; end: string }
+/** Kept as the alias query.test.ts imports. */
+export type Week = Span
 
-export type PeriodKind = 'week' | 'month'
-export type Period = Week & { kind: PeriodKind }
+export const PERIOD_KINDS = ['week', 'month'] as const
+export type PeriodKind = (typeof PERIOD_KINDS)[number]
+export type Period = Span & { kind: PeriodKind }
 
 /** The week `today` is in. */
-export const thisWeek = (today: string): Week => weekOf(today)
+export const thisWeek = (today: string): Span => weekOf(today)
 
 /** The week `by` weeks after `week`; before it, when negative. */
-export const weekAfter = (week: Week, by: number): Week => weekOf(addDays(week.start, by * 7))
+export const weekAfter = (week: Span, by: number): Span => weekOf(addDays(week.start, by * 7))
+
+/** The 1st of the month `by` months after `date`. */
+function firstOfMonth(date: string, by: number): string {
+  const year = Number(date.slice(0, 4))
+  const monthIndex = Number(date.slice(5, 7)) - 1 + by
+  return new Date(Date.UTC(year, monthIndex, 1)).toISOString().slice(0, 10)
+}
 
 /** The month `date` falls in, the 1st to its last day. */
-export function monthOf(date: string): Week {
-  const year = Number(date.slice(0, 4))
-  const month = Number(date.slice(5, 7))
-  const start = `${date.slice(0, 7)}-01`
-  const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
-  return { start, end: addDays(next, -1) }
-}
+export const monthOf = (date: string): Span => ({
+  start: firstOfMonth(date, 0),
+  end: addDays(firstOfMonth(date, 1), -1),
+})
 
 /** The month `by` months after `month`; before it, when negative. */
-export function monthAfter(month: Week, by: number): Week {
-  const year = Number(month.start.slice(0, 4))
-  const monthIndex = Number(month.start.slice(5, 7)) - 1
-  const start = new Date(Date.UTC(year, monthIndex + by, 1)).toISOString().slice(0, 10)
-  return monthOf(start)
-}
-
-/** The month `today` is in. */
-const thisMonth = (today: string): Week => monthOf(today)
+export const monthAfter = (month: Span, by: number): Span => ({
+  start: firstOfMonth(month.start, by),
+  end: addDays(firstOfMonth(month.start, by + 1), -1),
+})
 
 /** A week switched to Month: this week becomes this month; another takes its Thursday's month. */
-export function toMonth(week: Week, today: string): Period {
+export function toMonth(week: Span, today: string): Period {
   const month =
-    week.start === thisWeek(today).start ? thisMonth(today) : monthOf(addDays(week.start, 3))
+    week.start === thisWeek(today).start ? monthOf(today) : monthOf(addDays(week.start, 3))
   return { kind: 'month', ...month }
 }
 
 /** A month switched to Week: this month becomes this week; another the week holding its 4th. */
-export function toWeek(month: Week, today: string): Period {
+export function toWeek(month: Span, today: string): Period {
   const week =
-    month.start === thisMonth(today).start
-      ? thisWeek(today)
-      : weekOf(`${month.start.slice(0, 8)}04`)
+    month.start === monthOf(today).start ? thisWeek(today) : weekOf(`${month.start.slice(0, 8)}04`)
   return { kind: 'week', ...week }
+}
+
+type PeriodWords = Pick<
+  typeof copy.reports.week,
+  | 'label'
+  | 'before'
+  | 'after'
+  | 'earlier'
+  | 'later'
+  | 'thisOne'
+  | 'button'
+  | 'sum'
+  | 'headings'
+  | 'empty'
+  | 'nothing'
+>
+
+type PeriodRule = {
+  of: (date: string) => Span
+  after: (span: Span, by: number) => Span
+  words: PeriodWords
+}
+
+/** Each kind of period's days and words, in one place. */
+export const PERIODS: Record<PeriodKind, PeriodRule> = {
+  week: { of: weekOf, after: weekAfter, words: copy.reports.week },
+  month: { of: monthOf, after: monthAfter, words: copy.reports.month },
 }
 
 /** The period `by` periods after `period`; before it, when negative. */
 export function periodAfter(period: Period, by: number): Period {
-  return period.kind === 'month'
-    ? { kind: 'month', ...monthAfter(period, by) }
-    : { kind: 'week', ...weekAfter(period, by) }
+  return { kind: period.kind, ...PERIODS[period.kind].after(period, by) }
 }
 
 /** Switching `period` to `kind`, keeping where I was. */
 export function switched(period: Period, kind: PeriodKind, today: string): Period {
-  if (period.kind === kind) return period
   return kind === 'month' ? toMonth(period, today) : toWeek(period, today)
+}
+
+/** Choosing `kind`, or null when it is already shown so nothing is asked. */
+export function choosePeriod(period: Period, kind: PeriodKind, today: string): Period | null {
+  return period.kind === kind ? null : switched(period, kind, today)
 }
 
 /** Whether `period` is the week or month `today` is in. */
 export const isThisPeriod = (period: Period, today: string): boolean =>
-  period.start === (period.kind === 'month' ? thisMonth(today) : thisWeek(today)).start
+  period.start === PERIODS[period.kind].of(today).start
 
 /** What the report sums, in cents, with each spend's rate's mark and what it couldn't count. */
 export const spentOf = (report: Values['report.spending']): Spent[] =>
@@ -124,7 +153,7 @@ export function homeFiguresOf(spent: readonly Spent[], currency: string): Map<st
   )
 }
 
-/** How a week's figure reads: what it counted, then each currency it couldn't, by code. */
+/** How a period's figure reads: what it counted, then each currency it couldn't, by code. */
 export type Figure = {
   counted: Money | null
   uncounted: { money: Money; sign: 'plus' | 'minus' | null }[]
@@ -155,7 +184,7 @@ export function figureOf(
   }
 }
 
-/** A week's sum as the header says it, on one line: `36.20 + 1,500 JPY`. */
+/** A period's sum as the header says it, on one line: `36.20 + 1,500 JPY`. */
 export function sumText(
   cents: number,
   uncounted: readonly Uncounted[],
@@ -173,15 +202,9 @@ export function sumText(
 
 /** The header's words for the period shown. */
 export const sumWords = (kind: PeriodKind, isThis: boolean) =>
-  kind === 'month'
-    ? isThis
-      ? copy.reports.sum.thisMonth
-      : copy.reports.sum.anotherMonth
-    : isThis
-      ? copy.reports.sum.thisWeek
-      : copy.reports.sum.another
+  isThis ? PERIODS[kind].words.sum.thisOne : PERIODS[kind].words.sum.another
 
-/** The change's mark: the weaker of its two weeks', or the one week's that has one. */
+/** The change's mark: the weaker of its two periods', or the one period's that has one. */
 export const changeMarkOf = (mark: Mark | null, beforeMark: Mark | null): Mark | null =>
   mark === null ? beforeMark : beforeMark === null ? mark : weaker(mark, beforeMark)
 
@@ -252,7 +275,7 @@ export function treeKey(rows: readonly TreeRow[], active: string | null, key: st
 /** A line's change: how much, and which way, never below zero. */
 export type Change = { cents: number; way: 'more' | 'less' | 'same' }
 
-/** This week less the week before, a dash counting as zero. */
+/** The shown period less the one before, a dash counting as zero. */
 export function changeOf(cents: number | null, before: number | null): Change {
   const [now, then] = [cents ?? 0, before ?? 0]
   const way = now > then ? 'more' : now < then ? 'less' : 'same'
@@ -265,7 +288,7 @@ export type ChangeFigure = {
   uncounted: { money: Money; sign: 'plus' | 'minus' }[]
 }
 
-/** A change and both weeks' uncounted: no `same` when only what it couldn't count moved. */
+/** A change and both periods' uncounted: no `same` when only what it couldn't count moved. */
 export function changeFigureOf(
   counted: Change,
   uncounted: readonly Uncounted[],
@@ -284,7 +307,7 @@ export function changeFigureOf(
 /** A tree's columns, in the order they read. */
 export type TreeCell = 'name' | 'shown' | 'before' | 'change'
 
-/** Below this width of tree, in CSS pixels, Last week goes: the tree runs out first. */
+/** Below this width of tree, in CSS pixels, the period before goes: the tree runs out first. */
 const NARROW_TREE = 440
 
 const TREE_WIDTHS: Record<TreeCell, string> = {
@@ -301,14 +324,14 @@ export function treeColumnsOf(width: number): { cells: TreeCell[]; template: str
   return { cells, template: cells.map((cell) => TREE_WIDTHS[cell]).join(' ') }
 }
 
-/** The spends Reports asks main for: the week's, once each, whatever is selected. */
+/** The spends Reports asks main for: the period's, once each, whatever is selected. */
 export function idsWanted(spent: readonly Spent[]): string[] {
   return [...new Set(spent.map((s) => s.id))]
 }
 
 /**
  * The spends beside the tree: behind the picked row, or, with none picked, every spend of the
- * week: in the list's order, newest first.
+ * period: in the list's order, newest first.
  */
 export function spendsBehind(
   transactions: readonly ListedTransaction[],
@@ -320,7 +343,7 @@ export function spendsBehind(
 }
 
 /** The period, the period before it, and its spends, from one load. */
-export type WeekSpending = {
+export type PeriodSpending = {
   report: Values['report.spending']
   earlier: Values['report.spending']
   spends: ListedTransaction[]
@@ -329,9 +352,9 @@ export type WeekSpending = {
 /** Reports' load for `shown` beside `before`: both reports, then the shown period's spends. */
 async function spendingBetween(
   ask: Ask<'report.spending' | 'transaction.get'>,
-  shown: Week,
-  before: Week,
-): Promise<Wire<WeekSpending>> {
+  shown: Span,
+  before: Span,
+): Promise<Wire<PeriodSpending>> {
   const [report, earlier] = await Promise.all([
     ask('report.spending', { start: shown.start, end: shown.end }),
     ask('report.spending', { start: before.start, end: before.end }),
@@ -345,28 +368,16 @@ async function spendingBetween(
   return { ok: true, value: { report: report.value, earlier: earlier.value, spends: spends.value } }
 }
 
-/** Reports' load: the week beside the week before, then its spends. */
-export const weekSpending = (
-  ask: Ask<'report.spending' | 'transaction.get'>,
-  week: Week,
-): Promise<Wire<WeekSpending>> => spendingBetween(ask, week, weekAfter(week, -1))
-
-/** Reports' load: the month beside the month before, then its spends. */
-export const monthSpending = (
-  ask: Ask<'report.spending' | 'transaction.get'>,
-  month: Week,
-): Promise<Wire<WeekSpending>> => spendingBetween(ask, month, monthAfter(month, -1))
-
 /** Reports' load for either period, stepping by its kind. */
 export const periodSpending = (
   ask: Ask<'report.spending' | 'transaction.get'>,
   period: Period,
-): Promise<Wire<WeekSpending>> =>
-  period.kind === 'month' ? monthSpending(ask, period) : weekSpending(ask, period)
+): Promise<Wire<PeriodSpending>> =>
+  spendingBetween(ask, period, PERIODS[period.kind].after(period, -1))
 
 /**
  * A runner that waits for `caughtUp` before its `then`, and runs it only while no later call was
- * made: a week's guesses, read once the report has caught up with every change.
+ * made: a period's guesses, read once the report has caught up with every change.
  */
 export function lastAfter(caughtUp: () => Promise<void>): (then: () => void) => Promise<void> {
   let latest = 0

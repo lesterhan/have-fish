@@ -1,9 +1,10 @@
-// This week beside the week before, as a tree of categories: the Reports tree that replaced the
-// list, and its keys (#640).
+// A week or a month beside the one before, as a tree of categories: the Reports tree that
+// replaced the list, and its keys (#640).
 
 import { addDays } from '@have-fish/core/calendar-date'
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
+import { copy } from '../copy'
 import {
   ADD_ACCOUNT,
   aHome,
@@ -20,6 +21,7 @@ import {
   reportSums,
   reportTree,
   rows,
+  shownDay,
   spendCells,
   threeSpends,
   treeRow,
@@ -332,9 +334,12 @@ describe('see this month against last', () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 1440, height: 900 })
     const first = `${daysAgo(0).slice(0, 8)}01`
+    const last = addDays(`${addDays(first, 31).slice(0, 8)}01`, -1)
+    const lastEnd = addDays(first, -1)
+    const lastStart = `${lastEnd.slice(0, 8)}01`
     await spend(page, '7', 'Today', 'fun')
     await spend(page, '20', 'First', 'food', '', first)
-    await spend(page, '50', 'Last month', 'transport', '', addDays(first, -1))
+    await spend(page, '50', 'Last month', 'transport', '', lastEnd)
     await toReports(page)
 
     const show = page.locator(SHOW_BY)
@@ -342,7 +347,7 @@ describe('see this month against last', () => {
     const week = show.getByRole('button', { name: 'Week', exact: true })
     await month.click()
     await expect.poll(() => month.getAttribute('aria-pressed')).toBe('true')
-    expect(await week.getAttribute('aria-pressed')).toBe('false')
+    await expect.poll(() => week.getAttribute('aria-pressed')).toBe('false')
     await expect
       .poll(() => reportTree(page))
       .toEqual([
@@ -355,6 +360,9 @@ describe('see this month against last', () => {
       .toEqual(['Where it went', 'This month', 'Last month', 'Change'])
     await expect.poll(() => reportSums(page)).toBe('Spent 27.00, against 50.00 last month')
     await expect.poll(() => page.locator(MONTH).innerText()).toContain('This month')
+    await expect
+      .poll(() => page.locator(MONTH).innerText())
+      .toContain(copy.app.days.span(shownDay(first), shownDay(last)))
 
     await treeRow(page, 'expenses transport').click()
     await expect.poll(() => page.innerText('role=main')).toContain('Nothing in the month shown.')
@@ -367,10 +375,16 @@ describe('see this month against last', () => {
       .poll(() => headings(page))
       .toEqual(['Where it went', 'That month', 'Month before', 'Change'])
     await expect.poll(() => reportSums(page)).toBe('Spent 50.00, against 0.00 the month before')
+    await expect.poll(() => page.locator(MONTH).innerText()).not.toContain('This month')
+    await expect
+      .poll(() => page.locator(MONTH).innerText())
+      .toContain(copy.app.days.span(shownDay(lastStart), shownDay(lastEnd)))
 
     await week.click()
     await expect.poll(() => page.locator(WEEK).count()).toBe(1)
     await expect.poll(() => page.locator(MONTH).count()).toBe(0)
+    await expect.poll(() => week.getAttribute('aria-pressed')).toBe('true')
+    await expect.poll(() => month.getAttribute('aria-pressed')).toBe('false')
     await expect
       .poll(() => headings(page))
       .toEqual(['Where it went', 'That week', 'Week before', 'Change'])
