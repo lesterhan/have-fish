@@ -148,6 +148,7 @@ describe('the trail', () => {
     expect(levelOfTyped(null, 'food:co', 'to')).toBe('expenses:food')
     expect(levelOfTyped('expenses:food', 'co', 'to')).toBe('expenses:food')
     expect(levelOfTyped(null, 'assets:cibc:visa', 'from')).toBe('assets:cibc')
+    expect(levelOfTyped(null, 'cibc:vi', 'from')).toBe('assets:cibc')
   })
 
   test('a typed path with no level under a source reaches income', () => {
