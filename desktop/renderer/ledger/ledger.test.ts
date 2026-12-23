@@ -254,6 +254,7 @@ describe("the list's days", () => {
     const fake = fakeBridge(1)
     const check = {
       id: 'check-1',
+      accountId: 'a',
       date: 'day 0',
       path: 'assets:chequing',
       amount: '0.00',

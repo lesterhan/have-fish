@@ -1,9 +1,10 @@
 // The balance check form's rules: what it sends, which field shows a refusal, and what it says.
 
 import { nameOf } from '@have-fish/core/account-path'
+import { splitCode } from '@have-fish/core/money'
 import { copy } from '../../../copy'
 import type { InputOf, ListedCheck, WireFailure } from '../../../shared/commands'
-import { day, dayOf, money } from '../../format'
+import { asTyped, day, dayOf, money } from '../../format'
 import { fieldOf } from '../../ledger/refusals'
 
 /** Which control opened the form: its header button, or the palette or menu action. */
@@ -17,19 +18,31 @@ export function checkFieldOf(failure: WireFailure): 'account' | 'day' | 'amount'
   return 'account'
 }
 
-/** What Check sends, or why it sends nothing with no account. */
+/**
+ * What Check sends, or why it sends nothing with no account. With the currency of the check it
+ * changes, the amount carries that code.
+ */
 export function checkInputOf(
   fields: { accountId: string; day: string; amount: string },
   today: string,
+  currency?: string,
 ):
   | { ok: true; input: InputOf<'balanceCheck.write'> }
-  | { ok: false; field: 'account'; words: string } {
+  | { ok: false; field: 'account' | 'amount'; words: string } {
   if (fields.accountId === '') {
     return { ok: false, field: 'account', words: copy.spends.check.noAccounts }
   }
+  let amount = fields.amount
+  if (currency !== undefined) {
+    const typed = splitCode(amount).currency
+    if (typed === undefined) amount = asTyped(amount, currency)
+    else if (typed !== currency) {
+      return { ok: false, field: 'amount', words: copy.spends.check.otherCurrency(currency) }
+    }
+  }
   return {
     ok: true,
-    input: { accountId: fields.accountId, date: dayOf(fields.day, today), amount: fields.amount },
+    input: { accountId: fields.accountId, date: dayOf(fields.day, today), amount },
   }
 }
 

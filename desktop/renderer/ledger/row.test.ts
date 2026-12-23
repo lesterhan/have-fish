@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { canRefile, columnsOf, daysOf, NARROW_LIST, rowOfDay, wayOf } from './row'
+import type { DayNet, ListedCheck } from '../../shared/commands'
+import { canRefile, checksOfRow, columnsOf, daysOf, NARROW_LIST, rowOfDay, wayOf } from './row'
 
 describe('which way a row’s money went', () => {
   test('income is in; a transfer is between; a spend, a start or an other is out', () => {
@@ -68,6 +69,58 @@ describe('the row whose band carries a day', () => {
       { date: '2026-10-20', count: 0 },
     ]
     expect(rowOfDay(days, '2026-10-20')).toBe(-1)
+  })
+})
+
+describe('the checks a row shows', () => {
+  const days = [
+    { date: '2026-11-02', count: 0 },
+    { date: '2026-10-31', count: 2 },
+    { date: '2026-10-20', count: 0 },
+    { date: '2026-10-01', count: 1 },
+  ]
+  const check = (id: string, date: string): ListedCheck => ({
+    id,
+    accountId: 'a',
+    date,
+    path: 'assets:chequing',
+    amount: '0.00',
+    currency: 'CAD',
+    held: '0.00',
+    off: null,
+  })
+  const A = check('A', '2026-11-02')
+  const B = check('B', '2026-10-31')
+  const C = check('C', '2026-10-31')
+  const D = check('D', '2026-10-20')
+  const netsOf = (...held: [string, ListedCheck[]][]): Map<string, DayNet> =>
+    new Map(held.map(([date, checks]) => [date, { date, net: [], checks }]))
+  const nets = netsOf(
+    ['2026-11-02', [A]],
+    ['2026-10-31', [B, C]],
+    ['2026-10-20', [D]],
+    ['2026-10-01', []],
+  )
+
+  test('a row that starts its day shows the empty day before it and its own', () => {
+    expect(checksOfRow(days, nets, 0)).toEqual([A, B, C])
+  })
+
+  test('a row that starts no day shows its own day’s checks', () => {
+    expect(checksOfRow(days, nets, 1)).toEqual([B, C])
+  })
+
+  test('a row carries an empty day whose own day has no checks', () => {
+    expect(checksOfRow(days, nets, 2)).toEqual([D])
+  })
+
+  test('a row past the last shows no checks', () => {
+    expect(checksOfRow(days, nets, 3)).toEqual([])
+  })
+
+  test('a day whose net is not held shows no checks', () => {
+    const missing = netsOf(['2026-11-02', [A]], ['2026-10-20', [D]])
+    expect(checksOfRow(days, missing, 1)).toEqual([])
   })
 })
 

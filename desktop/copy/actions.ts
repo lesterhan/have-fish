@@ -15,6 +15,7 @@ const labels: { [A in ActionId]: string } = {
   copy: 'Copy',
   paste: 'Paste',
   selectAll: 'Select all',
+  changeCheck: 'Change a balance check',
   remove: 'Remove spend',
   postings: 'Show or hide postings',
   refile: 'Refile spend',
