@@ -46,6 +46,7 @@ export const ACTIONS = [
   { id: 'copy', menu: 'edit', accelerator: 'CmdOrCtrl+C', role: 'copy' },
   { id: 'paste', menu: 'edit', accelerator: 'CmdOrCtrl+V', role: 'paste' },
   { id: 'selectAll', menu: 'edit', accelerator: 'CmdOrCtrl+A', role: 'selectAll' },
+  { id: 'changeCheck', menu: 'edit', accelerator: 'CmdOrCtrl+B', grouped: 'apart' },
   { id: 'remove', menu: 'edit', accelerator: 'Delete', windowKey: true, grouped: 'apart' },
   { id: 'postings', menu: 'edit', accelerator: 'P', windowKey: true },
   { id: 'refile', menu: 'edit', accelerator: 'R', windowKey: true },

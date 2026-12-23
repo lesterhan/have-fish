@@ -18,6 +18,7 @@ describe('runAction', () => {
     showSettings: vi.fn(),
     addAccount: vi.fn(),
     checkBalance: vi.fn(),
+    changeCheck: vi.fn(),
     densityCompact: vi.fn(),
     densityRegular: vi.fn(),
     densityComfortable: vi.fn(),

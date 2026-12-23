@@ -96,6 +96,8 @@ export interface FailureDetails {
   BALANCE_CHECK_ID_MISMATCH: { id: string }
   /** A new check on an account with accounts under it and no postings of its own. */
   BALANCE_CHECK_PARENT_EMPTY: { accountId: string }
+  /** A balance check to remove that isn't there, or is removed already. */
+  BALANCE_CHECK_NOT_FOUND: { id: string }
   /** A statement file that can't be read, or a mapped column its header lacks. */
   STATEMENT_UNREADABLE: { file: string }
 }

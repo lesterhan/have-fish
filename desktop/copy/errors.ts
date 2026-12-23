@@ -45,6 +45,7 @@ const codes: { [C in FailureCode]: string } = {
   PATH_ROOT_MISMATCH: "That account's name doesn't fit its kind.",
   BALANCE_CHECK_PARENT_EMPTY:
     'That account holds nothing of its own, only the accounts under it. Check one of those.',
+  BALANCE_CHECK_NOT_FOUND: "That check isn't in your ledger any more.",
 
   // Undo and redo.
   CHANGED_SINCE: "That's been changed since, so it can't be undone.",

@@ -30,6 +30,7 @@ describe('which field shows a refusal', () => {
       ),
     ).toBe('account')
     expect(checkFieldOf(refused('BALANCE_CHECK_PARENT_EMPTY', { accountId: 'a' }))).toBe('account')
+    expect(checkFieldOf(refused('BALANCE_CHECK_NOT_FOUND', { id: 'c' }))).toBe('account')
   })
 
   test('a malformed input reads its path onto the form', () => {
@@ -72,11 +73,40 @@ describe('what Check sends', () => {
       words: copy.spends.check.noAccounts,
     })
   })
+
+  test('a change with no code adds the check’s code', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '2026-10-31', amount: '1,200' }, '2026-12-22', 'EUR'),
+    ).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: '2026-10-31', amount: '1,200 EUR' },
+    })
+  })
+
+  test('a change typed with the same code sends it as typed', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '2026-10-31', amount: '1,200 eur' }, '2026-12-22', 'EUR'),
+    ).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: '2026-10-31', amount: '1,200 eur' },
+    })
+  })
+
+  test('a change typed with another code is refused under Amount', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '2026-10-31', amount: '1,200 usd' }, '2026-12-22', 'EUR'),
+    ).toEqual({
+      ok: false,
+      field: 'amount',
+      words: copy.spends.check.otherCurrency('EUR'),
+    })
+  })
 })
 
 describe('what the toast says', () => {
   const matched: ListedCheck = {
     id: 'c',
+    accountId: 'a',
     date: '2026-10-31',
     path: 'assets:chequing',
     amount: '1234.56',

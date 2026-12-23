@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The form that opens under the Ledger's header to check a balance against a statement.
+  // The form that opens under the Ledger's header to check a balance against a statement, or to
+  // change or remove a check it wrote.
   import { tick } from 'svelte'
   import { copy } from '../../../copy'
-  import type { ListedAccount } from '../../../shared/commands'
-  import { todayIn, understood } from '../../format'
+  import type { ListedAccount, ListedCheck } from '../../../shared/commands'
+  import { asTyped, todayIn, understood } from '../../format'
   import { spendWordsFor } from '../../ledger/refusals'
   import Day from '../../parts/Day.svelte'
   import Field from '../../parts/Field.svelte'
@@ -25,15 +26,17 @@
 
   type Refusal = { field: 'account' | 'day' | 'amount'; words: string }
 
-  let opened = $state<{ from: Opener } | null>(null)
+  let opened = $state<{ from: Opener; check: ListedCheck | null } | null>(null)
   let fields = $state({ accountId: '', day: '', amount: '' })
   let saving = $state(false)
   let error = $state<Refusal | null>(null)
   let accountInput = $state<HTMLSelectElement>()
+  // svelte-ignore non_reactive_update (a bound element, read only when focusing after change)
+  let amountInput: HTMLInputElement | undefined
 
   /** Opens afresh on the first account, with nothing typed and no refusal. */
   export async function open(from: Opener) {
-    opened = { from }
+    opened = { from, check: null }
     fields = { accountId: accounts[0]?.id ?? '', day: '', amount: '' }
     saving = false
     error = null
@@ -41,25 +44,62 @@
     accountInput?.focus()
   }
 
+  /** Opens on a check to change its amount or remove it. */
+  export async function change(check: ListedCheck, from: Opener) {
+    opened = { from, check }
+    fields = {
+      accountId: check.accountId,
+      day: check.date,
+      amount: asTyped(check.amount, check.currency),
+    }
+    saving = false
+    error = null
+    await tick()
+    amountInput?.focus()
+  }
+
+  /** The check the form is on, for Ctrl+B to move past; null afresh. */
+  export function showing(): string | null {
+    return opened?.check?.id ?? null
+  }
+
+  function refuseWith(field: Refusal['field'], words: string) {
+    error = { field, words }
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (saving) return
-    const checked = checkInputOf(fields, todayIn())
+    const checked = checkInputOf(fields, todayIn(), opened?.check?.currency)
     if (!checked.ok) {
-      error = { field: checked.field, words: checked.words }
+      refuseWith(checked.field, checked.words)
       return
     }
     saving = true
     const answer = await window.haveFish.invoke('balanceCheck.write', checked.input)
     saving = false
     if (!answer.ok) {
-      error = { field: checkFieldOf(answer), words: spendWordsFor(answer) }
+      refuseWith(checkFieldOf(answer), spendWordsFor(answer))
       return
     }
     forgetTyping()
     showToast(checkToastOf(answer.value, todayIn()))
     close()
     onchecked(answer.value.date)
+  }
+
+  async function remove() {
+    const check = opened?.check
+    if (saving || !check) return
+    saving = true
+    const answer = await window.haveFish.invoke('balanceCheck.remove', { id: check.id })
+    saving = false
+    if (!answer.ok) {
+      refuseWith(checkFieldOf(answer), spendWordsFor(answer))
+      return
+    }
+    forgetTyping()
+    close()
   }
 
   function close() {
@@ -96,6 +136,7 @@
           bind:value={fields.accountId}
           id="check-account"
           name="account"
+          disabled={!!opened?.check}
           aria-invalid={error?.field === 'account'}
           aria-describedby={describedby}
         >
@@ -120,6 +161,7 @@
           id="check-day"
           name="day"
           bind:value={fields.day}
+          disabled={!!opened?.check}
           placeholder={copy.spends.check.today}
           aria-invalid={error?.field === 'day'}
           aria-describedby={describedby}
@@ -138,6 +180,7 @@
         <input
           id="check-amount"
           name="amount"
+          bind:this={amountInput}
           bind:value={fields.amount}
           aria-invalid={error?.field === 'amount'}
           aria-describedby={describedby}
@@ -147,6 +190,7 @@
 
     <div class="buttons">
       <Button type="submit" variant="primary" aria-disabled={saving}>{copy.spends.check.save}</Button>
+      {#if opened.check}<Button onclick={remove} aria-disabled={saving}>{copy.spends.check.remove}</Button>{/if}
       <Button onclick={close}>{copy.spends.check.cancel}</Button>
     </div>
   </form>
