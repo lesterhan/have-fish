@@ -161,7 +161,7 @@
           {shown}
           {ledger}
           {actions}
-          home={undefined}
+          reading={undefined}
           words={{ list: copy.imports.opened.label, card: copy.imports.opened.card, empty: copy.imports.opened.empty }}
           idPrefix="import-row"
           cardPrefix="import-pane"

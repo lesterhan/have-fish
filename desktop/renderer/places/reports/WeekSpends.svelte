@@ -2,6 +2,7 @@
   // Reports' spends beside the tree: the report's figures and words, on the list held whole.
   import { copy } from '../../../copy'
   import type { ListedTransaction, Values } from '../../../shared/commands'
+  import type { Reading } from '../../ledger/amounts'
   import type { LedgerStore } from '../../ledger/ledger'
   import HeldSpends from '../../ledger/HeldSpends.svelte'
   import type { SpendActions } from '../../ledger/spendActions'
@@ -28,14 +29,18 @@
   let { shown, rowPicked, kind, ledger, actions, report, onSaved, onrefused }: Props = $props()
 
   let held: HeldSpends
+  /** Whether its amounts read in the home currency; false, what each spend was paid in. */
+  let inHome = $state(false)
 
   /** How its amounts read; none with no home, where there is nothing to flip to. */
-  const home = $derived(
+  const reading = $derived<Reading | undefined>(
     report === null || report.currency === null
       ? undefined
       : {
+          inHome,
           currency: report.currency,
           figures: homeFiguresOf(spentOf(report), report.currency),
+          onflip: flipAmounts,
         },
   )
 
@@ -46,7 +51,7 @@
 
   /** C, the heading or the menu: the list's amounts as paid, or in the home currency. */
   export function flipAmounts() {
-    held.flipAmounts()
+    if (reading !== undefined) inHome = !inHome
   }
 
   /** P from the menu: the open spend's postings, shown or hidden. */
@@ -70,7 +75,7 @@
   {shown}
   {ledger}
   {actions}
-  {home}
+  {reading}
   words={{ list: copy.reports.spends.label, card: copy.reports.card.label, empty: rowPicked ? PERIODS[kind].words.nothing : undefined }}
   idPrefix="reported"
   cardPrefix="report-pane"
