@@ -266,19 +266,23 @@ describe('the per-currency list and its words', () => {
       'each.csv: 6 rows written into wise:czk, wise:cad and wise:eur with 1 fee, 6 left to sort. 1 row in another currency was left out',
     )
   })
-})
 
-test('says the whole file written into every account', () => {
-  expect(
-    copy.imports.written('whole.csv', copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']), {
-      written: 9,
-      skipped: 0,
-      other: 1,
-      neither: 2,
-      fees: 6,
-      moves: 5,
-    }),
-  ).toBe(
-    'whole.csv: 9 rows written into wise:czk, wise:cad and wise:eur with 5 moves and 6 fees, 4 left to sort. 1 row in another currency was left out. 2 rows were left out for what they say',
-  )
+  test('says the whole file written into every account', () => {
+    expect(
+      copy.imports.written(
+        'whole.csv',
+        copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']),
+        {
+          written: 9,
+          skipped: 0,
+          other: 1,
+          neither: 2,
+          fees: 6,
+          moves: 5,
+        },
+      ),
+    ).toBe(
+      'whole.csv: 9 rows written into wise:czk, wise:cad and wise:eur with 5 moves and 6 fees, 4 left to sort. 1 row in another currency was left out. 2 rows were left out for what they say',
+    )
+  })
 })

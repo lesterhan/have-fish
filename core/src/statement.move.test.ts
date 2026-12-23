@@ -54,17 +54,15 @@ function withoutPaid(mapping: Mapping): Mapping {
   return next
 }
 
+const REACH_TEXT = [
+  MOVE[0] ?? '',
+  '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+  '2026-07-16,100.00,To my euros,NEUTRAL,4.00,EUR',
+]
+
 describe('readStatement with a move', () => {
   test('reads moves into every currency in reach', () => {
-    const read = readMove(
-      [
-        MOVE[0] ?? '',
-        '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
-        '2026-07-16,100.00,To my euros,NEUTRAL,4.00,EUR',
-      ],
-      BY_MOVE,
-      ['CAD', 'EUR'],
-    )
+    const read = readMove(REACH_TEXT, BY_MOVE, ['CAD', 'EUR'])
 
     expect(read).toEqual({
       ok: true,
@@ -91,15 +89,7 @@ describe('readStatement with a move', () => {
   })
 
   test('leaves moves out when reach is empty', () => {
-    const read = readMove(
-      [
-        MOVE[0] ?? '',
-        '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
-        '2026-07-16,100.00,To my euros,NEUTRAL,4.00,EUR',
-      ],
-      BY_MOVE,
-      [],
-    )
+    const read = readMove(REACH_TEXT, BY_MOVE, [])
 
     expect(read).toEqual({
       ok: true,

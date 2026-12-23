@@ -96,8 +96,8 @@ function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Out
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
   const { accounts, other, neither } = read.value
-  const byCurrency = new Map(accounts.map((account) => [account.currency, account.id]))
-  const otherOf = (currency: string): string | null => byCurrency.get(currency) ?? null
+  const accountOf = new Map(accounts.map((account) => [account.currency, account.id]))
+  const otherOf = (currency: string): string | null => accountOf.get(currency) ?? null
   return {
     ok: true,
     value: {
@@ -188,10 +188,9 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     fee: number,
   ): ReturnType<typeof legsOf> => {
     const reached = row.move
-    const otherId = reached === undefined ? null : otherOf(reached.currency)
-    if (reached === undefined || otherId === null) {
-      throw new RangeError('a move needs its other account')
-    }
+    if (reached === undefined) throw new RangeError('a move needs its other account')
+    const otherId = otherOf(reached.currency)
+    if (otherId === null) throw new RangeError('a move needs its other account')
     const amount = cents(row.amount)
     const fromCents = row.fee?.on === 'part' ? amount + fee : amount
     const from = { accountId: account.id, cents: fromCents, currency: account.currency }

@@ -109,6 +109,15 @@ async function importMove(
     .toBe(1)
 }
 
+async function importWhole(page: Page): Promise<void> {
+  await importMove(
+    page,
+    { written: 9, skipped: 0, other: 1, neither: 2, fees: 6, moves: 5 },
+    ['wise:czk', 'wise:cad', 'wise:eur'],
+    'whole.csv',
+  )
+}
+
 describe('Import, a move out of my account into another of mine', () => {
   test('starts the move word at None with the file’s words in order and asks for no other account', async () => {
     const { page } = await launch(aHome())
@@ -359,12 +368,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(() => selectedOption(page, copy.imports.to.row('USD'), copy.imports.to.none).count())
       .toBe(1)
-    await importMove(
-      page,
-      { written: 9, skipped: 0, other: 1, neither: 2, fees: 6, moves: 5 },
-      ['wise:czk', 'wise:cad', 'wise:eur'],
-      'whole.csv',
-    )
+    await importWhole(page)
     await goTo(page, 'Accounts')
     await expect
       .poll(() => accountLines(page))
@@ -377,12 +381,7 @@ describe('Import, a move out of my account into another of mine', () => {
     const { page } = await launch(aHome())
     await wholeAccounts(page)
     await wholeReady(page)
-    await importMove(
-      page,
-      { written: 9, skipped: 0, other: 1, neither: 2, fees: 6, moves: 5 },
-      ['wise:czk', 'wise:cad', 'wise:eur'],
-      'whole.csv',
-    )
+    await importWhole(page)
 
     await wholeReady(page)
     await expect
@@ -410,12 +409,7 @@ describe('Import, a move out of my account into another of mine', () => {
     const { page, press } = await launch(aHome())
     await wholeAccounts(page)
     await wholeReady(page)
-    await importMove(
-      page,
-      { written: 9, skipped: 0, other: 1, neither: 2, fees: 6, moves: 5 },
-      ['wise:czk', 'wise:cad', 'wise:eur'],
-      'whole.csv',
-    )
+    await importWhole(page)
 
     press('ctrl+z')
     await goTo(page, 'Ledger')

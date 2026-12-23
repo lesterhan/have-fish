@@ -224,12 +224,6 @@ describe('a move', () => {
     expect(assign(MOVING, 'direction', 'Kind')).toEqual({ ...DRAFT, direction: 'Kind' })
   })
 
-  const without = (key: 'moveWord'): Draft => {
-    const next = { ...MOVING }
-    delete next[key]
-    return next
-  }
-
   test('completes the direction layout with the move word', () => {
     expect(complete(MOVING, false)?.amount).toEqual({
       kind: 'direction',
@@ -242,7 +236,9 @@ describe('a move', () => {
   })
 
   test('leaves the move out of the layout when no move word is picked', () => {
-    const amount = complete(without('moveWord'), false)?.amount
+    const noWord = { ...MOVING }
+    delete noWord.moveWord
+    const amount = complete(noWord, false)?.amount
     expect(amount).toEqual({
       kind: 'direction',
       column: 'Amount',

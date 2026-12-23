@@ -1,6 +1,6 @@
 // Writing one file into an account for each of its currencies, as one import and one undo step.
 
-import type { Mapping } from '@have-fish/core/statement'
+import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { runCommand } from '../../commands/run'
 import { applyLocal } from '../../ledger/apply'
@@ -102,6 +102,31 @@ const WHOLE_M: Mapping = {
   currency: 'Currency',
   paid: { amount: 'Got', currency: 'Got in' },
   fee: { amount: 'Charge', currency: null, on: 'top' },
+}
+
+const TWIN_CROWNS: StatementRow[] = [
+  {
+    line: 3,
+    date: '2026-07-02',
+    amount: '-200.00',
+    description: 'Crowns to dollars',
+    currency: 'CZK',
+    move: { amount: '12.00', currency: 'CAD' },
+  },
+  {
+    line: 4,
+    date: '2026-07-02',
+    amount: '-200.00',
+    description: 'Crowns to dollars',
+    currency: 'CZK',
+    move: { amount: '12.00', currency: 'CAD' },
+  },
+]
+
+function expectWholeBalances(set: ReturnType<typeof withThree>): void {
+  expect(sumOn(set.ledger, set.czk.id)).toBe('394.00')
+  expect(sumOn(set.ledger, set.cad.id)).toBe('18.10')
+  expect(sumOn(set.ledger, set.eur.id)).toBe('12.80')
 }
 
 function whole(
@@ -496,9 +521,7 @@ describe('writeImport writes moves between every account picked', () => {
     const set = withThree()
     written(set.ctx, whole(set))
 
-    expect(sumOn(set.ledger, set.czk.id)).toBe('394.00')
-    expect(sumOn(set.ledger, set.cad.id)).toBe('18.10')
-    expect(sumOn(set.ledger, set.eur.id)).toBe('12.80')
+    expectWholeBalances(set)
   })
 
   test('posts a move out of a picked account and its fee', () => {
@@ -556,30 +579,12 @@ describe('writeImport writes moves between every account picked', () => {
   test('gives the moves and fees the ids a one-account import gives', () => {
     const set = withThree()
     written(set.ctx, whole(set))
-    const crownsToDollars = [
-      {
-        line: 3,
-        date: '2026-07-02',
-        amount: '-200.00',
-        description: 'Crowns to dollars',
-        currency: 'CZK',
-        move: { amount: '12.00', currency: 'CAD' },
-      },
-      {
-        line: 4,
-        date: '2026-07-02',
-        amount: '-200.00',
-        description: 'Crowns to dollars',
-        currency: 'CZK',
-        move: { amount: '12.00', currency: 'CAD' },
-      },
-    ]
     expect(
       all(set.ledger)
         .filter((doc) => doc.description === 'Crowns to dollars')
         .map((doc) => doc.id)
         .sort(),
-    ).toEqual(rowIds(set.czk.id, crownsToDollars, set.cad.id).sort())
+    ).toEqual(rowIds(set.czk.id, TWIN_CROWNS, set.cad.id).sort())
     const dollarsToEuros = rowIds(
       set.cad.id,
       [
@@ -662,9 +667,7 @@ describe('writeImport writes moves between every account picked', () => {
       fees: 5,
       moves: 5,
     })
-    expect(sumOn(set.ledger, set.czk.id)).toBe('394.00')
-    expect(sumOn(set.ledger, set.cad.id)).toBe('18.10')
-    expect(sumOn(set.ledger, set.eur.id)).toBe('12.80')
+    expectWholeBalances(set)
   })
 
   test('brings in the twins later when EUR was picked first', () => {
@@ -693,33 +696,8 @@ describe('writeImport writes moves between every account picked', () => {
       .filter((doc) => doc.description === 'Crowns to dollars')
       .map((doc) => doc.id)
       .sort()
-    expect(twins).toEqual(
-      rowIds(
-        set.czk.id,
-        [
-          {
-            line: 3,
-            date: '2026-07-02',
-            amount: '-200.00',
-            description: 'Crowns to dollars',
-            currency: 'CZK',
-            move: { amount: '12.00', currency: 'CAD' },
-          },
-          {
-            line: 4,
-            date: '2026-07-02',
-            amount: '-200.00',
-            description: 'Crowns to dollars',
-            currency: 'CZK',
-            move: { amount: '12.00', currency: 'CAD' },
-          },
-        ],
-        set.cad.id,
-      ).sort(),
-    )
-    expect(sumOn(set.ledger, set.czk.id)).toBe('394.00')
-    expect(sumOn(set.ledger, set.cad.id)).toBe('18.10')
-    expect(sumOn(set.ledger, set.eur.id)).toBe('12.80')
+    expect(twins).toEqual(rowIds(set.czk.id, TWIN_CROWNS, set.cad.id).sort())
+    expectWholeBalances(set)
   })
 
   test('skips the rows when imported into wise:cad after the whole file', () => {

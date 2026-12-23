@@ -79,6 +79,15 @@ function importIdOf(answer: { id: string | null }): string {
   return id
 }
 
+const TO_DOLLARS: StatementRow = {
+  line: 2,
+  date: '2026-07-15',
+  amount: '-400.00',
+  description: 'To my dollars',
+  currency: 'CZK',
+  move: { amount: '24.00', currency: 'CAD' },
+}
+
 describe('writeImport writes a move into the other account', () => {
   test('writes a move and counts it in the answer and import document', () => {
     const { ledger, ctx, czk, cad } = withCad()
@@ -681,24 +690,7 @@ describe('writeImport writes a move into the other account', () => {
     const line = '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,'
     const bytes = bytesOf([HEADER, line, line].join('\n'))
     writeJuly(ctx, czk.id, { file: 'move.csv', bytes, ...movingTo(cad) })
-    const rows: StatementRow[] = [
-      {
-        line: 2,
-        date: '2026-07-15',
-        amount: '-400.00',
-        description: 'To my dollars',
-        currency: 'CZK',
-        move: { amount: '24.00', currency: 'CAD' },
-      },
-      {
-        line: 3,
-        date: '2026-07-15',
-        amount: '-400.00',
-        description: 'To my dollars',
-        currency: 'CZK',
-        move: { amount: '24.00', currency: 'CAD' },
-      },
-    ]
+    const rows: StatementRow[] = [TO_DOLLARS, { ...TO_DOLLARS, line: 3 }]
 
     expect(
       all(ledger)
@@ -712,32 +704,14 @@ describe('writeImport writes a move into the other account', () => {
     expect(
       rowIds(
         '00000000-0000-4000-8000-0000000000a1',
-        [
-          {
-            line: 2,
-            date: '2026-07-15',
-            amount: '-400.00',
-            description: 'To my dollars',
-            currency: 'CZK',
-            move: { amount: '24.00', currency: 'CAD' },
-          },
-        ],
+        [TO_DOLLARS],
         '00000000-0000-4000-8000-0000000000b2',
       ),
     ).toEqual(['76ede96c-8c15-5548-88a1-6c8ad2099ef0'])
   })
 
   test('throws for a move row with no other account', () => {
-    const rows: StatementRow[] = [
-      {
-        line: 2,
-        date: '2026-07-15',
-        amount: '-400.00',
-        description: 'To my dollars',
-        currency: 'CZK',
-        move: { amount: '24.00', currency: 'CAD' },
-      },
-    ]
+    const rows: StatementRow[] = [TO_DOLLARS]
 
     expect(() => rowIds('00000000-0000-4000-8000-0000000000a1', rows)).toThrow(
       new RangeError('a move needs its other account'),
