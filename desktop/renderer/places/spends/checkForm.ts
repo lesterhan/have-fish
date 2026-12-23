@@ -3,7 +3,7 @@
 import { nameOf } from '@have-fish/core/account-path'
 import { splitCode } from '@have-fish/core/money'
 import { copy } from '../../../copy'
-import type { InputOf, ListedCheck, WireFailure } from '../../../shared/commands'
+import type { InputOf, ListedCheck, MetStart, WireFailure } from '../../../shared/commands'
 import { asTyped, day, dayOf, money } from '../../format'
 import { fieldOf } from '../../ledger/refusals'
 
@@ -52,4 +52,19 @@ export function checkToastOf(check: ListedCheck, today: string): string {
   const shown = day(check.date, today)
   if (check.off === null) return copy.spends.check.toastMatches(name, shown)
   return copy.spends.check.toastOff(name, money(check.off, check.currency, { code: true }), shown)
+}
+
+/** What the toast says after a start was moved to meet a check, or removed at zero. */
+export function meetToastOf(met: MetStart, today: string): string {
+  const name = nameOf(met.path)
+  const before = money(met.before.amount, met.currency, { code: true })
+  const beforeDay = day(met.before.date, today)
+  if (met.after === null) return copy.spends.check.toastStartRemoved(name, before, beforeDay)
+  return copy.spends.check.toastMet(
+    name,
+    money(met.after.amount, met.currency, { code: true }),
+    day(met.after.date, today),
+    before,
+    beforeDay,
+  )
 }

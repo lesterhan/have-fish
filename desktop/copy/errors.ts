@@ -46,6 +46,10 @@ const codes: { [C in FailureCode]: string } = {
   BALANCE_CHECK_PARENT_EMPTY:
     'That account holds nothing of its own, only the accounts under it. Check one of those.',
   BALANCE_CHECK_NOT_FOUND: "That check isn't in your ledger any more.",
+  BALANCE_CHECK_CHANGED: 'That check has changed since it was shown. Close it and open it again.',
+  START_MISSING: "This account has no starting balance in the check's currency to change.",
+  START_COSTED:
+    'That starting balance cost something in another currency, so change it by hand: remove it, then give it again with what it cost.',
 
   // Undo and redo.
   CHANGED_SINCE: "That's been changed since, so it can't be undone.",

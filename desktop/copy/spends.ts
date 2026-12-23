@@ -179,6 +179,8 @@ export const spends = {
     save: 'Check',
     /** Between Check and Cancel on a check: takes it off its day. */
     remove: 'Remove',
+    /** On a failing check: makes the account's start meet it. */
+    meet: 'Make the start meet this check',
     cancel: 'Cancel',
     noAccounts: 'Add an account to check first.',
     /** Said when Ctrl+B finds no check on the selected row's days. */
@@ -193,5 +195,9 @@ export const spends = {
       `${name} matches your statement at the end of ${day}.`,
     toastOff: (name: string, off: string, day: string) =>
       `${name} is ${off} off your statement at the end of ${day}.`,
+    toastMet: (name: string, after: string, afterDay: string, before: string, beforeDay: string) =>
+      `${name}'s start is now ${after} on ${afterDay}, was ${before} on ${beforeDay}.`,
+    toastStartRemoved: (name: string, before: string, beforeDay: string) =>
+      `${name}'s start of ${before} on ${beforeDay} came to zero, so it is removed.`,
   },
 }

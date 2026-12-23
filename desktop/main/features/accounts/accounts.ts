@@ -17,7 +17,7 @@ import { failure, type Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, OPENING } from '@have-fish/core/own-accounts'
 import { legsOf, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
-import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { copy } from '../../../copy'
@@ -27,6 +27,7 @@ import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
 import { accounts, postings, transactions } from '../../db/schema'
 import { homeCurrencyIn } from '../../ledger/home-currency'
+import { startsOf } from '../../ledger/starts'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, record } from '../../undo/steps'
 
@@ -228,14 +229,13 @@ export const balancesQuery = (orm: BetterSQLite3Database) =>
     .groupBy(postings.accountId, postings.currency)
     .orderBy(postings.accountId, postings.currency)
 
-const openingLeg = alias(postings, 'opening_leg')
-const openingAccount = alias(accounts, 'opening_account')
 const zeroLeg = alias(postings, 'zero_leg')
 const legAccount = alias(accounts, 'leg_account')
 
 /** Each live transaction with a zero leg on an account kept to a currency, and all of its legs. */
 export const awaitingQuery = (orm: BetterSQLite3Database) =>
-  // CROSS JOIN pins the order, from the account out, as `starts` does (see #608).
+  // CROSS JOIN pins the order, from the account out, as the starts read in ledger/starts.ts
+  // does (see #608).
   orm
     .select({
       payer: accounts.id,
@@ -276,35 +276,6 @@ const statements = perConnection((orm) => ({
     .from(accounts)
     .where(and(isNull(accounts.deletedAt), inArray(accounts.kind, [...ADDABLE_KINDS])))
     .prepare(),
-  // Each live transaction with a leg on the opening account: its other legs, oldest first. CROSS
-  // JOIN pins the order SQLite reads them in: from the opening account out, a few rows, where
-  // any other order reads every transaction (see #608).
-  starts: orm
-    .select({
-      accountId: postings.accountId,
-      cents: postings.amountCents,
-      currency: postings.currency,
-      date: transactions.date,
-      transactionId: transactions.id,
-      openingCents: openingLeg.amountCents,
-      openingCurrency: openingLeg.currency,
-    })
-    .from(openingAccount)
-    .crossJoin(openingLeg)
-    .crossJoin(transactions)
-    .crossJoin(postings)
-    .where(
-      and(
-        eq(openingAccount.kind, 'opening'),
-        eq(openingLeg.accountId, openingAccount.id),
-        eq(transactions.id, openingLeg.transactionId),
-        isNull(transactions.deletedAt),
-        eq(postings.transactionId, openingLeg.transactionId),
-        ne(postings.accountId, openingLeg.accountId),
-      ),
-    )
-    .orderBy(transactions.date, transactions.originCreatedAt, transactions.id)
-    .prepare(),
   balances: balancesQuery(orm).prepare(),
   awaiting: awaitingQuery(orm).prepare(),
 }))
@@ -319,14 +290,6 @@ function balancesOf(db: Database.Database): Map<string, Money[]> {
     found.set(accountId, held)
   }
   return found
-}
-
-type Start = {
-  cents: number
-  currency: string
-  date: string
-  transactionId: string
-  opening: { cents: number; currency: string }
 }
 
 /** What waits for its charge on each account, by id: each awaiting spend's `to`, below zero. */
@@ -350,20 +313,6 @@ function awaitingOf(db: Database.Database): Map<string, Money[]> {
         .map(([currency, cents]) => ({ amount: format(cents), currency })),
     ]),
   )
-}
-
-/** Each account's starting balance, by id: the oldest, if sync ever brings two. */
-function startsOf(db: Database.Database): Map<string, Start> {
-  const found = new Map<string, Start>()
-  const starts = statements(db).starts.all()
-  for (const { accountId, openingCents, openingCurrency, ...start } of starts) {
-    if (!found.has(accountId))
-      found.set(accountId, {
-        ...start,
-        opening: { cents: openingCents, currency: openingCurrency },
-      })
-  }
-  return found
 }
 
 /** Every live account I have or owe, by name without regard to case. */
