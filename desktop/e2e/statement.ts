@@ -70,6 +70,10 @@ export async function onImport(page: Page): Promise<void> {
   await goTo(page, 'Import')
 }
 
+/** The switch that reads the amounts as a card's statement writes them. */
+export const owedSwitch = (page: Page) =>
+  page.getByRole('switch', { name: copy.imports.liability.label })
+
 /** The confirm button on this place. */
 export const confirm = (page: Page) =>
   page.getByRole('button', { name: copy.imports.confirm('wise:czk'), exact: true })

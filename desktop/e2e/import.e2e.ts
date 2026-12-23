@@ -34,6 +34,7 @@ import {
   JULY,
   mapTo,
   onImport,
+  owedSwitch,
   region,
   table,
 } from './statement'
@@ -83,9 +84,6 @@ async function previewYear(page: Page): Promise<void> {
     })
     .toBe(1)
 }
-
-/** The switch that reads the amounts as a card's statement writes them. */
-const owedSwitch = (page: Page) => page.getByRole('switch', { name: copy.imports.liability.label })
 
 const AUG = 'Date,Amount,Description\n2026-08-02,-3.00,Tea'
 const augWords = copy.imports.written('aug.csv', 'wise:czk', {

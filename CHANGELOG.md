@@ -16,6 +16,7 @@
 - Open an import and sort the rows it left, one at a time.
 - Change or remove a balance check from its band, and take it back with Ctrl+Z.
 - See which rows of a bank statement were imported before, and confirm only the new rows.
+- Import a file that says in or out in a column of its own, leaving out rows that say neither.
 
 ## [2.0.0] - 2026-12-22
 
