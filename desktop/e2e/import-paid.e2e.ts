@@ -1,11 +1,22 @@
 // Importing a file that says what each row paid in another currency: shown, then written.
 
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, cellsOf, convertedLine, focusedId, launch, openSpend, rows, shownDay } from './app'
+import { aHome, convertedLine, focusedId, launch, openSpend, rows, shownDay } from './app'
 import { paintOf } from './rates'
-import { confirm, dropFile, mapTo, onImport, region, table } from './statement'
+import {
+  cellsAt,
+  confirm,
+  dropFile,
+  mapTo,
+  onImport,
+  pickColumn,
+  region,
+  rowAt,
+  selectedOption,
+  table,
+} from './statement'
 
 const PAID = [
   'Date,Amount,Description,Spent,Spent in',
@@ -13,10 +24,6 @@ const PAID = [
   '2026-07-15,-230.00,Ramen,1500,JPY',
   '2026-07-16,-40.00,Tram,40.00,CZK',
 ].join('\n')
-
-async function pickColumn(page: Page, label: string, column: string): Promise<void> {
-  await page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: column })
-}
 
 async function paidReady(page: Page, both = true): Promise<void> {
   await dropFile(page, 'paid.csv', PAID)
@@ -37,23 +44,6 @@ async function importPaid(page: Page): Promise<void> {
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
     .toBe(1)
 }
-
-function rowAt(page: Page, description: string): Locator {
-  return table(page)
-    .locator('tbody tr')
-    .filter({ has: page.getByText(description, { exact: true }) })
-    .first()
-}
-
-async function cellsAt(page: Page, description: string): Promise<string[]> {
-  const [cells] = await cellsOf(rowAt(page, description))
-  return cells ?? []
-}
-
-const paidOption = (page: Page, label: string, option: string) =>
-  page
-    .getByRole('combobox', { name: label, exact: true })
-    .getByRole('option', { name: option, exact: true, selected: true })
 
 describe('Import, a file that says what each row paid in another currency', () => {
   test('shows what each row paid, under its description, muted', async () => {
@@ -108,7 +98,7 @@ describe('Import, a file that says what each row paid in another currency', () =
       .toBe(1)
     await expect
       .poll(() =>
-        paidOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
+        selectedOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
       )
       .toBe(1)
   })
@@ -152,11 +142,13 @@ describe('Import, a file that says what each row paid in another currency', () =
     await mapTo(page, 'wise:czk')
 
     await expect
-      .poll(() => paidOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count())
+      .poll(() =>
+        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
+      )
       .toBe(1)
     await expect
       .poll(() =>
-        paidOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
+        selectedOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
       )
       .toBe(1)
     await page.getByRole('combobox', { name: copy.imports.columns.amount, exact: true }).focus()
