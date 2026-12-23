@@ -330,6 +330,27 @@ describe('writeImport writes the fee beside each row', () => {
     expect(all(ledger).filter((doc) => doc.description.startsWith('Fee for'))).toEqual([])
   })
 
+  test('writes no fee alone beside a live purchase with a part-of fee', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PAID_ONLY })
+    const partInput = inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART })
+
+    expect(knownOf(ctx, partInput)).toEqual([2, 3, 4, 5])
+    expect(writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART })).toEqual({
+      id: null,
+      written: 0,
+      skipped: 4,
+      other: 0,
+      neither: 0,
+    })
+    expect(
+      all(ledger)
+        .map((doc) => doc.description)
+        .sort(),
+    ).toEqual(['Bakery', 'Cafe', 'Kiosk', 'Tram'])
+    expect(sumOn(ledger, czk.id)).toBe('-90.90')
+  })
+
   test('writes no fee alone beside an undone purchase', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PAID_ONLY })

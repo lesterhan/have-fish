@@ -69,7 +69,7 @@ function writesFee(
 ): boolean {
   if (row.fee === undefined || feeId === null || known.has(feeId)) return false
   if (!known.has(id)) return true
-  return live.has(id)
+  return live.has(id) && row.fee.on === 'top'
 }
 
 function readStatementRows(
