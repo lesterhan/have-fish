@@ -15,6 +15,7 @@ import { listTransactions } from '../spends/transactions'
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
 export const JULY_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 export const JULY = bytesOf(JULY_TEXT)
+export const JULY_AND_RENT = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
 export const M: Mapping = {
   date: 'Date',
   amount: { kind: 'signed', column: 'Amount' },
