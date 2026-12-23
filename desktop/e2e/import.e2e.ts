@@ -25,10 +25,21 @@ import {
   spendCells,
   writeInto,
 } from './app'
+import {
+  confirm,
+  confirmFile,
+  confirmJuly,
+  dropFile,
+  dropTarget,
+  JULY,
+  mapTo,
+  onImport,
+  region,
+  table,
+} from './statement'
 
 const NAV = 'nav[aria-label=Places]'
 const COMMA = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
-const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 const STATEMENT =
   'Date,Date Processed,Description,Amount\n28 Nov 2024,28 Nov 2024,Coffee,12.50\n02 Dec 2024,03 Dec 2024,Payment,-40.00'
 const OTHER =
@@ -39,57 +50,7 @@ const YEAR = [
   ...Array.from({ length: 3000 }, (_, i) => yearRow(i + 1)),
 ].join('\n')
 
-const region = (page: Page) => page.getByRole('region', { name: copy.imports.title })
-const dropTarget = (page: Page) => region(page).getByRole('button').first()
-const table = (page: Page) => page.getByRole('table', { name: copy.imports.preview.label })
 const current = (page: Page) => page.locator(`${NAV} [aria-current=page]`).innerText()
-
-/**
- * Dispatch dragover then drop on the drop target with one file, as a person drops it. With
- * `button`, one evaluate clicks it just before the drop so both run in one page task.
- */
-async function dropFile(page: Page, name: string, text: string, button?: Locator): Promise<void> {
-  const pressed = button === undefined ? null : await button.elementHandle()
-  try {
-    await dropTarget(page).evaluate(
-      (element, dropped) => {
-        if (dropped.pressed !== null) (dropped.pressed as HTMLElement).click()
-        const data = new DataTransfer()
-        data.items.add(new File([dropped.text], dropped.name, { type: 'text/csv' }))
-        const accepted = element.dispatchEvent(
-          new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
-        )
-        if (accepted) throw new Error('dragover was not prevented')
-        element.dispatchEvent(
-          new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }),
-        )
-      },
-      { name, text, pressed },
-    )
-  } finally {
-    await pressed?.dispose()
-  }
-}
-
-/** Pick the account and each column by its label, then wait for the mapping to be applied. */
-async function mapTo(
-  page: Page,
-  account: string,
-  columns: { date?: string; amount?: string; description?: string; currency?: string } = {},
-): Promise<void> {
-  const choose = (label: string, value: string) =>
-    page.getByRole('combobox', { name: label }).selectOption({ label: value })
-  await expect
-    .poll(() => page.getByRole('combobox', { name: copy.imports.account.label }).count())
-    .toBe(1)
-  await choose(copy.imports.account.label, account)
-  await choose(copy.imports.columns.date, columns.date ?? 'Date')
-  await choose(copy.imports.columns.amount, columns.amount ?? 'Amount')
-  await choose(copy.imports.columns.description, columns.description ?? 'Description')
-  if (columns.currency !== undefined) {
-    await choose(copy.imports.columns.currency, columns.currency)
-  }
-}
 
 const selectedLabel = async (page: Page, label: string): Promise<string> =>
   (
@@ -97,12 +58,6 @@ const selectedLabel = async (page: Page, label: string): Promise<string> =>
       .getByRole('combobox', { name: label })
       .evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? '')
   ).trim()
-
-/** With wise:czk ready, on the Import place. */
-async function onImport(page: Page): Promise<void> {
-  await addAccount(page, 'wise:czk', 'bank', 'CZK')
-  await goTo(page, 'Import')
-}
 
 /** Drop July's statement and map it into wise:czk, waiting for its rows. */
 async function previewJuly(page: Page): Promise<void> {
@@ -129,33 +84,8 @@ async function previewYear(page: Page): Promise<void> {
     .toBe(1)
 }
 
-/** The confirm button on this place. */
-const confirm = (page: Page) =>
-  page.getByRole('button', { name: copy.imports.confirm('wise:czk'), exact: true })
-
 /** The switch that reads the amounts as a card's statement writes them. */
 const owedSwitch = (page: Page) => page.getByRole('switch', { name: copy.imports.liability.label })
-
-/** Drop a file, map it into wise:czk, confirm it, and wait for the written words. */
-async function confirmFile(page: Page, name: string, text: string, words: string): Promise<void> {
-  await dropFile(page, name, text)
-  await mapTo(page, 'wise:czk')
-  await expect.poll(() => confirm(page).count()).toBe(1)
-  await confirm(page).click()
-  await expect
-    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-    .toBe(1)
-}
-
-/** Preview July into wise:czk, confirm it, and wait for the written words. */
-async function confirmJuly(page: Page): Promise<void> {
-  const words = copy.imports.written('july.csv', 'wise:czk', {
-    written: 2,
-    skipped: 0,
-    other: 0,
-  })
-  await confirmFile(page, 'july.csv', JULY, words)
-}
 
 const AUG = 'Date,Amount,Description\n2026-08-02,-3.00,Tea'
 const augWords = copy.imports.written('aug.csv', 'wise:czk', {
