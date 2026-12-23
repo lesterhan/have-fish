@@ -7,6 +7,7 @@ import { applyLocal } from '../../ledger/apply'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
 import { spendingIn } from '../reports/reports'
+import { removeSpend } from '../spends/spends'
 import { accountAt, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { feeIdOf } from './imports'
@@ -37,6 +38,10 @@ const PAID_ONLY: Mapping = { ...M, paid: { amount: 'Spent', currency: 'Spent in'
 const BY_FEE: Mapping = {
   ...PAID_ONLY,
   fee: { amount: 'Charge', currency: 'Charge in', on: 'top' },
+}
+const PART: Mapping = {
+  ...BY_FEE,
+  fee: { amount: 'Charge', currency: 'Charge in', on: 'part' },
 }
 const HEADER = FEE_TEXT.slice(0, FEE_TEXT.indexOf('\n'))
 const BAKERY_LINE = '2026-07-14,-61.40,Bakery,44.20,USD,0.42,CZK'
@@ -76,22 +81,21 @@ describe('writeImport writes the fee beside each row', () => {
   })
 
   test('writes a fee as a plain spend from the account into expenses:fees', () => {
-    const { ledger } = writtenFee()
+    const { ledger, czk } = writtenFee()
     const fees = accountAt(ledger, 'expenses:fees')
 
     expect(only(ledger, 'Fee for Bakery').postings).toEqual([
       { accountId: fees.id, amount: '0.42', currency: 'CZK' },
-      { accountId: ledgerCzkId(ledger), amount: '-0.42', currency: 'CZK' },
+      { accountId: czk.id, amount: '-0.42', currency: 'CZK' },
     ])
     expect(only(ledger, 'Fee for Tram').postings).toEqual([
       { accountId: fees.id, amount: '0.30', currency: 'CZK' },
-      { accountId: ledgerCzkId(ledger), amount: '-0.30', currency: 'CZK' },
+      { accountId: czk.id, amount: '-0.30', currency: 'CZK' },
     ])
   })
 
   test('leaves the converted purchase’s cost without its fee', () => {
-    const { ledger } = writtenFee()
-    const czk = accountAt(ledger, 'assets:wise:czk')
+    const { ledger, czk } = writtenFee()
 
     expect(only(ledger, 'Bakery').postings).toEqual([
       { accountId: accountAt(ledger, 'expenses:unsorted').id, amount: '44.20', currency: 'USD' },
@@ -102,8 +106,7 @@ describe('writeImport writes the fee beside each row', () => {
   })
 
   test('sums the account’s postings with each fee on top', () => {
-    const { ledger } = writtenFee()
-    const czk = accountAt(ledger, 'assets:wise:czk')
+    const { ledger, czk } = writtenFee()
 
     expect(sumOn(ledger, czk.id)).toBe('-91.62')
   })
@@ -118,18 +121,14 @@ describe('writeImport writes the fee beside each row', () => {
   })
 
   test('puts each fee on its purchase’s day, line and import in its origin', () => {
-    const { ledger } = writtenFee()
+    const { ledger, answer } = writtenFee()
+    const id = importIdOf(answer)
     const fee = only(ledger, 'Fee for Bakery')
     const purchase = only(ledger, 'Bakery')
 
     expect(fee.date).toBe('2026-07-14')
-    expect(fee.origin).toMatchObject({
-      file: 'fee.csv',
-      line: 2,
-      text: 'Bakery',
-      importId: purchase.origin.source === 'import' ? purchase.origin.importId : null,
-    })
-    expect(purchase.origin.source).toBe('import')
+    expect(fee.origin).toMatchObject({ file: 'fee.csv', line: 2, text: 'Bakery', importId: id })
+    expect(purchase.origin).toMatchObject({ importId: id })
   })
 
   test('shows the fee as a spend and the converted purchase as converted', () => {
@@ -186,11 +185,7 @@ describe('writeImport writes the fee beside each row', () => {
 
   test('takes a part-of fee off the purchase’s amount', () => {
     const { ledger, ctx, czk } = withCzk()
-    const mapping: Mapping = {
-      ...BY_FEE,
-      fee: { amount: 'Charge', currency: 'Charge in', on: 'part' },
-    }
-    writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping })
+    writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART })
     const postingOn = (description: string) =>
       only(ledger, description).postings.find((posting) => posting.accountId === czk.id)?.amount
 
@@ -229,6 +224,22 @@ describe('writeImport writes the fee beside each row', () => {
       other: 0,
       neither: 0,
     })
+  })
+
+  test('writes each fee with an id made from its purchase’s id', () => {
+    const { ledger } = writtenFee()
+
+    expect(only(ledger, 'Fee for Bakery').id).toBe(feeIdOf(only(ledger, 'Bakery').id))
+    expect(only(ledger, 'Fee for Tram').id).toBe(feeIdOf(only(ledger, 'Tram').id))
+  })
+
+  test('writes no fee for the same bytes under another file name', () => {
+    const { ledger, ctx, czk } = writtenFee()
+
+    const second = writeJuly(ctx, czk.id, { file: 'other.csv', bytes: FEE, mapping: BY_FEE })
+
+    expect(second).toEqual({ id: null, written: 0, skipped: 4, other: 0, neither: 0 })
+    expect(all(ledger)).toHaveLength(6)
   })
 
   test('gives each of two identical purchases its own fee', () => {
@@ -317,6 +328,56 @@ describe('writeImport writes the fee beside each row', () => {
     })
     expect(all(ledger)).toHaveLength(4)
     expect(all(ledger).filter((doc) => doc.description.startsWith('Fee for'))).toEqual([])
+  })
+
+  test('writes no fee alone beside an undone purchase', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PAID_ONLY })
+    ok(undoLast(ctx))
+
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE }))).toEqual(
+      [2, 3, 4, 5],
+    )
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART }))).toEqual([
+      2, 3, 4, 5,
+    ])
+    expect(writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })).toEqual({
+      id: null,
+      written: 0,
+      skipped: 4,
+      other: 0,
+      neither: 0,
+    })
+    expect(writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART })).toEqual({
+      id: null,
+      written: 0,
+      skipped: 4,
+      other: 0,
+      neither: 0,
+    })
+    expect(all(ledger)).toEqual([])
+  })
+
+  test('writes no fee alone beside a purchase removed as a spend, and one beside a live one', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PAID_ONLY })
+    ok(removeSpend(ctx, { id: only(ledger, 'Bakery').id }))
+    const input = inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })
+
+    expect(knownOf(ctx, input)).toEqual([2, 4, 5])
+    const answer = writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })
+
+    expect(answer).toEqual({
+      id: expect.any(String),
+      written: 0,
+      skipped: 4,
+      other: 0,
+      neither: 0,
+      fees: 1,
+    })
+    const descriptions = all(ledger).map((doc) => doc.description)
+    expect(descriptions).toContain('Fee for Tram')
+    expect(descriptions).not.toContain('Fee for Bakery')
   })
 
   test('leaves out a row whose fee is in a third currency and writes the rest', () => {
@@ -416,7 +477,3 @@ describe('writeImport writes the fee beside each row', () => {
     expect(all(ledger)).toEqual([])
   })
 })
-
-function ledgerCzkId(ledger: Parameters<typeof all>[0]): string {
-  return accountAt(ledger, 'assets:wise:czk').id
-}

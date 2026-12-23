@@ -2,7 +2,7 @@
 // and what a row paid in another currency and the fee beside it.
 
 import { isCalendarDate } from './calendar-date'
-import type { CsvTable } from './csv'
+import type { CsvRow, CsvTable } from './csv'
 import { fitsCurrency, isValidCurrency } from './currencies'
 import { format, parseExact } from './money'
 
@@ -113,6 +113,55 @@ function signOf(layout: Exclude<AmountLayout, { kind: 'direction' }>): 1 | -1 {
   }
 }
 
+type CodeRead =
+  | { kind: 'none' }
+  | { kind: 'code'; code: string }
+  | { kind: 'problem'; problem: LineProblem }
+
+function readCode(row: CsvRow, at: number | null, held: string): CodeRead {
+  if (at === null) return { kind: 'none' }
+  const raw = row.cells[at] ?? ''
+  const code = raw.trim().toUpperCase()
+  if (code === '' || code === held) return { kind: 'none' }
+  if (!isValidCurrency(code)) {
+    return { kind: 'problem', problem: { line: row.line, why: 'currency', text: raw } }
+  }
+  return { kind: 'code', code }
+}
+
+type FeeRead =
+  | { kind: 'none' }
+  | { kind: 'fee'; fee: NonNullable<StatementRow['fee']> }
+  | { kind: 'problem'; problem: LineProblem }
+  | { kind: 'leaveOut'; word: string }
+
+function readFee(
+  row: CsvRow,
+  at: { amount: number; code: number | null; on: FeeOn },
+  held: string,
+  amountCents: number,
+): FeeRead {
+  const raw = row.cells[at.amount] ?? ''
+  const trimmed = raw.trim()
+  if (trimmed === '') return { kind: 'none' }
+  const written = parseExact(trimmed)
+  if (written === null) {
+    return { kind: 'problem', problem: { line: row.line, why: 'amount', text: raw } }
+  }
+  if (written === 0) return { kind: 'none' }
+  const code = readCode(row, at.code, held)
+  if (code.kind === 'problem') return code
+  if (code.kind === 'code') return { kind: 'leaveOut', word: code.code }
+  const value = Math.abs(written)
+  if (!fitsCurrency(value, held)) {
+    return { kind: 'problem', problem: { line: row.line, why: 'fits', text: raw } }
+  }
+  if (at.on === 'part' && value >= -amountCents) {
+    return { kind: 'problem', problem: { line: row.line, why: 'fee', text: raw } }
+  }
+  return { kind: 'fee', fee: { amount: format(value), on: at.on } }
+}
+
 export function readStatement(table: CsvTable, mapping: Mapping, held: string): StatementRead {
   const layout = mapping.amount
   const columnOf = (name: string): number => {
@@ -199,13 +248,12 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
     }
     let paid: StatementRow['paid']
     if (paidAt !== null && currency === held && cents < 0) {
-      const rawCode = row.cells[paidAt.code] ?? ''
-      const code = rawCode.trim().toUpperCase()
-      if (code !== '' && code !== held) {
-        if (!isValidCurrency(code)) {
-          lines.push({ line: row.line, why: 'currency', text: rawCode })
-          continue
-        }
+      const code = readCode(row, paidAt.code, held)
+      if (code.kind === 'problem') {
+        lines.push(code.problem)
+        continue
+      }
+      if (code.kind === 'code') {
         const rawPaid = row.cells[paidAt.amount] ?? ''
         const writtenPaid = parseExact(rawPaid.trim())
         if (writtenPaid === null || writtenPaid === 0) {
@@ -213,48 +261,25 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
           continue
         }
         const value = Math.abs(writtenPaid)
-        if (!fitsCurrency(value, code)) {
-          lines.push({ line: row.line, why: 'fits', text: rawPaid, currency: code })
+        if (!fitsCurrency(value, code.code)) {
+          lines.push({ line: row.line, why: 'fits', text: rawPaid, currency: code.code })
           continue
         }
-        paid = { amount: format(value), currency: code }
+        paid = { amount: format(value), currency: code.code }
       }
     }
     let fee: StatementRow['fee']
     if (feeAt !== null && currency === held && cents < 0) {
-      const rawFee = row.cells[feeAt.amount] ?? ''
-      const trimmedFee = rawFee.trim()
-      if (trimmedFee !== '') {
-        const writtenFee = parseExact(trimmedFee)
-        if (writtenFee === null) {
-          lines.push({ line: row.line, why: 'amount', text: rawFee })
-          continue
-        }
-        if (writtenFee !== 0) {
-          if (feeAt.code !== null) {
-            const rawCode = row.cells[feeAt.code] ?? ''
-            const code = rawCode.trim().toUpperCase()
-            if (code !== '' && code !== held) {
-              if (!isValidCurrency(code)) {
-                lines.push({ line: row.line, why: 'currency', text: rawCode })
-                continue
-              }
-              leaveOut(code, 'fee')
-              continue
-            }
-          }
-          const value = Math.abs(writtenFee)
-          if (!fitsCurrency(value, held)) {
-            lines.push({ line: row.line, why: 'fits', text: rawFee })
-            continue
-          }
-          if (feeAt.on === 'part' && value >= -cents) {
-            lines.push({ line: row.line, why: 'fee', text: rawFee })
-            continue
-          }
-          fee = { amount: format(value), on: feeAt.on }
-        }
+      const read = readFee(row, feeAt, held, cents)
+      if (read.kind === 'problem') {
+        lines.push(read.problem)
+        continue
       }
+      if (read.kind === 'leaveOut') {
+        leaveOut(read.word, 'fee')
+        continue
+      }
+      if (read.kind === 'fee') fee = read.fee
     }
     rows.push({
       line: row.line,

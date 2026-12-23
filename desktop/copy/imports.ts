@@ -138,17 +138,14 @@ export const imports = {
   ): string => {
     const { written, skipped, other, neither, fees } = counts
     const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
-    const feeRows = (n: number) => (n === 1 ? '1 fee' : `${n} fees`)
+    const feeWords = (n: number) => (n === 1 ? '1 fee' : `${n} fees`)
+    const feeCount = fees ?? 0
     const was = (n: number) => (n === 1 ? 'was' : 'were')
-    const hasFees = fees !== undefined && fees > 0
-    const head =
-      written === 0
-        ? hasFees
-          ? `${file}: ${feeRows(fees)} written into ${account}`
-          : `${file}: nothing new written into ${account}`
-        : hasFees
-          ? `${file}: ${rows(written)} written into ${account} with ${feeRows(fees)}, ${written} left to sort`
-          : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
+    const writtenAs =
+      written === 0 ? (feeCount > 0 ? feeWords(feeCount) : 'nothing new') : rows(written)
+    const feesClause = feeCount > 0 && written > 0 ? ` with ${feeWords(feeCount)}` : ''
+    const sortClause = written > 0 ? `, ${written} left to sort` : ''
+    const head = `${file}: ${writtenAs} written into ${account}${feesClause}${sortClause}`
     const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
     const neitherLeft =

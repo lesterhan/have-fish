@@ -37,23 +37,39 @@ describe('readStatement with a fee', () => {
   })
 
   test('reads no fee when none is mapped', () => {
-    const row = rowsOf(FEE, OUT)[0]
-    expect(row).toBeDefined()
-    expect(row !== undefined && 'fee' in row).toBe(false)
+    expect(rowsOf(FEE, OUT)).toEqual([
+      {
+        line: 2,
+        date: '2026-07-14',
+        amount: '-61.40',
+        description: 'Bakery',
+        currency: 'CZK',
+      },
+    ])
   })
 
   test('reads no fee from a blank fee cell', () => {
-    const read = readOf(bakery('', 'CZK'), BY_FEE)
-    expect(read.ok).toBe(true)
-    if (!read.ok) return
-    expect(read.rows).toHaveLength(1)
-    expect('fee' in (read.rows[0] ?? {})).toBe(false)
+    expect(rowsOf(bakery('', 'CZK'), BY_FEE)).toEqual([
+      {
+        line: 2,
+        date: '2026-07-14',
+        amount: '-61.40',
+        description: 'Bakery',
+        currency: 'CZK',
+      },
+    ])
   })
 
   test('reads no fee from a zero fee cell', () => {
-    const row = rowsOf(bakery('0.00', 'CZK'), BY_FEE)[0]
-    expect(row).toBeDefined()
-    expect(row !== undefined && 'fee' in row).toBe(false)
+    expect(rowsOf(bakery('0.00', 'CZK'), BY_FEE)).toEqual([
+      {
+        line: 2,
+        date: '2026-07-14',
+        amount: '-61.40',
+        description: 'Bakery',
+        currency: 'CZK',
+      },
+    ])
   })
 
   test('drops a minus sign from the fee', () => {
@@ -102,12 +118,35 @@ describe('readStatement with a fee', () => {
   })
 
   test('reads no fee and leaves out nothing for a blank fee with another currency', () => {
-    const read = readOf(bakery('', 'EUR'), BY_FEE)
-    expect(read.ok).toBe(true)
-    if (!read.ok) return
-    expect(read.rows).toHaveLength(1)
-    expect('fee' in (read.rows[0] ?? {})).toBe(false)
-    expect(read.neither).toEqual([])
+    expect(readOf(bakery('', 'EUR'), BY_FEE)).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-14',
+          amount: '-61.40',
+          description: 'Bakery',
+          currency: 'CZK',
+        },
+      ],
+      neither: [],
+    })
+  })
+
+  test('reads no fee and leaves out nothing for a zero fee with another currency', () => {
+    expect(readOf(bakery('0.00', 'EUR'), BY_FEE)).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-14',
+          amount: '-61.40',
+          description: 'Bakery',
+          currency: 'CZK',
+        },
+      ],
+      neither: [],
+    })
   })
 
   test('refuses a fee code the app does not know', () => {
@@ -162,12 +201,15 @@ describe('readStatement with a fee', () => {
 
   test('reads no fee on money in', () => {
     const lines = [FEE[0] ?? '', '2026-07-15,250.00,Refund,abc,XYZ']
-    const read = readOf(lines, BY_FEE)
-    expect(read.ok).toBe(true)
-    if (!read.ok) return
-    expect(read.rows).toHaveLength(1)
-    expect(read.rows[0]?.amount).toBe('250.00')
-    expect('fee' in (read.rows[0] ?? {})).toBe(false)
+    expect(rowsOf(lines, BY_FEE)).toEqual([
+      {
+        line: 2,
+        date: '2026-07-15',
+        amount: '250.00',
+        description: 'Refund',
+        currency: 'CZK',
+      },
+    ])
   })
 
   test('reads no fee on a row in another currency', () => {
