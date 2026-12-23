@@ -8,6 +8,7 @@
   import Columns from './Columns.svelte'
   import Confirm from './Confirm.svelte'
   import DropTarget from './DropTarget.svelte'
+  import { knownQuery, linesFor, stateOf } from './known'
   import {
     asLiability,
     assign,
@@ -30,14 +31,17 @@
     onrefused: (words: string) => void
     /** What the place shows under the drop target until a file is read: none, or one refused. */
     idle: Snippet
+    /** The place hidden, or an import open over the statement: nothing is asked. */
+    hidden: boolean
   }
-  let { ledger, onrefused, idle }: Props = $props()
+  let { ledger, onrefused, idle, hidden }: Props = $props()
 
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
   let mapping = $state<Draft>({})
   let lastWrite = $state<string | null>(null)
   let drop: DropTarget | undefined
+  let area: HTMLDivElement
 
   const accounts = $derived(importable($ledger.accounts))
   const picked = $derived(
@@ -46,8 +50,12 @@
       null,
   )
   const held = $derived(picked?.currency ?? null)
+  const pickedId = $derived(picked?.id ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
+
+  const known = knownQuery(window.haveFish)
+  $effect(() => known.start())
 
   const preview = $derived.by(() => {
     if (opened === null || !('table' in opened)) return null
@@ -63,18 +71,53 @@
     }
   })
 
+  const asking = $derived(
+    preview !== null && preview.result.ok && pickedId !== null
+      ? {
+          file: preview.file,
+          bytes: preview.bytes,
+          accountId: pickedId,
+          mapping: preview.mapping,
+        }
+      : null,
+  )
+  $effect(() => {
+    if (asking !== null) known.set(asking)
+  })
+  $effect(() => known.show(!hidden && asking !== null))
+  const lines = $derived(linesFor($known.value, asking))
+  const nothingNew = $derived(
+    preview !== null &&
+      preview.result.ok &&
+      stateOf(preview.result.rows, preview.held, lines).state === 'nothing-new',
+  )
+
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     opened = openFile(name, bytes)
     mapping = {}
     lastWrite = null
   }
 
-  function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
-    lastWrite = words
-    if (!stillOpen(opened, bytes)) return
+  /** Back to the drop target and the imports list. */
+  function close() {
     opened = null
     mapping = {}
     drop?.focus()
+  }
+
+  function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
+    lastWrite = words
+    if (stillOpen(opened, bytes)) close()
+  }
+
+  /** Esc closes a preview with nothing new. */
+  function escapeAnywhere(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented || hidden) return
+    const from = event.target
+    if (from !== document.body && !(from instanceof Node && area.contains(from))) return
+    if (!nothingNew) return
+    event.preventDefault()
+    close()
   }
 
   function changeAccount(id: string) {
@@ -99,7 +142,9 @@
   }
 </script>
 
-<div class="statement" class:idle={!(opened !== null && 'table' in opened)}>
+<svelte:window onkeydown={escapeAnywhere} />
+
+<div class="statement" bind:this={area} class:idle={!(opened !== null && 'table' in opened)}>
   <DropTarget
     bind:this={drop}
     words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
@@ -119,8 +164,8 @@
       onliability={changeLiability}
     />
     {#if preview !== null}
-      <Preview file={preview.file} result={preview.result} held={preview.held} />
-      {#if preview.result.ok && picked !== null}
+      <Preview file={preview.file} result={preview.result} held={preview.held} known={lines} />
+      {#if preview.result.ok && picked !== null && !nothingNew}
         <Confirm
           file={preview.file}
           bytes={preview.bytes}

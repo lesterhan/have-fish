@@ -5,6 +5,7 @@
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
   import { problemWords, sides } from './importing'
+  import { summaryOf } from './known'
 
   type Result = { ok: true; rows: StatementRow[] } | { ok: false; lines: LineProblem[] }
   type Props = {
@@ -12,13 +13,15 @@
     result: Result
     /** The account's currency, for a row in another one and a whole-currency refusal. */
     held: string
+    /** The lines main says are in the ledger already; null until it answers. */
+    known: ReadonlySet<number> | null
   }
-  let { file, result, held }: Props = $props()
+  let { file, result, held, known }: Props = $props()
 </script>
 
 {#if result.ok}
   <section class="preview">
-    <p class="summary">{copy.imports.preview.summary(file, result.rows.length)}</p>
+    <p class="summary">{summaryOf(file, result.rows, held, known)}</p>
     <div class="scroll">
       <table aria-label={copy.imports.preview.label}>
         <thead>
@@ -32,11 +35,15 @@
         <tbody>
           {#each result.rows as row (row.line)}
             {@const side = sides(row.amount)}
-            <tr>
+            {@const knownRow = known?.has(row.line) ?? false}
+            <tr class:known={knownRow}>
               <td><Day date={row.date} /></td>
               <td>
                 <div class="bank">
                   <span>{row.description}</span>
+                  {#if knownRow}
+                    <span class="known">{copy.imports.preview.known}</span>
+                  {/if}
                   {#if row.currency !== held}
                     <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
                   {/if}
@@ -127,9 +134,16 @@
     font-family: var(--font-code);
   }
 
-  .other {
+  .other,
+  span.known {
     font-family: var(--font);
     font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+
+  /* Money gives an In amount its own colour, so a known row mutes that too. */
+  tr.known,
+  tr.known :global(.money) {
     color: var(--color-muted);
   }
 

@@ -345,8 +345,11 @@ describe('the statements profile', () => {
           other: answer.other,
         }).toEqual({ written: 8, skipped: 0, other: 0 })
       }
-      const writtenWords = importWords.written(file, accountName, answer)
-      const lineAt = guide.indexOf(writtenWords)
+      const words =
+        answer.written === 0 && answer.skipped > 0
+          ? importWords.preview.nothingNew(file, answer.skipped)
+          : importWords.written(file, accountName, answer)
+      const lineAt = guide.indexOf(words)
       expect(lineAt, `${file} into ${accountName}`).toBeGreaterThan(last)
       last = lineAt
     }
@@ -394,8 +397,14 @@ describe('the statements profile', () => {
           `9. card-positive.csv into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app says "${written}". Balance after: ${balance}.`,
         )
       } else {
+        const said =
+          result.written === 0 && result.skipped > 0
+            ? ` The preview says "${importWords.preview.nothingNew(file, result.skipped)}", and there is no button to import.`
+            : result.skipped > 0
+              ? ` The preview says "${importWords.preview.someKnown(file, result.rows.length, result.skipped)}". The app says "${written}".`
+              : ` The app says "${written}".`
         expect(guide).toContain(
-          ` into ${accountName}. Pick ${columns}. The app says "${written}". Balance after: ${balance}.`,
+          ` into ${accountName}. Pick ${columns}.${said} Balance after: ${balance}.`,
         )
       }
     }
@@ -509,7 +518,9 @@ describe('the statements profile', () => {
     expect(answer).toMatchObject({ written: 0, skipped: rows.length, other: 0 })
     const words = importWords.written('chequing-1.csv', 'bank:chequing', answer)
     expect(words).toContain('nothing new written')
-    expect(guideOf(where)).toContain(words)
+    const guide = guideOf(where)
+    expect(guide).toContain(importWords.preview.nothingNew('chequing-1.csv', rows.length))
+    expect(guide).not.toContain(words)
   })
 
   test('wise.csv writes each currency once and leaves the others out', () => {

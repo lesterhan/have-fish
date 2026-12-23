@@ -137,7 +137,12 @@
       {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
     </div>
     <div class="reading" hidden={openedId !== null}>
-      <Statement bind:this={statement} {ledger} onrefused={refused}>
+      <Statement
+        bind:this={statement}
+        {ledger}
+        onrefused={refused}
+        hidden={hidden || openedId !== null}
+      >
         {#snippet idle()}
           <ImportList
             bind:this={picker}

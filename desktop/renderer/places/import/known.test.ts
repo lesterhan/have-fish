@@ -1,0 +1,163 @@
+import type { StatementRow } from '@have-fish/core/statement'
+import { describe, expect, test } from 'vitest'
+import { copy } from '../../../copy'
+import type { Bridge, InputOf, Wire } from '../../../shared/commands'
+import type { QueryState } from '../../ledger/query'
+import { countKnown, type Known, knownQuery, linesFor, stateOf, summaryOf } from './known'
+
+const ROWS: StatementRow[] = [
+  {
+    line: 2,
+    date: '2026-07-14',
+    amount: '-12.50',
+    description: 'Coffee',
+    currency: 'CZK',
+  },
+  {
+    line: 3,
+    date: '2026-07-15',
+    amount: '1500',
+    description: 'Salary',
+    currency: 'CZK',
+  },
+  {
+    line: 4,
+    date: '2026-07-16',
+    amount: '-20.00',
+    description: 'Tea',
+    currency: 'EUR',
+  },
+]
+
+/** A bridge whose answers wait until the test gives them, so one can be held back. */
+function heldBridge() {
+  const waiting: ((answer: Wire<number[]>) => void)[] = []
+  const bridge = {
+    invoke: () =>
+      new Promise<Wire<number[]>>((resolve) => {
+        waiting.push(resolve)
+      }),
+    onChanged: () => () => {},
+  } as unknown as Pick<Bridge, 'invoke' | 'onChanged'>
+  return { bridge, waiting }
+}
+
+const ASKED: InputOf<'import.known'> = {
+  file: 'july.csv',
+  bytes: new Uint8Array(),
+  accountId: '00000000-0000-4000-8000-0000000000a1',
+  mapping: {
+    date: 'Date',
+    amount: { kind: 'signed', column: 'Amount' },
+    description: 'Description',
+    currency: null,
+  },
+}
+
+/** The same file, asked about another account. */
+const OTHER: InputOf<'import.known'> = {
+  ...ASKED,
+  accountId: '00000000-0000-4000-8000-0000000000b2',
+}
+
+describe('known rows in the preview', () => {
+  test('counts a known row and a fresh row, leaving another currency out', () => {
+    expect(countKnown(ROWS, 'CZK', new Set([2]))).toEqual({ known: 1, fresh: 1 })
+  })
+
+  test('counts two known rows and no fresh when both CZK rows are known', () => {
+    expect(countKnown(ROWS, 'CZK', new Set([2, 3]))).toEqual({ known: 2, fresh: 0 })
+  })
+
+  test('uses the plain summary until main answers', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', null)).toBe(
+      copy.imports.preview.summary('july.csv', 3),
+    )
+  })
+
+  test('uses the plain summary when no row is known', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set())).toBe(
+      copy.imports.preview.summary('july.csv', 3),
+    )
+  })
+
+  test('counts the imported rows in the summary', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2]))).toBe(
+      copy.imports.preview.someKnown('july.csv', 3, 1),
+    )
+  })
+
+  test('says nothing is new when every row is known', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2, 3]))).toBe(
+      copy.imports.preview.nothingNew('july.csv', 2),
+    )
+  })
+
+  test('says a null answer is unanswered, with no rows known', () => {
+    expect(stateOf(ROWS, 'CZK', null)).toEqual({ state: 'unanswered', known: 0 })
+  })
+
+  test('says an empty answer is none known', () => {
+    expect(stateOf(ROWS, 'CZK', new Set())).toEqual({ state: 'none-known', known: 0 })
+  })
+
+  test('says a partial answer is some known, with its count', () => {
+    expect(stateOf(ROWS, 'CZK', new Set([2]))).toEqual({ state: 'some-known', known: 1 })
+  })
+
+  test('says every account-currency row known is nothing new, without the EUR row', () => {
+    expect(stateOf(ROWS, 'CZK', new Set([2, 3]))).toEqual({ state: 'nothing-new', known: 2 })
+  })
+
+  test('draws the very lines of the answer whose asked is this input', () => {
+    const answer: Known = { asked: ASKED, lines: new Set([2]) }
+    expect(linesFor(answer, ASKED)).toBe(answer.lines)
+  })
+
+  test('draws no lines of an answer for another account', () => {
+    expect(linesFor({ asked: ASKED, lines: new Set([2]) }, OTHER)).toBeNull()
+  })
+
+  test('draws no lines with no answer or no ask', () => {
+    expect(linesFor(null, ASKED)).toBeNull()
+    expect(linesFor({ asked: ASKED, lines: new Set([2]) }, null)).toBeNull()
+  })
+
+  test('puts aside an answer for another account while the new one is asked', async () => {
+    const { bridge, waiting } = heldBridge()
+    const query = knownQuery(bridge)
+    let latest: QueryState<Known> = { value: null, failure: null }
+    query.subscribe((state) => {
+      latest = state
+    })
+
+    query.set(ASKED)
+    query.show(true)
+    waiting.shift()?.({ ok: true, value: [2] })
+    await query.caughtUp()
+    expect(linesFor(latest.value, ASKED)).toEqual(new Set([2]))
+
+    query.set(OTHER)
+    expect(linesFor(latest.value, OTHER)).toBeNull()
+    waiting.shift()?.({ ok: true, value: [] })
+    await query.caughtUp()
+    expect(linesFor(latest.value, OTHER)).toEqual(new Set())
+  })
+
+  test('answers with the very input that was asked for, with its lines', async () => {
+    const { bridge, waiting } = heldBridge()
+    const query = knownQuery(bridge)
+    let latest: QueryState<Known> = { value: null, failure: null }
+    query.subscribe((state) => {
+      latest = state
+    })
+
+    query.set(ASKED)
+    query.show(true)
+    waiting.shift()?.({ ok: true, value: [2] })
+    await query.caughtUp()
+
+    expect(latest.value?.asked).toBe(ASKED)
+    expect(latest.value?.lines).toEqual(new Set([2]))
+  })
+})

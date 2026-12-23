@@ -16,6 +16,7 @@
 - Open an import and sort the rows it left, one at a time.
 - Make an account's start meet a failing balance check, moved before its oldest row, and take it back with Ctrl+Z.
 - Change or remove a balance check from its band, and take it back with Ctrl+Z.
+- See which rows of a bank statement were imported before, and confirm only the new rows.
 
 ## [2.0.0] - 2026-12-22
 
