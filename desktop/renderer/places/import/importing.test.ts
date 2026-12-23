@@ -215,6 +215,16 @@ describe('assign', () => {
       ),
     ).toEqual({ date: 'Date', amount: 'Amount', description: 'Status' })
   })
+
+  test('clears the old column’s sorts when status moves', () => {
+    const moved = assign(
+      { ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] },
+      'status',
+      'Note',
+    )
+    expect(moved).toEqual({ ...DRAFT, status: 'Note' })
+    expect(moved).not.toHaveProperty('sorts')
+  })
 })
 
 describe('stillOpen', () => {
@@ -493,6 +503,15 @@ describe('pickStatus and sortStatus', () => {
     })
   })
 
+  test('sorts exactly twelve status words, the last that fits', () => {
+    const words = Array.from({ length: 12 }, (_, i) => `W${i + 1}`)
+    expect(pickStatus(DRAFT, tableOf(words, 'Status'), 'Status')).toEqual({
+      ...DRAFT,
+      status: 'Status',
+      sorts: words.map((word) => ({ word, went: null })),
+    })
+  })
+
   test('sets status with no sorts key when the column holds more than twelve words', () => {
     const words = Array.from({ length: 13 }, (_, i) => `W${i + 1}`)
     const picked = pickStatus(DRAFT, tableOf(words, 'Status'), 'Status')
@@ -514,6 +533,17 @@ describe('pickStatus and sortStatus', () => {
         { word: 'B', went: null },
       ],
     })
+  })
+
+  test('leaves no old sorts when status moves to a column of too many words', () => {
+    const words = Array.from({ length: 13 }, (_, i) => `N${i + 1}`)
+    const moved = pickStatus(
+      { ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] },
+      tableOf(words, 'Note'),
+      'Note',
+    )
+    expect(moved).toEqual({ ...DRAFT, status: 'Note' })
+    expect(moved).not.toHaveProperty('sorts')
   })
 
   test('sorts one word and leaves the rest as they were', () => {

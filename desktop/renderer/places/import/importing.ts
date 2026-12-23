@@ -23,11 +23,11 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status'>> & {
   direction?: string
   outWord?: string
   inWord?: string | null
+  status?: string
   /** The status column's words to sort, in the order met; none past MAX_WORDS. */
   sorts?: readonly StatusSort[]
   /** Keep None pressed: Currency is None on purpose, for this file. */
   keepNone?: true
-  status?: string
 }
 
 /** A status word as first written, and whether it means it went through; null until sorted. */
@@ -205,11 +205,7 @@ export function wordsOf(table: CsvTable, column: string, limit = MAX_WORDS): str
 export function pickStatus(draft: Draft, table: CsvTable, column: string): Draft {
   const next = assign(draft, 'status', column)
   const words = wordsOf(table, column, MAX_WORDS + 1)
-  if (words.length > MAX_WORDS) {
-    const without = { ...next }
-    delete without.sorts
-    return without
-  }
+  if (words.length > MAX_WORDS) return next
   return { ...next, sorts: words.map((word) => ({ word, went: null })) }
 }
 
