@@ -68,6 +68,30 @@ describe('currencies', () => {
     ).toEqual(new Map([['CAD', CAD.id]]))
   })
 
+  test('counts Into’s currency for a move left out, not for a line left out for its status', () => {
+    expect(
+      foundOf(
+        [
+          'Date,Amount,Currency,Description,Charge,Charge in,Status',
+          '2026-07-15,-20.00,CAD,Museum,,,DONE',
+          '2026-07-16,-5.00,CAD,Tram,,,FAILED',
+        ],
+        [],
+        { ...BY, status: { column: 'Status', through: ['DONE'] } },
+      ),
+    ).toEqual([])
+    expect(
+      foundOf(
+        [
+          'Date,Amount,Description,Type,Got,Got in',
+          '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+        ],
+        [],
+        MOVES_M,
+      ),
+    ).toEqual(['CAD'])
+  })
+
   test('picks with Currency at None, for the currencies moves reach', () => {
     expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, 'CZK')).toEqual(new Map([['CAD', CAD.id]]))
   })

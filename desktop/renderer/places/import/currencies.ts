@@ -75,7 +75,9 @@ export function foundIn(read: Extract<ByCurrency, { ok: true }>, held: string): 
       add(read.readAs.get(line.line) ?? line.currency)
       if (line.move !== undefined) add(line.move.currency)
     } else {
-      add(read.readAs.get(line.line) ?? held)
+      const code = read.readAs.get(line.line)
+      if (code !== undefined) add(code)
+      else if (line.why === 'move') add(held)
       if (line.why === 'move') add(line.word)
     }
   }
