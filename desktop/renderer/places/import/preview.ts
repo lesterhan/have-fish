@@ -62,7 +62,6 @@ export function previewOf(
     done,
     held,
     [...picked.keys()],
-    draft.moveTo?.currency,
   )
   const result: StatementRead = read.ok
     ? { ok: true, rows: read.rows, neither: read.neither }
@@ -79,7 +78,7 @@ export function previewOf(
     }
     readAs = read.readAs
   } else {
-    const into = readByCurrency(opened.table, done, held, [], draft.moveTo?.currency)
+    const into = readByCurrency(opened.table, done, held, [])
     found = into.ok ? foundIn(into, held) : []
   }
   return {

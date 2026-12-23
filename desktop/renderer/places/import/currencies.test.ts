@@ -17,8 +17,23 @@ const BY: Mapping = {
   fee: { amount: 'Charge', currency: 'Charge in', on: 'top' },
 }
 
-function foundOf(lines: string[], also: readonly string[] = []): string[] {
-  const read = readByCurrency(tableOf(lines.join('\n')), BY, 'CZK', also)
+const MOVES_M: Mapping = {
+  date: 'Date',
+  amount: {
+    kind: 'direction',
+    column: 'Amount',
+    direction: 'Type',
+    outWord: 'OUT',
+    inWord: 'IN',
+    move: { word: 'NEUTRAL' },
+  },
+  description: 'Description',
+  currency: null,
+  paid: { amount: 'Got', currency: 'Got in' },
+}
+
+function foundOf(lines: string[], also: readonly string[] = [], mapping = BY): string[] {
+  const read = readByCurrency(tableOf(lines.join('\n')), mapping, 'CZK', also)
   if (!read.ok) throw new Error('expected a readable statement')
   return foundIn(read, 'CZK')
 }
@@ -53,8 +68,10 @@ describe('currencies', () => {
     ).toEqual(new Map([['CAD', CAD.id]]))
   })
 
-  test('picks nothing while Currency is None', () => {
-    expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, 'CZK')).toEqual(new Map())
+  test('picks with Currency at None, for the currencies moves reach', () => {
+    expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, 'CZK')).toEqual(
+      new Map([['CAD', CAD.id]]),
+    )
   })
 
   test('forgets a pick whose account is gone or holds another currency', () => {
@@ -79,6 +96,50 @@ describe('currencies', () => {
     ).toEqual(['wise:czk', 'wise:cad', 'wise:eur'])
     expect(namesOf(CZK, [], [CZK, CAD])).toEqual(['wise:czk'])
     expect(namesOf(CZK, [{ currency: 'CAD', accountId: CAD.id }], [CZK])).toEqual(['wise:czk'])
+  })
+
+  test('lists the currencies a file in one currency moves to', () => {
+    expect(
+      foundOf(
+        [
+          'Date,Amount,Description,Type,Got,Got in',
+          '2026-07-14,250.00,Bakery,OUT,,',
+          '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+          '2026-07-17,100.00,To my euros,NEUTRAL,4.00,EUR',
+        ],
+        [],
+        MOVES_M,
+      ),
+    ).toEqual(['CAD', 'EUR'])
+  })
+
+  test('finds CAD through the move that reaches it when CAD is picked', () => {
+    expect(
+      foundOf(
+        [
+          'Date,Amount,Description,Type,Got,Got in',
+          '2026-07-14,250.00,Bakery,OUT,,',
+          '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+          '2026-07-17,100.00,To my euros,NEUTRAL,4.00,EUR',
+        ],
+        ['CAD'],
+        MOVES_M,
+      ),
+    ).toEqual(['CAD', 'EUR'])
+  })
+
+  test('shows no list for a move within the account’s own currency', () => {
+    expect(
+      foundOf(
+        [
+          'Date,Amount,Description,Type,Got,Got in',
+          '2026-07-14,250.00,Bakery,OUT,,',
+          '2026-07-17,50.00,To my savings,NEUTRAL,,',
+        ],
+        [],
+        MOVES_M,
+      ),
+    ).toEqual([])
   })
 
   test("shows no list for rows in one currency, even into another currency's account", () => {

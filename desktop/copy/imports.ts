@@ -30,7 +30,7 @@ export const imports = {
   to: {
     label: 'Each currency’s account',
     row: (currency: string) => `${currency} →`,
-    none: 'None, its rows are left out',
+    none: 'None, its rows and moves are left out',
   },
   accounts: (names: readonly string[]) => joinNames(names),
   list: {
@@ -75,9 +75,6 @@ export const imports = {
     move: 'A move is',
     noMove: 'None, no row is a move',
   },
-  move: {
-    label: 'The other account',
-  },
   status: {
     choose: 'Choose',
     through: 'Went through',
@@ -119,8 +116,10 @@ export const imports = {
       word === ''
         ? 'No status: it won’t be written'
         : `“${word}” didn’t go through: it won’t be written`,
-    moveOther: (currency: string) =>
-      `Moves to ${currency}, which the other account doesn’t hold: it won’t be written`,
+    moveNone: (currency: string) =>
+      `Moves to ${currency}, and no account is picked for ${currency}: it won’t be written`,
+    moveWithin: (currency: string) =>
+      `Moves to another account in ${currency}, which I can’t pick here: it won’t be written`,
     feeOther: (currency: string, held: string) =>
       `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
     withNeither: (summary: string, neither: number) =>

@@ -94,7 +94,9 @@
                       {:else if row.why === 'fee'}
                         {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
                       {:else if row.why === 'move'}
-                        {copy.imports.preview.moveOther(row.word)}
+                        {row.word === (readAs.get(row.line) ?? held)
+                          ? copy.imports.preview.moveWithin(row.word)
+                          : copy.imports.preview.moveNone(row.word)}
                       {:else}
                         {copy.imports.preview.neither(row.word)}
                       {/if}</span

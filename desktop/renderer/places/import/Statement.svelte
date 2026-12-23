@@ -14,7 +14,6 @@
     asLiability,
     type Draft,
     importable,
-    listedMoveTo,
     openFile,
     type Opened,
     refusalWords,
@@ -52,7 +51,7 @@
   const pickedId = $derived(picked?.id ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
-  const draft = $derived(listedTo(listedMoveTo(mapping, accounts), accounts))
+  const draft = $derived(listedTo(mapping, accounts))
 
   const known = knownQuery(window.haveFish)
   $effect(() => known.start())

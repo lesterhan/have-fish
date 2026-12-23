@@ -10,7 +10,6 @@ const tableOf = (words: string[], column: string): CsvTable => ({
 })
 
 const TYPE = { ...DRAFT, direction: 'Type' }
-const TO = { account: '00000000-0000-4000-8000-0000000000c1', currency: 'CAD' }
 
 describe('wordsOf', () => {
   test('lists each word once as first written in order met, blanks skipped', () => {
@@ -195,9 +194,9 @@ describe('chooseWord', () => {
     })
   })
 
-  test('takes the move word and its account when the in word takes the same word', () => {
+  test('takes the move word when the in word takes the same word', () => {
     expect(
-      chooseWord({ ...TYPE, outWord: 'OUT', moveWord: 'NEUTRAL', moveTo: TO }, 'in', 'NEUTRAL', [
+      chooseWord({ ...TYPE, outWord: 'OUT', moveWord: 'NEUTRAL' }, 'in', 'NEUTRAL', [
         'OUT',
         'IN',
         'NEUTRAL',
@@ -205,25 +204,14 @@ describe('chooseWord', () => {
     ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'NEUTRAL' })
   })
 
-  test('clears the move word and its account when the move word is None', () => {
+  test('clears the move word when the move word is None', () => {
     expect(
       chooseWord(
-        { ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL', moveTo: TO },
+        { ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL' },
         'move',
         '',
         ['OUT', 'IN', 'NEUTRAL'],
       ),
     ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'IN' })
-  })
-
-  test('keeps the other account when the move word changes', () => {
-    expect(
-      chooseWord(
-        { ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL', moveTo: TO },
-        'move',
-        'SWAP',
-        ['OUT', 'IN', 'NEUTRAL', 'SWAP'],
-      ).moveTo,
-    ).toBe(TO)
   })
 })
