@@ -259,6 +259,35 @@ describe('Import, each currency into its own account', () => {
       .toBe(1)
   })
 
+  test('forgets a picked account when its adding is undone while the file is open', async () => {
+    const { page, press } = await launch(aHome())
+    await addAccount(page, 'wise:cad', 'bank', 'CAD')
+    await onImport(page)
+    await addAccount(page, 'wise:eur', 'bank', 'EUR')
+    await goTo(page, 'Import')
+    await eachReady(page)
+    await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+    await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
+
+    await goTo(page, 'Accounts')
+    press('ctrl+z')
+    await expect
+      .poll(async () => (await accountLines(page)).some((line) => line.includes(':eur')))
+      .toBe(false)
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), copy.imports.to.none).count())
+      .toBe(1)
+    await expect
+      .poll(() =>
+        page
+          .getByRole('button', { name: copy.imports.confirm('wise:czk and wise:cad'), exact: true })
+          .count(),
+      )
+      .toBe(1)
+  })
+
   test('lays each currency label and select on one line', async () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)

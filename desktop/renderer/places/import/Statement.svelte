@@ -156,7 +156,7 @@
         written={preview.written}
         readAs={preview.readAs}
       />
-      {#if preview.result.ok && picked !== null && !nothingNew && asking !== null}
+      {#if asking !== null && picked !== null && !nothingNew}
         <Confirm
           input={asking}
           names={namesOf(picked, preview.byCurrency, accounts)}

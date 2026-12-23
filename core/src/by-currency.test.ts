@@ -169,6 +169,24 @@ describe('readByCurrency', () => {
     })
   })
 
+  test('reads a currency cell whatever its case and spacing', () => {
+    expect(readEach([HEADER, '2026-07-15,-20.00, cad ,Museum,0.50,'], ['CAD'])).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-15',
+          amount: '-20.00',
+          description: 'Museum',
+          currency: 'CAD',
+          fee: { amount: '0.50', on: 'top' },
+        },
+      ],
+      neither: [],
+      readAs: new Map([[2, 'CAD']]),
+    })
+  })
+
   test('lists problems by line, whichever read found them', () => {
     const lines = [
       HEADER,

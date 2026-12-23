@@ -4,6 +4,13 @@ import type { ByCurrency } from '@have-fish/core/by-currency'
 import type { ListedAccount } from '../../../shared/commands'
 import type { Draft } from './importing'
 
+function withTo(draft: Draft, to: Record<string, string>): Draft {
+  const next = { ...draft }
+  if (Object.keys(to).length === 0) delete next.to
+  else next.to = to
+  return next
+}
+
 /** The draft with that currency's rows going to that account; '' for None. */
 export function pickTo(
   draft: Draft,
@@ -14,10 +21,7 @@ export function pickTo(
   if (id === '') {
     const to = { ...draft.to }
     delete to[currency]
-    const next = { ...draft }
-    if (Object.keys(to).length === 0) delete next.to
-    else next.to = to
-    return next
+    return withTo(draft, to)
   }
   const account = accounts.find((one) => one.id === id)
   if (account === undefined || account.currency !== currency) return draft
@@ -43,10 +47,7 @@ export function listedTo(draft: Draft, accounts: readonly ListedAccount[]): Draf
     return account !== undefined && account.currency === currency
   })
   if (kept.length === entries.length) return draft
-  const next = { ...draft }
-  if (kept.length === 0) delete next.to
-  else next.to = Object.fromEntries(kept)
-  return next
+  return withTo(draft, Object.fromEntries(kept))
 }
 
 /** Into's name, then each picked account's, in byCurrency's order. */

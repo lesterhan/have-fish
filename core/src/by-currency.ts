@@ -18,7 +18,6 @@ export type ByCurrency =
 function codeTable(table: CsvTable, mapping: Mapping, code: string): CsvTable {
   if (mapping.currency === null) return { header: table.header, rows: [] }
   const at = table.header.indexOf(mapping.currency)
-  if (at === -1) return { header: table.header, rows: [] }
   return {
     header: table.header,
     rows: table.rows.filter((row) => (row.cells[at] ?? '').trim().toUpperCase() === code),
