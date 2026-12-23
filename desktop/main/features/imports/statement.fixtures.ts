@@ -1,6 +1,7 @@
 // Test-only: the statement builders the import tests share, and the readers of what they wrote.
 
 import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
+import { cents, format } from '@have-fish/core/money'
 import type { Mapping } from '@have-fish/core/statement'
 import { expect } from 'vitest'
 import type { ImportWritten, Wire } from '../../../shared/commands'
@@ -106,4 +107,18 @@ export function only(ledger: Ledger, description: string): TransactionDoc {
   const doc = found[0]
   if (doc === undefined) throw new Error('expected one transaction')
   return doc
+}
+
+export function sumOn(ledger: Ledger, accountId: string): string {
+  const sum = all(ledger)
+    .flatMap((doc) => doc.postings)
+    .filter((posting) => posting.accountId === accountId)
+    .reduce((total, posting) => total + cents(posting.amount), 0)
+  return format(sum)
+}
+
+export function addBank(ledger: Ledger, path: string, currency: string) {
+  const account = anAccount({ path, kind: 'bank', currency })
+  ok(applyLocal(ledger, [account], NOW))
+  return account
 }

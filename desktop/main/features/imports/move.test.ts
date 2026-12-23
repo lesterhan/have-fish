@@ -1,10 +1,8 @@
 // Writing a move between two accounts of mine: one exchange, its own id, its fee beside it.
 
-import { cents, format } from '@have-fish/core/money'
 import type { FeeOn, Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { runCommand } from '../../commands/run'
-import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
@@ -14,6 +12,7 @@ import { listTransactions } from '../spends/transactions'
 import { feeIdOf, rowIds } from './imports'
 import { rowIdsLeft } from './listing'
 import {
+  addBank,
   all,
   bytesOf,
   call,
@@ -23,6 +22,7 @@ import {
   log,
   only,
   refused,
+  sumOn,
   TYPED_M,
   withCzk,
   writeJuly,
@@ -43,12 +43,6 @@ function withCad() {
   const cad = anAccount({ path: 'assets:wise:cad', kind: 'bank', currency: 'CAD' })
   ok(applyLocal(set.ledger, [cad], NOW))
   return { ...set, cad }
-}
-
-function addBank(ledger: Ledger, path: string, currency: string) {
-  const account = anAccount({ path, kind: 'bank', currency })
-  ok(applyLocal(ledger, [account], NOW))
-  return account
 }
 
 function withCzk2() {
@@ -76,14 +70,6 @@ function importIdOf(answer: { id: string | null }): string {
   const id = answer.id
   if (id === null) throw new Error('expected an import id')
   return id
-}
-
-function sumOn(ledger: Ledger, accountId: string): string {
-  const sum = all(ledger)
-    .flatMap((doc) => doc.postings)
-    .filter((posting) => posting.accountId === accountId)
-    .reduce((total, posting) => total + cents(posting.amount), 0)
-  return format(sum)
 }
 
 describe('writeImport writes a move into the other account', () => {

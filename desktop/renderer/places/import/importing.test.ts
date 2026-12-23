@@ -1,9 +1,8 @@
-import type { AddableKind } from '@have-fish/core/account-kind'
 import { readCsv } from '@have-fish/core/csv'
 import type { Mapping, NeitherRow, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import type { ListedAccount, WireFailure } from '../../../shared/commands'
+import type { WireFailure } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
 import {
   asLiability,
@@ -25,24 +24,10 @@ import {
   sides,
   stillOpen,
 } from './importing'
-import { DRAFT } from './importing.fixtures'
+import { account, DRAFT } from './importing.fixtures'
 
 const COMMA_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
-
-const account = (
-  id: string,
-  currency: string | null,
-  kind: AddableKind = 'bank',
-): ListedAccount => ({
-  id,
-  name: id,
-  kind,
-  currency,
-  start: null,
-  balance: [],
-  awaiting: [],
-})
 
 const VISA = account('visa', 'CZK', 'card')
 const CZK = account('wise:czk', 'CZK')

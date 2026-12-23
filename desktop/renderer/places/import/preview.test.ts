@@ -1,7 +1,8 @@
 import type { CsvTable } from '@have-fish/core/csv'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import { assign, type Draft, type Opened, openFile } from './importing'
+import { assign, type Opened, openFile } from './importing'
+import { DRAFT } from './importing.fixtures'
 import { mixedColumn, previewOf } from './preview'
 
 const MIXED =
@@ -12,12 +13,6 @@ const PAID_AND_CURRENCY =
   'Date,Amount,Description,Spent,Spent in,Currency\n2026-07-14,-250.00,Bakery,10.00,EUR,CZK\n2026-07-15,-230.00,Ramen,1500,JPY,EUR'
 const FEE_MIXED =
   'Date,Amount,Description,Charge,Charge in\n2026-07-14,-250.00,Bakery,5.00,CZK\n2026-07-15,-230.00,Ramen,1.00,EUR'
-
-const DRAFT: Draft = {
-  date: 'Date',
-  amount: 'Amount',
-  description: 'Description',
-}
 
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 const openedOf = (text: string): Opened => openFile('mixed.csv', bytesOf(text))
