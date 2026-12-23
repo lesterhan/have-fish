@@ -1,12 +1,13 @@
 // The Import place's rules: opening a file, the offers, the mapping, the words for a refusal or a
-// line it can't read, and an amount's side.
+// line it can't read, an amount's side, the opened import's line and which load failure it says.
 
 import { owes } from '@have-fish/core/account-kind'
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'
 import type { LineProblem, Mapping } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
-import type { ListedAccount } from '../../../shared/commands'
+import type { ListedAccount, ListedImport, WireFailure } from '../../../shared/commands'
+import { wordsFor } from '../../ledger/refusals'
 
 export type Role = 'date' | 'amount' | 'description' | 'currency'
 
@@ -115,4 +116,24 @@ export function columnsOf(header: readonly string[]): string[] {
 export function sides(amount: string): { out: string | null; in: string | null } {
   if (cents(amount) < 0) return { out: neg(amount), in: null }
   return { out: null, in: amount }
+}
+
+/** What an import has left to sort: its count, or nothing left at 0. */
+export function leftWords(left: number): string {
+  return left > 0 ? copy.imports.list.left(left) : copy.imports.list.sorted
+}
+
+/** The opened import's line: its account, or the words for one not here yet, then what is left. */
+export function openedLine(item: Pick<ListedImport, 'account' | 'left'>): string {
+  return copy.imports.opened.line(item.account ?? copy.imports.list.noAccount, leftWords(item.left))
+}
+
+/** Why Import couldn't load: the list's failure, else the rows' while an import is open. */
+export function loadWords(
+  listed: WireFailure | null,
+  rows: WireFailure | null,
+  opened: boolean,
+): string | null {
+  const failure = listed ?? (opened ? rows : null)
+  return failure === null ? null : wordsFor(failure)
 }

@@ -4,13 +4,13 @@
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import { query } from '../../ledger/query'
-  import { wordsFor } from '../../ledger/refusals'
   import type { SpendActions } from '../../ledger/spendActions'
   import HeldSpends from '../../ledger/HeldSpends.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
   import ImportList from './ImportList.svelte'
   import Statement from './Statement.svelte'
+  import { loadWords, openedLine } from './importing'
   import { rowsLeft } from './rows'
 
   type Props = {
@@ -48,25 +48,11 @@
     if (openedId !== null && opened === null) openedId = null
   })
 
-  const account = $derived(opened?.account ?? copy.imports.list.noAccount)
-  const line = $derived(
-    opened === null
-      ? ''
-      : copy.imports.opened.line(
-          account,
-          opened.left > 0 ? copy.imports.list.left(opened.left) : copy.imports.list.sorted,
-        ),
-  )
+  const line = $derived(opened === null ? '' : openedLine(opened))
   const shown = $derived($rows.value?.id === openedId ? $rows.value.rows : [])
 
   /** Why the lists or the rows couldn't load, until they next do. */
-  const unloaded = $derived(
-    $listed.failure
-      ? wordsFor($listed.failure)
-      : openedId !== null && $rows.failure
-        ? wordsFor($rows.failure)
-        : null,
-  )
+  const unloaded = $derived(loadWords($listed.failure, $rows.failure, openedId !== null))
   /** A refusal stays until I put it away, as does a load failure. */
   const notice = $derived(error ?? (unloaded !== dismissed ? unloaded : null))
 

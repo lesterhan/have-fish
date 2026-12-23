@@ -5,6 +5,7 @@
   import Day from '../../parts/Day.svelte'
   import Hint from '../../parts/Hint.svelte'
   import Listbox from '../../parts/Listbox.svelte'
+  import { leftWords } from './importing'
 
   type Props = {
     imports: ListedImport[]
@@ -26,7 +27,7 @@
 
   function stands(item: ListedImport): string {
     if (item.state === 'finished') return copy.imports.list.finished
-    return item.left > 0 ? copy.imports.list.left(item.left) : copy.imports.list.sorted
+    return leftWords(item.left)
   }
 
   /** Enter opens the row drawn selected; other keys move the list's own cursor. */
