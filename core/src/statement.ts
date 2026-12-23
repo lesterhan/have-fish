@@ -1,8 +1,9 @@
-// Reading a statement's rows through a column mapping: dates, exact amounts and the currency held.
+// Reading a statement's rows through a column mapping: dates, exact amounts, the currency held,
+// and what a row paid in another currency.
 
 import { isCalendarDate } from './calendar-date'
 import type { CsvTable } from './csv'
-import { fitsCurrency } from './currencies'
+import { fitsCurrency, isValidCurrency } from './currencies'
 import { format, parseExact } from './money'
 
 /** Signed as written, a card's way (above zero money out), or by a word in a column of its own. */
@@ -21,6 +22,8 @@ export type Mapping = {
   currency: string | null
   /** Left out: every row is read. Else a row whose status isn't in through is left out. */
   status?: StatusWords
+  /** The columns of what a row paid in another currency and its code; its amount is the cost. */
+  paid?: { amount: string; currency: string }
 }
 
 export type StatementRow = {
@@ -29,12 +32,16 @@ export type StatementRow = {
   amount: string
   description: string
   currency: string
+  /** What it paid in another currency, above zero; its amount is then what that cost. */
+  paid?: { amount: string; currency: string }
 }
 
 export type LineProblem = {
   line: number
-  why: 'date' | 'amount' | 'fits'
+  why: 'date' | 'amount' | 'fits' | 'currency'
   text: string
+  /** The currency a fits amount has no cents in, when it isn't the account's. */
+  currency?: string
 }
 
 /** Left out by its word, in or out or status: shown, never written; its day '' if unreadable. */
@@ -117,6 +124,10 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
           at: columnOf(mapping.status.column),
           through: mapping.status.through.map((word) => word.toLowerCase()),
         }
+  const paid =
+    mapping.paid === undefined
+      ? null
+      : { amountAt: columnOf(mapping.paid.amount), codeAt: columnOf(mapping.paid.currency) }
   const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
   const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
   const inWord =
@@ -171,12 +182,36 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
+    let paidCell: StatementRow['paid']
+    if (paid !== null && currency === held && cents < 0) {
+      const rawCode = row.cells[paid.codeAt] ?? ''
+      const code = rawCode.trim().toUpperCase()
+      if (code !== '' && code !== held) {
+        if (!isValidCurrency(code)) {
+          lines.push({ line: row.line, why: 'currency', text: rawCode })
+          continue
+        }
+        const rawPaid = row.cells[paid.amountAt] ?? ''
+        const writtenPaid = parseExact(rawPaid.trim())
+        if (writtenPaid === null || writtenPaid === 0) {
+          lines.push({ line: row.line, why: 'amount', text: rawPaid })
+          continue
+        }
+        const value = Math.abs(writtenPaid)
+        if (!fitsCurrency(value, code)) {
+          lines.push({ line: row.line, why: 'fits', text: rawPaid, currency: code })
+          continue
+        }
+        paidCell = { amount: format(value), currency: code }
+      }
+    }
     rows.push({
       line: row.line,
       date,
       amount: format(cents),
       description,
       currency,
+      ...(paidCell === undefined ? {} : { paid: paidCell }),
     })
   }
   return lines.length > 0 ? { ok: false, lines } : { ok: true, rows, neither }

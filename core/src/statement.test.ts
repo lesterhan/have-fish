@@ -596,3 +596,164 @@ describe('readStatement with a status column', () => {
     ])
   })
 })
+
+describe('readStatement with what a row paid in another currency', () => {
+  const PAID = ['Date,Amount,Description,Spent,Spent in', '2026-07-14,-250.00,Bakery,10.00,EUR']
+  const BY_PAID: Mapping = { ...OUT, paid: { amount: 'Spent', currency: 'Spent in' } }
+  const bakery = (spent: string, code: string): string[] => [
+    PAID[0] ?? '',
+    `2026-07-14,-250.00,Bakery,${spent},${code}`,
+  ]
+
+  test('reads what a row paid in another currency beside its cost', () => {
+    expect(rowsOf(PAID, BY_PAID)).toEqual([
+      {
+        line: 2,
+        date: '2026-07-14',
+        amount: '-250.00',
+        description: 'Bakery',
+        currency: 'CZK',
+        paid: { amount: '10.00', currency: 'EUR' },
+      },
+    ])
+  })
+
+  test('reads no paid amount when paid columns are unmapped', () => {
+    const row = rowsOf(PAID, OUT)[0]
+    expect(row).toBeDefined()
+    expect('paid' in (row ?? {})).toBe(false)
+  })
+
+  test('trims and upper-cases the paid currency code', () => {
+    expect(rowsOf(bakery('10.00', ' eur '), BY_PAID)[0]?.paid).toEqual({
+      amount: '10.00',
+      currency: 'EUR',
+    })
+  })
+
+  test('drops the sign from what a row paid', () => {
+    expect(rowsOf(bakery('-10.00', 'EUR'), BY_PAID)[0]?.paid).toEqual({
+      amount: '10.00',
+      currency: 'EUR',
+    })
+  })
+
+  test('reads no paid amount when the row paid in the account’s own currency', () => {
+    const row = rowsOf(bakery('10.00', 'CZK'), BY_PAID)[0]
+    expect(row).toBeDefined()
+    expect('paid' in (row ?? {})).toBe(false)
+  })
+
+  test('treats a blank paid code as the account’s currency, with no problem', () => {
+    const rows = rowsOf(bakery('', ''), BY_PAID)
+    expect(rows).toHaveLength(1)
+    expect('paid' in (rows[0] ?? {})).toBe(false)
+  })
+
+  test('reads no paid amount for money in', () => {
+    const row = rowsOf([PAID[0] ?? '', '2026-07-15,250.00,Refund,10.00,EUR'], BY_PAID)[0]
+    expect(row?.amount).toBe('250.00')
+    expect('paid' in (row ?? {})).toBe(false)
+  })
+
+  test('decides a card row’s side before reading what it paid', () => {
+    const row = rowsOf(
+      [PAID[0] ?? '', '2026-07-14,250.00,Bakery,10.00,EUR'],
+      { ...BY_PAID, amount: { kind: 'liability', column: 'Amount' } },
+    )[0]
+    expect(row?.amount).toBe('-250.00')
+    expect(row?.paid).toEqual({ amount: '10.00', currency: 'EUR' })
+  })
+
+  test('never reads what a row in another currency paid', () => {
+    const mapping: Mapping = { ...BY_PAID, currency: 'Currency' }
+    const read = readOf(
+      ['Date,Amount,Description,Spent,Spent in,Currency', '2026-07-14,-12.00,Tea,abc,XYZ,EUR'],
+      mapping,
+    )
+    expect(read).toMatchObject({
+      ok: true,
+      rows: [{ description: 'Tea', currency: 'EUR' }],
+    })
+    if (!read.ok) throw new Error('expected rows')
+    expect('paid' in (read.rows[0] ?? {})).toBe(false)
+  })
+
+  test('never reads what a row left out by its status or its word paid', () => {
+    const mapping: Mapping = {
+      ...BY_PAID,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: 'IN',
+      },
+      status: { column: 'Status', through: ['DONE'] },
+    }
+    expect(
+      readOf(
+        [
+          'Date,Amount,Description,Spent,Spent in,Status,Type',
+          '2026-07-14,-250.00,Bakery,abc,XYZ,HELD,OUT',
+          '2026-07-15,250.00,Ramen,abc,XYZ,DONE,NEUTRAL',
+        ],
+        mapping,
+      ),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-14', description: 'Bakery', word: 'HELD', why: 'status' },
+        { line: 3, date: '2026-07-15', description: 'Ramen', word: 'NEUTRAL', why: 'direction' },
+      ],
+    })
+  })
+
+  test('refuses a paid code it doesn’t know, naming the line', () => {
+    expect(problemsOf(bakery('10.00', 'XYZ'), BY_PAID)).toEqual([
+      { line: 2, why: 'currency', text: 'XYZ' },
+    ])
+  })
+
+  test('refuses a paid amount it can’t read', () => {
+    expect(problemsOf(bakery('abc', 'EUR'), BY_PAID)).toEqual([
+      { line: 2, why: 'amount', text: 'abc' },
+    ])
+  })
+
+  test('refuses an empty paid amount', () => {
+    expect(problemsOf(bakery('', 'EUR'), BY_PAID)).toEqual([
+      { line: 2, why: 'amount', text: '' },
+    ])
+  })
+
+  test('refuses a paid amount of zero', () => {
+    expect(problemsOf(bakery('0.00', 'EUR'), BY_PAID)).toEqual([
+      { line: 2, why: 'amount', text: '0.00' },
+    ])
+  })
+
+  test('refuses paid cents a whole currency doesn’t have, naming its code', () => {
+    expect(problemsOf(bakery('1500.50', 'JPY'), BY_PAID)).toEqual([
+      { line: 2, why: 'fits', text: '1500.50', currency: 'JPY' },
+    ])
+  })
+
+  test('formats a whole-currency paid amount with its cents', () => {
+    expect(rowsOf(bakery('1500', 'JPY'), BY_PAID)[0]?.paid).toEqual({
+      amount: '1500.00',
+      currency: 'JPY',
+    })
+  })
+
+  test('throws when a paid column is missing from the header', () => {
+    const mapping: Mapping = {
+      ...BY_PAID,
+      paid: { amount: 'Spent', currency: 'Code' },
+    }
+    expect(() => readOf(PAID, mapping)).toThrow(
+      new RangeError('a mapped column is not in the header'),
+    )
+  })
+})
