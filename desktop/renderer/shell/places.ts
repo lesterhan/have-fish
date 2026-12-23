@@ -64,8 +64,8 @@ export function showHandlers(go: (place: Place) => void): Record<ShowAction, () 
 
 /** The places whose lists the actions below reach. */
 type Listing = {
-  /** What the `checkBalance` action asks of the Ledger: its form, from the palette or the menu. */
-  ledger: SpendView & { checkBalance(): void }
+  /** What checkBalance and changeCheck ask of the Ledger: its form afresh, or on a check. */
+  ledger: SpendView & { checkBalance(way?: 'new' | 'selected'): void }
   reports: ReportsView
 }
 
@@ -90,6 +90,9 @@ export function placeHandlers(
     checkBalance: async () => {
       await go('ledger')
       views.ledger.checkBalance()
+    },
+    changeCheck: () => {
+      if (here() === 'ledger') views.ledger.checkBalance('selected')
     },
     fixGuesses: () => {
       if (here() === 'reports') views.reports.fixGuesses()

@@ -61,6 +61,15 @@ describe('the words for a step', () => {
     ).toBe('Redo check of chequing for 2026-10-31')
   })
 
+  test('name a removed balance check by its account and day, either way', () => {
+    expect(
+      copy.steps.said('undo', { action: 'removeCheck', name: 'chequing', date: '2026-10-31' }),
+    ).toBe('Undo remove check of chequing for 2026-10-31')
+    expect(
+      copy.steps.said('redo', { action: 'removeCheck', name: 'chequing', date: '2026-10-31' }),
+    ).toBe('Redo remove check of chequing for 2026-10-31')
+  })
+
   test('name an import by its file, either way', () => {
     expect(copy.steps.said('undo', { action: 'importFile', file: 'july.csv' })).toBe(
       'Undo import july.csv',

@@ -194,6 +194,24 @@ describe('placeHandlers', () => {
     expect(order).toEqual(['go:ledger', 'checkBalance'])
   })
 
+  test('Change a balance check opens the selected row’s check in the Ledger', () => {
+    const v = listing()
+    const go = vi.fn(async () => {})
+    placeHandlers(() => 'ledger', v, go).changeCheck()
+    expect(v.ledger.checkBalance).toHaveBeenCalledOnce()
+    expect(v.ledger.checkBalance).toHaveBeenCalledWith('selected')
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  test('Change a balance check elsewhere does nothing', () => {
+    const v = listing()
+    const go = vi.fn(async () => {})
+    placeHandlers(() => 'reports', v, go).changeCheck()
+    expect(v.ledger.checkBalance).not.toHaveBeenCalled()
+    expect(v.reports.checkBalance).not.toHaveBeenCalled()
+    expect(go).not.toHaveBeenCalled()
+  })
+
   test.each(handled)(
     'views filled in after the handlers are made are the ones %s reaches',
     (action) => {

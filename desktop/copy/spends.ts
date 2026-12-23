@@ -177,8 +177,15 @@ export const spends = {
     amount: 'It held',
     owes: 'What I owe is below zero: a card owing 30.00 is -30.00.',
     save: 'Check',
+    /** Between Check and Cancel on a check: takes it off its day. */
+    remove: 'Remove',
     cancel: 'Cancel',
     noAccounts: 'Add an account to check first.',
+    /** Said when Ctrl+B finds no check on the selected row's days. */
+    none: 'No balance check on this day.',
+    /** Says a check keeps its currency until moving one is built. */
+    otherCurrency: (currency: string) =>
+      `This check is in ${currency}. Check another currency as a new check.`,
     matches: 'matches',
     ledger: 'ledger says',
     off: 'off',

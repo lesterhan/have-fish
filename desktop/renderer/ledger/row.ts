@@ -1,7 +1,7 @@
-// A ledger row's rules: which way its money went, and the days a list held whole falls into.
+// A ledger row's rules: which way its money went, the days it falls into, and their checks.
 
 import type { ShapeName } from '@have-fish/core/shapes'
-import type { ListedDay, ListedTransaction } from '../../shared/commands'
+import type { DayNet, ListedCheck, ListedDay, ListedTransaction } from '../../shared/commands'
 import { present } from '../../shared/present'
 import type { Way } from '../format'
 
@@ -47,6 +47,39 @@ export function rowOfDay(days: readonly ListedDay[], date: string): number {
   let row = 0
   for (let i = 0; i < at; i++) row += present(days[i], 'days[i]').count
   return days.slice(at).some((d) => d.count > 0) ? row : -1
+}
+
+/** The checks a row shows: those on the bands it carries, else its own day's; newest first. */
+export function checksOfRow(
+  days: readonly ListedDay[],
+  nets: ReadonlyMap<string, DayNet>,
+  row: number,
+): ListedCheck[] {
+  if (row < 0) return []
+  let at = -1
+  let starts = false
+  let seen = 0
+  for (let i = 0; i < days.length; i++) {
+    const day = present(days[i], 'days[i]')
+    if (day.count === 0) continue
+    if (row < seen + day.count) {
+      at = i
+      starts = row === seen
+      break
+    }
+    seen += day.count
+  }
+  if (at === -1) return []
+  let from = at
+  if (starts) {
+    while (from > 0 && present(days[from - 1], 'days[from - 1]').count === 0) from--
+  }
+  const checks: ListedCheck[] = []
+  for (let i = from; i <= at; i++) {
+    const day = present(days[i], 'days[i]')
+    checks.push(...(nets.get(day.date)?.checks ?? []))
+  }
+  return checks
 }
 
 /** A ledger row's cells, in the order they read. */

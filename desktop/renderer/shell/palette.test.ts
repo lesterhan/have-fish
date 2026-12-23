@@ -13,6 +13,7 @@ describe('the palette’s actions', () => {
       'actions: Check a balance',
       'actions: Undo write Coffee',
       'actions: Redo',
+      'actions: Change a balance check',
       'actions: Remove spend',
       'actions: Show or hide postings',
       'actions: Refile spend',
@@ -84,12 +85,14 @@ describe('what shows for what was typed', () => {
     const shown = shownFor(items, 'acc')
     expect(shown.map((s) => s.item.label)).toEqual([
       'Add account',
+      'Change a balance check',
       'Show amounts as paid or in my home currency',
       'Accounts',
       'Catppuccin Latte',
       'Catppuccin Mocha',
     ])
-    expect(shown[2]?.marked).toEqual([0, 1, 2])
+    expect(shown[1]?.marked).toEqual([2, 14, 17])
+    expect(shown[3]?.marked).toEqual([0, 1, 2])
   })
 
   test('none match: none', () => {

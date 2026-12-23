@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A day's band in the ledger: its day and net, and beside them its balance checks.
+  // A day's band in the ledger: its day and net, and beside them its balance checks; a click
+  // on a check is the Ledger's.
   import { copy } from '../../copy'
   import type { DayNet } from '../../shared/commands'
   import Band from '../parts/Band.svelte'
@@ -21,7 +22,7 @@
   {#if day && day.checks.length > 0}
     <span class="checks">
       {#each day.checks as check (check.id)}
-        <span data-check data-off={check.off === null ? undefined : ''}>
+        <span data-check={check.id} data-off={check.off === null ? undefined : ''}>
           <Path path={check.path} />
           <Money of={{ amount: check.amount, currency: check.currency }} code />
           {#if check.off === null}
@@ -57,6 +58,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: pointer;
   }
 
   .checks > span:not([data-off]) {

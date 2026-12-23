@@ -1,16 +1,16 @@
-// A balance check: writing what a statement says an account held at the end of a day, and what
-// each check on a page's days says against the ledger, worked out each time it is read.
+// A balance check: writing what a statement says an account held at the end of a day, removing
+// one, and what each check on a page's days says against the ledger, worked out when read.
 
 import { nameOf } from '@have-fish/core/account-path'
 import { calendarDateAt, isCalendarDate } from '@have-fish/core/calendar-date'
 import { fitsCurrency, isValidCurrency } from '@have-fish/core/currencies'
-import type { BalanceCheckDoc } from '@have-fish/core/documents'
+import { type BalanceCheckDoc, DOCUMENT_TYPES } from '@have-fish/core/documents'
 import { format, parseTyped, splitCode, cents as toCents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import type Database from 'better-sqlite3'
 import type { InputOf, ListedCheck } from '../../../shared/commands'
 import { present } from '../../../shared/present'
-import { outcomeOf } from '../../commands/applied'
+import { idOf, outcomeOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
 import { balanceCheckId } from '../../ledger/balance-check-id'
@@ -20,6 +20,7 @@ import { applyKeeping, record } from '../../undo/steps'
 
 type Row = {
   id: string
+  accountId: string
   date: string
   path: string
   amount: string
@@ -33,7 +34,7 @@ const statements = perConnection((_orm, db) => ({
   // balance, from postings_account_balance alone, less what came after the day; or what came on
   // or before it. At the list's two ends that is a few days; at its middle, half the ledger.
   checks: db.prepare<[string], Row>(
-    `SELECT c.id, c.date, a.path, c.amount, c.currency,
+    `SELECT c.id, c.accountId, c.date, a.path, c.amount, c.currency,
       CASE WHEN 2 * (SELECT count(*) FROM transactions WHERE deletedAt IS NULL AND date > c.date)
           <= (SELECT count(*) FROM transactions WHERE deletedAt IS NULL)
         THEN (SELECT coalesce(sum(amountCents), 0) FROM postings
@@ -117,6 +118,35 @@ export function writeCheck(
   return { ok: true, value: entry }
 }
 
+/** A balance check taken off its day, as one undo step: its tombstone. */
+export function removeCheck(
+  ctx: Context,
+  input: InputOf<'balanceCheck.remove'>,
+): Outcome<{ id: string }> {
+  const db = ctx.ledger.db
+  const stored = getDocument(db, 'balanceCheck', input.id)
+  if (stored === null || stored.doc.deletedAt !== null) {
+    return failure('BALANCE_CHECK_NOT_FOUND', { id: input.id })
+  }
+  const doc = stored.doc
+  const now = ctx.now()
+  const tombstone = DOCUMENT_TYPES.balanceCheck.tombstone(doc, now)
+  const { applied, changes } = applyKeeping(ctx, [tombstone], now, [tombstone])
+  const removed = idOf(applied, input.id)
+  if (!removed.ok) return removed
+  const account = getDocument(db, 'account', doc.accountId)?.doc
+  record(
+    ctx,
+    {
+      action: 'removeCheck',
+      name: nameOf(present(account, 'account').path),
+      date: doc.date,
+    },
+    changes,
+  )
+  return removed
+}
+
 /**
  * The days with a live check on a live account, strictly after `after` and strictly before
  * `before` (no upper bound when null), newest first.
@@ -137,6 +167,7 @@ export function checksOn(db: Database.Database, dates: readonly string[]): Liste
       const amount = toCents(row.amount)
       return {
         id: row.id,
+        accountId: row.accountId,
         date: row.date,
         path: row.path,
         amount: row.amount,

@@ -80,6 +80,8 @@ export const spendInputs = {
     /** As typed, in the ledger's sign, with its code after it, or none for the account's own. */
     amount: typed(64),
   }),
+  /** A balance check taken off its day: its tombstone. */
+  'balanceCheck.remove': z.strictObject({ id: z.uuid() }),
 }
 
 /**
@@ -153,6 +155,8 @@ export type ListedDay = { date: string; count: number }
 /** A balance check on a day, and whether the ledger agrees: worked out each time it is read. */
 export type ListedCheck = {
   id: string
+  /** Its account's id: what a change writes the check on again. */
+  accountId: string
   date: string
   /** Its account's whole path, root and all, for its tag. */
   path: string
@@ -187,6 +191,7 @@ export interface SpendValues {
   'transaction.position': { at: number | null }
   'transaction.get': ListedTransaction[]
   'balanceCheck.write': ListedCheck
+  'balanceCheck.remove': { id: string }
 }
 
 /** What an undo step of a spend or a balance check is called. */
@@ -195,3 +200,4 @@ export type SpendStep =
   | { action: 'edit'; description: string }
   | { action: 'remove'; description: string }
   | { action: 'checkBalance'; name: string; date: string }
+  | { action: 'removeCheck'; name: string; date: string }
