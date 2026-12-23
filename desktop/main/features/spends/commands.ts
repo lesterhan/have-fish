@@ -3,6 +3,7 @@
 import type { spendInputs } from '../../../shared/commands'
 import type { HandlersFor } from '../../commands/handlers'
 import { removeCheck, writeCheck } from './checks'
+import { meetCheck } from './meet'
 import { assumedFrom, editSpend, removeSpend, writeSpend } from './spends'
 import {
   daysOfTransactions,
@@ -31,4 +32,5 @@ export const handlers: HandlersFor<keyof typeof spendInputs> = {
   }),
   'balanceCheck.write': writeCheck,
   'balanceCheck.remove': removeCheck,
+  'balanceCheck.meet': meetCheck,
 }

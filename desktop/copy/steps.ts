@@ -11,6 +11,7 @@ const undo: Words = {
   remove: ({ description }) => (description ? `Undo remove ${description}` : 'Undo remove a spend'),
   checkBalance: ({ name, date }) => `Undo check of ${name} for ${date}`,
   removeCheck: ({ name, date }) => `Undo remove check of ${name} for ${date}`,
+  meetCheck: ({ name, date }) => `Undo start of ${name} to meet the check of ${date}`,
   addAccount: ({ name }) => `Undo add account ${name}`,
   start: ({ name }) => `Undo starting balance of ${name}`,
   cost: ({ name }) => `Undo cost of ${name}`,
@@ -28,6 +29,7 @@ const redo: Words = {
   remove: ({ description }) => (description ? `Redo remove ${description}` : 'Redo remove a spend'),
   checkBalance: ({ name, date }) => `Redo check of ${name} for ${date}`,
   removeCheck: ({ name, date }) => `Redo remove check of ${name} for ${date}`,
+  meetCheck: ({ name, date }) => `Redo start of ${name} to meet the check of ${date}`,
   addAccount: ({ name }) => `Redo add account ${name}`,
   start: ({ name }) => `Redo starting balance of ${name}`,
   cost: ({ name }) => `Redo cost of ${name}`,
@@ -53,6 +55,8 @@ function said(way: 'undo' | 'redo', name: StepName): string {
       return words.checkBalance(name)
     case 'removeCheck':
       return words.removeCheck(name)
+    case 'meetCheck':
+      return words.meetCheck(name)
     case 'addAccount':
       return words.addAccount(name)
     case 'start':

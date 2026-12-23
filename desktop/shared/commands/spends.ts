@@ -85,6 +85,11 @@ export const spendInputs = {
   }),
   /** A balance check taken off its day: its tombstone. */
   'balanceCheck.remove': z.strictObject({ id: z.uuid() }),
+  /**
+   * A check's start made to meet it, given the figures the window showed it with: refused if
+   * either changed.
+   */
+  'balanceCheck.meet': z.strictObject({ id: z.uuid(), amount: typed(64), held: typed(64) }),
 }
 
 /**
@@ -173,6 +178,20 @@ export type ListedCheck = {
 }
 
 /**
+ * A start before and after it was moved to meet a check. Amounts are in the ledger's sign, as a
+ * check's are.
+ */
+export type MetStart = {
+  /** The check's account's whole path, root and all. */
+  path: string
+  currency: string
+  /** The start as it was. */
+  before: { amount: string; date: string }
+  /** As it is now; null when it came to zero and was removed. */
+  after: { amount: string; date: string } | null
+}
+
+/**
  * What a day came to, money in less money out per currency, and the balance checks on it. A move
  * between my accounts is neither in nor out.
  */
@@ -195,6 +214,8 @@ export interface SpendValues {
   'transaction.get': ListedTransaction[]
   'balanceCheck.write': ListedCheck
   'balanceCheck.remove': { id: string }
+  /** Null when the check passed already: nothing was written. */
+  'balanceCheck.meet': { met: MetStart | null }
 }
 
 /** What an undo step of a spend or a balance check is called. */
@@ -204,3 +225,4 @@ export type SpendStep =
   | { action: 'remove'; description: string }
   | { action: 'checkBalance'; name: string; date: string }
   | { action: 'removeCheck'; name: string; date: string }
+  | { action: 'meetCheck'; name: string; date: string }

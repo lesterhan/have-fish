@@ -82,6 +82,10 @@ export interface FailureDetails {
   ACCOUNT_ALREADY_STARTED: { accountId: string }
   /** A cost with none to say: no start, no home currency, a start in the home one, or costed. */
   START_NOT_COSTABLE: { accountId: string }
+  /** No starting balance in that currency on the account, to make meet a check. */
+  START_MISSING: { accountId: string; currency: string }
+  /** A start that cost something in another currency: only a person changes what it cost. */
+  START_COSTED: { accountId: string }
   /** Money moved from an account to itself. */
   TRANSFER_TO_ITSELF: { accountId: string }
   /** Money from an income source going anywhere but an account of mine. */
@@ -98,6 +102,8 @@ export interface FailureDetails {
   BALANCE_CHECK_PARENT_EMPTY: { accountId: string }
   /** A balance check to remove that isn't there, or is removed already. */
   BALANCE_CHECK_NOT_FOUND: { id: string }
+  /** A check whose amount or held figure changed after the window showed it. */
+  BALANCE_CHECK_CHANGED: { id: string }
   /** A statement file that can't be read, or a mapped column its header lacks. */
   STATEMENT_UNREADABLE: { file: string }
 }
