@@ -35,11 +35,7 @@ function aMeet() {
 
 describe('making a start meet a balance check', () => {
   test('meets a failing check by moving and raising the start before the oldest row', () => {
-    const { ctx, chequing, food, opening, spendOn } = setup({ start: '', lunch: '' })
-    spendOn(opening.id, chequing.id, '1234.56', '2026-12-31')
-    spendOn(chequing.id, food.id, '150.00', '2026-01-03')
-    spendOn(chequing.id, food.id, '50.00', '2026-06-30')
-    const check = checkOn(ctx, chequing.id, '1,234.56', '2026-12-31')
+    const { ctx, check } = aMeet()
     expect(check.off).toBe('200.00')
 
     expect(ok(meetCheck(ctx, asShown(ctx, check.id)))).toEqual({
@@ -294,6 +290,18 @@ describe('making a start meet a balance check', () => {
     })
   })
 
+  test('moves the day before a row on the same day as the start', () => {
+    const { ctx, chequing, food, opening, spendOn } = setup({ start: '', lunch: '' })
+    spendOn(opening.id, chequing.id, '1000.00', '2026-01-01')
+    spendOn(chequing.id, food.id, '100.00', '2026-01-01')
+    const check = checkOn(ctx, chequing.id, '1,100')
+
+    expect(ok(meetCheck(ctx, asShown(ctx, check.id))).met?.after).toEqual({
+      amount: '1200.00',
+      date: '2025-12-31',
+    })
+  })
+
   test('moves the day no later than the check day when the oldest row is after it', () => {
     const { ctx, chequing, food, opening, spendOn } = setup({ start: '', lunch: '' })
     spendOn(opening.id, chequing.id, '500.00', '2026-11-10')
@@ -307,50 +315,34 @@ describe('making a start meet a balance check', () => {
   })
 
   test('leaves out rows in another currency when finding the oldest row', () => {
-    const { ctx, chequing, food, opening, spendOn } = setup({ start: '', lunch: '' })
-    spendOn(opening.id, chequing.id, '1234.56', '2026-12-31')
-    spendOn(chequing.id, food.id, '150.00', '2026-01-03')
-    spendOn(chequing.id, food.id, '50.00', '2026-06-30')
+    const { ctx, chequing, food, spendOn, check } = aMeet()
     spendOn(food.id, chequing.id, '20.00', '2025-06-01', 'EUR')
-    const check = checkOn(ctx, chequing.id, '1,234.56', '2026-12-31')
 
     expect(ok(meetCheck(ctx, asShown(ctx, check.id))).met?.after?.date).toBe('2026-01-02')
   })
 
   test('leaves out a sub-account row when finding the oldest row', () => {
-    const { ctx, chequing, food, opening, spendOn, ledger } = setup({ start: '', lunch: '' })
-    spendOn(opening.id, chequing.id, '1234.56', '2026-12-31')
-    spendOn(chequing.id, food.id, '150.00', '2026-01-03')
-    spendOn(chequing.id, food.id, '50.00', '2026-06-30')
+    const { ctx, ledger, food, spendOn, check } = aMeet()
     const sub = anAccount({ path: 'assets:chequing:sub', kind: 'bank' })
     ok(applyLocal(ledger, [sub], NOW))
     spendOn(sub.id, food.id, '20.00', '2025-06-01')
-    const check = checkOn(ctx, chequing.id, '1,234.56', '2026-12-31')
 
     expect(ok(meetCheck(ctx, asShown(ctx, check.id))).met?.after?.date).toBe('2026-01-02')
   })
 
   test('leaves out a removed row when finding the oldest row', () => {
-    const { ctx, chequing, food, opening, spendOn } = setup({ start: '', lunch: '' })
-    spendOn(opening.id, chequing.id, '1234.56', '2026-12-31')
-    spendOn(chequing.id, food.id, '150.00', '2026-01-03')
-    spendOn(chequing.id, food.id, '50.00', '2026-06-30')
+    const { ctx, chequing, food, spendOn, check } = aMeet()
     const old = spendOn(chequing.id, food.id, '20.00', '2025-06-01')
     ok(removeSpend(ctx, { id: old }))
-    const check = checkOn(ctx, chequing.id, '1,234.56', '2026-12-31')
 
     expect(ok(meetCheck(ctx, asShown(ctx, check.id))).met?.after?.date).toBe('2026-01-02')
   })
 
   test('does not touch another check on the account', () => {
-    const { ctx, ledger, chequing, food, opening, spendOn } = setup({ start: '', lunch: '' })
-    spendOn(opening.id, chequing.id, '1234.56', '2026-12-31')
-    spendOn(chequing.id, food.id, '150.00', '2026-01-03')
-    spendOn(chequing.id, food.id, '50.00', '2026-06-30')
+    const { ctx, ledger, chequing, check } = aMeet()
     const other = checkOn(ctx, chequing.id, '-200', '2026-06-30')
     expect(other.off).toBeNull()
     const otherVersion = getDocument(ledger.db, 'balanceCheck', other.id)?.version
-    const check = checkOn(ctx, chequing.id, '1,234.56', '2026-12-31')
 
     ok(meetCheck(ctx, asShown(ctx, check.id)))
 

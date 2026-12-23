@@ -21,6 +21,7 @@ const statements = perConnection((orm) => ({
       currency: postings.currency,
       date: transactions.date,
       transactionId: transactions.id,
+      openingAccountId: openingLeg.accountId,
       openingCents: openingLeg.amountCents,
       openingCurrency: openingLeg.currency,
     })
@@ -47,18 +48,19 @@ export type Start = {
   currency: string
   date: string
   transactionId: string
-  opening: { cents: number; currency: string }
+  opening: { accountId: string; cents: number; currency: string }
 }
 
 /** Each account's starting balance, by id: the oldest, if sync ever brings two. */
 export function startsOf(db: Database.Database): Map<string, Start> {
   const found = new Map<string, Start>()
   const starts = statements(db).starts.all()
-  for (const { accountId, openingCents, openingCurrency, ...start } of starts) {
+  for (const row of starts) {
+    const { accountId, openingAccountId, openingCents, openingCurrency, ...start } = row
     if (!found.has(accountId))
       found.set(accountId, {
         ...start,
-        opening: { cents: openingCents, currency: openingCurrency },
+        opening: { accountId: openingAccountId, cents: openingCents, currency: openingCurrency },
       })
   }
   return found

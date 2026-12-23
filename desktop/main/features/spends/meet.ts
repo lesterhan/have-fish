@@ -84,9 +84,7 @@ export function meetCheck(
       date: day,
       postings: original.postings.map((p) => {
         if (p.accountId === check.accountId) return { ...p, amount: format(newCents) }
-        if (p.currency === start.opening.currency && toCents(p.amount) === start.opening.cents) {
-          return { ...p, amount: format(-newCents) }
-        }
+        if (p.accountId === start.opening.accountId) return { ...p, amount: format(-newCents) }
         return p
       }),
     }
