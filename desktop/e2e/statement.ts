@@ -1,10 +1,11 @@
-// The drivers the import e2e files share for a statement on the Import place: dropping a file,
-// mapping its columns, and confirming it.
+// The drivers the import e2e files share on the Import place: dropping a file, mapping its
+// columns, confirming it, and the imports it lists.
 
 import type { Locator, Page } from 'playwright-core'
 import { expect } from 'vitest'
 import { copy } from '../copy'
-import { addAccount, cellsOf, goTo } from './app'
+import { anAccount } from '../main/ledger/fixtures'
+import { addAccount, aHome, cellsOf, goTo, pickPath, selectedRow, writeInto } from './app'
 
 export const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 
@@ -127,4 +128,123 @@ export async function confirmJuly(page: Page): Promise<void> {
     other: 0,
   })
   await confirmFile(page, 'july.csv', JULY, words)
+}
+
+export const AUG = 'Date,Amount,Description\n2026-08-02,-3.00,Tea'
+export const augWords = copy.imports.written('aug.csv', 'wise:czk', {
+  written: 1,
+  skipped: 0,
+  other: 0,
+})
+
+export const importsList = (page: Page) =>
+  page.getByRole('listbox', { name: copy.imports.list.label })
+export const importOptions = (page: Page) => importsList(page).getByRole('option')
+export const importLines = (page: Page) =>
+  importOptions(page).evaluateAll((items) =>
+    items.map((row) =>
+      [...row.querySelectorAll(':scope > [data-cell]')]
+        .map((cell) => cell.textContent?.trim() ?? '')
+        .join(' | '),
+    ),
+  )
+
+/** A home with a category to refile into, since a list's refile picks an existing path. */
+export function homeWithFood(): string {
+  const home = aHome()
+  writeInto(home, [anAccount({ path: 'expenses:food', kind: 'category' })])
+  return home
+}
+
+export async function refile(page: Page, description: string): Promise<void> {
+  const list = 'ol[aria-label=Ledger]'
+  await page.locator(list).focus()
+  await page.keyboard.press('End')
+  await expect.poll(async () => await selectedRow(page).innerText()).toContain(description)
+  await page.keyboard.press('r')
+  await expect.poll(() => page.locator(`${list} input[name=to]`).isVisible()).toBe(true)
+  await pickPath(page, `${list} input[name=to]`, 'food')
+  await expect
+    .poll(() => page.locator(`${list} li`, { hasText: description }).innerText())
+    .toContain('food')
+}
+
+export const selectedLine = (list: Locator) => list.locator('[role=option][aria-selected=true]')
+
+/** Focuses the Imports list and moves to the option with `file` and, when given, `account`. */
+export async function selectImport(page: Page, file: string, account?: string): Promise<void> {
+  const list = importsList(page)
+  await list.focus()
+  for (let i = 0; i < 5; i++) {
+    const line = selectedLine(list)
+    const text = await line.innerText()
+    const holdsAccount =
+      account === undefined || (await line.locator('[data-cell=account]').innerText()) === account
+    if (text.includes(file) && holdsAccount) break
+    await page.keyboard.press('ArrowDown')
+  }
+}
+
+/** Selects the option named for `file` with the arrows, and opens it. */
+export async function openImport(page: Page, file: string): Promise<void> {
+  await selectImport(page, file)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => region(page).locator('h1').innerText()).toBe(file)
+}
+
+export const EACH = [
+  'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
+  '2026-07-13,100.00,CAD,Gift,IN,,,',
+  '2026-07-14,250.00,CZK,Bakery,OUT,,,',
+  '2026-07-15,20.00,CAD,Museum,OUT,15.00,EUR,0.50',
+  '2026-07-16,1000.00,CZK,Salary,IN,,,',
+  '2026-07-17,12.00,EUR,Tram,OUT,,,',
+  '2026-07-18,50.00,EUR,Prize,IN,,,',
+  '2026-07-19,30.00,USD,Souvenirs,OUT,,,',
+].join('\n')
+
+export async function threeAccounts(page: Page): Promise<void> {
+  await addAccount(page, 'wise:cad', 'bank', 'CAD')
+  await addAccount(page, 'wise:eur', 'bank', 'EUR')
+  await onImport(page)
+}
+
+export async function eachReady(page: Page, into = 'wise:czk'): Promise<void> {
+  await dropFile(page, 'each.csv', EACH)
+  await mapTo(page, into, { currency: 'Currency' })
+  await pickColumn(page, copy.imports.columns.direction, 'Direction')
+  await pickColumn(page, copy.imports.direction.out, 'OUT')
+  await pickColumn(page, copy.imports.columns.paid, 'Got')
+  await pickColumn(page, copy.imports.columns.paidIn, 'Got in')
+  await pickColumn(page, copy.imports.columns.fee, 'Charge')
+  await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
+}
+
+export function rowSelect(page: Page, code: string) {
+  return page.getByRole('combobox', { name: copy.imports.to.row(code), exact: true })
+}
+
+export async function importEach(
+  page: Page,
+  names: readonly string[],
+  counts: Parameters<typeof copy.imports.written>[2],
+): Promise<void> {
+  const button = copy.imports.confirm(copy.imports.accounts(names))
+  const words = copy.imports.written('each.csv', copy.imports.accounts(names), counts)
+  await page.getByRole('button', { name: button, exact: true }).click()
+  await expect
+    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+    .toBe(1)
+}
+
+export async function eachWritten(page: Page): Promise<void> {
+  await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+  await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
+  await importEach(page, ['wise:czk', 'wise:cad', 'wise:eur'], {
+    written: 6,
+    skipped: 0,
+    other: 1,
+    neither: 0,
+    fees: 1,
+  })
 }

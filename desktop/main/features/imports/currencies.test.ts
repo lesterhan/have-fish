@@ -15,94 +15,20 @@ import {
   all,
   bytesOf,
   call,
-  type FileInput,
+  EACH_M,
+  EACH_TEXT,
+  eachInput,
+  expectWholeBalances,
   importDoc,
-  inputOf,
   knownOf,
   log,
-  M,
   only,
   refused,
   sumOn,
-  withCzk,
+  whole,
+  withThree,
   written,
 } from './statement.fixtures'
-
-const EACH_TEXT = [
-  'Date,Amount,Currency,Description,Charge,Charge in',
-  '2026-07-13,100.00,CAD,Gift,,',
-  '2026-07-14,-250.00,CZK,Bakery,,',
-  '2026-07-15,-20.00,CAD,Museum,0.50,',
-  '2026-07-15,-20.00,CAD,Museum,0.50,',
-  '2026-07-17,-12.00,EUR,Tram,,',
-  '2026-07-19,-30.00,USD,Souvenirs,,',
-].join('\n')
-
-const EACH_M: Mapping = {
-  ...M,
-  currency: 'Currency',
-  fee: { amount: 'Charge', currency: 'Charge in', on: 'top' },
-}
-
-function withThree() {
-  const set = withCzk()
-  return {
-    ...set,
-    cad: addBank(set.ledger, 'assets:wise:cad', 'CAD'),
-    eur: addBank(set.ledger, 'assets:wise:eur', 'EUR'),
-  }
-}
-
-function eachInput(
-  set: ReturnType<typeof withThree>,
-  picks: readonly string[] = ['CAD', 'EUR'],
-  fields: Partial<FileInput> = {},
-): FileInput & { byCurrency?: { currency: string; accountId: string }[] } {
-  const ids: Readonly<Record<string, string>> = { CAD: set.cad.id, EUR: set.eur.id }
-  const base = inputOf(set.czk.id, {
-    file: 'each.csv',
-    bytes: bytesOf(EACH_TEXT),
-    mapping: EACH_M,
-    ...fields,
-  })
-  if (picks.length === 0) return base
-  return {
-    ...base,
-    byCurrency: picks.map((currency) => ({ currency, accountId: ids[currency] ?? '' })),
-  }
-}
-
-const WHOLE_TEXT = [
-  'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
-  '2026-07-01,900.00,CZK,Salary,IN,,,',
-  '2026-07-02,200.00,CZK,Crowns to dollars,NEUTRAL,12.00,CAD,2.00',
-  '2026-07-02,200.00,CZK,Crowns to dollars,NEUTRAL,12.00,CAD,2.00',
-  '2026-07-03,250.00,CZK,Crowns to euros,NEUTRAL,10.00,EUR,2.00',
-  '2026-07-04,20.00,CAD,Dollars to euros,NEUTRAL,13.00,EUR,0.50',
-  '2026-07-05,6.00,EUR,Euros to crowns,NEUTRAL,150.00,CZK,0.20',
-  '2026-07-06,15.00,CAD,Museum,OUT,10.00,EUR,0.40',
-  '2026-07-07,4.00,EUR,Tram,OUT,,,',
-  '2026-07-08,30.00,CAD,Gift,IN,,,',
-  '2026-07-09,100.00,CZK,Crowns to US dollars,NEUTRAL,4.00,USD,1.00',
-  '2026-07-10,3.00,USD,Souvenirs,OUT,,,',
-  '2026-07-11,50.00,CZK,To my savings,NEUTRAL,,,',
-].join('\n')
-
-const WHOLE_M: Mapping = {
-  date: 'Date',
-  amount: {
-    kind: 'direction',
-    column: 'Amount',
-    direction: 'Direction',
-    outWord: 'OUT',
-    inWord: 'IN',
-    move: { word: 'NEUTRAL' },
-  },
-  description: 'Description',
-  currency: 'Currency',
-  paid: { amount: 'Got', currency: 'Got in' },
-  fee: { amount: 'Charge', currency: null, on: 'top' },
-}
 
 const TWIN_CROWNS: StatementRow[] = [
   {
@@ -122,25 +48,6 @@ const TWIN_CROWNS: StatementRow[] = [
     move: { amount: '12.00', currency: 'CAD' },
   },
 ]
-
-function expectWholeBalances(set: ReturnType<typeof withThree>): void {
-  expect(sumOn(set.ledger, set.czk.id)).toBe('394.00')
-  expect(sumOn(set.ledger, set.cad.id)).toBe('18.10')
-  expect(sumOn(set.ledger, set.eur.id)).toBe('12.80')
-}
-
-function whole(
-  set: ReturnType<typeof withThree>,
-  picks: readonly string[] = ['CAD', 'EUR'],
-  fields: Partial<FileInput> = {},
-): FileInput {
-  return eachInput(set, picks, {
-    file: 'whole.csv',
-    bytes: bytesOf(WHOLE_TEXT),
-    mapping: WHOLE_M,
-    ...fields,
-  })
-}
 
 describe('writeImport writes each currency into its own account', () => {
   test('writes each currency’s rows into its own account', () => {
