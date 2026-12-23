@@ -6,7 +6,7 @@
   import Field from '../../parts/Field.svelte'
   import Direction from './Direction.svelte'
   import Status from './Status.svelte'
-  import { COLUMNS } from './fields'
+  import { COLUMNS, type Column } from './fields'
   import {
     assign,
     byHand,
@@ -45,14 +45,12 @@
     onaccount(event.currentTarget.value)
   }
 
-  function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
+  function picked(field: Column, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
     if (column === '') {
-      if (role === 'currency' || role === 'direction' || role === 'status') {
-        onmapping(assign(mapping, role, null))
-      }
-    } else if (role === 'status') onmapping(pickStatus(mapping, table, column))
-    else onmapping(assign(mapping, role, column))
+      if (!field.placeholder) onmapping(assign(mapping, field.role, null))
+    } else if (field.role === 'status') onmapping(pickStatus(mapping, table, column))
+    else onmapping(assign(mapping, field.role, column))
   }
 
   function flipped(event: Event & { currentTarget: HTMLInputElement }) {
@@ -101,7 +99,7 @@
             name={column.role}
             aria-describedby={describedby}
             value={valueOf(column.role)}
-            onchange={(event) => picked(column.role, event)}
+            onchange={(event) => picked(column, event)}
           >
             <option value="" disabled={column.placeholder}>{column.first}</option>
             {#each names as name (name)}

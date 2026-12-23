@@ -674,3 +674,82 @@ describe('the words Import shows', () => {
     expect(loadWords(null, rowsRefused, false)).toBeNull()
   })
 })
+
+describe('the paid columns', () => {
+  test('sets a paid column beside the other roles', () => {
+    expect(assign(DRAFT, 'paid', 'Spent')).toEqual({ ...DRAFT, paid: 'Spent' })
+  })
+
+  test('clears the paid column when Paid there is set to None, keeping Paid there in', () => {
+    expect(assign({ ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }, 'paid', null)).toEqual({
+      ...DRAFT,
+      paidIn: 'Spent in',
+    })
+  })
+
+  test('clears the paid-in column when Paid there in is set to None, keeping Paid there', () => {
+    expect(assign({ ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }, 'paidIn', null)).toEqual({
+      ...DRAFT,
+      paid: 'Spent',
+    })
+  })
+
+  test('clears the paid column when another role takes its column', () => {
+    expect(assign({ ...DRAFT, paid: 'Spent' }, 'description', 'Spent')).toEqual({
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Spent',
+    })
+  })
+
+  test('clears the paid-in column when another role takes its column', () => {
+    expect(assign({ ...DRAFT, paidIn: 'Spent in' }, 'currency', 'Spent in')).toEqual({
+      ...DRAFT,
+      currency: 'Spent in',
+    })
+  })
+
+  test('builds what a row paid into the mapping when both columns are picked', () => {
+    expect(complete({ ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }, false)).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+      paid: { amount: 'Spent', currency: 'Spent in' },
+    })
+  })
+
+  test('leaves paid out of the mapping when only Paid there is picked', () => {
+    const mapping = complete({ ...DRAFT, paid: 'Spent' }, false)
+    expect(mapping).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(mapping).not.toHaveProperty('paid')
+  })
+
+  test('leaves paid out of the mapping when only Paid there in is picked', () => {
+    const mapping = complete({ ...DRAFT, paidIn: 'Spent in' }, false)
+    expect(mapping).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(mapping).not.toHaveProperty('paid')
+  })
+
+  test('says a paid code the app doesn’t know, naming the line', () => {
+    expect(problemWords({ line: 5, why: 'currency', text: 'XYZ' }, 'CZK')).toBe(
+      copy.imports.lines.currency(5, 'XYZ'),
+    )
+  })
+
+  test('says a paid fits problem in its own currency, not the account’s', () => {
+    expect(problemWords({ line: 6, why: 'fits', text: '1500.50', currency: 'JPY' }, 'CZK')).toBe(
+      copy.imports.lines.fits(6, '1500.50', 'JPY'),
+    )
+  })
+})

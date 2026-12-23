@@ -15,10 +15,25 @@ import { copy } from '../../../copy'
 import type { ListedAccount, ListedImport, WireFailure } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
 
-export type Role = 'date' | 'amount' | 'description' | 'currency' | 'direction' | 'status'
+export type Role =
+  | 'date'
+  | 'amount'
+  | 'paid'
+  | 'paidIn'
+  | 'description'
+  | 'currency'
+  | 'direction'
+  | 'status'
 
-export type Draft = Partial<Omit<Mapping, 'amount' | 'status'>> & {
+/** The roles whose column can be set back to None. */
+export type NoneRole = 'currency' | 'direction' | 'status' | 'paid' | 'paidIn'
+
+export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid'>> & {
   amount?: string
+  /** The column of what a row paid in another currency. */
+  paid?: string
+  /** The column of that amount's currency code. */
+  paidIn?: string
   liability?: boolean
   direction?: string
   outWord?: string
@@ -89,7 +104,9 @@ export function problemWords(problem: LineProblem, held: string): string {
     case 'amount':
       return copy.imports.lines.amount(problem.line, problem.text)
     case 'fits':
-      return copy.imports.lines.fits(problem.line, problem.text, held)
+      return copy.imports.lines.fits(problem.line, problem.text, problem.currency ?? held)
+    case 'currency':
+      return copy.imports.lines.currency(problem.line, problem.text)
   }
 }
 
@@ -106,11 +123,7 @@ export function byHand(draft: Draft, on: boolean, account: ListedAccount | null)
 }
 
 export function assign(mapping: Draft, role: Role, column: string): Draft
-export function assign(
-  mapping: Draft,
-  role: 'currency' | 'direction' | 'status',
-  column: null,
-): Draft
+export function assign(mapping: Draft, role: NoneRole, column: null): Draft
 export function assign(mapping: Draft, role: Role, column: string | null): Draft {
   const next = { ...mapping }
   if (column === null) {
@@ -125,11 +138,21 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
       delete next.sorts
       return next
     }
+    if (role === 'paid') {
+      delete next.paid
+      return next
+    }
+    if (role === 'paidIn') {
+      delete next.paidIn
+      return next
+    }
     return { ...next, currency: null }
   }
   if (role !== 'date' && next.date === column) delete next.date
   if (role !== 'description' && next.description === column) delete next.description
   if (role !== 'amount' && next.amount === column) delete next.amount
+  if (role !== 'paid' && next.paid === column) delete next.paid
+  if (role !== 'paidIn' && next.paidIn === column) delete next.paidIn
   if (role !== 'currency' && next.currency === column) next.currency = null
   if (role !== 'direction' && next.direction === column) {
     delete next.direction
@@ -167,6 +190,13 @@ function statusOf(draft: Draft): StatusWords | undefined | null {
   }
 }
 
+/** What a row paid, from both its columns; with either at None, nothing. */
+function paidOf(draft: Draft): Mapping['paid'] {
+  return draft.paid !== undefined && draft.paidIn !== undefined
+    ? { amount: draft.paid, currency: draft.paidIn }
+    : undefined
+}
+
 export function complete(draft: Draft, liability: boolean): Mapping | null {
   if (draft.date === undefined || draft.amount === undefined || draft.description === undefined) {
     return null
@@ -175,13 +205,18 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
   if (amount === null) return null
   const status = statusOf(draft)
   if (status === null) return null
+  const paid = paidOf(draft)
   const base: Mapping = {
     date: draft.date,
     amount,
     description: draft.description,
     currency: draft.currency ?? null,
   }
-  return status === undefined ? base : { ...base, status }
+  return {
+    ...base,
+    ...(status === undefined ? {} : { status }),
+    ...(paid === undefined ? {} : { paid }),
+  }
 }
 
 /** The most different words a column can offer before it is too many to sort. */

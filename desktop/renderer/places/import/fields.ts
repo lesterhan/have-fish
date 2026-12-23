@@ -1,18 +1,22 @@
 // The fields the app knows, which a statement's columns are mapped onto: one column for each.
 
 import { copy } from '../../../copy'
-import type { Role } from './importing'
+import type { NoneRole, Role } from './importing'
 
 export type Column = {
-  role: Role
   id: string
   label: string
   first: string
-  /** The first option is a Choose placeholder and can't be chosen back. */
-  placeholder: boolean
   /** Two tracks, for words longer than one holds. */
   wide: boolean
-}
+} & (
+  | {
+      role: Exclude<Role, NoneRole>
+      /** The first option is a Choose placeholder and can't be chosen back. */
+      placeholder: true
+    }
+  | { role: NoneRole; placeholder: false }
+)
 
 export const COLUMNS: readonly Column[] = [
   {
@@ -30,6 +34,22 @@ export const COLUMNS: readonly Column[] = [
     first: copy.imports.columns.choose,
     placeholder: true,
     wide: false,
+  },
+  {
+    role: 'paid',
+    id: 'import-paid',
+    label: copy.imports.columns.paid,
+    first: copy.imports.columns.noPaid,
+    placeholder: false,
+    wide: true,
+  },
+  {
+    role: 'paidIn',
+    id: 'import-paid-in',
+    label: copy.imports.columns.paidIn,
+    first: copy.imports.columns.noPaidIn,
+    placeholder: false,
+    wide: true,
   },
   {
     role: 'description',

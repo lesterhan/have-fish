@@ -44,6 +44,10 @@ export const imports = {
     direction: 'In or out',
     choose: 'Choose a column',
     noCurrency: 'None, every row is in the account’s currency',
+    paid: 'Paid there',
+    noPaid: 'None, every row paid in the account’s currency',
+    paidIn: 'Paid there in',
+    noPaidIn: 'None, so Paid there isn’t read',
     noDirection: 'None, each amount has its own sign',
     status: 'Status',
     noStatus: 'None, every row is read',
@@ -72,6 +76,7 @@ export const imports = {
     summary: (file: string, rows: number) =>
       `${file}: ${rows} ${rows === 1 ? 'row' : 'rows'}, nothing saved yet`,
     known: 'Imported before',
+    paid: 'Paid',
     someKnown: (file: string, rows: number, known: number) =>
       `${file}: ${rows} rows, ${known} imported before, nothing saved yet`,
     nothingNew: (file: string, known: number) =>
@@ -106,6 +111,8 @@ export const imports = {
     amount: (line: number, text: string) => `Line ${line}: “${text}” isn’t an amount I can read`,
     fits: (line: number, text: string, currency: string) =>
       `Line ${line}: ${currency} has no cents, and “${text}” has some`,
+    currency: (line: number, text: string) =>
+      `Line ${line}: “${text}” isn’t a currency code I know`,
   },
   confirm: (account: string) => `Import into ${account}`,
   written: (

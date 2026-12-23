@@ -152,4 +152,13 @@ describe('the words for an import', () => {
       '“Target currency” holds CAD, EUR and CZK, and Currency is None, so every row would go in as CAD',
     )
   })
+
+  test('pins the words for what a row paid and a bad paid code', () => {
+    expect(copy.imports.columns.paid).toBe('Paid there')
+    expect(copy.imports.columns.noPaid).toBe('None, every row paid in the account’s currency')
+    expect(copy.imports.columns.paidIn).toBe('Paid there in')
+    expect(copy.imports.columns.noPaidIn).toBe('None, so Paid there isn’t read')
+    expect(copy.imports.preview.paid).toBe('Paid')
+    expect(copy.imports.lines.currency(5, 'XYZ')).toBe('Line 5: “XYZ” isn’t a currency code I know')
+  })
 })

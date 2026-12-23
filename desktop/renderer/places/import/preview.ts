@@ -12,6 +12,7 @@ export function mixedColumn(
 ): { column: string; codes: string[] } | null {
   if (typeof draft.currency === 'string' || draft.keepNone === true) return null
   for (const column of columnsOf(table.header)) {
+    if (draft.paid !== undefined && column === draft.paidIn) continue
     const at = table.header.indexOf(column)
     const codes: string[] = []
     let known = true

@@ -44,6 +44,11 @@
                     {#if knownRow}
                       <span class="known">{copy.imports.preview.known}</span>
                     {/if}
+                    {#if row.paid !== undefined}
+                      <span class="paid"
+                        >{copy.imports.preview.paid} <Money of={row.paid} code /></span
+                      >
+                    {/if}
                     {#if row.currency !== held}
                       <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
                     {/if}
@@ -152,7 +157,8 @@
   }
 
   .other,
-  span.known {
+  span.known,
+  .paid {
     font-family: var(--font);
     font-size: var(--text-small);
     color: var(--color-muted);
