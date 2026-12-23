@@ -18,7 +18,6 @@ export const HELD_LINES: Record<string, number> = {
   'core/src/pool.ts': 623,
   'desktop/e2e/app.ts': 761,
   'desktop/main/features/accounts/accounts.test.ts': 1221,
-  'desktop/main/features/accounts/accounts.ts': 448,
   'desktop/renderer/ledger/Composer.svelte': 680,
   'desktop/renderer/ledger/PathPicker.svelte': 461,
   'desktop/renderer/parts/Listbox.svelte': 403,
