@@ -170,7 +170,7 @@ function renderStatementsGuide(
     )
   }
   lines.push(
-    `${walked.length + 1}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency. Preview only: do not import. Its layout has a direction column and no sign, so every row shows under In.`,
+    `${walked.length + 1}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency, ${importWords.columns.direction} = Direction, ${importWords.direction.out} OUT. Preview only: do not import. Every row now shows under Out, but the fee beside it isn't read yet, so the balance would come out short.`,
     '',
   )
   return `${lines.join('\n')}\n`
