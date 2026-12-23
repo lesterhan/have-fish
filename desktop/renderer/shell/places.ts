@@ -45,8 +45,8 @@ export const SHOW = {
   settings: 'showSettings',
 } as const satisfies Record<Place, WindowActionId & KeyedActionId>
 
-/** The places that list spends: Remove, Refile and Show postings act there and nowhere else. */
-const SPEND_PLACES = ['ledger', 'reports'] as const satisfies readonly Place[]
+/** The places that list spends: the Ledger, Reports and Import. */
+const SPEND_PLACES = ['ledger', 'reports', 'import'] as const satisfies readonly Place[]
 
 export const listsSpends = (place: Place): place is (typeof SPEND_PLACES)[number] =>
   (SPEND_PLACES as readonly Place[]).includes(place)
@@ -67,6 +67,7 @@ type Listing = {
   /** What the `checkBalance` action asks of the Ledger: its form, from the palette or the menu. */
   ledger: SpendView & { checkBalance(): void }
   reports: ReportsView
+  import: SpendView
 }
 
 /**
@@ -118,11 +119,18 @@ export function gAnywhere(fix: () => void) {
 
 /**
  * Where an undo or redo's change is, and what to select there; null if it changed nothing. A
- * spend shows where I am when that's Reports, which lists spends too.
+ * spend shows where I am when that's Reports, or Import while sorting an import, else the Ledger.
  */
-export function shownBy(moved: Moved, here: Place): { place: Place; id: string } | null {
+export function shownBy(
+  moved: Moved,
+  here: Place,
+  sorting: boolean,
+): { place: Place; id: string } | null {
   const [spend] = moved.spends
-  if (spend !== undefined) return { place: here === 'reports' ? here : 'ledger', id: spend }
+  if (spend !== undefined) {
+    const place = here === 'reports' || (here === 'import' && sorting) ? here : 'ledger'
+    return { place, id: spend }
+  }
   const [account] = moved.accounts
   if (account !== undefined) return { place: 'accounts', id: account }
   return null

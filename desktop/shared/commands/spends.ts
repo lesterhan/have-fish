@@ -40,6 +40,9 @@ const edit = z.strictObject({
   date: date.optional(),
 })
 
+/** The most ids one transaction.get takes: more are asked a page at a time. */
+export const MAX_IDS = 1000
+
 export const spendInputs = {
   /** Money in, out, or between my accounts: which, `from` and `to` say. */
   'spend.write': z.strictObject({
@@ -71,7 +74,7 @@ export const spendInputs = {
   /** Every day of the list and its count: where its day bands fall. */
   'transaction.days': z.strictObject({}),
   /** The live ones of these, in the list's order. */
-  'transaction.get': z.strictObject({ ids: z.array(z.uuid()).max(1000) }),
+  'transaction.get': z.strictObject({ ids: z.array(z.uuid()).max(MAX_IDS) }),
   /** What a statement says an account held at the end of a day, written as a balance check. */
   'balanceCheck.write': z.strictObject({
     accountId: z.uuid(),
