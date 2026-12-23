@@ -18,8 +18,8 @@ export type AmountLayout =
       direction: string
       outWord: string
       inWord: string | null
-      /** The word for a move into another account of mine, and that account's id. */
-      move?: { word: string; account: string }
+      /** The word for a move into another account of mine. */
+      move?: { word: string }
     }
 
 /** A status column, and the words in it that mean a payment went through. */
@@ -64,8 +64,8 @@ export type LineProblem = {
 }
 
 /**
- * Left out by its word, its fee's currency or a move to a currency the other account doesn't hold:
- * shown, never written; its day '' if unreadable.
+ * Left out by its word, its fee's currency, or a move into a currency it may not reach: shown,
+ * never written; its day '' if unreadable.
  */
 export type NeitherRow = {
   line: number
@@ -128,21 +128,25 @@ function signOf(layout: Exclude<AmountLayout, { kind: 'direction' }>): 1 | -1 {
   }
 }
 
-function moveOf(word: string, other: string | undefined): { word: string; other: string } {
-  if (other === undefined) throw new RangeError('a move needs the other account’s currency')
-  return { word: word.toLowerCase(), other }
+function moveOf(
+  word: string,
+  reach: readonly string[] | undefined,
+): { word: string; reach: readonly string[] } {
+  if (reach === undefined) throw new RangeError('a move needs the currencies it may reach')
+  return { word: word.toLowerCase(), reach }
 }
 
+/** The rows read through the mapping; a move is read only into a currency of reach. */
 export function readStatement(
   table: CsvTable,
   mapping: Mapping,
   held: string,
-  other?: string,
+  reach?: readonly string[],
 ): StatementRead {
   const layout = mapping.amount
   const moving =
     layout.kind === 'direction' && layout.move !== undefined
-      ? moveOf(layout.move.word, other)
+      ? moveOf(layout.move.word, reach)
       : null
   const columnOf = (name: string): number => {
     const index = table.header.indexOf(name)
@@ -244,7 +248,7 @@ export function readStatement(
       }
       const reached =
         read.kind === 'paid' ? read.paid : { amount: format(Math.abs(cents)), currency: held }
-      if (reached.currency !== rowMove.other) {
+      if (!rowMove.reach.includes(reached.currency)) {
         leaveOut(reached.currency, 'move')
         continue
       }
