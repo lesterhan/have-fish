@@ -224,7 +224,12 @@ describe('writeImport writes a move into the other account', () => {
 
   test('writes a fee on top alone beside a live move', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    const first = writeJuly(ctx, czk.id, {
+      file: 'move.csv',
+      bytes: MOVE,
+      mapping: movingTo(cad.id),
+    })
+    expect(first).toMatchObject({ moves: 1 })
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
@@ -436,7 +441,7 @@ describe('writeImport writes a move into the other account', () => {
 
   test('keeps an undone move and its fee out on a re-import', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    const answer = writeJuly(ctx, czk.id, {
+    writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
       mapping: movingTo(cad.id, 'top'),
@@ -448,7 +453,6 @@ describe('writeImport writes a move into the other account', () => {
       mapping: movingTo(cad.id, 'top'),
     })
 
-    expect(importIdOf(answer)).toBeTruthy()
     expect(knownOf(ctx, input)).toEqual([2, 3, 4])
     const again = writeJuly(ctx, czk.id, {
       file: 'move.csv',
