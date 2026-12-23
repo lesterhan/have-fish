@@ -414,6 +414,18 @@ describe('readStatement with an in or out column', () => {
     ])
   })
 
+  test('still refuses a bad date on a row its word would write out', () => {
+    expect(problemsOf([...TYPED, '14/07/2026,12.50,Mug,OUT'], BY_WORD)).toEqual([
+      { line: 4, why: 'date', text: '14/07/2026' },
+    ])
+  })
+
+  test('still refuses a bad amount on a row its word would write in', () => {
+    expect(problemsOf([...TYPED, '2026-07-16,abc,Mug,IN'], BY_WORD)).toEqual([
+      { line: 4, why: 'amount', text: 'abc' },
+    ])
+  })
+
   test('answers no neither rows for the signed layout', () => {
     const read = readOf(COMMA, OUT)
     if (!read.ok) throw new Error('expected rows')

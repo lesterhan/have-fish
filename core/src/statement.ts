@@ -110,8 +110,13 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
   const amountAt = columnOf(layout.column)
   const descriptionAt = columnOf(mapping.description)
   const currencyAt = mapping.currency === null ? null : columnOf(mapping.currency)
-  const statusAt = mapping.status === undefined ? null : columnOf(mapping.status.column)
-  const through = mapping.status?.through.map((word) => word.toLowerCase()) ?? null
+  const status =
+    mapping.status === undefined
+      ? null
+      : {
+          at: columnOf(mapping.status.column),
+          through: mapping.status.through.map((word) => word.toLowerCase()),
+        }
   const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
   const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
   const inWord =
@@ -123,36 +128,29 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
   for (const row of table.rows) {
     const rawDate = row.cells[dateAt] ?? ''
     const description = (row.cells[descriptionAt] ?? '').trim()
-    if (through !== null) {
-      const statusWord = statusAt === null ? '' : (row.cells[statusAt] ?? '').trim()
-      if (!through.includes(statusWord.toLowerCase())) {
-        neither.push({
-          line: row.line,
-          date: readDate(rawDate) ?? '',
-          description,
-          word: statusWord,
-          why: 'status',
-        })
+    const leaveOut = (word: string, why: NeitherRow['why']): void => {
+      neither.push({ line: row.line, date: readDate(rawDate) ?? '', description, word, why })
+    }
+    if (status !== null) {
+      const word = (row.cells[status.at] ?? '').trim()
+      if (!status.through.includes(word.toLowerCase())) {
+        leaveOut(word, 'status')
         continue
       }
     }
-    let directionSign: 1 | -1 = 1
+    let sign: 1 | -1
     if (layout.kind === 'direction') {
       const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
       const word = rawWord.trim()
       const lowered = word.toLowerCase()
-      if (outWord !== null && lowered === outWord) directionSign = -1
-      else if (inWord !== null && lowered === inWord) directionSign = 1
+      if (outWord !== null && lowered === outWord) sign = -1
+      else if (inWord !== null && lowered === inWord) sign = 1
       else {
-        neither.push({
-          line: row.line,
-          date: readDate(rawDate) ?? '',
-          description,
-          word,
-          why: 'direction',
-        })
+        leaveOut(word, 'direction')
         continue
       }
+    } else {
+      sign = signOf(layout)
     }
     const date = readDate(rawDate)
     if (date === null) {
@@ -165,12 +163,7 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       lines.push({ line: row.line, why: 'amount', text: rawAmount })
       continue
     }
-    let cents: number
-    if (layout.kind === 'direction') {
-      cents = Math.abs(written) * directionSign
-    } else {
-      cents = written * signOf(layout)
-    }
+    const cents = (layout.kind === 'direction' ? Math.abs(written) : written) * sign
     const rawCurrency = currencyAt === null ? '' : (row.cells[currencyAt] ?? '')
     const trimmed = rawCurrency.trim()
     const currency = trimmed === '' ? held : trimmed.toUpperCase()
