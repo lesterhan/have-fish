@@ -61,7 +61,7 @@ export const importInputs = {
   'import.known': statement,
 }
 
-/** One write's imports and their rows: written, skipped, in a currency with no account or left out. */
+/** One write's imports and rows: written, skipped, in a currency with no account or left out. */
 export type ImportWritten = {
   /** The first import written, Into's when it wrote; null when none was. */
   id: string | null
