@@ -310,38 +310,60 @@ describe('at ten years', { timeout: 120_000 }, () => {
   const THREE = bytesOf(
     'Date,Amount,Description\n2026-07-14,-1.00,One\n2026-07-15,-2.00,Two\n2026-07-16,-3.00,Three',
   )
+  const YEAR = bytesOf(
+    [
+      'Date,Amount,Description',
+      ...Array.from({ length: 3000 }, (_, i) => `2026-07-14,-${(i % 900) + 1}.00,Row ${i + 1}`),
+    ].join('\n'),
+  )
 
-  function ledgerWithThree() {
+  function ledgerWith(file: string, bytes: Uint8Array) {
     const set = setup(aLedgerOf(50_000))
     const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
     ok(applyLocal(set.ledger, [czk], NOW))
-    const imported = writeJuly(set.ctx, czk.id, { file: 'three.csv', bytes: THREE })
+    const imported = writeJuly(set.ctx, czk.id, { file, bytes })
     return { ...set, importId: idOf(imported) }
+  }
+
+  function ledgerWithThree() {
+    return ledgerWith('three.csv', THREE)
+  }
+
+  function ledgerWithYear() {
+    return ledgerWith('year.csv', YEAR)
+  }
+
+  function planOf(ledger: ReturnType<typeof aLedgerOf>, during: () => void): string[][] {
+    return recorded(during).map(({ sql, args }) =>
+      ledger.db
+        .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...args)
+        .map((row) => row.detail),
+    )
+  }
+
+  function warm<T>(run: () => T): { value: T; took: number } {
+    run()
+    const started = performance.now()
+    const value = run()
+    return { value, took: performance.now() - started }
   }
 
   test('lists a three-row import quickly on a fifty-thousand-spend ledger', () => {
     const { ledger } = ledgerWithThree()
     expect(listImports(ledger.db)[0]?.left).toBe(3)
 
-    listImports(ledger.db)
-    const started = performance.now()
-    listImports(ledger.db)
-    const took = performance.now() - started
-
     // About 0.02 ms warm; bounded at 100 ms, seven times that rounded up to the next 100 ms,
     // for a cold or busy runner.
+    const { took } = warm(() => listImports(ledger.db))
     expect(took).toBeLessThan(100)
   })
 
   test('counts rows from the two unsorted accounts by index', () => {
     const { ledger } = ledgerWithThree()
-    const plan = recorded(() => listImports(ledger.db)).map(({ sql, args }) =>
-      ledger.db
-        .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
-        .all(...args)
-        .map((row) => row.detail),
+    const counts = planOf(ledger, () => listImports(ledger.db)).find((lines) =>
+      lines.some((line) => line.includes('accounts_path_key')),
     )
-    const counts = plan.find((lines) => lines.some((line) => line.includes('accounts_path_key')))
     expect(counts).toBeDefined()
 
     expect(
@@ -361,43 +383,43 @@ describe('at ten years', { timeout: 120_000 }, () => {
     expect(counts?.some((line) => line.startsWith('SCAN'))).toBe(false)
   })
 
-  test('a three-row import answers its ids at ten years', () => {
-    const { ledger, importId } = ledgerWithThree()
-    expect(rowIdsLeft(ledger.db, importId)).toHaveLength(3)
-
-    rowIdsLeft(ledger.db, importId)
-    const started = performance.now()
-    const ids = rowIdsLeft(ledger.db, importId)
-    const took = performance.now() - started
+  test('a year of 3,000 unsorted rows answers its ids at ten years', () => {
+    const { ledger, importId } = ledgerWithYear()
+    const { value: ids, took } = warm(() => rowIdsLeft(ledger.db, importId))
 
     // Bounded as listImports is: a cold or busy runner slows both sides.
-    expect(ids).toHaveLength(3)
+    expect(ids).toHaveLength(3000)
     expect(took).toBeLessThan(100)
   })
 
-  test('searches the rows by the unsorted indexes and never scans', () => {
-    const { ledger, importId } = ledgerWithThree()
-    const plan = recorded(() => rowIdsLeft(ledger.db, importId)).map(({ sql, args }) =>
-      ledger.db
-        .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
-        .all(...args)
-        .map((row) => row.detail),
-    )
-    const rows = plan.find((lines) => lines.some((line) => line.includes('accounts_path_key')))
-    expect(rows).toBeDefined()
+  test('searches the rows by the unsorted indexes and sorts only the import’s rows', () => {
+    const { ledger, importId } = ledgerWithYear()
+    const plan = planOf(ledger, () => rowIdsLeft(ledger.db, importId))
+    expect(plan).toHaveLength(1)
+    const lines = plan[0] ?? []
+    const searches = lines.filter((line) => line.startsWith('SEARCH'))
 
+    expect(searches).toHaveLength(3)
     expect(
-      rows?.some((line) => line.startsWith('SEARCH a USING') && line.includes('accounts_path_key')),
+      searches.some(
+        (line) => line.startsWith('SEARCH a USING') && line.includes('accounts_path_key'),
+      ),
     ).toBe(true)
     expect(
-      rows?.some(
+      searches.some(
         (line) =>
           line.startsWith('SEARCH p USING') && line.includes('postings_account_transaction'),
       ),
     ).toBe(true)
-    expect(rows?.some((line) => line.startsWith('SEARCH t USING') && line.includes('(id=?)'))).toBe(
-      true,
-    )
-    expect(rows?.some((line) => line.startsWith('SCAN'))).toBe(false)
+    expect(
+      searches.some((line) => line.startsWith('SEARCH t USING') && line.includes('(id=?)')),
+    ).toBe(true)
+    expect(lines.some((line) => line.startsWith('SCAN'))).toBe(false)
+    const sorts = lines.filter((line) => line.startsWith('USE TEMP B-TREE'))
+    expect(sorts).toContain('USE TEMP B-TREE FOR GROUP BY')
+    expect(sorts).toContain('USE TEMP B-TREE FOR ORDER BY')
+    expect(
+      lines.filter((line) => !line.startsWith('SEARCH') && !line.startsWith('USE TEMP B-TREE')),
+    ).toEqual([])
   })
 })

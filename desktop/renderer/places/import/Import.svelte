@@ -27,9 +27,9 @@
   let dismissed = $state<string | null>(null)
   /** The import opened to sort, by id; null on the list. */
   let openedId = $state<string | null>(null)
+  let held: HeldSpends | undefined = $state()
   let statement: Statement | undefined
   let picker: ImportList | undefined
-  const lists = { held: undefined as HeldSpends | undefined }
 
   const listed = query(window.haveFish, ['import.list'], (ask) => ask('import.list', {}))
   listed.set({})
@@ -43,9 +43,9 @@
   const opened = $derived(
     openedId === null ? null : ($listed.value?.find((item) => item.id === openedId) ?? null),
   )
-  // An import that leaves the list (undone) is no longer opened.
+  // An import that leaves the list (undone) goes back to the list, as Esc does.
   $effect(() => {
-    if (openedId !== null && opened === null) openedId = null
+    if (!hidden && openedId !== null && opened === null) backToList()
   })
 
   const line = $derived(opened === null ? '' : openedLine(opened))
@@ -61,20 +61,28 @@
     else dismissed = unloaded
   }
 
+  /** Back to the list, its Imports list or the drop target taking the cursor. */
+  function backToList() {
+    openedId = null
+    void tick().then(() => {
+      if (($listed.value?.length ?? 0) > 0) picker?.focus()
+      else statement?.focus()
+    })
+  }
+
   /** Opens an import: its rows ask, then the list takes the cursor. */
   async function open(id: string) {
     openedId = id
     rows.set(id)
     await tick()
-    lists.held?.focus()
+    held?.focus()
   }
 
   /** Esc that nothing inside took: back to the list of imports, the import still selected. */
   function escape(event: KeyboardEvent) {
     if (event.defaultPrevented || event.key !== 'Escape' || openedId === null) return
     event.preventDefault()
-    openedId = null
-    void tick().then(() => picker?.focus())
+    backToList()
   }
 
   /** After a write: the ledger's lists, the rows and the list of imports, as they are now. */
@@ -85,7 +93,7 @@
 
   /** Coming here from another place, or from Ctrl+I: the rows when open, else the drop target. */
   export function focus() {
-    if (openedId !== null) lists.held?.focus()
+    if (openedId !== null) held?.focus()
     else statement?.focus()
   }
 
@@ -93,7 +101,7 @@
   export async function show(id: string): Promise<void> {
     if (openedId === null) return
     await rows.caughtUp()
-    if (openedId !== null) lists.held?.select(id)
+    if (openedId !== null) held?.select(id)
   }
 
   /** An undo or redo refused while this place is showing. */
@@ -103,17 +111,17 @@
 
   /** Remove from the menu: the opened import's selected spend, gone. */
   export async function remove() {
-    if (openedId !== null) await lists.held?.remove()
+    if (openedId !== null) await held?.remove()
   }
 
   /** R from the menu: the opened import's selected row's To, as a path picker. */
   export function refile() {
-    if (openedId !== null) lists.held?.refile()
+    if (openedId !== null) held?.refile()
   }
 
   /** P from the menu: the opened import's open spend's postings, shown or hidden. */
   export function postings() {
-    if (openedId !== null) lists.held?.postings()
+    if (openedId !== null) held?.postings()
   }
 
   /** Whether an import is open to sort; an undo stays here only then. */
@@ -143,7 +151,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions (Esc closes the import) -->
       <div class="spends" onkeydown={escape}>
         <HeldSpends
-          bind:this={lists.held}
+          bind:this={held}
           {shown}
           {ledger}
           {actions}

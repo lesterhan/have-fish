@@ -12,6 +12,7 @@ import {
   addAccount,
   aHome,
   cellsOf,
+  focusedLabel,
   focusedText,
   goTo,
   keptHome,
@@ -209,18 +210,39 @@ const opened = (page: Page) => page.locator(`ol[aria-label="${copy.imports.opene
 const left = (page: Page) => region(page).locator('header p').innerText()
 const openedOut = (page: Page) =>
   spendCells(opened(page).locator('[role=option]')).then((all) => all.map((cell) => cell[1] ?? ''))
-const openedSelected = (page: Page) => opened(page).locator('[role=option][aria-selected=true]')
+const selectedOption = (list: Locator) => list.locator('[role=option][aria-selected=true]')
+const openedSelected = (page: Page) => selectedOption(opened(page))
 
 /** Focuses the Imports list, selects the option named for `file` with the arrows, and opens it. */
 async function openImport(page: Page, file: string): Promise<void> {
-  await importsList(page).focus()
-  const chosen = () => importsList(page).locator('[role=option][aria-selected=true]')
+  const list = importsList(page)
+  await list.focus()
   for (let i = 0; i < 5; i++) {
-    if ((await chosen().innerText()).includes(file)) break
+    if ((await selectedOption(list).innerText()).includes(file)) break
     await page.keyboard.press('ArrowDown')
   }
   await page.keyboard.press('Enter')
   await expect.poll(() => region(page).locator('h1').innerText()).toBe(file)
+}
+
+/** R on the selected opened row, a path typed, Enter: saves and the row leaves the list. */
+async function refileOpened(page: Page, path: string): Promise<void> {
+  await page.keyboard.press('r')
+  await expect.poll(() => opened(page).locator('input[name=to]').isVisible()).toBe(true)
+  await page.keyboard.type(path)
+  await page.keyboard.press('Enter')
+}
+
+/** Imports three.csv into wise:czk on the Import place. */
+async function threeReady(page: Page): Promise<void> {
+  await onImport(page)
+  await confirmFile(page, 'three.csv', THREE, threeWords)
+}
+
+/** Imports three.csv and opens it from the Imports list. */
+async function openThree(page: Page): Promise<void> {
+  await threeReady(page)
+  await openImport(page, 'three.csv')
 }
 
 describe('Import, a bank statement before it is imported', () => {
@@ -1006,16 +1028,11 @@ describe('Import, sorting the rows an import left', () => {
 
   test('refiling a row with R selects the row below', async () => {
     const { page } = await launch(homeWithFood())
-    await onImport(page)
-    await confirmFile(page, 'three.csv', THREE, threeWords)
-    await openImport(page, 'three.csv')
+    await openThree(page)
     await page.keyboard.press('ArrowDown')
     await expect.poll(() => openedSelected(page).innerText()).toContain('Bread')
 
-    await page.keyboard.press('r')
-    await expect.poll(() => opened(page).locator('input[name=to]').isVisible()).toBe(true)
-    await page.keyboard.type('food')
-    await page.keyboard.press('Enter')
+    await refileOpened(page, 'food')
 
     await expect.poll(() => openedOut(page)).toEqual(['Tea', 'Milk'])
     await expect.poll(() => openedSelected(page).innerText()).toContain('Milk')
@@ -1026,14 +1043,9 @@ describe('Import, sorting the rows an import left', () => {
 
   test('undoing a refile in an opened import selects the row again', async () => {
     const { page } = await launch(homeWithFood())
-    await onImport(page)
-    await confirmFile(page, 'three.csv', THREE, threeWords)
-    await openImport(page, 'three.csv')
+    await openThree(page)
     await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('r')
-    await expect.poll(() => opened(page).locator('input[name=to]').isVisible()).toBe(true)
-    await page.keyboard.type('food')
-    await page.keyboard.press('Enter')
+    await refileOpened(page, 'food')
     await expect.poll(() => openedOut(page)).toEqual(['Tea', 'Milk'])
 
     await page.keyboard.press('Control+z')
@@ -1048,25 +1060,54 @@ describe('Import, sorting the rows an import left', () => {
 
   test('Esc goes back to the list with the import selected', async () => {
     const { page } = await launch(homeWithFood())
-    await onImport(page)
-    await confirmFile(page, 'three.csv', THREE, threeWords)
+    await threeReady(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
     await openImport(page, 'three.csv')
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('r')
-    await expect.poll(() => opened(page).locator('input[name=to]').isVisible()).toBe(true)
-    await page.keyboard.type('food')
-    await page.keyboard.press('Enter')
-    await expect.poll(() => openedOut(page)).toEqual(['Tea', 'Milk'])
+    await refileOpened(page, 'food')
+    await expect.poll(() => openedOut(page)).toEqual(['Bread', 'Milk'])
 
     await page.keyboard.press('Escape')
 
     await expect.poll(() => opened(page).count()).toBe(0)
-    await expect.poll(() => focusedText(page)).toContain('three.csv')
-    await expect.poll(() => focusedText(page)).toContain(copy.imports.list.left(2))
-    await expect.poll(() => focusedText(page)).not.toContain(copy.imports.drop.prompt)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.imports.list.label)
+    await expect.poll(() => selectedOption(importsList(page)).innerText()).toContain('three.csv')
     await expect
-      .poll(() => importsList(page).locator('[role=option][aria-selected=true]').innerText())
-      .toContain('three.csv')
+      .poll(() => selectedOption(importsList(page)).innerText())
+      .toContain(copy.imports.list.left(2))
+    await expect.poll(() => dropTarget(page).innerText()).toContain(augWords)
+  })
+
+  test('undoing the opened import goes back to the list with another selected', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => current(page)).toMatch(/^Import/)
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.imports.list.label)
+    await expect.poll(() => selectedOption(importsList(page)).innerText()).toContain('aug.csv')
+  })
+
+  test('undoing the last import leaves the drop target holding the cursor', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => current(page)).toMatch(/^Import/)
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe('BUTTON')
+    await expect
+      .poll(() => focusedText(page))
+      .toContain(copy.imports.written('july.csv', 'wise:czk', { written: 2, skipped: 0, other: 0 }))
   })
 
   test('says nothing is left to sort when the last row leaves', async () => {
@@ -1075,10 +1116,7 @@ describe('Import, sorting the rows an import left', () => {
     await confirmFile(page, 'aug.csv', AUG, augWords)
     await openImport(page, 'aug.csv')
 
-    await page.keyboard.press('r')
-    await expect.poll(() => opened(page).locator('input[name=to]').isVisible()).toBe(true)
-    await page.keyboard.type('food')
-    await page.keyboard.press('Enter')
+    await refileOpened(page, 'food')
 
     await expect.poll(() => openedOut(page)).toEqual([])
     await expect
@@ -1140,11 +1178,13 @@ describe('Import, sorting the rows an import left', () => {
 
     await openImport(page, 'year.csv')
 
-    await expect.poll(() => opened(page).getByRole('option').count()).toBeGreaterThan(0)
+    await expect
+      .poll(() => opened(page).getByRole('option').first().getAttribute('aria-setsize'))
+      .toBe('3000')
+    await expect.poll(() => page.getByRole('alert').count()).toBe(0)
     await expect
       .poll(() => left(page))
       .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(3000)))
-    expect(await page.getByRole('alert').count()).toBe(0)
   })
 
   test('each opened import shows only its own rows', async () => {

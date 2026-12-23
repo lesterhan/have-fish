@@ -13,7 +13,7 @@
   import type { Reading } from './amounts'
 
   type Props = {
-    /** The spends behind the row picked, or the whole period's when none is. */
+    /** The spends listed. */
     shown: ListedTransaction[]
     /** Every list this place shows, shared with the others. */
     ledger: LedgerStore
@@ -27,7 +27,7 @@
     idPrefix: string
     /** Starts each field's and chip's ids, unique in the window. */
     cardPrefix: string
-    /** After a write: the lists, then the report, as they are now. */
+    /** After a write: whatever the place shows, as it is now. */
     onSaved: () => Promise<void>
     /** A write refused: its words, for the place's notice. */
     onrefused: (words: string) => void
@@ -45,7 +45,7 @@
 
   // For the card: the accounts a To can name.
   const payers = $derived($ledger.accounts)
-  // The spend picked while it's still behind the line; else the fallback; else the newest.
+  // The spend picked while it's still listed; else the fallback; else the newest.
   const current = $derived(kept(shown, selectedId, instead))
   const openedSpend = $derived(openedId !== null && openedId === current ? openedId : null)
 
@@ -68,18 +68,20 @@
   async function afterSave(id: string, save: () => Promise<void>) {
     instead = afterRemoving(shown, id)
     await save()
-    if (!shown.some((t) => t.id === id)) list.focus()
+    if (shown.some((t) => t.id === id)) instead = null
+    else list.focus()
   }
 
   /** R on the selected row: its To picked by path, saved at once; undo takes it back. */
   async function saveRefile(t: ListedTransaction, typed: string): Promise<void> {
-    let refusal: string | null = null
     await afterSave(t.id, async () => {
       const saved = await actions.refile(t, typed, (text) => toOf(accountOptions, text))
-      if (saved.ok) await onSaved()
-      else refusal = saved.words
+      if (!saved.ok) {
+        onrefused(saved.words)
+        return
+      }
+      await onSaved()
     })
-    if (refusal !== null) onrefused(refusal)
   }
 
   /** The card's onSaved: the same fallback and cursor hand-over as R's save. */
@@ -110,7 +112,7 @@
 
   let removing = false
 
-  /** The selected spend, gone; selection moves to the next one behind the line. */
+  /** The selected spend, gone; selection moves to the next one listed. */
   export async function remove() {
     const id = current
     if (id === null || removing) return
