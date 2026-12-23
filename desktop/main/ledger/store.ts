@@ -27,6 +27,9 @@ const statements = perConnection((orm, db) => ({
   heldIds: db.prepare<[string], { id: string }>(
     `SELECT id FROM transactions WHERE id IN (SELECT value FROM json_each(?))`,
   ),
+  liveIds: db.prepare<[string], { id: string }>(
+    `SELECT id FROM transactions WHERE deletedAt IS NULL AND id IN (SELECT value FROM json_each(?))`,
+  ),
 }))
 
 /**
@@ -56,6 +59,13 @@ export function getDocument<T extends DocumentTypeName>(
 /** Which of `ids` the transactions table holds, tombstones included. */
 export function heldIds(db: Database.Database, ids: readonly string[]): Set<string> {
   const rows = statements(db).heldIds.all(JSON.stringify(ids))
+  return new Set(rows.map((row) => row.id))
+}
+
+/** Which of `ids` the transactions table holds live, tombstones left out. */
+export function liveIds(db: Database.Database, ids: readonly string[]): Set<string> {
+  if (ids.length === 0) return new Set()
+  const rows = statements(db).liveIds.all(JSON.stringify(ids))
   return new Set(rows.map((row) => row.id))
 }
 

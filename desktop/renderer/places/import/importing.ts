@@ -5,6 +5,7 @@ import { owes } from '@have-fish/core/account-kind'
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'
 import type {
+  FeeOn,
   LineProblem,
   Mapping,
   NeitherRow,
@@ -21,19 +22,27 @@ export type Role =
   | 'paid'
   | 'paidIn'
   | 'description'
+  | 'fee'
+  | 'feeIn'
   | 'currency'
   | 'direction'
   | 'status'
 
 /** The roles whose column can be set back to None. */
-export type NoneRole = 'currency' | 'direction' | 'status' | 'paid' | 'paidIn'
+export type NoneRole = 'currency' | 'direction' | 'status' | 'paid' | 'paidIn' | 'fee' | 'feeIn'
 
-export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid'>> & {
+export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>> & {
   amount?: string
   /** The column of what a row paid in another currency. */
   paid?: string
   /** The column of that amount's currency code. */
   paidIn?: string
+  /** The fee's column. */
+  fee?: string
+  /** The fee's currency code's column. */
+  feeIn?: string
+  /** On top of the amount or part of it; unset until picked. */
+  feeOn?: FeeOn
   liability?: boolean
   direction?: string
   outWord?: string
@@ -107,6 +116,8 @@ export function problemWords(problem: LineProblem, held: string): string {
       return copy.imports.lines.fits(problem.line, problem.text, problem.currency ?? held)
     case 'currency':
       return copy.imports.lines.currency(problem.line, problem.text)
+    case 'fee':
+      return copy.imports.lines.fee(problem.line, problem.text)
   }
 }
 
@@ -146,6 +157,15 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
       delete next.paidIn
       return next
     }
+    if (role === 'fee') {
+      delete next.fee
+      delete next.feeOn
+      return next
+    }
+    if (role === 'feeIn') {
+      delete next.feeIn
+      return next
+    }
     return { ...next, currency: null }
   }
   if (role !== 'date' && next.date === column) delete next.date
@@ -153,6 +173,11 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   if (role !== 'amount' && next.amount === column) delete next.amount
   if (role !== 'paid' && next.paid === column) delete next.paid
   if (role !== 'paidIn' && next.paidIn === column) delete next.paidIn
+  if (role !== 'fee' && next.fee === column) {
+    delete next.fee
+    delete next.feeOn
+  }
+  if (role !== 'feeIn' && next.feeIn === column) delete next.feeIn
   if (role !== 'currency' && next.currency === column) next.currency = null
   if (role !== 'direction' && next.direction === column) {
     delete next.direction
@@ -197,6 +222,13 @@ function paidOf(draft: Draft): Mapping['paid'] {
     : undefined
 }
 
+/** The fee to read, or null while its answer is not picked. */
+function feeOf(draft: Draft): Mapping['fee'] | null {
+  if (draft.fee === undefined) return undefined
+  if (draft.feeOn === undefined) return null
+  return { amount: draft.fee, currency: draft.feeIn ?? null, on: draft.feeOn }
+}
+
 export function complete(draft: Draft, liability: boolean): Mapping | null {
   if (draft.date === undefined || draft.amount === undefined || draft.description === undefined) {
     return null
@@ -206,6 +238,8 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
   const status = statusOf(draft)
   if (status === null) return null
   const paid = paidOf(draft)
+  const fee = feeOf(draft)
+  if (fee === null) return null
   const base: Mapping = {
     date: draft.date,
     amount,
@@ -216,6 +250,7 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
     ...base,
     ...(status === undefined ? {} : { status }),
     ...(paid === undefined ? {} : { paid }),
+    ...(fee === undefined ? {} : { fee }),
   }
 }
 

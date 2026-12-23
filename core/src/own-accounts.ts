@@ -10,6 +10,9 @@ export const WALLET = { path: 'assets:cash', kind: 'cash' } as const satisfies O
 /** Where a spend with no category goes. */
 export const UNSORTED = { path: 'expenses:unsorted', kind: 'category' } as const satisfies Own
 
+/** Where a fee an import reads goes. */
+export const FEES = { path: 'expenses:fees', kind: 'category' } as const satisfies Own
+
 /** Where money in comes from before its source is chosen. */
 export const UNSORTED_INCOME = { path: 'income:unsorted', kind: 'income' } as const satisfies Own
 

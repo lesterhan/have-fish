@@ -1,26 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { type CsvTable, readCsv } from './csv'
-import {
-  type AmountLayout,
-  type LineProblem,
-  type Mapping,
-  readStatement,
-  type StatementRead,
-  type StatementRow,
-} from './statement'
-
-const tableOf = (text: string): CsvTable => {
-  const result = readCsv(text)
-  if (!result.ok) throw new Error(`expected a table, got ${result.refusal.why}`)
-  return result.table
-}
-
-const OUT: Mapping = {
-  date: 'Date',
-  amount: { kind: 'signed', column: 'Amount' } satisfies AmountLayout,
-  description: 'Description',
-  currency: null,
-}
+import { type Mapping, readStatement } from './statement'
+import { OUT, problemsOf, readOf, rowsOf, tableOf } from './statement.fixtures'
 
 const OWED: Mapping = {
   ...OUT,
@@ -50,22 +30,6 @@ const STATUS = [
   '2026-07-15,-40.00,Lamp,HELD',
 ]
 const BY_STATUS: Mapping = { ...OUT, status: { column: 'Status', through: ['DONE'] } }
-
-function readOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): StatementRead {
-  return readStatement(tableOf(lines.join('\n')), mapping, held)
-}
-
-function rowsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): StatementRow[] {
-  const result = readOf(lines, mapping, held)
-  if (!result.ok) throw new Error(`expected rows, got ${result.lines.length} line problems`)
-  return result.rows
-}
-
-function problemsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): LineProblem[] {
-  const result = readOf(lines, mapping, held)
-  if (result.ok) throw new Error('expected line problems')
-  return result.lines
-}
 
 const COMMA = ['Date,Amount,Description', '2026-07-14,-12.50,Coffee']
 

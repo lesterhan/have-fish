@@ -64,6 +64,11 @@
   function sorted(word: string, went: boolean) {
     onmapping(sortStatus(mapping, word, went))
   }
+
+  function feeIs(event: Event & { currentTarget: HTMLSelectElement }) {
+    const feeOn = event.currentTarget.value
+    if (feeOn === 'top' || feeOn === 'part') onmapping({ ...mapping, feeOn })
+  }
 </script>
 
 <section class="columns">
@@ -134,6 +139,26 @@
 
   {#if mapping.status !== undefined}
     <Status column={mapping.status} sorts={mapping.sorts} onsort={sorted} />
+  {/if}
+
+  {#if mapping.fee !== undefined}
+    <div class="column wide">
+      <Field id="import-fee-on" label={copy.imports.fee.label}>
+        {#snippet children(describedby)}
+          <select
+            id="import-fee-on"
+            name="feeOn"
+            aria-describedby={describedby}
+            value={mapping.feeOn ?? ''}
+            onchange={feeIs}
+          >
+            <option value="" disabled>{copy.imports.fee.choose}</option>
+            <option value="top">{copy.imports.fee.top}</option>
+            <option value="part">{copy.imports.fee.part}</option>
+          </select>
+        {/snippet}
+      </Field>
+    </div>
   {/if}
 </section>
 

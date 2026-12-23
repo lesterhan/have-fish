@@ -60,6 +60,22 @@ export const COLUMNS: readonly Column[] = [
     wide: false,
   },
   {
+    role: 'fee',
+    id: 'import-fee',
+    label: copy.imports.columns.fee,
+    first: copy.imports.columns.noFee,
+    placeholder: false,
+    wide: true,
+  },
+  {
+    role: 'feeIn',
+    id: 'import-fee-in',
+    label: copy.imports.columns.feeIn,
+    first: copy.imports.columns.noFeeIn,
+    placeholder: false,
+    wide: true,
+  },
+  {
     role: 'currency',
     id: 'import-currency',
     label: copy.imports.columns.currency,

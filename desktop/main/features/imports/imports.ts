@@ -7,13 +7,14 @@ import { readCsv } from '@have-fish/core/csv'
 import type { AccountDoc, ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
-import { CONVERSION, UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
+import { CONVERSION, FEES, UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
 import { legsOf } from '@have-fish/core/shapes'
 import { type Mapping, readStatement, type StatementRow } from '@have-fish/core/statement'
+import { copy } from '../../../copy'
 import type { ImportWritten, InputOf } from '../../../shared/commands'
 import { accountFor, outcomeOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
-import { getDocument, heldIds } from '../../ledger/store'
+import { getDocument, heldIds, liveIds } from '../../ledger/store'
 import { uuidV5 } from '../../ledger/uuid-v5'
 import { applyKeeping, record } from '../../undo/steps'
 
@@ -53,6 +54,35 @@ export function rowIds(accountId: string, rows: readonly StatementRow[]): string
   return withRowIds(accountId, rows).map(({ id }) => id)
 }
 
+/** A fee's id, from its purchase's id and nothing else. */
+export function feeIdOf(rowId: string): string {
+  return uuidV5(ID_NAMESPACE, sha256([VERSION, 'fee', rowId]))
+}
+
+type Held = { known: ReadonlySet<string>; live: ReadonlySet<string> }
+
+/** Which of the rows' ids and fee ids the ledger holds, and which purchases with a fee are live. */
+function heldOf(db: Context['ledger']['db'], rows: readonly IdentifiedRowWithFee[]): Held {
+  return {
+    known: heldIds(
+      db,
+      rows.flatMap(({ id, feeId }) => (feeId === null ? [id] : [id, feeId])),
+    ),
+    live: liveIds(
+      db,
+      rows.filter(({ feeId }) => feeId !== null).map(({ id }) => id),
+    ),
+  }
+}
+
+/** Whether a row's fee is written, given its id and what the ledger holds. */
+function writesFee({ row, id }: IdentifiedRow, feeId: string, { known, live }: Held): boolean {
+  if (known.has(feeId)) return false
+  if (!known.has(id)) return true
+  // A removed purchase stays out with its fee, and a live one already took out a part-of fee.
+  return live.has(id) && row.fee?.on === 'top'
+}
+
 function readStatementRows(
   input: Pick<InputOf<'import.write'>, 'file' | 'bytes' | 'mapping'>,
   locked: string,
@@ -74,6 +104,9 @@ function readStatementRows(
     ...(mapping.currency === null ? [] : [mapping.currency]),
     ...(mapping.status === undefined ? [] : [mapping.status.column]),
     ...(mapping.paid === undefined ? [] : [mapping.paid.amount, mapping.paid.currency]),
+    ...(mapping.fee === undefined
+      ? []
+      : [mapping.fee.amount, ...(mapping.fee.currency === null ? [] : [mapping.fee.currency])]),
   ]
   if (!columns.every((column) => parsed.table.header.includes(column))) {
     return failure('STATEMENT_UNREADABLE', { file: input.file })
@@ -84,7 +117,8 @@ function readStatementRows(
     : failure('STATEMENT_UNREADABLE', { file: input.file })
 }
 
-type Identified = { locked: string; rows: IdentifiedRow[]; neither: number }
+type IdentifiedRowWithFee = IdentifiedRow & { feeId: string | null }
+type Identified = { locked: string; rows: IdentifiedRowWithFee[]; neither: number }
 
 function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Outcome<Identified> {
   const db = ctx.ledger.db
@@ -106,7 +140,11 @@ function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Out
     ok: true,
     value: {
       locked,
-      rows: withRowIds(input.accountId, read.value.rows),
+      rows: withRowIds(input.accountId, read.value.rows).map(({ row, id }) => ({
+        row,
+        id,
+        feeId: row.fee === undefined ? null : feeIdOf(id),
+      })),
       neither: read.value.neither,
     },
   }
@@ -121,10 +159,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   if (!shared.ok) return shared
   const { locked, rows: rowsWithIds, neither } = shared.value
   const db = ctx.ledger.db
-  const known = heldIds(
-    db,
-    rowsWithIds.map(({ id }) => id),
-  )
+  const held = heldOf(db, rowsWithIds)
   const now = ctx.now()
   const made = { createdAt: now, deviceId: ctx.ledger.meta.deviceId }
   const importId = randomUUID()
@@ -133,10 +168,11 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   let written = 0
   let skipped = 0
   let other = 0
+  let fees = 0
   let from = ''
   let to = ''
   const ownIds = new Map<string, string>()
-  const own = (at: typeof UNSORTED | typeof UNSORTED_INCOME | typeof CONVERSION): string => {
+  const own = (at: Pick<AccountDoc, 'path' | 'kind'>): string => {
     const existing = ownIds.get(at.path)
     if (existing !== undefined) return existing
     const madeAccount = accountFor(db, at, made)
@@ -145,64 +181,81 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     return madeAccount.id
   }
 
-  for (const { row, id } of rowsWithIds) {
+  const purchaseLegs = (row: StatementRow, fee: number): ReturnType<typeof legsOf> => {
+    const amount = cents(row.amount)
+    const paidFrom = row.fee?.on === 'part' ? amount + fee : amount
+    if (amount >= 0) {
+      const income = own(UNSORTED_INCOME)
+      return legsOf({
+        from: { accountId: income, cents: -amount, currency: locked },
+        to: { accountId: input.accountId, cents: amount, currency: locked },
+      })
+    }
+    const unsorted = own(UNSORTED)
+    if (row.paid === undefined) {
+      return legsOf({
+        from: { accountId: input.accountId, cents: paidFrom, currency: locked },
+        to: { accountId: unsorted, cents: -paidFrom, currency: locked },
+      })
+    }
+    return legsOf({
+      from: { accountId: input.accountId, cents: paidFrom, currency: locked },
+      to: {
+        accountId: unsorted,
+        cents: cents(row.paid.amount),
+        currency: row.paid.currency,
+      },
+      via: own(CONVERSION),
+    })
+  }
+
+  for (const { row, id, feeId } of rowsWithIds) {
     if (row.currency !== locked) {
       other += 1
       continue
     }
     if (from === '' || row.date < from) from = row.date
     if (to === '' || row.date > to) to = row.date
-    if (known.has(id)) {
-      skipped += 1
-      continue
+    const fee = row.fee === undefined ? 0 : cents(row.fee.amount)
+    const origin = {
+      source: 'import' as const,
+      ...made,
+      file: input.file,
+      line: row.line,
+      text: row.description,
+      importId,
     }
-    const amount = cents(row.amount)
-    let legs: ReturnType<typeof legsOf>
-    if (amount < 0) {
-      const unsorted = own(UNSORTED)
-      legs =
-        row.paid === undefined
-          ? legsOf({
-              from: { accountId: input.accountId, cents: amount, currency: locked },
-              to: { accountId: unsorted, cents: -amount, currency: locked },
-            })
-          : legsOf({
-              from: { accountId: input.accountId, cents: amount, currency: locked },
-              to: {
-                accountId: unsorted,
-                cents: cents(row.paid.amount),
-                currency: row.paid.currency,
-              },
-              via: own(CONVERSION),
-            })
-    } else {
-      const income = own(UNSORTED_INCOME)
-      legs = legsOf({
-        from: { accountId: income, cents: -amount, currency: locked },
-        to: { accountId: input.accountId, cents: amount, currency: locked },
-      })
-    }
-    writtenRows.push({
+    const transaction = (
+      rowId: string,
+      description: string,
+      legs: ReturnType<typeof legsOf>,
+    ): TransactionDoc => ({
       type: 'transaction',
-      id,
+      id: rowId,
       date: row.date,
-      description: row.description,
+      description,
       postings: postingsOf(legs),
       ruleId: null,
       deletedAt: null,
-      origin: {
-        source: 'import',
-        ...made,
-        file: input.file,
-        line: row.line,
-        text: row.description,
-        importId,
-      },
+      origin,
     })
-    written += 1
+    if (held.known.has(id)) {
+      skipped += 1
+    } else {
+      writtenRows.push(transaction(id, row.description, purchaseLegs(row, fee)))
+      written += 1
+    }
+    if (feeId !== null && writesFee({ row, id }, feeId, held)) {
+      const legs = legsOf({
+        from: { accountId: input.accountId, cents: -fee, currency: locked },
+        to: { accountId: own(FEES), cents: fee, currency: locked },
+      })
+      writtenRows.push(transaction(feeId, copy.imports.feeFor(row.description), legs))
+      fees += 1
+    }
   }
 
-  if (written === 0) {
+  if (written === 0 && fees === 0) {
     return { ok: true, value: { id: null, written: 0, skipped, other, neither } }
   }
 
@@ -224,7 +277,14 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   const docs = [...accounts, ...writtenRows, importDoc]
   const { applied, changes } = applyKeeping(ctx, docs, now, [importDoc, ...writtenRows])
   record(ctx, { action: 'importFile', file: input.file }, changes)
-  return outcomeOf(applied, { id: importId, written, skipped, other, neither })
+  return outcomeOf(applied, {
+    id: importId,
+    written,
+    skipped,
+    other,
+    neither,
+    ...(fees > 0 ? { fees } : {}),
+  })
 }
 
 /** The lines of a statement's rows in the account's currency that the ledger holds already. */
@@ -232,14 +292,15 @@ export function knownLines(ctx: Context, input: InputOf<'import.known'>): Outcom
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
   const { locked, rows } = shared.value
-  const db = ctx.ledger.db
   const inCurrency = rows.filter(({ row }) => row.currency === locked)
-  const known = heldIds(
-    db,
-    inCurrency.map(({ id }) => id),
-  )
+  const held = heldOf(ctx.ledger.db, inCurrency)
   return {
     ok: true,
-    value: inCurrency.filter(({ id }) => known.has(id)).map(({ row }) => row.line),
+    value: inCurrency
+      .filter(
+        ({ row, id, feeId }) =>
+          held.known.has(id) && (feeId === null || !writesFee({ row, id }, feeId, held)),
+      )
+      .map(({ row }) => row.line),
   }
 }

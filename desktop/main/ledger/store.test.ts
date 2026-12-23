@@ -10,7 +10,7 @@ import { migrate } from '../db/migrate'
 import { MIGRATIONS } from '../db/migrations'
 import { transactions } from '../db/schema'
 import { STORED_TYPES } from './document-types'
-import { getDocument, heldIds, putDocument } from './store'
+import { getDocument, heldIds, liveIds, putDocument } from './store'
 
 const NOW = Date.UTC(2026, 9, 29, 12)
 const SPEND_ID = '00000000-0000-4000-8000-000000000001'
@@ -173,7 +173,7 @@ describe('putDocument and getDocument', () => {
     expect(getDocument(db, 'transaction', SPEND_ID)).toEqual(tombstone)
   })
 
-  test('heldIds finds live and tombstoned transactions, and not a stranger', () => {
+  const withGoneSpend = () => {
     const goneId = '00000000-0000-4000-8000-000000000002'
     const neverId = '00000000-0000-4000-8000-000000000003'
     putDocument(db, SPEND)
@@ -181,8 +181,19 @@ describe('putDocument and getDocument', () => {
       doc: { ...SPEND.doc, id: goneId, postings: [], deletedAt: NOW },
       version: V1,
     })
+    return { goneId, neverId }
+  }
+
+  test('heldIds finds live and tombstoned transactions, and not a stranger', () => {
+    const { goneId, neverId } = withGoneSpend()
 
     expect(heldIds(db, [SPEND_ID, goneId, neverId])).toEqual(new Set([SPEND_ID, goneId]))
+  })
+
+  test('liveIds finds live transactions and leaves tombstones out', () => {
+    const { goneId, neverId } = withGoneSpend()
+
+    expect(liveIds(db, [SPEND_ID, goneId, neverId])).toEqual(new Set([SPEND_ID]))
   })
 
   test('a posting to an account the file lacks is stored', () => {

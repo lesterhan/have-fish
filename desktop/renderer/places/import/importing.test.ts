@@ -753,3 +753,80 @@ describe('the paid columns', () => {
     )
   })
 })
+
+describe('the fee columns', () => {
+  test('sets a fee column beside the other roles', () => {
+    expect(assign(DRAFT, 'fee', 'Charge')).toEqual({ ...DRAFT, fee: 'Charge' })
+  })
+
+  test('clears the fee column and its answer when Fee is set to None, keeping Fee in', () => {
+    expect(
+      assign({ ...DRAFT, fee: 'Charge', feeIn: 'Charge in', feeOn: 'top' }, 'fee', null),
+    ).toEqual({ ...DRAFT, feeIn: 'Charge in' })
+  })
+
+  test('clears the fee-in column when Fee in is set to None, keeping Fee and its answer', () => {
+    expect(
+      assign({ ...DRAFT, fee: 'Charge', feeIn: 'Charge in', feeOn: 'top' }, 'feeIn', null),
+    ).toEqual({ ...DRAFT, fee: 'Charge', feeOn: 'top' })
+  })
+
+  test('clears the fee column and its answer when another role takes its column', () => {
+    expect(assign({ ...DRAFT, fee: 'Charge', feeOn: 'top' }, 'description', 'Charge')).toEqual({
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Charge',
+    })
+  })
+
+  test('clears the fee-in column when another role takes its column', () => {
+    expect(assign({ ...DRAFT, feeIn: 'Charge in' }, 'currency', 'Charge in')).toEqual({
+      ...DRAFT,
+      currency: 'Charge in',
+    })
+  })
+
+  test('keeps the fee answer when the Fee column changes', () => {
+    expect(assign({ ...DRAFT, fee: 'Charge', feeOn: 'part' }, 'fee', 'Other')).toEqual({
+      ...DRAFT,
+      fee: 'Other',
+      feeOn: 'part',
+    })
+  })
+
+  test('leaves the mapping null while the fee answer is not picked', () => {
+    expect(complete({ ...DRAFT, fee: 'Charge' }, false)).toBeNull()
+  })
+
+  test('builds a fee with no code column into the mapping when both are picked', () => {
+    expect(complete({ ...DRAFT, fee: 'Charge', feeOn: 'top' }, false)).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+      fee: { amount: 'Charge', currency: null, on: 'top' },
+    })
+  })
+
+  test('builds a part-of fee with its code column into the mapping', () => {
+    const mapping = complete({ ...DRAFT, fee: 'Charge', feeIn: 'Charge in', feeOn: 'part' }, false)
+    expect(mapping?.fee).toEqual({ amount: 'Charge', currency: 'Charge in', on: 'part' })
+  })
+
+  test('leaves fee out of the mapping when only Fee in is picked', () => {
+    const mapping = complete({ ...DRAFT, feeIn: 'Charge in' }, false)
+    expect(mapping).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(mapping).not.toHaveProperty('fee')
+  })
+
+  test('says a part-of fee not less than its amount, naming the line', () => {
+    expect(problemWords({ line: 5, why: 'fee', text: '61.40' }, 'CZK')).toBe(
+      copy.imports.lines.fee(5, '61.40'),
+    )
+  })
+})

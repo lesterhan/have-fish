@@ -4,7 +4,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { expect } from 'vitest'
 import { copy } from '../copy'
-import { addAccount, goTo } from './app'
+import { addAccount, cellsOf, goTo } from './app'
 
 export const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 
@@ -69,6 +69,31 @@ export async function onImport(page: Page): Promise<void> {
   await addAccount(page, 'wise:czk', 'bank', 'CZK')
   await goTo(page, 'Import')
 }
+
+/** Pick a column by the picker's exact label. */
+export async function pickColumn(page: Page, label: string, column: string): Promise<void> {
+  await page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: column })
+}
+
+/** One row of the preview, by its description. */
+export function rowAt(page: Page, description: string): Locator {
+  return table(page)
+    .locator('tbody tr')
+    .filter({ has: page.getByText(description, { exact: true }) })
+    .first()
+}
+
+/** The row's cells, read inside a poll. */
+export async function cellsAt(page: Page, description: string): Promise<string[]> {
+  const [cells] = await cellsOf(rowAt(page, description))
+  return cells ?? []
+}
+
+/** The option a picker shows as selected. */
+export const selectedOption = (page: Page, label: string, option: string) =>
+  page
+    .getByRole('combobox', { name: label, exact: true })
+    .getByRole('option', { name: option, exact: true, selected: true })
 
 /** The switch that reads the amounts as a card's statement writes them. */
 export const owedSwitch = (page: Page) =>

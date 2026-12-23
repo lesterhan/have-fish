@@ -27,6 +27,9 @@ const mapping = z.strictObject({
   currency: column.nullable(),
   status: z.strictObject({ column, through: z.array(word).max(255) }).exactOptional(),
   paid: z.strictObject({ amount: column, currency: column }).exactOptional(),
+  fee: z
+    .strictObject({ amount: column, currency: column.nullable(), on: z.enum(['top', 'part']) })
+    .exactOptional(),
 }) satisfies z.ZodType<Mapping>
 
 const statement = z.strictObject({
@@ -50,6 +53,8 @@ export type ImportWritten = {
   skipped: number
   other: number
   neither: number
+  /** Fees written beside their rows; left out when none was. */
+  fees?: number
 }
 
 /** One import: its file, account, days and state, and how many of its rows are left to sort. */
