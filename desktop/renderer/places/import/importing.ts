@@ -49,8 +49,6 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   inWord?: string | null
   /** The in or out column's word for a move. */
   moveWord?: string
-  /** The account a move goes to, and its currency. */
-  moveTo?: { account: string; currency: string }
   status?: string
   /** The status column's words to sort, in the order met; none past MAX_WORDS. */
   sorts?: readonly StatusSort[]
@@ -149,7 +147,6 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
       delete next.outWord
       delete next.inWord
       delete next.moveWord
-      delete next.moveTo
       return next
     }
     if (role === 'status') {
@@ -192,7 +189,6 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
     delete next.outWord
     delete next.inWord
     delete next.moveWord
-    delete next.moveTo
   }
   if (role !== 'status' && next.status === column) {
     delete next.status
@@ -202,7 +198,6 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
     delete next.outWord
     delete next.inWord
     delete next.moveWord
-    delete next.moveTo
   }
   if (role === 'status' && next.status !== undefined && next.status !== column) delete next.sorts
   return { ...next, [role]: column }
@@ -210,43 +205,18 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
 
 /** How the amounts read, or null while the in or out column still wants a word. */
 function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['amount'] | null {
-  const { direction, outWord, inWord, moveWord, moveTo } = draft
+  const { direction, outWord, inWord, moveWord } = draft
   if (direction === undefined) return { kind: liability ? 'liability' : 'signed', column }
   if (outWord === undefined || inWord === undefined) return null
   if (moveWord === undefined) return { kind: 'direction', column, direction, outWord, inWord }
-  if (moveTo === undefined) return null
   return {
     kind: 'direction',
     column,
     direction,
     outWord,
     inWord,
-    move: { word: moveWord, account: moveTo.account },
+    move: { word: moveWord },
   }
-}
-
-/** The draft with a move going to that account; unchanged for an id not listed. */
-export function pickMoveTo(draft: Draft, accounts: readonly ListedAccount[], id: string): Draft {
-  const account = accounts.find((one) => one.id === id)
-  if (account === undefined || account.currency === null) return draft
-  return { ...draft, moveTo: { account: id, currency: account.currency } }
-}
-
-/** The draft, its other account forgotten once that account isn't listed. */
-export function listedMoveTo(draft: Draft, accounts: readonly ListedAccount[]): Draft {
-  const account = draft.moveTo?.account
-  if (account === undefined || accounts.some((one) => one.id === account)) return draft
-  const next = { ...draft }
-  delete next.moveTo
-  return next
-}
-
-/** The draft once Into is that account: a move can't go to it, so its other is forgotten. */
-export function intoAccount(draft: Draft, id: string): Draft {
-  if (draft.moveTo?.account !== id) return draft
-  const next = { ...draft }
-  delete next.moveTo
-  return next
 }
 
 /** The status words that went through, or null while one is unsorted. */

@@ -17,7 +17,6 @@ export type AccountRead = {
 
 export type Reading = {
   accounts: AccountRead[]
-  otherAccount: string | null
   other: number
   neither: number
 }
@@ -43,15 +42,6 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
   if (!into.ok) return into
   const locked = into.value
   const mapping: Mapping = input.mapping
-  let otherAccount: string | null = null
-  let otherCurrency: string | undefined
-  if (mapping.amount.kind === 'direction' && mapping.amount.move !== undefined) {
-    const otherId = mapping.amount.move.account
-    const other = checkedAccount(ctx, otherId, input.accountId)
-    if (!other.ok) return other
-    otherAccount = otherId
-    otherCurrency = other.value
-  }
   const entries: { id: string; currency: string }[] = []
   for (const entry of input.byCurrency ?? []) {
     const checked = checkedAccount(ctx, entry.accountId, input.accountId)
@@ -96,7 +86,6 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
     mapping,
     locked,
     entries.map((entry) => entry.currency),
-    otherCurrency,
   )
   if (!read.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
   const written = new Set([locked, ...entries.map((entry) => entry.currency)])
@@ -115,6 +104,6 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
   ]
   return {
     ok: true,
-    value: { accounts, otherAccount, other, neither: read.neither.length },
+    value: { accounts, other, neither: read.neither.length },
   }
 }

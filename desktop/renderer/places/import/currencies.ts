@@ -28,10 +28,9 @@ export function pickTo(
   return { ...draft, to: { ...draft.to, [currency]: id } }
 }
 
-/** The account id picked for each currency other than held, while Currency is a column. */
+/** The account id picked for each currency other than held. */
 export function pickedFor(draft: Draft, held: string): Map<string, string> {
   const picked = new Map<string, string>()
-  if (typeof draft.currency !== 'string') return picked
   for (const [currency, id] of Object.entries(draft.to ?? {})) {
     if (currency === held) continue
     picked.set(currency, id)
@@ -64,15 +63,24 @@ export function namesOf(
   return names
 }
 
-/** The currencies other than held, as first met, when the lines hold two or more. */
+/** The currencies besides held a line is in or a move reaches, as met, when two or more. */
 export function foundIn(read: Extract<ByCurrency, { ok: true }>, held: string): string[] {
-  const byLine = new Map<number, string>()
-  for (const row of read.rows) byLine.set(row.line, row.currency)
-  for (const [line, code] of read.readAs) byLine.set(line, code)
   const codes: string[] = []
-  for (const line of [...byLine.keys()].sort((a, b) => a - b)) {
-    const code = byLine.get(line)
-    if (code !== undefined && !codes.includes(code)) codes.push(code)
+  const add = (code: string): void => {
+    if (!codes.includes(code)) codes.push(code)
+  }
+  const lines = [...read.rows, ...read.neither].sort((a, b) => a.line - b.line)
+  for (const line of lines) {
+    if ('amount' in line) {
+      add(read.readAs.get(line.line) ?? line.currency)
+      if (line.move !== undefined) add(line.move.currency)
+    } else {
+      const code = read.readAs.get(line.line)
+      if (line.why === 'move') {
+        add(code ?? held)
+        add(line.word)
+      } else if (code !== undefined) add(code)
+    }
   }
   if (codes.length <= 1) return []
   return codes.filter((code) => code !== held)

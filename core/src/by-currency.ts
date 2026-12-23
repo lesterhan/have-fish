@@ -1,5 +1,5 @@
 // Reading one statement for an account in each of its currencies: every line as the account of
-// its currency reads it, and moves only from the account it goes into.
+// its currency reads it, and each move into the account of the currency it reached.
 
 import type { CsvTable } from './csv'
 import {
@@ -24,30 +24,26 @@ function codeTable(table: CsvTable, mapping: Mapping, code: string): CsvTable {
   }
 }
 
-function withoutMove(mapping: Mapping): Mapping {
-  if (mapping.amount.kind !== 'direction' || mapping.amount.move === undefined) return mapping
-  const amount = { ...mapping.amount }
-  delete amount.move
-  return { ...mapping, amount }
-}
-
-/** Each line as the account of its currency reads it: held's, or one of also's. */
+/** Each line as the account of its currency reads it; a move reaches only those accounts. */
 export function readByCurrency(
   table: CsvTable,
   mapping: Mapping,
   held: string,
   also: readonly string[],
-  other?: string,
 ): ByCurrency {
   if (also.includes(held) || new Set(also).size !== also.length) {
     throw new RangeError('each currency is read once')
   }
-  const first = readStatement(table, mapping, held, other)
+  const first = readStatement(table, mapping, held, also)
   if (also.length === 0) return first.ok ? { ...first, readAs: new Map() } : first
-  const rest = withoutMove(mapping)
   const others = also.map((code) => ({
     code,
-    read: readStatement(codeTable(table, mapping, code), rest, code),
+    read: readStatement(
+      codeTable(table, mapping, code),
+      mapping,
+      code,
+      [held, ...also].filter((one) => one !== code),
+    ),
   }))
   const lines: LineProblem[] = []
   const listed = new Set<number>()

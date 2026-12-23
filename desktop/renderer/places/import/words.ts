@@ -49,7 +49,6 @@ export function chooseWord(
   if (side === 'move') {
     if (word === '') {
       delete next.moveWord
-      delete next.moveTo
       return next
     }
     next.moveWord = word
@@ -63,7 +62,6 @@ export function chooseWord(
   else next.inWord = word
   if (same(next.moveWord, word)) {
     delete next.moveWord
-    delete next.moveTo
   }
   if (words.length === 1 && side === 'out') {
     next.inWord = null

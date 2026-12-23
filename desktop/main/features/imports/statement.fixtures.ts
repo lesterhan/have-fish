@@ -40,7 +40,13 @@ export const TYPED_M: Mapping = {
 }
 export const log: Log = { info: () => {}, error: () => {} }
 
-export type FileInput = { file: string; bytes: Uint8Array; accountId: string; mapping: Mapping }
+export type FileInput = {
+  file: string
+  bytes: Uint8Array
+  accountId: string
+  mapping: Mapping
+  byCurrency?: { currency: string; accountId: string }[]
+}
 
 export const inputOf = (accountId: string, fields: Partial<FileInput> = {}): FileInput => ({
   file: 'july.csv',

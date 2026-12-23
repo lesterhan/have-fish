@@ -202,11 +202,15 @@ describe('the words for an import', () => {
   test('pins the move’s words', () => {
     expect(copy.imports.direction.move).toBe('A move is')
     expect(copy.imports.direction.noMove).toBe('None, no row is a move')
-    expect(copy.imports.move.label).toBe('The other account')
     expect(copy.imports.preview.arrives).toBe('Arrives as')
-    expect(copy.imports.preview.moveOther('EUR')).toBe(
-      'Moves to EUR, which the other account doesn’t hold: it won’t be written',
+    expect(copy.imports.preview.moveNone('USD')).toBe(
+      'Moves to USD, and no account is picked for USD: it won’t be written',
     )
+    expect(copy.imports.preview.moveWithin('CZK')).toBe(
+      'Moves to another account in CZK, which I can’t pick here: it won’t be written',
+    )
+    expect(copy.imports).not.toHaveProperty('move')
+    expect(copy.imports.preview).not.toHaveProperty('moveOther')
   })
 
   test('says the rows with a move and its fee written and left to sort', () => {
@@ -240,7 +244,7 @@ describe('the per-currency list and its words', () => {
   test('pins the list’s words', () => {
     expect(copy.imports.to.label).toBe('Each currency’s account')
     expect(copy.imports.to.row('CAD')).toBe('CAD →')
-    expect(copy.imports.to.none).toBe('None, its rows are left out')
+    expect(copy.imports.to.none).toBe('None, its rows and moves are left out')
   })
 
   test('joins account names with and', () => {
@@ -260,6 +264,25 @@ describe('the per-currency list and its words', () => {
       ),
     ).toBe(
       'each.csv: 6 rows written into wise:czk, wise:cad and wise:eur with 1 fee, 6 left to sort. 1 row in another currency was left out',
+    )
+  })
+
+  test('says the whole file written into every account', () => {
+    expect(
+      copy.imports.written(
+        'whole.csv',
+        copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']),
+        {
+          written: 9,
+          skipped: 0,
+          other: 1,
+          neither: 2,
+          fees: 6,
+          moves: 5,
+        },
+      ),
+    ).toBe(
+      'whole.csv: 9 rows written into wise:czk, wise:cad and wise:eur with 5 moves and 6 fees, 4 left to sort. 1 row in another currency was left out. 2 rows were left out for what they say',
     )
   })
 })

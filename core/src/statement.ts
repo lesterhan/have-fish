@@ -3,9 +3,10 @@
 // mine.
 
 import { isCalendarDate } from './calendar-date'
-import type { CsvRow, CsvTable } from './csv'
-import { fitsCurrency, isValidCurrency } from './currencies'
+import type { CsvTable } from './csv'
+import { fitsCurrency } from './currencies'
 import { format, parseExact } from './money'
+import { readFee, readPaid } from './paid'
 
 /** Signed as written, a card's way (above zero money out), or by a word in a column of its own. */
 export type AmountLayout =
@@ -17,8 +18,8 @@ export type AmountLayout =
       direction: string
       outWord: string
       inWord: string | null
-      /** The word for a move into another account of mine, and that account's id. */
-      move?: { word: string; account: string }
+      /** The word for a move into another account of mine. */
+      move?: { word: string }
     }
 
 /** A status column, and the words in it that mean a payment went through. */
@@ -63,8 +64,8 @@ export type LineProblem = {
 }
 
 /**
- * Left out by its word, its fee's currency or a move to a currency the other account doesn't hold:
- * shown, never written; its day '' if unreadable.
+ * Left out by its word, its fee's currency, or a move into a currency it may not reach: shown,
+ * never written; its day '' if unreadable.
  */
 export type NeitherRow = {
   line: number
@@ -127,99 +128,25 @@ function signOf(layout: Exclude<AmountLayout, { kind: 'direction' }>): 1 | -1 {
   }
 }
 
-type CodeRead =
-  | { kind: 'none' }
-  | { kind: 'code'; code: string }
-  | { kind: 'problem'; problem: LineProblem }
-
-function readCode(row: CsvRow, at: number | null, held: string): CodeRead {
-  if (at === null) return { kind: 'none' }
-  const raw = row.cells[at] ?? ''
-  const code = raw.trim().toUpperCase()
-  if (code === '' || code === held) return { kind: 'none' }
-  if (!isValidCurrency(code)) {
-    return { kind: 'problem', problem: { line: row.line, why: 'currency', text: raw } }
-  }
-  return { kind: 'code', code }
+function moveOf(
+  word: string,
+  reach: readonly string[] | undefined,
+): { word: string; reach: readonly string[] } {
+  if (reach === undefined) throw new RangeError('a move needs the currencies it may reach')
+  return { word: word.toLowerCase(), reach }
 }
 
-type PaidRead =
-  | { kind: 'none' }
-  | { kind: 'paid'; paid: NonNullable<StatementRow['paid']> }
-  | { kind: 'problem'; problem: LineProblem }
-
-function readPaid(
-  row: CsvRow,
-  at: { amount: number; code: number } | null,
-  held: string,
-): PaidRead {
-  if (at === null) return { kind: 'none' }
-  const code = readCode(row, at.code, held)
-  if (code.kind === 'problem') return code
-  if (code.kind === 'none') return { kind: 'none' }
-  const raw = row.cells[at.amount] ?? ''
-  const written = parseExact(raw.trim())
-  if (written === null || written === 0) {
-    return { kind: 'problem', problem: { line: row.line, why: 'amount', text: raw } }
-  }
-  const value = Math.abs(written)
-  if (!fitsCurrency(value, code.code)) {
-    return {
-      kind: 'problem',
-      problem: { line: row.line, why: 'fits', text: raw, currency: code.code },
-    }
-  }
-  return { kind: 'paid', paid: { amount: format(value), currency: code.code } }
-}
-
-function moveOf(word: string, other: string | undefined): { word: string; other: string } {
-  if (other === undefined) throw new RangeError('a move needs the other account’s currency')
-  return { word: word.toLowerCase(), other }
-}
-
-type FeeRead =
-  | { kind: 'none' }
-  | { kind: 'fee'; fee: NonNullable<StatementRow['fee']>; cents: number }
-  | { kind: 'problem'; problem: LineProblem }
-  | { kind: 'leaveOut'; word: string }
-
-function readFee(
-  row: CsvRow,
-  at: { amount: number; code: number | null; on: FeeOn },
-  held: string,
-  amountCents: number,
-): FeeRead {
-  const raw = row.cells[at.amount] ?? ''
-  const trimmed = raw.trim()
-  if (trimmed === '') return { kind: 'none' }
-  const written = parseExact(trimmed)
-  if (written === null) {
-    return { kind: 'problem', problem: { line: row.line, why: 'amount', text: raw } }
-  }
-  if (written === 0) return { kind: 'none' }
-  const code = readCode(row, at.code, held)
-  if (code.kind === 'problem') return code
-  if (code.kind === 'code') return { kind: 'leaveOut', word: code.code }
-  const value = Math.abs(written)
-  if (!fitsCurrency(value, held)) {
-    return { kind: 'problem', problem: { line: row.line, why: 'fits', text: raw } }
-  }
-  if (at.on === 'part' && value >= -amountCents) {
-    return { kind: 'problem', problem: { line: row.line, why: 'fee', text: raw } }
-  }
-  return { kind: 'fee', fee: { amount: format(value), on: at.on }, cents: value }
-}
-
+/** The rows read through the mapping; a move is read only into a currency of reach. */
 export function readStatement(
   table: CsvTable,
   mapping: Mapping,
   held: string,
-  other?: string,
+  reach?: readonly string[],
 ): StatementRead {
   const layout = mapping.amount
   const moving =
     layout.kind === 'direction' && layout.move !== undefined
-      ? moveOf(layout.move.word, other)
+      ? moveOf(layout.move.word, reach)
       : null
   const columnOf = (name: string): number => {
     const index = table.header.indexOf(name)
@@ -321,7 +248,7 @@ export function readStatement(
       }
       const reached =
         read.kind === 'paid' ? read.paid : { amount: format(Math.abs(cents)), currency: held }
-      if (reached.currency !== rowMove.other) {
+      if (!rowMove.reach.includes(reached.currency)) {
         leaveOut(reached.currency, 'move')
         continue
       }

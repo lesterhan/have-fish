@@ -57,13 +57,7 @@ export function previewOf(
   if (done === null) return null
   const mixed = mixedColumn(opened.table, draft)
   const picked = pickedFor(draft, held)
-  const read: ByCurrency = readByCurrency(
-    opened.table,
-    done,
-    held,
-    [...picked.keys()],
-    draft.moveTo?.currency,
-  )
+  const read: ByCurrency = readByCurrency(opened.table, done, held, [...picked.keys()])
   const result: StatementRead = read.ok
     ? { ok: true, rows: read.rows, neither: read.neither }
     : read
@@ -79,7 +73,7 @@ export function previewOf(
     }
     readAs = read.readAs
   } else {
-    const into = readByCurrency(opened.table, done, held, [], draft.moveTo?.currency)
+    const into = readByCurrency(opened.table, done, held, [])
     found = into.ok ? foundIn(into, held) : []
   }
   return {

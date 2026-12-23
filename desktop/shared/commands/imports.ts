@@ -21,7 +21,7 @@ const mapping = z.strictObject({
       direction: column,
       outWord: word,
       inWord: word.nullable(),
-      move: z.strictObject({ word, account: z.uuid() }).exactOptional(),
+      move: z.strictObject({ word }).exactOptional(),
     }),
   ]),
   description: column,

@@ -22,13 +22,24 @@ const BY: Mapping = {
   fee: { amount: 'Charge', currency: 'Charge in', on: 'top' },
 }
 
-function readEach(
-  lines = EACH,
-  also: readonly string[] = ['CAD', 'EUR'],
-  mapping = BY,
-  other?: string,
-) {
-  return readByCurrency(tableOf(lines.join('\n')), mapping, 'CZK', also, other)
+const MOVE_HEADER = 'Date,Amount,Currency,Description,Type,Got,Got in'
+const BY_MOVE: Mapping = {
+  date: 'Date',
+  amount: {
+    kind: 'direction',
+    column: 'Amount',
+    direction: 'Type',
+    outWord: 'OUT',
+    inWord: 'IN',
+    move: { word: 'NEUTRAL' },
+  },
+  description: 'Description',
+  currency: 'Currency',
+  paid: { amount: 'Got', currency: 'Got in' },
+}
+
+function readEach(lines = EACH, also: readonly string[] = ['CAD', 'EUR'], mapping = BY) {
+  return readByCurrency(tableOf(lines.join('\n')), mapping, 'CZK', also)
 }
 
 describe('readByCurrency', () => {
@@ -202,27 +213,18 @@ describe('readByCurrency', () => {
     })
   })
 
-  test('reads a move only from the account it goes into', () => {
-    const move: Mapping = {
-      date: 'Date',
-      amount: {
-        kind: 'direction',
-        column: 'Amount',
-        direction: 'Type',
-        outWord: 'OUT',
-        inWord: 'IN',
-        move: { word: 'NEUTRAL', account: '00000000-0000-4000-8000-0000000000b2' },
-      },
-      description: 'Description',
-      currency: 'Currency',
-      paid: { amount: 'Got', currency: 'Got in' },
-    }
-    const lines = [
-      'Date,Amount,Currency,Description,Type,Got,Got in',
-      '2026-07-15,400.00,CZK,To my dollars,NEUTRAL,24.00,CAD',
-      '2026-07-16,30.00,CAD,To my crowns,NEUTRAL,500.00,CZK',
-    ]
-    expect(readEach(lines, ['CAD'], move, 'CAD')).toEqual({
+  test('reads a move out of a picked currency into Into’s, each once', () => {
+    expect(
+      readEach(
+        [
+          MOVE_HEADER,
+          '2026-07-15,400.00,CZK,To my dollars,NEUTRAL,24.00,CAD',
+          '2026-07-16,30.00,CAD,To my crowns,NEUTRAL,500.00,CZK',
+        ],
+        ['CAD'],
+        BY_MOVE,
+      ),
+    ).toEqual({
       ok: true,
       rows: [
         {
@@ -233,17 +235,160 @@ describe('readByCurrency', () => {
           currency: 'CZK',
           move: { amount: '24.00', currency: 'CAD' },
         },
-      ],
-      neither: [
         {
           line: 3,
           date: '2026-07-16',
+          amount: '-30.00',
           description: 'To my crowns',
-          word: 'NEUTRAL',
-          why: 'direction',
+          currency: 'CAD',
+          move: { amount: '500.00', currency: 'CZK' },
+        },
+      ],
+      neither: [],
+      readAs: new Map([[3, 'CAD']]),
+    })
+  })
+
+  test('leaves out moves to an unpicked currency, read by the account they are in', () => {
+    const lines = [
+      MOVE_HEADER,
+      '2026-07-15,250.00,CZK,Crowns to euros,NEUTRAL,10.00,EUR',
+      '2026-07-16,20.00,CAD,Dollars to euros,NEUTRAL,13.00,EUR',
+    ]
+    expect(readEach(lines, ['CAD'], BY_MOVE)).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        {
+          line: 2,
+          date: '2026-07-15',
+          description: 'Crowns to euros',
+          word: 'EUR',
+          why: 'move',
+        },
+        {
+          line: 3,
+          date: '2026-07-16',
+          description: 'Dollars to euros',
+          word: 'EUR',
+          why: 'move',
         },
       ],
       readAs: new Map([[3, 'CAD']]),
+    })
+    expect(readEach(lines, ['CAD', 'EUR'], BY_MOVE)).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-15',
+          amount: '-250.00',
+          description: 'Crowns to euros',
+          currency: 'CZK',
+          move: { amount: '10.00', currency: 'EUR' },
+        },
+        {
+          line: 3,
+          date: '2026-07-16',
+          amount: '-20.00',
+          description: 'Dollars to euros',
+          currency: 'CAD',
+          move: { amount: '13.00', currency: 'EUR' },
+        },
+      ],
+      neither: [],
+      readAs: new Map([[3, 'CAD']]),
+    })
+  })
+
+  test('leaves out a move within the currency of the account that read it', () => {
+    expect(
+      readEach(
+        [
+          MOVE_HEADER,
+          '2026-07-17,50.00,CZK,To my savings,NEUTRAL,,',
+          '2026-07-18,10.00,CAD,To my jar,NEUTRAL,,',
+        ],
+        ['CAD'],
+        BY_MOVE,
+      ),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        {
+          line: 2,
+          date: '2026-07-17',
+          description: 'To my savings',
+          word: 'CZK',
+          why: 'move',
+        },
+        {
+          line: 3,
+          date: '2026-07-18',
+          description: 'To my jar',
+          word: 'CAD',
+          why: 'move',
+        },
+      ],
+      readAs: new Map([[3, 'CAD']]),
+    })
+  })
+
+  test('refuses a move of 0.00 out of a picked currency', () => {
+    const line = '2026-07-16,0.00,CAD,To my crowns,NEUTRAL,500.00,CZK'
+    expect(readEach([MOVE_HEADER, line], ['CAD'], BY_MOVE)).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'amount', text: '0.00' }],
+    })
+    expect(readEach([MOVE_HEADER, line], [], BY_MOVE)).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-16',
+          amount: '0.00',
+          description: 'To my crowns',
+          currency: 'CAD',
+        },
+      ],
+      neither: [],
+      readAs: new Map(),
+    })
+  })
+
+  test('reads a move into a picked currency with Currency at None', () => {
+    expect(
+      readEach(
+        [
+          MOVE_HEADER,
+          '2026-07-14,12.50,,Coffee,OUT,,',
+          '2026-07-15,100.00,,To my yen,NEUTRAL,2000,JPY',
+        ],
+        ['JPY'],
+        { ...BY_MOVE, currency: null },
+      ),
+    ).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-14',
+          amount: '-12.50',
+          description: 'Coffee',
+          currency: 'CZK',
+        },
+        {
+          line: 3,
+          date: '2026-07-15',
+          amount: '-100.00',
+          description: 'To my yen',
+          currency: 'CZK',
+          move: { amount: '2000.00', currency: 'JPY' },
+        },
+      ],
+      neither: [],
+      readAs: new Map(),
     })
   })
 

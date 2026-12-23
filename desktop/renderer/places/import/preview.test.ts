@@ -244,6 +244,41 @@ describe('previewOf in each currency', () => {
     })
   })
 
+  test('shows a move picked for a currency only a move reaches', () => {
+    const opened = openedOf(
+      [
+        'Date,Amount,Description,Type,Got,Got in',
+        '2026-07-14,250.00,Bakery,OUT,,',
+        '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+        '2026-07-17,100.00,To my euros,NEUTRAL,4.00,EUR',
+      ].join('\n'),
+    )
+    const preview = previewOf(
+      opened,
+      {
+        ...DRAFT,
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: 'IN',
+        moveWord: 'NEUTRAL',
+        paid: 'Got',
+        paidIn: 'Got in',
+        to: { CAD: CAD.id },
+      },
+      false,
+      'CZK',
+    )
+
+    expect(preview?.found).toEqual(['CAD', 'EUR'])
+    expect(preview?.byCurrency).toEqual([{ currency: 'CAD', accountId: CAD.id }])
+    expect(preview?.written).toEqual(['CZK', 'CAD'])
+    if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
+    const dollars = preview.result.rows.find((row) => row.description === 'To my dollars')
+    expect(dollars?.move).toEqual({ amount: '24.00', currency: 'CAD' })
+    const euros = preview.result.neither.find((row) => row.description === 'To my euros')
+    expect(euros).toMatchObject({ word: 'EUR', why: 'move' })
+  })
+
   test('keeps the list and its pick when a picked currency makes the file unreadable', () => {
     const lines = [
       EACH[0] ?? '',

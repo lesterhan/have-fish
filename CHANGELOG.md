@@ -24,6 +24,7 @@
 - See each fee my bank charged as a spend of its own, beside what I bought.
 - Import a move out of one of my accounts into another of mine in another currency, with its fee.
 - Import one file into an account for each of its currencies, in one step I can undo.
+- Import every move between my currencies in one file at once, into the accounts I pick.
 
 ## [2.0.0] - 2026-12-22
 
