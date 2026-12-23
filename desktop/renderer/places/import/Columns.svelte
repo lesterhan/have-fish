@@ -5,6 +5,7 @@
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
   import Direction from './Direction.svelte'
+  import Status from './Status.svelte'
   import { COLUMNS } from './fields'
   import {
     assign,
@@ -12,7 +13,9 @@
     chooseWord,
     columnsOf,
     type Draft,
+    pickStatus,
     type Role,
+    sortStatus,
     wordsOf,
   } from './importing'
 
@@ -45,8 +48,11 @@
   function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
     if (column === '') {
-      if (role === 'currency' || role === 'direction') onmapping(assign(mapping, role, null))
-    } else onmapping(assign(mapping, role, column))
+      if (role === 'currency' || role === 'direction' || role === 'status') {
+        onmapping(assign(mapping, role, null))
+      }
+    } else if (role === 'status') onmapping(pickStatus(mapping, table, column))
+    else onmapping(assign(mapping, role, column))
   }
 
   function flipped(event: Event & { currentTarget: HTMLInputElement }) {
@@ -55,6 +61,10 @@
 
   function word(side: 'out' | 'in', chosen: string) {
     onmapping(chooseWord(mapping, side, chosen, words))
+  }
+
+  function sorted(word: string, went: boolean) {
+    onmapping(sortStatus(mapping, word, went))
   }
 </script>
 
@@ -122,6 +132,10 @@
     </div>
   {:else}
     <Direction {words} outWord={mapping.outWord} inWord={mapping.inWord} onword={word} />
+  {/if}
+
+  {#if mapping.status !== undefined}
+    <Status column={mapping.status} sorts={mapping.sorts} onsort={sorted} />
   {/if}
 </section>
 

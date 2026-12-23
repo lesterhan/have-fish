@@ -97,6 +97,8 @@ describe('Import, a file that says in or out in its own column', () => {
       .poll(() => page.getByRole('combobox', { name: copy.imports.direction.out }).count())
       .toBe(1)
     await page.keyboard.press('Tab')
+    await expect.poll(() => focusedId(page)).toBe('import-status')
+    await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-out')
     await page.keyboard.press('o')
 
