@@ -2,21 +2,20 @@
 // one undo step.
 
 import { createHash, randomUUID } from 'node:crypto'
-import { isAddable } from '@have-fish/core/account-kind'
-import { readCsv } from '@have-fish/core/csv'
 import type { AccountDoc, ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents } from '@have-fish/core/money'
-import { failure, type Outcome } from '@have-fish/core/outcome'
+import type { Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, FEES, UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
 import { legsOf } from '@have-fish/core/shapes'
-import { type Mapping, readStatement, type StatementRow } from '@have-fish/core/statement'
+import type { StatementRow } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import type { ImportWritten, InputOf } from '../../../shared/commands'
 import { accountFor, outcomeOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
-import { getDocument, heldIds, liveIds } from '../../ledger/store'
+import { heldIds, liveIds } from '../../ledger/store'
 import { uuidV5 } from '../../ledger/uuid-v5'
 import { applyKeeping, record } from '../../undo/steps'
+import { readAccount } from './reading'
 
 const VERSION = 'import-fingerprint/v1'
 const ID_NAMESPACE = 'e788c43d-d22f-43f1-8d0d-3922a1b0bf78'
@@ -106,41 +105,6 @@ function writesFee({ row, id }: IdentifiedRow, feeId: string, { known, live }: H
   return live.has(id) && row.fee?.on === 'top'
 }
 
-function readStatementRows(
-  input: Pick<InputOf<'import.write'>, 'file' | 'bytes' | 'mapping'>,
-  locked: string,
-  other: string | undefined,
-): Outcome<{ rows: StatementRow[]; neither: number }> {
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes)
-  } catch {
-    return failure('STATEMENT_UNREADABLE', { file: input.file })
-  }
-  const parsed = readCsv(text)
-  if (!parsed.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
-  const mapping: Mapping = input.mapping
-  const columns = [
-    mapping.date,
-    mapping.amount.column,
-    ...(mapping.amount.kind === 'direction' ? [mapping.amount.direction] : []),
-    mapping.description,
-    ...(mapping.currency === null ? [] : [mapping.currency]),
-    ...(mapping.status === undefined ? [] : [mapping.status.column]),
-    ...(mapping.paid === undefined ? [] : [mapping.paid.amount, mapping.paid.currency]),
-    ...(mapping.fee === undefined
-      ? []
-      : [mapping.fee.amount, ...(mapping.fee.currency === null ? [] : [mapping.fee.currency])]),
-  ]
-  if (!columns.every((column) => parsed.table.header.includes(column))) {
-    return failure('STATEMENT_UNREADABLE', { file: input.file })
-  }
-  const read = readStatement(parsed.table, mapping, locked, other)
-  return read.ok
-    ? { ok: true, value: { rows: read.rows, neither: read.neither.length } }
-    : failure('STATEMENT_UNREADABLE', { file: input.file })
-}
-
 type IdentifiedRowWithFee = IdentifiedRow & { feeId: string | null }
 type Identified = {
   locked: string
@@ -150,50 +114,20 @@ type Identified = {
 }
 
 function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Outcome<Identified> {
-  const db = ctx.ledger.db
-  const stored = getDocument(db, 'account', input.accountId)
-  if (stored === null || !isAddable(stored.doc.kind)) {
-    return failure('ACCOUNT_NOT_FOUND', { accountId: input.accountId })
-  }
-  const account = stored.doc
-  if (account.deletedAt !== null) {
-    return failure('ACCOUNT_DELETED', { accountId: input.accountId })
-  }
-  if (account.currency === null) {
-    return failure('ACCOUNT_NOT_LOCKED', { accountId: input.accountId })
-  }
-  const locked = account.currency
-  const mapping: Mapping = input.mapping
-  let other: string | null = null
-  let otherCurrency: string | undefined
-  if (mapping.amount.kind === 'direction' && mapping.amount.move !== undefined) {
-    const otherId = mapping.amount.move.account
-    const storedOther = getDocument(db, 'account', otherId)
-    if (storedOther === null || !isAddable(storedOther.doc.kind) || otherId === input.accountId) {
-      return failure('ACCOUNT_NOT_FOUND', { accountId: otherId })
-    }
-    if (storedOther.doc.deletedAt !== null) {
-      return failure('ACCOUNT_DELETED', { accountId: otherId })
-    }
-    if (storedOther.doc.currency === null) {
-      return failure('ACCOUNT_NOT_LOCKED', { accountId: otherId })
-    }
-    other = otherId
-    otherCurrency = storedOther.doc.currency
-  }
-  const read = readStatementRows(input, locked, otherCurrency)
+  const read = readAccount(ctx, input)
   if (!read.ok) return read
+  const { locked, other, rows, neither } = read.value
   return {
     ok: true,
     value: {
       locked,
       other,
-      rows: withRowIds(input.accountId, read.value.rows, other).map(({ row, id }) => ({
+      rows: withRowIds(input.accountId, rows, other).map(({ row, id }) => ({
         row,
         id,
         feeId: row.fee === undefined ? null : feeIdOf(id),
       })),
-      neither: read.value.neither,
+      neither,
     },
   }
 }
