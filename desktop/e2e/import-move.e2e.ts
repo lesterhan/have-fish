@@ -213,6 +213,28 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
   })
 
+  test('forgets the other account when its adding is undone while the import is open', async () => {
+    const { page, press } = await launch(aHome())
+    await addAccount(page, 'wise:czk', 'bank', 'CZK')
+    await addAccount(page, 'wise:cad', 'bank', 'CAD')
+    await goTo(page, 'Import')
+    await movePicks(page)
+
+    await goTo(page, 'Accounts')
+    press('ctrl+z')
+    await expect
+      .poll(async () => (await accountLines(page)).some((line) => line.includes(':cad')))
+      .toBe(false)
+    await goTo(page, 'Import')
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.move.label, copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+  })
+
   test('reaches A move is and The other account by Tab and picks the account by letter', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)

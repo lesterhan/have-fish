@@ -50,21 +50,7 @@ function addBank(ledger: Ledger, path: string, currency: string) {
   return account
 }
 
-function moveLayout(word: string, account: string): Mapping {
-  return {
-    ...movingTo(account),
-    amount: {
-      kind: 'direction',
-      column: 'Amount',
-      direction: 'Type',
-      outWord: 'OUT',
-      inWord: 'IN',
-      move: { word, account },
-    },
-  }
-}
-
-function movingTo(account: string, on?: FeeOn): Mapping {
+function movingTo(account: string, on?: FeeOn, word = 'NEUTRAL'): Mapping {
   return {
     ...TYPED_M,
     amount: {
@@ -73,7 +59,7 @@ function movingTo(account: string, on?: FeeOn): Mapping {
       direction: 'Type',
       outWord: 'OUT',
       inWord: 'IN',
-      move: { word: 'NEUTRAL', account },
+      move: { word, account },
     },
     paid: { amount: 'Got', currency: 'Got in' },
     ...(on === undefined ? {} : { fee: { amount: 'Charge', currency: null, on } }),
@@ -576,6 +562,53 @@ describe('writeImport writes a move into the other account', () => {
     expect(listTransactions(ledger.db).find((row) => row.id === doc.id)?.shape).toBe('transfer')
   })
 
+  test('writes a transfer with a fee on top beside the move', () => {
+    const { ledger, ctx, czk } = withCad()
+    const czk2 = addBank(ledger, 'assets:wise:czk2', 'CZK')
+    const text = MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00')
+    const answer = writeJuly(ctx, czk.id, {
+      file: 'move.csv',
+      bytes: bytesOf(text),
+      mapping: movingTo(czk2.id, 'top'),
+    })
+    const fees = accountAt(ledger, 'expenses:fees')
+
+    expect(answer).toMatchObject({ written: 3, moves: 1, fees: 1 })
+    expect(only(ledger, 'To my dollars').postings).toEqual([
+      { accountId: czk2.id, amount: '400.00', currency: 'CZK' },
+      { accountId: czk.id, amount: '-400.00', currency: 'CZK' },
+    ])
+    expect(only(ledger, 'Fee for To my dollars').postings).toEqual([
+      { accountId: fees.id, amount: '5.00', currency: 'CZK' },
+      { accountId: czk.id, amount: '-5.00', currency: 'CZK' },
+    ])
+    expect(sumOn(ledger, czk.id)).toBe('-377.50')
+    expect(sumOn(ledger, czk2.id)).toBe('400.00')
+  })
+
+  test('takes a part-of fee off what a transfer puts into the other account', () => {
+    const { ledger, ctx, czk } = withCad()
+    const czk2 = addBank(ledger, 'assets:wise:czk2', 'CZK')
+    const text = MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00')
+    writeJuly(ctx, czk.id, {
+      file: 'move.csv',
+      bytes: bytesOf(text),
+      mapping: movingTo(czk2.id, 'part'),
+    })
+    const fees = accountAt(ledger, 'expenses:fees')
+
+    expect(only(ledger, 'To my dollars').postings).toEqual([
+      { accountId: czk2.id, amount: '395.00', currency: 'CZK' },
+      { accountId: czk.id, amount: '-395.00', currency: 'CZK' },
+    ])
+    expect(only(ledger, 'Fee for To my dollars').postings).toEqual([
+      { accountId: fees.id, amount: '5.00', currency: 'CZK' },
+      { accountId: czk.id, amount: '-5.00', currency: 'CZK' },
+    ])
+    expect(sumOn(ledger, czk.id)).toBe('-372.50')
+    expect(sumOn(ledger, czk2.id)).toBe('395.00')
+  })
+
   test('pins the golden move id', () => {
     expect(
       rowIds(
@@ -647,6 +680,37 @@ describe('writeImport writes a move into the other account', () => {
     expect(answer).toMatchObject({ error: 'ACCOUNT_DELETED', detail: { accountId: cad.id } })
   })
 
+  test('refuses import.known for a deleted other account', () => {
+    const { ledger, ctx, czk, cad } = withCad()
+    ok(applyLocal(ledger, [{ ...cad, deletedAt: NOW }], NOW))
+    const answer = runCommand(
+      ctx,
+      'import.known',
+      inputOf(czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) }),
+      log,
+    )
+
+    expect(answer).toMatchObject({
+      ok: false,
+      error: 'ACCOUNT_DELETED',
+      detail: { accountId: cad.id },
+    })
+  })
+
+  test('refuses an expense account as the other account', () => {
+    const { ledger, ctx, czk } = withCad()
+    const trips = anAccount({ path: 'expenses:trips', kind: 'category', currency: 'CAD' })
+    ok(applyLocal(ledger, [trips], NOW))
+    const answer = refused(
+      ctx,
+      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(trips.id) }),
+      'ACCOUNT_NOT_FOUND',
+    )
+
+    expect(answer).toMatchObject({ error: 'ACCOUNT_NOT_FOUND', detail: { accountId: trips.id } })
+    expect(all(ledger)).toEqual([])
+  })
+
   test('refuses an other account with no currency', () => {
     const { ledger, ctx, czk } = withCad()
     const bank = anAccount({ path: 'assets:bank', kind: 'bank', currency: null })
@@ -677,11 +741,11 @@ describe('writeImport writes a move into the other account', () => {
     const { ctx, czk, cad } = withCad()
     const base = { file: 'move.csv', bytes: MOVE, accountId: czk.id }
 
-    expect(call(ctx, { ...base, mapping: moveLayout('NEUTRAL', 'cad') })).toMatchObject({
+    expect(call(ctx, { ...base, mapping: movingTo('cad') })).toMatchObject({
       ok: false,
       error: 'INPUT_MALFORMED',
     })
-    expect(call(ctx, { ...base, mapping: moveLayout('', cad.id) })).toMatchObject({
+    expect(call(ctx, { ...base, mapping: movingTo(cad.id, undefined, '') })).toMatchObject({
       ok: false,
       error: 'INPUT_MALFORMED',
     })

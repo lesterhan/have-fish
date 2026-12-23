@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The words of the in or out column: the one for money out, and the one for money in.
+  // The in or out column's words: money out, money in, and a move into another account of mine.
   import { copy } from '../../../copy'
   import Field from '../../parts/Field.svelte'
 
@@ -20,6 +20,8 @@
   describedby: string | undefined,
   value: string,
   options: readonly string[],
+  first: string,
+  firstDisabled: boolean,
 )}
   <select
     id="import-{side}"
@@ -28,7 +30,7 @@
     {value}
     onchange={(event) => onword(side, event.currentTarget.value)}
   >
-    <option value="" disabled>{copy.imports.direction.choose}</option>
+    <option value="" disabled={firstDisabled}>{first}</option>
     {#each options as option (option)}
       <option value={option}>{option}</option>
     {/each}
@@ -44,7 +46,14 @@
       : undefined}
   >
     {#snippet children(describedby)}
-      {@render choices('out', describedby, outWord ?? '', words)}
+      {@render choices(
+        'out',
+        describedby,
+        outWord ?? '',
+        words,
+        copy.imports.direction.choose,
+        true,
+      )}
     {/snippet}
   </Field>
 </div>
@@ -58,6 +67,8 @@
           describedby,
           inWord ?? '',
           words.filter((word) => word !== outWord),
+          copy.imports.direction.choose,
+          true,
         )}
       {/snippet}
     </Field>
@@ -68,18 +79,14 @@
   <div class="column">
     <Field id="import-move" label={copy.imports.direction.move}>
       {#snippet children(describedby)}
-        <select
-          id="import-move"
-          name="move-word"
-          aria-describedby={describedby}
-          value={moveWord ?? ''}
-          onchange={(event) => onword('move', event.currentTarget.value)}
-        >
-          <option value="">{copy.imports.direction.noMove}</option>
-          {#each words.filter((word) => word !== outWord) as word (word)}
-            <option value={word}>{word}</option>
-          {/each}
-        </select>
+        {@render choices(
+          'move',
+          describedby,
+          moveWord ?? '',
+          words.filter((word) => word !== outWord),
+          copy.imports.direction.noMove,
+          false,
+        )}
       {/snippet}
     </Field>
   </div>

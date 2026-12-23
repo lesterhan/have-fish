@@ -225,9 +225,18 @@ function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['am
 
 /** The draft with a move going to that account; unchanged for an id not listed. */
 export function pickMoveTo(draft: Draft, accounts: readonly ListedAccount[], id: string): Draft {
-  const account = accounts.find((one) => one.id === id && one.currency !== null)
+  const account = accounts.find((one) => one.id === id)
   if (account === undefined || account.currency === null) return draft
   return { ...draft, moveTo: { account: id, currency: account.currency } }
+}
+
+/** The draft, its other account forgotten once that account isn't listed. */
+export function listedMoveTo(draft: Draft, accounts: readonly ListedAccount[]): Draft {
+  const account = draft.moveTo?.account
+  if (account === undefined || accounts.some((one) => one.id === account)) return draft
+  const next = { ...draft }
+  delete next.moveTo
+  return next
 }
 
 /** The draft once Into is that account: a move can't go to it, so its other is forgotten. */

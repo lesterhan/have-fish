@@ -7,19 +7,30 @@ const MOVE = [
   '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
 ]
 
+const OTHER = '00000000-0000-4000-8000-0000000000b2'
+type DirectionLayout = Extract<Mapping['amount'], { kind: 'direction' }>
+const LAYOUT: DirectionLayout = {
+  kind: 'direction',
+  column: 'Amount',
+  direction: 'Type',
+  outWord: 'OUT',
+  inWord: 'IN',
+  move: { word: 'NEUTRAL', account: OTHER },
+}
 const BY_MOVE: Mapping = {
   date: 'Date',
-  amount: {
-    kind: 'direction',
-    column: 'Amount',
-    direction: 'Type',
-    outWord: 'OUT',
-    inWord: 'IN',
-    move: { word: 'NEUTRAL', account: '00000000-0000-4000-8000-0000000000b2' },
-  },
+  amount: LAYOUT,
   description: 'Description',
   currency: null,
   paid: { amount: 'Got', currency: 'Got in' },
+}
+
+function withWords(change: { outWord?: string; inWord?: string | null; noMove?: true }): Mapping {
+  const amount: DirectionLayout = { ...LAYOUT }
+  if (change.outWord !== undefined) amount.outWord = change.outWord
+  if (change.inWord !== undefined) amount.inWord = change.inWord
+  if (change.noMove) delete amount.move
+  return { ...BY_MOVE, amount }
 }
 
 const moving = (got: string, code: string): string[] => [
@@ -70,16 +81,7 @@ describe('readStatement with a move', () => {
   })
 
   test('leaves a move word out as direction when the layout has no move', () => {
-    const read = readMove(MOVE, {
-      ...BY_MOVE,
-      amount: {
-        kind: 'direction',
-        column: 'Amount',
-        direction: 'Type',
-        outWord: 'OUT',
-        inWord: 'IN',
-      },
-    })
+    const read = readMove(MOVE, withWords({ noMove: true }))
 
     expect(read).toEqual({
       ok: true,
@@ -97,17 +99,7 @@ describe('readStatement with a move', () => {
   })
 
   test('reads the out word before the move word', () => {
-    const read = readMove(MOVE, {
-      ...BY_MOVE,
-      amount: {
-        kind: 'direction',
-        column: 'Amount',
-        direction: 'Type',
-        outWord: 'NEUTRAL',
-        inWord: 'IN',
-        move: { word: 'NEUTRAL', account: '00000000-0000-4000-8000-0000000000b2' },
-      },
-    })
+    const read = readMove(MOVE, withWords({ outWord: 'NEUTRAL' }))
 
     expect(read.ok && read.rows[0]).toEqual({
       line: 2,
@@ -120,17 +112,7 @@ describe('readStatement with a move', () => {
   })
 
   test('reads the in word before the move word', () => {
-    const read = readMove(MOVE, {
-      ...BY_MOVE,
-      amount: {
-        kind: 'direction',
-        column: 'Amount',
-        direction: 'Type',
-        outWord: 'OUT',
-        inWord: 'NEUTRAL',
-        move: { word: 'NEUTRAL', account: '00000000-0000-4000-8000-0000000000b2' },
-      },
-    })
+    const read = readMove(MOVE, withWords({ inWord: 'NEUTRAL' }))
 
     expect(read).toEqual({
       ok: true,
@@ -315,5 +297,53 @@ describe('readStatement with a move', () => {
       currency: 'CZK',
       paid: { amount: '10.00', currency: 'EUR' },
     })
+  })
+
+  test('refuses a move row whose own amount is zero', () => {
+    expect(readMove([MOVE[0] ?? '', '2026-07-15,0.00,To my dollars,NEUTRAL,24.00,CAD'])).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'amount', text: '0.00' }],
+    })
+  })
+
+  test('refuses a zero transfer row', () => {
+    expect(
+      readMove([MOVE[0] ?? '', '2026-07-15,0.00,To my dollars,NEUTRAL,,'], BY_MOVE, 'CZK'),
+    ).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'amount', text: '0.00' }],
+    })
+  })
+
+  test('takes a part-of fee off a same-currency move’s arrived amount', () => {
+    const read = readMove(
+      [MOVE[0] + ',Charge', '2026-07-15,400.00,To my dollars,NEUTRAL,,,5.00'],
+      { ...BY_MOVE, fee: { amount: 'Charge', currency: null, on: 'part' } },
+      'CZK',
+    )
+
+    expect(read.ok && read.rows[0]?.move).toEqual({ amount: '395.00', currency: 'CZK' })
+    expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'part' })
+  })
+
+  test('leaves a same-currency move’s arrived amount alone for a top fee', () => {
+    const read = readMove(
+      [MOVE[0] + ',Charge', '2026-07-15,400.00,To my dollars,NEUTRAL,,,5.00'],
+      { ...BY_MOVE, fee: { amount: 'Charge', currency: null, on: 'top' } },
+      'CZK',
+    )
+
+    expect(read.ok && read.rows[0]?.move).toEqual({ amount: '400.00', currency: 'CZK' })
+    expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'top' })
+  })
+
+  test('reads a part-of fee on a move in another currency without changing what arrived', () => {
+    const read = readMove([MOVE[0] + ',Charge', MOVE[1] + ',5.00'], {
+      ...BY_MOVE,
+      fee: { amount: 'Charge', currency: null, on: 'part' },
+    })
+
+    expect(read.ok && read.rows[0]?.move).toEqual({ amount: '24.00', currency: 'CAD' })
+    expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'part' })
   })
 })

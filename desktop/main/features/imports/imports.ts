@@ -266,14 +266,13 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     const amount = cents(row.amount)
     const fromCents = row.fee?.on === 'part' ? amount + fee : amount
     const from = { accountId: input.accountId, cents: fromCents, currency: locked }
-    if (reached.currency === locked) {
-      return legsOf({ from, to: { accountId: otherAccount, cents: -fromCents, currency: locked } })
+    const to = {
+      accountId: otherAccount,
+      cents: cents(reached.amount),
+      currency: reached.currency,
     }
-    return legsOf({
-      from,
-      to: { accountId: otherAccount, cents: cents(reached.amount), currency: reached.currency },
-      via: own(CONVERSION),
-    })
+    if (reached.currency === locked) return legsOf({ from, to })
+    return legsOf({ from, to, via: own(CONVERSION) })
   }
 
   for (const { row, id, feeId } of rowsWithIds) {

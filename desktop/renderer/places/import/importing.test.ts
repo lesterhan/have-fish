@@ -15,6 +15,7 @@ import {
   importable,
   inLineOrder,
   intoAccount,
+  listedMoveTo,
   loadWords,
   openedLine,
   openFile,
@@ -293,6 +294,16 @@ describe('a move', () => {
 
   test('leaves the draft as it was when Into changes to another account', () => {
     expect(intoAccount(MOVING, CZK.id)).toBe(MOVING)
+  })
+
+  test('forgets the other account when it is no longer listed', () => {
+    const next = listedMoveTo(MOVING, [CZK])
+    expect(next).toEqual(without('moveTo'))
+    expect(next).not.toHaveProperty('moveTo')
+  })
+
+  test('keeps the draft as it was when the other account is still listed', () => {
+    expect(listedMoveTo(MOVING, [CZK, CAD])).toBe(MOVING)
   })
 })
 
