@@ -170,7 +170,7 @@ describe('dayRateWords', () => {
   })
 })
 
-const RATE_SAVED = { ok: true, value: { id: 'b' } }
+const OK_B = { ok: true, value: { id: 'b' } }
 
 describe('removeDayRate', () => {
   const dayRate = (id: string): DayRateWire => ({
@@ -182,7 +182,7 @@ describe('removeDayRate', () => {
   const RATES = [dayRate('a'), dayRate('b'), dayRate('c')]
 
   test('sends the rate’s id as rate.remove', async () => {
-    const { bridge, sent } = aBridge(RATE_SAVED)
+    const { bridge, sent } = aBridge(OK_B)
 
     await removeDayRate(bridge, RATES, 'b')
 
@@ -190,21 +190,21 @@ describe('removeDayRate', () => {
   })
 
   test('answers the row below the one removed', async () => {
-    expect(await removeDayRate(aBridge(RATE_SAVED).bridge, RATES, 'b')).toEqual({
+    expect(await removeDayRate(aBridge(OK_B).bridge, RATES, 'b')).toEqual({
       ok: true,
       next: 'c',
     })
   })
 
   test('answers the row above when the last of several goes', async () => {
-    expect(await removeDayRate(aBridge(RATE_SAVED).bridge, RATES, 'c')).toEqual({
+    expect(await removeDayRate(aBridge(OK_B).bridge, RATES, 'c')).toEqual({
       ok: true,
       next: 'b',
     })
   })
 
   test('answers no row when the only one goes', async () => {
-    expect(await removeDayRate(aBridge(RATE_SAVED).bridge, [dayRate('a')], 'a')).toEqual({
+    expect(await removeDayRate(aBridge(OK_B).bridge, [dayRate('a')], 'a')).toEqual({
       ok: true,
       next: null,
     })
@@ -230,7 +230,7 @@ describe('a gap on the day rates', () => {
   const RATES = [dayRate('a'), dayRate('b'), dayRate('c')]
 
   test('takes nothing out and asks nothing', async () => {
-    const { bridge, sent } = aBridge(RATE_SAVED)
+    const { bridge, sent } = aBridge(OK_B)
 
     await removeDayRate(bridge, [GAP, ...RATES], GAP.id)
 
@@ -238,7 +238,7 @@ describe('a gap on the day rates', () => {
   })
 
   test('leaves its own row active', async () => {
-    expect(await removeDayRate(aBridge(RATE_SAVED).bridge, [GAP, ...RATES], GAP.id)).toEqual({
+    expect(await removeDayRate(aBridge(OK_B).bridge, [GAP, ...RATES], GAP.id)).toEqual({
       ok: true,
       next: GAP.id,
     })
@@ -310,7 +310,7 @@ describe('saveDayRate', () => {
   })
 
   test('a rate typed unchanged sends nothing', async () => {
-    const { bridge, sent } = aBridge(RATE_SAVED)
+    const { bridge, sent } = aBridge(OK_B)
 
     await saveDayRate(bridge, dayRate('a'), 'EUR', '0.6897')
 
@@ -318,14 +318,14 @@ describe('saveDayRate', () => {
   })
 
   test('a rate typed unchanged answers no id', async () => {
-    expect(await saveDayRate(aBridge(RATE_SAVED).bridge, dayRate('a'), 'EUR', '0.6897')).toEqual({
+    expect(await saveDayRate(aBridge(OK_B).bridge, dayRate('a'), 'EUR', '0.6897')).toEqual({
       ok: true,
       id: null,
     })
   })
 
   test('a gap left empty sends nothing', async () => {
-    const { bridge, sent } = aBridge(RATE_SAVED)
+    const { bridge, sent } = aBridge(OK_B)
 
     await saveDayRate(bridge, GAP, 'EUR', '')
 
@@ -333,7 +333,7 @@ describe('saveDayRate', () => {
   })
 
   test('a gap’s typed rate is written for its day, one of home in it', async () => {
-    const { bridge, sent } = aBridge(RATE_SAVED)
+    const { bridge, sent } = aBridge(OK_B)
 
     await saveDayRate(bridge, GAP, 'EUR', '0.7')
 
