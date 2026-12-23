@@ -657,10 +657,10 @@ describe('readStatement with what a row paid in another currency', () => {
   })
 
   test('decides a card row’s side before reading what it paid', () => {
-    const row = rowsOf(
-      [PAID[0] ?? '', '2026-07-14,250.00,Bakery,10.00,EUR'],
-      { ...BY_PAID, amount: { kind: 'liability', column: 'Amount' } },
-    )[0]
+    const row = rowsOf([PAID[0] ?? '', '2026-07-14,250.00,Bakery,10.00,EUR'], {
+      ...BY_PAID,
+      amount: { kind: 'liability', column: 'Amount' },
+    })[0]
     expect(row?.amount).toBe('-250.00')
     expect(row?.paid).toEqual({ amount: '10.00', currency: 'EUR' })
   })
@@ -723,9 +723,7 @@ describe('readStatement with what a row paid in another currency', () => {
   })
 
   test('refuses an empty paid amount', () => {
-    expect(problemsOf(bakery('', 'EUR'), BY_PAID)).toEqual([
-      { line: 2, why: 'amount', text: '' },
-    ])
+    expect(problemsOf(bakery('', 'EUR'), BY_PAID)).toEqual([{ line: 2, why: 'amount', text: '' }])
   })
 
   test('refuses a paid amount of zero', () => {

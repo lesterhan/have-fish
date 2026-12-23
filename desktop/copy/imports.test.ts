@@ -159,8 +159,6 @@ describe('the words for an import', () => {
     expect(copy.imports.columns.paidIn).toBe('Paid there in')
     expect(copy.imports.columns.noPaidIn).toBe('None, so Paid there isn’t read')
     expect(copy.imports.preview.paid).toBe('Paid')
-    expect(copy.imports.lines.currency(5, 'XYZ')).toBe(
-      'Line 5: “XYZ” isn’t a currency code I know',
-    )
+    expect(copy.imports.lines.currency(5, 'XYZ')).toBe('Line 5: “XYZ” isn’t a currency code I know')
   })
 })

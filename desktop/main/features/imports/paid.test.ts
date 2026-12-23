@@ -43,7 +43,7 @@ function writePaid() {
 
 describe('writeImport writes what a row paid in another currency', () => {
   test('writes a converted spend with its four postings and counts it', () => {
-    const { ledger, ctx, czk, answer } = writePaid()
+    const { ledger, czk, answer } = writePaid()
 
     expect(answer).toEqual({ id: expect.any(String), written: 3, skipped: 0, other: 0, neither: 0 })
     expect(only(ledger, 'Bakery').postings).toEqual([
@@ -78,9 +78,13 @@ describe('writeImport writes what a row paid in another currency', () => {
       skipped: 0,
     })
 
-    expect(
-      writeJuly(ctx, czk.id, { file: 'paid.csv', bytes: PAID, mapping: BY_PAID }),
-    ).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
+    expect(writeJuly(ctx, czk.id, { file: 'paid.csv', bytes: PAID, mapping: BY_PAID })).toEqual({
+      id: null,
+      written: 0,
+      skipped: 3,
+      other: 0,
+      neither: 0,
+    })
     expect(only(ledger, 'Bakery').postings).toEqual([
       { accountId: accountAt(ledger, 'expenses:unsorted').id, amount: '250.00', currency: 'CZK' },
       { accountId: czk.id, amount: '-250.00', currency: 'CZK' },
@@ -159,11 +163,7 @@ describe('writeImport writes what a row paid in another currency', () => {
     const base = inputOf(czk.id, { bytes: PAID, mapping: BY_PAID })
 
     expect(call(ctx, base)).toMatchObject({ ok: true })
-    refused(
-      ctx,
-      { ...base, mapping: { ...BY_PAID, paid: { amount: 'Spent' } } },
-      'INPUT_MALFORMED',
-    )
+    refused(ctx, { ...base, mapping: { ...BY_PAID, paid: { amount: 'Spent' } } }, 'INPUT_MALFORMED')
     refused(
       ctx,
       {
