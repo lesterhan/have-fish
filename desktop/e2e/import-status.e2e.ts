@@ -23,7 +23,7 @@ const NOTES = [
 
 async function pickStatus(page: Page, column = 'Status'): Promise<void> {
   await page
-    .getByRole('combobox', { name: copy.imports.columns.status })
+    .getByRole('combobox', { name: copy.imports.columns.status, exact: true })
     .selectOption({ label: column })
 }
 
@@ -61,7 +61,7 @@ describe('Import, a file with a status column', () => {
     await onImport(page)
     await fileReady(page)
 
-    const status = page.getByRole('combobox', { name: copy.imports.columns.status })
+    const status = page.getByRole('combobox', { name: copy.imports.columns.status, exact: true })
     await expect.poll(() => shownOption(status)).toBe(copy.imports.columns.noStatus)
     await expect
       .poll(() => page.getByRole('combobox', { name: 'DONE', exact: true }).count())
@@ -262,19 +262,21 @@ describe('Import, a file with a status column', () => {
     await onImport(page)
     await sortedReady(page)
     await page
-      .getByRole('combobox', { name: copy.imports.columns.status })
+      .getByRole('combobox', { name: copy.imports.columns.status, exact: true })
       .selectOption({ label: copy.imports.columns.noStatus })
 
     await expect
       .poll(() => page.getByRole('combobox', { name: 'DONE', exact: true }).count())
       .toBe(0)
-    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(3)
-    const cells = await cellsOf(table(page).locator('tbody tr'))
-    expect(cells.map((row) => [row[2], row[3]])).toEqual([
-      ['12.50 CZK', ''],
-      ['40.00 CZK', ''],
-      ['8.00 CZK', ''],
-    ])
+    await expect
+      .poll(async () =>
+        (await cellsOf(table(page).locator('tbody tr'))).map((cells) => [cells[2], cells[3]]),
+      )
+      .toEqual([
+        ['12.50 CZK', ''],
+        ['40.00 CZK', ''],
+        ['8.00 CZK', ''],
+      ])
     await expect
       .poll(() => page.getByText(copy.imports.preview.summary('paid.csv', 3)).count())
       .toBe(1)
@@ -285,7 +287,7 @@ describe('Import, a file with a status column', () => {
     await onImport(page)
     await statusReady(page)
 
-    await page.getByRole('combobox', { name: copy.imports.columns.status }).focus()
+    await page.getByRole('combobox', { name: copy.imports.columns.status, exact: true }).focus()
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-liability')
     await page.keyboard.press('Tab')
