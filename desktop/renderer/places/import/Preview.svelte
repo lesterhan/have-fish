@@ -141,10 +141,8 @@
     color: var(--color-muted);
   }
 
-  tr.known {
-    color: var(--color-muted);
-  }
-
+  /* Money gives an In amount its own colour, so a known row mutes that too. */
+  tr.known,
   tr.known :global(.money) {
     color: var(--color-muted);
   }

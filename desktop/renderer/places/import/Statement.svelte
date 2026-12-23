@@ -98,24 +98,26 @@
     lastWrite = null
   }
 
-  function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
-    lastWrite = words
-    if (!stillOpen(opened, bytes)) return
+  /** Back to the drop target and the imports list. */
+  function close() {
     opened = null
     mapping = {}
     drop?.focus()
   }
 
-  /** Esc on a preview with nothing new: back to the drop target and the imports list. */
+  function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
+    lastWrite = words
+    if (stillOpen(opened, bytes)) close()
+  }
+
+  /** Esc closes a preview with nothing new. */
   function escapeAnywhere(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented || hidden) return
     const from = event.target
     if (from !== document.body && !(from instanceof Node && area.contains(from))) return
     if (!nothingNew) return
     event.preventDefault()
-    opened = null
-    mapping = {}
-    drop?.focus()
+    close()
   }
 
   function changeAccount(id: string) {

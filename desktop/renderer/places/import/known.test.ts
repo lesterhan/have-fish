@@ -54,6 +54,12 @@ const ASKED: InputOf<'import.known'> = {
   },
 }
 
+/** The same file, asked about another account. */
+const OTHER: InputOf<'import.known'> = {
+  ...ASKED,
+  accountId: '00000000-0000-4000-8000-0000000000b2',
+}
+
 describe('known rows in the preview', () => {
   test('counts a known row and a fresh row, leaving another currency out', () => {
     expect(countKnown(ROWS, 'CZK', new Set([2]))).toEqual({ known: 1, fresh: 1 })
@@ -109,8 +115,7 @@ describe('known rows in the preview', () => {
   })
 
   test('draws no lines of an answer for another account', () => {
-    const other = { ...ASKED, accountId: '00000000-0000-4000-8000-0000000000b2' }
-    expect(linesFor({ asked: ASKED, lines: new Set([2]) }, other)).toBeNull()
+    expect(linesFor({ asked: ASKED, lines: new Set([2]) }, OTHER)).toBeNull()
   })
 
   test('draws no lines with no answer or no ask', () => {
@@ -125,7 +130,6 @@ describe('known rows in the preview', () => {
     query.subscribe((state) => {
       latest = state
     })
-    const other = { ...ASKED, accountId: '00000000-0000-4000-8000-0000000000b2' }
 
     query.set(ASKED)
     query.show(true)
@@ -133,18 +137,15 @@ describe('known rows in the preview', () => {
     await query.caughtUp()
     expect(linesFor(latest.value, ASKED)).toEqual(new Set([2]))
 
-    query.set(other)
-    expect(linesFor(latest.value, other)).toBeNull()
+    query.set(OTHER)
+    expect(linesFor(latest.value, OTHER)).toBeNull()
     waiting.shift()?.({ ok: true, value: [] })
     await query.caughtUp()
-    expect(linesFor(latest.value, other)).toEqual(new Set())
+    expect(linesFor(latest.value, OTHER)).toEqual(new Set())
   })
 
   test('answers with the very input that was asked for, with its lines', async () => {
-    const bridge = {
-      invoke: async () => ({ ok: true, value: [2] }) as Wire<number[]>,
-      onChanged: () => () => {},
-    } as unknown as Pick<Bridge, 'invoke' | 'onChanged'>
+    const { bridge, waiting } = heldBridge()
     const query = knownQuery(bridge)
     let latest: QueryState<Known> = { value: null, failure: null }
     query.subscribe((state) => {
@@ -153,6 +154,7 @@ describe('known rows in the preview', () => {
 
     query.set(ASKED)
     query.show(true)
+    waiting.shift()?.({ ok: true, value: [2] })
     await query.caughtUp()
 
     expect(latest.value?.asked).toBe(ASKED)
