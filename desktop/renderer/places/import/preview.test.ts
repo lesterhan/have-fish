@@ -6,6 +6,10 @@ import { mixedColumn, previewOf } from './preview'
 
 const MIXED =
   'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
+const PAID_MIXED =
+  'Date,Amount,Description,Spent,Spent in\n2026-07-14,-250.00,Bakery,10.00,EUR\n2026-07-15,-230.00,Ramen,1500,JPY'
+const PAID_AND_CURRENCY =
+  'Date,Amount,Description,Spent,Spent in,Currency\n2026-07-14,-250.00,Bakery,10.00,EUR,CZK\n2026-07-15,-230.00,Ramen,1500,JPY,EUR'
 
 const DRAFT: Draft = {
   date: 'Date',
@@ -111,19 +115,24 @@ describe('mixedColumn', () => {
   })
 
   test('asks nothing for a paid-in column when Paid there is picked too', () => {
-    const paidMixed =
-      'Date,Amount,Description,Spent,Spent in\n2026-07-14,-250.00,Bakery,10.00,EUR\n2026-07-15,-230.00,Ramen,1500,JPY'
     expect(
-      mixedColumn(tableOf(paidMixed), { ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }),
+      mixedColumn(tableOf(PAID_MIXED), { ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }),
     ).toBeNull()
   })
 
   test('asks about a paid-in column of several codes when Paid there is at None', () => {
-    const paidMixed =
-      'Date,Amount,Description,Spent,Spent in\n2026-07-14,-250.00,Bakery,10.00,EUR\n2026-07-15,-230.00,Ramen,1500,JPY'
-    expect(mixedColumn(tableOf(paidMixed), { ...DRAFT, paidIn: 'Spent in' })).toEqual({
+    expect(mixedColumn(tableOf(PAID_MIXED), { ...DRAFT, paidIn: 'Spent in' })).toEqual({
       column: 'Spent in',
       codes: ['EUR', 'JPY'],
+    })
+  })
+
+  test('asks about a mixed column after skipping the paid-in one', () => {
+    expect(
+      mixedColumn(tableOf(PAID_AND_CURRENCY), { ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }),
+    ).toEqual({
+      column: 'Currency',
+      codes: ['CZK', 'EUR'],
     })
   })
 })

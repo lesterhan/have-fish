@@ -25,6 +25,9 @@ export type Role =
   | 'direction'
   | 'status'
 
+/** The roles whose column can be set back to None. */
+export type NoneRole = 'currency' | 'direction' | 'status' | 'paid' | 'paidIn'
+
 export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid'>> & {
   amount?: string
   /** The column of what a row paid in another currency. */
@@ -120,11 +123,7 @@ export function byHand(draft: Draft, on: boolean, account: ListedAccount | null)
 }
 
 export function assign(mapping: Draft, role: Role, column: string): Draft
-export function assign(
-  mapping: Draft,
-  role: 'currency' | 'direction' | 'status' | 'paid' | 'paidIn',
-  column: null,
-): Draft
+export function assign(mapping: Draft, role: NoneRole, column: null): Draft
 export function assign(mapping: Draft, role: Role, column: string | null): Draft {
   const next = { ...mapping }
   if (column === null) {

@@ -25,6 +25,19 @@ async function paidReady(page: Page, both = true): Promise<void> {
   if (both) await pickColumn(page, copy.imports.columns.paidIn, 'Spent in')
 }
 
+async function importPaid(page: Page): Promise<void> {
+  const words = copy.imports.written('paid.csv', 'wise:czk', {
+    written: 3,
+    skipped: 0,
+    other: 0,
+    neither: 0,
+  })
+  await confirm(page).click()
+  await expect
+    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+    .toBe(1)
+}
+
 function rowAt(page: Page, description: string): Locator {
   return table(page)
     .locator('tbody tr')
@@ -56,7 +69,9 @@ describe('Import, a file that says what each row paid in another currency', () =
     await expect
       .poll(async () => (await cellsAt(page, 'Ramen'))[1])
       .toContain(`${copy.imports.preview.paid} 1,500 JPY`)
-    expect((await cellsAt(page, 'Tram'))[1]).not.toContain(copy.imports.preview.paid)
+    await expect
+      .poll(async () => (await cellsAt(page, 'Tram'))[1])
+      .not.toContain(copy.imports.preview.paid)
 
     const paidWord = rowAt(page, 'Bakery').getByText(copy.imports.preview.paid)
     await expect.poll(() => paidWord.count()).toBe(1)
@@ -80,8 +95,10 @@ describe('Import, a file that says what each row paid in another currency', () =
     await paidReady(page, false)
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(3)
 
-    expect((await cellsAt(page, 'Bakery'))[1]).not.toContain(copy.imports.preview.paid)
-    expect((await cellsAt(page, 'Bakery'))[2]).toBe('250.00 CZK')
+    await expect
+      .poll(async () => (await cellsAt(page, 'Bakery'))[1])
+      .not.toContain(copy.imports.preview.paid)
+    await expect.poll(async () => (await cellsAt(page, 'Bakery'))[2]).toBe('250.00 CZK')
     await expect
       .poll(() =>
         region(page)
@@ -100,18 +117,7 @@ describe('Import, a file that says what each row paid in another currency', () =
     const { page, press } = await launch(aHome())
     await onImport(page)
     await paidReady(page)
-    const words = copy.imports.written('paid.csv', 'wise:czk', {
-      written: 3,
-      skipped: 0,
-      other: 0,
-      neither: 0,
-    })
-
-    await confirm(page).click()
-
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
+    await importPaid(page)
     press('ctrl+1')
     await expect
       .poll(() => rows(page))
@@ -126,16 +132,7 @@ describe('Import, a file that says what each row paid in another currency', () =
     const { page, press } = await launch(aHome())
     await onImport(page)
     await paidReady(page)
-    const words = copy.imports.written('paid.csv', 'wise:czk', {
-      written: 3,
-      skipped: 0,
-      other: 0,
-      neither: 0,
-    })
-    await confirm(page).click()
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
+    await importPaid(page)
     press('ctrl+1')
     await expect.poll(() => rows(page)).toHaveLength(3)
 

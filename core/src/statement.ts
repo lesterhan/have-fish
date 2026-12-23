@@ -124,10 +124,10 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
           at: columnOf(mapping.status.column),
           through: mapping.status.through.map((word) => word.toLowerCase()),
         }
-  const paid =
+  const paidAt =
     mapping.paid === undefined
       ? null
-      : { amountAt: columnOf(mapping.paid.amount), codeAt: columnOf(mapping.paid.currency) }
+      : { amount: columnOf(mapping.paid.amount), code: columnOf(mapping.paid.currency) }
   const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
   const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
   const inWord =
@@ -182,16 +182,16 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
-    let paidCell: StatementRow['paid']
-    if (paid !== null && currency === held && cents < 0) {
-      const rawCode = row.cells[paid.codeAt] ?? ''
+    let paid: StatementRow['paid']
+    if (paidAt !== null && currency === held && cents < 0) {
+      const rawCode = row.cells[paidAt.code] ?? ''
       const code = rawCode.trim().toUpperCase()
       if (code !== '' && code !== held) {
         if (!isValidCurrency(code)) {
           lines.push({ line: row.line, why: 'currency', text: rawCode })
           continue
         }
-        const rawPaid = row.cells[paid.amountAt] ?? ''
+        const rawPaid = row.cells[paidAt.amount] ?? ''
         const writtenPaid = parseExact(rawPaid.trim())
         if (writtenPaid === null || writtenPaid === 0) {
           lines.push({ line: row.line, why: 'amount', text: rawPaid })
@@ -202,7 +202,7 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
           lines.push({ line: row.line, why: 'fits', text: rawPaid, currency: code })
           continue
         }
-        paidCell = { amount: format(value), currency: code }
+        paid = { amount: format(value), currency: code }
       }
     }
     rows.push({
@@ -211,7 +211,7 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       amount: format(cents),
       description,
       currency,
-      ...(paidCell === undefined ? {} : { paid: paidCell }),
+      ...(paid === undefined ? {} : { paid }),
     })
   }
   return lines.length > 0 ? { ok: false, lines } : { ok: true, rows, neither }
