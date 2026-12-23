@@ -4,14 +4,20 @@
 import { owes } from '@have-fish/core/account-kind'
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'
-import type { LineProblem, Mapping } from '@have-fish/core/statement'
+import type { LineProblem, Mapping, NeitherRow, StatementRow } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import type { ListedAccount, ListedImport, WireFailure } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
 
-export type Role = 'date' | 'amount' | 'description' | 'currency'
+export type Role = 'date' | 'amount' | 'description' | 'currency' | 'direction'
 
-export type Draft = Partial<Omit<Mapping, 'amount'>> & { amount?: string; liability?: boolean }
+export type Draft = Partial<Omit<Mapping, 'amount'>> & {
+  amount?: string
+  liability?: boolean
+  direction?: string
+  outWord?: string
+  inWord?: string | null
+}
 
 export type Opened =
   | { file: string; table: CsvTable; bytes: Uint8Array<ArrayBuffer> }
@@ -86,14 +92,31 @@ export function byHand(draft: Draft, on: boolean, account: ListedAccount | null)
 }
 
 export function assign(mapping: Draft, role: Role, column: string): Draft
-export function assign(mapping: Draft, role: 'currency', column: null): Draft
+export function assign(mapping: Draft, role: 'currency' | 'direction', column: null): Draft
 export function assign(mapping: Draft, role: Role, column: string | null): Draft {
   const next = { ...mapping }
-  if (column === null) return { ...next, currency: null }
+  if (column === null) {
+    if (role === 'direction') {
+      delete next.direction
+      delete next.outWord
+      delete next.inWord
+      return next
+    }
+    return { ...next, currency: null }
+  }
   if (role !== 'date' && next.date === column) delete next.date
   if (role !== 'description' && next.description === column) delete next.description
   if (role !== 'amount' && next.amount === column) delete next.amount
   if (role !== 'currency' && next.currency === column) next.currency = null
+  if (role !== 'direction' && next.direction === column) {
+    delete next.direction
+    delete next.outWord
+    delete next.inWord
+  }
+  if (role === 'direction' && next.direction !== undefined && next.direction !== column) {
+    delete next.outWord
+    delete next.inWord
+  }
   return { ...next, [role]: column }
 }
 
@@ -101,12 +124,88 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
   if (draft.date === undefined || draft.amount === undefined || draft.description === undefined) {
     return null
   }
+  const amount =
+    draft.direction !== undefined
+      ? draft.outWord === undefined || draft.inWord === undefined
+        ? null
+        : {
+            kind: 'direction' as const,
+            column: draft.amount,
+            direction: draft.direction,
+            outWord: draft.outWord,
+            inWord: draft.inWord,
+          }
+      : { kind: liability ? ('liability' as const) : ('signed' as const), column: draft.amount }
+  if (amount === null) return null
   return {
     date: draft.date,
-    amount: { kind: liability ? 'liability' : 'signed', column: draft.amount },
+    amount,
     description: draft.description,
     currency: draft.currency ?? null,
   }
+}
+
+/** The most different words an in or out column offers: past them it is not one. */
+export const MAX_WORDS = 12
+
+export function wordsOf(table: CsvTable, column: string): string[] {
+  const at = table.header.indexOf(column)
+  if (at === -1) return []
+  const words = new Map<string, string>()
+  for (const row of table.rows) {
+    const trimmed = (row.cells[at] ?? '').trim()
+    if (trimmed === '') continue
+    const key = trimmed.toLowerCase()
+    if (words.has(key)) continue
+    if (words.size >= MAX_WORDS) break
+    words.set(key, trimmed)
+  }
+  return [...words.values()]
+}
+
+export function chooseWord(
+  draft: Draft,
+  side: 'out' | 'in',
+  word: string,
+  words: readonly string[],
+): Draft {
+  const next = { ...draft }
+  const other = side === 'out' ? 'in' : 'out'
+  if (words.length === 1 && side === 'out') {
+    next.outWord = word
+    next.inWord = null
+    return next
+  }
+  if (words.length === 2) {
+    const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
+    if (side === 'out') next.outWord = word
+    else next.inWord = word
+    if (otherWord !== undefined) {
+      if (other === 'out') next.outWord = otherWord
+      else next.inWord = otherWord
+    }
+    return next
+  }
+  const held = side === 'out' ? next.inWord : next.outWord
+  if (
+    words.length > 2 &&
+    held !== undefined &&
+    held !== null &&
+    held.toLowerCase() === word.toLowerCase()
+  ) {
+    if (other === 'out') delete next.outWord
+    else delete next.inWord
+  }
+  if (side === 'out') next.outWord = word
+  else next.inWord = word
+  return next
+}
+
+export function inLineOrder(
+  rows: readonly StatementRow[],
+  neither: readonly NeitherRow[],
+): (StatementRow | NeitherRow)[] {
+  return [...rows, ...neither].sort((a, b) => a.line - b.line)
 }
 
 export function columnsOf(header: readonly string[]): string[] {

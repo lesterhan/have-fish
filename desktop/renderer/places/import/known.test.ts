@@ -70,26 +70,44 @@ describe('known rows in the preview', () => {
   })
 
   test('uses the plain summary until main answers', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', null)).toBe(
+    expect(summaryOf('july.csv', ROWS, 'CZK', null, 0)).toBe(
       copy.imports.preview.summary('july.csv', 3),
     )
   })
 
   test('uses the plain summary when no row is known', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set())).toBe(
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set(), 0)).toBe(
       copy.imports.preview.summary('july.csv', 3),
     )
   })
 
   test('counts the imported rows in the summary', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2]))).toBe(
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2]), 0)).toBe(
       copy.imports.preview.someKnown('july.csv', 3, 1),
     )
   })
 
   test('says nothing is new when every row is known', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2, 3]))).toBe(
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2, 3]), 0)).toBe(
       copy.imports.preview.nothingNew('july.csv', 2),
+    )
+  })
+
+  test('adds the left-out rows to the plain summary', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', null, 1)).toBe(
+      copy.imports.preview.withNeither(copy.imports.preview.summary('july.csv', 3), 1),
+    )
+  })
+
+  test('adds the left-out rows to a summary with known rows', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2]), 1)).toBe(
+      copy.imports.preview.withNeither(copy.imports.preview.someKnown('july.csv', 3, 1), 1),
+    )
+  })
+
+  test('counts left-out rows beside a nothing-new summary', () => {
+    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2, 3]), 1)).toBe(
+      copy.imports.preview.withNeither(copy.imports.preview.nothingNew('july.csv', 2), 1),
     )
   })
 
