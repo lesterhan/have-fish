@@ -21,6 +21,7 @@ const undo: Words = {
   removeRate: ({ currency, date }) => `Undo remove ${currency} rate for ${date}`,
   chooseHome: () => 'Undo home currency',
   importFile: ({ file }) => `Undo import ${file}`,
+  removeImport: ({ file }) => `Undo remove import ${file}`,
 }
 
 const redo: Words = {
@@ -39,6 +40,7 @@ const redo: Words = {
   removeRate: ({ currency, date }) => `Redo remove ${currency} rate for ${date}`,
   chooseHome: () => 'Redo home currency',
   importFile: ({ file }) => `Redo import ${file}`,
+  removeImport: ({ file }) => `Redo remove import ${file}`,
 }
 
 /** What Undo or Redo says it would do with `name`: the menu's words, and the palette's. */
@@ -75,6 +77,8 @@ function said(way: 'undo' | 'redo', name: StepName): string {
       return words.chooseHome(name)
     case 'importFile':
       return words.importFile(name)
+    case 'removeImport':
+      return words.removeImport(name)
   }
 }
 

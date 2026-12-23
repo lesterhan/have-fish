@@ -51,6 +51,10 @@ const codes: { [C in FailureCode]: string } = {
   START_COSTED:
     'That starting balance cost something in another currency, so change it by hand: remove it, then give it again with what it cost.',
 
+  // An import.
+  IMPORT_NOT_FOUND: "That import isn't in your ledger any more.",
+  IMPORT_ROWS_CHANGED: 'Rows of that import changed since. Look again before removing it.',
+
   // Undo and redo.
   CHANGED_SINCE: "That's been changed since, so it can't be undone.",
 

@@ -1,13 +1,15 @@
-// Importing a bank statement: writing its rows into one account, and listing the imports.
+// Importing a bank statement: writing its rows, listing the imports, and removing a file's.
 
 import type { importInputs } from '../../../shared/commands'
 import type { HandlersFor } from '../../commands/handlers'
 import { knownLines, writeImport } from './imports'
 import { listImports, rowIdsLeft } from './listing'
+import { removeImport } from './removal'
 
 export const handlers: HandlersFor<keyof typeof importInputs> = {
   'import.write': writeImport,
   'import.list': (ctx) => ({ ok: true, value: listImports(ctx.ledger.db) }),
   'import.rows': (ctx, { id }) => ({ ok: true, value: rowIdsLeft(ctx.ledger.db, id) }),
   'import.known': knownLines,
+  'import.remove': removeImport,
 }

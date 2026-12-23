@@ -286,3 +286,34 @@ describe('the per-currency list and its words', () => {
     )
   })
 })
+
+describe('the words for removing an import', () => {
+  test('says how many rows sorted or renamed will go', () => {
+    expect(copy.imports.remove.ask('july.csv', 1, ['wise:czk'])).toBe(
+      '1 row you sorted or renamed will go with july.csv',
+    )
+    expect(copy.imports.remove.ask('july.csv', 3, ['wise:czk'])).toBe(
+      '3 rows you sorted or renamed will go with july.csv',
+    )
+  })
+
+  test('names the accounts a sorted removal will go from', () => {
+    expect(copy.imports.remove.ask('each.csv', 1, ['wise:czk', 'wise:cad', 'wise:eur'])).toBe(
+      '1 row you sorted or renamed will go with each.csv, from wise:czk, wise:cad and wise:eur',
+    )
+  })
+
+  test('says what a removal took, and from which accounts', () => {
+    expect(copy.imports.remove.done('each.csv', 7, ['wise:czk', 'wise:cad', 'wise:eur'])).toBe(
+      'Removed each.csv: 7 rows from wise:czk, wise:cad and wise:eur',
+    )
+    expect(copy.imports.remove.done('aug.csv', 1, ['wise:czk', 'wise:eur'])).toBe(
+      'Removed aug.csv: 1 row from wise:czk and wise:eur',
+    )
+  })
+
+  test('asks before removing one row or several', () => {
+    expect(copy.imports.remove.confirm(1)).toBe('Remove it too')
+    expect(copy.imports.remove.confirm(3)).toBe('Remove them too')
+  })
+})

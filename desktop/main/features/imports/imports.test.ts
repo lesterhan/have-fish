@@ -26,17 +26,13 @@ import {
   M,
   only,
   refused,
+  WARM,
   withCzk,
   writeJuly,
   written,
+  yearOf,
 } from './statement.fixtures'
 
-const yearOf = (rows: number): Uint8Array => {
-  const lines = ['Date,Amount,Description']
-  for (let n = 1; n <= rows; n++) lines.push(`2026-07-14,-${n}.00,Row ${n}`)
-  return bytesOf(lines.join('\n'))
-}
-const WARM = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
 const ONE_NEW = bytesOf('Date,Amount,Description\n2026-07-16,-8000,Rent')
 const OWED_M: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
 const CARD = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,-40.00,Payment'

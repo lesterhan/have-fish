@@ -3,7 +3,7 @@
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { anAccount } from '../main/ledger/fixtures'
@@ -18,24 +18,31 @@ import {
   keptHome,
   launch,
   openChip,
-  pickPath,
   rows,
-  selectedRow,
   shownDay,
   spendCells,
   writeInto,
 } from './app'
 import {
+  AUG,
+  augWords,
   confirm,
   confirmFile,
   confirmJuly,
   dropFile,
   dropTarget,
+  homeWithFood,
+  importLines,
+  importOptions,
+  importsList,
   JULY,
   mapTo,
   onImport,
+  openImport,
   owedSwitch,
+  refile,
   region,
+  selectedLine,
   table,
 } from './statement'
 
@@ -85,12 +92,6 @@ async function previewYear(page: Page): Promise<void> {
     .toBe(1)
 }
 
-const AUG = 'Date,Amount,Description\n2026-08-02,-3.00,Tea'
-const augWords = copy.imports.written('aug.csv', 'wise:czk', {
-  written: 1,
-  skipped: 0,
-  other: 0,
-})
 const THREE =
   'Date,Amount,Description\n2026-08-01,-3.00,Milk\n2026-08-02,-4.00,Bread\n2026-08-03,-5.00,Tea'
 const threeWords = copy.imports.written('three.csv', 'wise:czk', {
@@ -98,60 +99,17 @@ const threeWords = copy.imports.written('three.csv', 'wise:czk', {
   skipped: 0,
   other: 0,
 })
-const importsList = (page: Page) => page.getByRole('listbox', { name: copy.imports.list.label })
-const importOptions = (page: Page) => importsList(page).getByRole('option')
-const importLines = (page: Page) =>
-  importOptions(page).evaluateAll((items) =>
-    items.map((row) =>
-      [...row.querySelectorAll(':scope > [data-cell]')]
-        .map((cell) => cell.textContent?.trim() ?? '')
-        .join(' | '),
-    ),
-  )
 
 const julyDays = () => copy.app.days.span(shownDay('2026-07-14'), shownDay('2026-07-15'))
 const juneDays = () => copy.app.days.span(shownDay('2026-06-01'), shownDay('2026-06-30'))
 const augDays = () => shownDay('2026-08-02')
-
-/** A home with a category to refile into, since a list's refile picks an existing path. */
-function homeWithFood(): string {
-  const home = aHome()
-  writeInto(home, [anAccount({ path: 'expenses:food', kind: 'category' })])
-  return home
-}
-
-async function refile(page: Page, description: string): Promise<void> {
-  const list = 'ol[aria-label=Ledger]'
-  await page.locator(list).focus()
-  await page.keyboard.press('End')
-  await expect.poll(async () => await selectedRow(page).innerText()).toContain(description)
-  await page.keyboard.press('r')
-  await expect.poll(() => page.locator(`${list} input[name=to]`).isVisible()).toBe(true)
-  await pickPath(page, `${list} input[name=to]`, 'food')
-  await expect
-    .poll(() => page.locator(`${list} li`, { hasText: description }).innerText())
-    .toContain('food')
-}
 
 const CARD = `section[aria-label="${copy.imports.opened.card}"]`
 const opened = (page: Page) => page.locator(`ol[aria-label="${copy.imports.opened.label}"]`)
 const left = (page: Page) => region(page).locator('header p').innerText()
 const openedOut = (page: Page) =>
   spendCells(opened(page).locator('[role=option]')).then((all) => all.map((cell) => cell[1] ?? ''))
-const selectedOption = (list: Locator) => list.locator('[role=option][aria-selected=true]')
-const openedSelected = (page: Page) => selectedOption(opened(page))
-
-/** Focuses the Imports list, selects the option named for `file` with the arrows, and opens it. */
-async function openImport(page: Page, file: string): Promise<void> {
-  const list = importsList(page)
-  await list.focus()
-  for (let i = 0; i < 5; i++) {
-    if ((await selectedOption(list).innerText()).includes(file)) break
-    await page.keyboard.press('ArrowDown')
-  }
-  await page.keyboard.press('Enter')
-  await expect.poll(() => region(page).locator('h1').innerText()).toBe(file)
-}
+const openedSelected = (page: Page) => selectedLine(opened(page))
 
 /** R on the selected opened row, a path typed, Enter: saves and the row leaves the list. */
 async function refileOpened(page: Page, path: string): Promise<void> {
@@ -978,9 +936,9 @@ describe('Import, sorting the rows an import left', () => {
 
     await expect.poll(() => opened(page).count()).toBe(0)
     await expect.poll(() => focusedLabel(page)).toBe(copy.imports.list.label)
-    await expect.poll(() => selectedOption(importsList(page)).innerText()).toContain('three.csv')
+    await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('three.csv')
     await expect
-      .poll(() => selectedOption(importsList(page)).innerText())
+      .poll(() => selectedLine(importsList(page)).innerText())
       .toContain(copy.imports.list.left(2))
     await expect.poll(() => dropTarget(page).innerText()).toContain(augWords)
   })
@@ -998,7 +956,7 @@ describe('Import, sorting the rows an import left', () => {
     await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
     await expect.poll(() => opened(page).count()).toBe(0)
     await expect.poll(() => focusedLabel(page)).toBe(copy.imports.list.label)
-    await expect.poll(() => selectedOption(importsList(page)).innerText()).toContain('aug.csv')
+    await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('aug.csv')
   })
 
   test('undoing the last import leaves the drop target holding the cursor', async () => {
@@ -1033,6 +991,21 @@ describe('Import, sorting the rows an import left', () => {
     await expect
       .poll(() => left(page))
       .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.sorted))
+  })
+
+  test('Delete in an opened import removes the selected spend, not the import', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Delete')
+
+    await expect.poll(() => openedOut(page)).toEqual(['Coffee'])
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(1)))
   })
 
   test('Enter on an income row opens its card', async () => {
