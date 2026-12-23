@@ -183,7 +183,7 @@ export const spends = {
     noAccounts: 'Add an account to check first.',
     /** Said when Ctrl+B finds no check on the selected row's days. */
     none: 'No balance check on this day.',
-    /** Says a check keeps its currency until moving one is built. */
+    /** Refused in change mode: a check keeps its currency. */
     otherCurrency: (currency: string) =>
       `This check is in ${currency}. Check another currency as a new check.`,
     matches: 'matches',

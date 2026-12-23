@@ -56,30 +56,18 @@ export function checksOfRow(
   row: number,
 ): ListedCheck[] {
   if (row < 0) return []
-  let at = -1
-  let starts = false
-  let seen = 0
-  for (let i = 0; i < days.length; i++) {
-    const day = present(days[i], 'days[i]')
+  let after = 0
+  let left = row
+  for (const [at, day] of days.entries()) {
     if (day.count === 0) continue
-    if (row < seen + day.count) {
-      at = i
-      starts = row === seen
-      break
+    if (left < day.count) {
+      const from = left === 0 ? after : at
+      return days.slice(from, at + 1).flatMap((d) => nets.get(d.date)?.checks ?? [])
     }
-    seen += day.count
+    left -= day.count
+    after = at + 1
   }
-  if (at === -1) return []
-  let from = at
-  if (starts) {
-    while (from > 0 && present(days[from - 1], 'days[from - 1]').count === 0) from--
-  }
-  const checks: ListedCheck[] = []
-  for (let i = from; i <= at; i++) {
-    const day = present(days[i], 'days[i]')
-    checks.push(...(nets.get(day.date)?.checks ?? []))
-  }
-  return checks
+  return []
 }
 
 /** A ledger row's cells, in the order they read. */

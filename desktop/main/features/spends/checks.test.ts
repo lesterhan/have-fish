@@ -59,6 +59,16 @@ function checkOn(ctx: Context, accountId: string, amount = '1,234.56') {
   return ok(writeCheck(ctx, { accountId, date: '2026-10-31', amount }))
 }
 
+/** Applies wise, writes its check, then adds a child under it or locks it to USD. */
+function wiseChecked(ledger: Ledger, ctx: Context, amount: string, then: 'child' | 'locked') {
+  const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
+  ok(applyLocal(ledger, [wise], NOW))
+  const check = checkOn(ctx, wise.id, amount)
+  const child = anAccount({ path: 'assets:wise:cad', kind: 'bank' })
+  ok(applyLocal(ledger, then === 'child' ? [child] : [{ ...wise, currency: 'USD' }], NOW))
+  return { wise, check }
+}
+
 const count = (ledger: Ledger, table: string) =>
   ledger.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()
 
@@ -494,13 +504,31 @@ describe('removing or changing a balance check', () => {
     expect(nextSteps(ctx).undo).toEqual(first)
   })
 
+  test('writing a removed check again makes a new version and undo puts the tombstone back', () => {
+    const { ledger, ctx, clock, chequing } = setup()
+    const check = checkOn(ctx, chequing.id)
+    ok(removeCheck(ctx, { id: check.id }))
+    clock.at += 60_000
+    const again = ok(
+      writeCheck(ctx, { accountId: chequing.id, date: '2026-10-31', amount: '1,200' }),
+    )
+    expect(again.id).toBe(check.id)
+    expect(again.amount).toBe('1200.00')
+    expect(getDocument(ledger.db, 'balanceCheck', check.id)?.doc.origin.createdAt).toBe(NOW)
+    expect(nextSteps(ctx).undo).toEqual({
+      action: 'checkBalance',
+      name: 'chequing',
+      date: '2026-10-31',
+    })
+    ok(undoLast(ctx))
+    expect(checksOn(ledger.db, ['2026-10-31'])).toEqual([])
+    ok(redoLast(ctx))
+    expect(checksOn(ledger.db, ['2026-10-31'])).toMatchObject([{ amount: '1200.00' }])
+  })
+
   test('changes the amount of a check whose account has since gained accounts under it', () => {
     const { ledger, ctx } = setup()
-    const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
-    ok(applyLocal(ledger, [wise], NOW))
-    const check = checkOn(ctx, wise.id, '0')
-    const child = anAccount({ path: 'assets:wise:cad', kind: 'bank' })
-    ok(applyLocal(ledger, [child], NOW))
+    const { wise, check } = wiseChecked(ledger, ctx, '0', 'child')
     const changed = ok(writeCheck(ctx, { accountId: wise.id, date: '2026-10-31', amount: '5' }))
     expect(changed.id).toBe(check.id)
     expect(changed.amount).toBe('5.00')
@@ -508,21 +536,42 @@ describe('removing or changing a balance check', () => {
 
   test('removes a check whose account has since gained accounts under it', () => {
     const { ledger, ctx } = setup()
-    const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
-    ok(applyLocal(ledger, [wise], NOW))
-    const check = checkOn(ctx, wise.id, '0')
-    const child = anAccount({ path: 'assets:wise:cad', kind: 'bank' })
-    ok(applyLocal(ledger, [child], NOW))
+    const { check } = wiseChecked(ledger, ctx, '0', 'child')
     expect(ok(removeCheck(ctx, { id: check.id }))).toEqual({ id: check.id })
+    expect(checksOn(ledger.db, ['2026-10-31']).filter((c) => c.path === 'assets:wise')).toEqual([])
+  })
+
+  test('writing a removed check again on a parent account is refused as a new check', () => {
+    const { ledger, ctx } = setup()
+    const { wise, check } = wiseChecked(ledger, ctx, '0', 'child')
+    ok(removeCheck(ctx, { id: check.id }))
+    expect(writeCheck(ctx, { accountId: wise.id, date: '2026-10-31', amount: '3' })).toEqual({
+      ok: false,
+      failure: { code: 'BALANCE_CHECK_PARENT_EMPTY', details: { accountId: wise.id } },
+    })
+    expect(checksOn(ledger.db, ['2026-10-31']).filter((c) => c.path === 'assets:wise')).toEqual([])
+    expect(nextSteps(ctx).undo).toEqual({
+      action: 'removeCheck',
+      name: 'wise',
+      date: '2026-10-31',
+    })
+  })
+
+  test('undoing or redoing the removal of a parent account’s check is never refused', () => {
+    const { ledger, ctx } = setup()
+    const { check } = wiseChecked(ledger, ctx, '0', 'child')
+    ok(removeCheck(ctx, { id: check.id }))
+    ok(undoLast(ctx))
+    expect(
+      checksOn(ledger.db, ['2026-10-31']).filter((c) => c.path === 'assets:wise'),
+    ).toMatchObject([{ id: check.id }])
+    ok(redoLast(ctx))
     expect(checksOn(ledger.db, ['2026-10-31']).filter((c) => c.path === 'assets:wise')).toEqual([])
   })
 
   test('refuses to change a check on an account locked since, keeping its amount', () => {
     const { ledger, ctx } = setup()
-    const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
-    ok(applyLocal(ledger, [wise], NOW))
-    const check = checkOn(ctx, wise.id, '10 CAD')
-    ok(applyLocal(ledger, [{ ...wise, currency: 'USD' }], NOW))
+    const { wise, check } = wiseChecked(ledger, ctx, '10 CAD', 'locked')
     expect(writeCheck(ctx, { accountId: wise.id, date: '2026-10-31', amount: '12 CAD' })).toEqual({
       ok: false,
       failure: {
@@ -535,10 +584,7 @@ describe('removing or changing a balance check', () => {
 
   test('removes a check on an account locked since', () => {
     const { ledger, ctx } = setup()
-    const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
-    ok(applyLocal(ledger, [wise], NOW))
-    const check = checkOn(ctx, wise.id, '10 CAD')
-    ok(applyLocal(ledger, [{ ...wise, currency: 'USD' }], NOW))
+    const { check } = wiseChecked(ledger, ctx, '10 CAD', 'locked')
     expect(ok(removeCheck(ctx, { id: check.id }))).toEqual({ id: check.id })
     expect(checksOn(ledger.db, ['2026-10-31']).filter((c) => c.path === 'assets:wise')).toEqual([])
   })

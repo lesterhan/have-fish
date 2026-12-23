@@ -89,8 +89,8 @@
   }
 
   async function remove() {
-    if (saving || opened?.check === null || opened?.check === undefined) return
-    const check = opened.check
+    const check = opened?.check
+    if (saving || !check) return
     saving = true
     const answer = await window.haveFish.invoke('balanceCheck.remove', { id: check.id })
     saving = false
@@ -136,7 +136,7 @@
           bind:value={fields.accountId}
           id="check-account"
           name="account"
-          disabled={opened?.check !== null && opened?.check !== undefined}
+          disabled={!!opened?.check}
           aria-invalid={error?.field === 'account'}
           aria-describedby={describedby}
         >
@@ -161,7 +161,7 @@
           id="check-day"
           name="day"
           bind:value={fields.day}
-          disabled={opened?.check !== null && opened?.check !== undefined}
+          disabled={!!opened?.check}
           placeholder={copy.spends.check.today}
           aria-invalid={error?.field === 'day'}
           aria-describedby={describedby}

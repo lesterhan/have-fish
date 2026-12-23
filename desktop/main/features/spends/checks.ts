@@ -13,6 +13,7 @@ import { present } from '../../../shared/present'
 import { idOf, outcomeOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
+import { checkNewChecks } from '../../ledger/account-checks'
 import { balanceCheckId } from '../../ledger/balance-check-id'
 import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument } from '../../ledger/store'
@@ -102,6 +103,11 @@ export function writeCheck(
       createdAt: now,
       deviceId: ctx.ledger.meta.deviceId,
     },
+  }
+  if (stored !== null && stored.deletedAt !== null) {
+    // A check written over its own tombstone is new to the person writing it.
+    const refused = checkNewChecks(db, [{ at: 0, doc: check, previous: null }])
+    if (refused !== null) return failure(refused.code, refused.details)
   }
   const { applied, changes } = applyKeeping(ctx, [check], now, [check])
   const written = outcomeOf(applied, check)
