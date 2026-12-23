@@ -41,7 +41,16 @@
   let drop: DropTarget | undefined
   let area: HTMLDivElement
 
-  const accounts = $derived(importable($ledger.accounts))
+  let lastAccounts: ReturnType<typeof importable> = []
+  let lastAccountKey = ''
+  const accounts = $derived.by(() => {
+    const next = importable($ledger.accounts)
+    const key = next.map((one) => `${one.id}\0${one.name}\0${one.kind}\0${one.currency}`).join('\0')
+    if (key === lastAccountKey) return lastAccounts
+    lastAccountKey = key
+    lastAccounts = next
+    return next
+  })
   const picked = $derived(
     accounts.find((account) => account.id === accountId) ??
       (accounts.length === 1 ? accounts[0] : undefined) ??
