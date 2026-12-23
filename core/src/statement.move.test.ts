@@ -58,7 +58,7 @@ describe('readStatement with a move', () => {
   test('reads moves into every currency in reach', () => {
     const read = readMove(
       [
-        MOVE[0],
+        MOVE[0] ?? '',
         '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
         '2026-07-16,100.00,To my euros,NEUTRAL,4.00,EUR',
       ],
@@ -93,7 +93,7 @@ describe('readStatement with a move', () => {
   test('leaves moves out when reach is empty', () => {
     const read = readMove(
       [
-        MOVE[0],
+        MOVE[0] ?? '',
         '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
         '2026-07-16,100.00,To my euros,NEUTRAL,4.00,EUR',
       ],
