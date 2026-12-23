@@ -16,7 +16,6 @@ import {
   importable,
   inLineOrder,
   loadWords,
-  MAX_WORDS,
   openedLine,
   openFile,
   problemWords,
@@ -355,8 +354,8 @@ describe('wordsOf', () => {
   })
 
   test('offers at most the first twelve different words', () => {
-    const words = Array.from({ length: MAX_WORDS + 3 }, (_, i) => `W${i + 1}`)
-    expect(wordsOf(tableOf(words), 'Type')).toEqual(words.slice(0, MAX_WORDS))
+    const words = Array.from({ length: 15 }, (_, i) => `W${i + 1}`)
+    expect(wordsOf(tableOf(words), 'Type')).toEqual(words.slice(0, 12))
   })
 })
 
