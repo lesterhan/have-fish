@@ -18,7 +18,7 @@
 
   let asking = $state<Asking | null>(null)
   let sending = $state(false)
-  let confirm: Button | undefined
+  let confirm: Button | undefined = $state()
 
   async function send(item: ListedImport, changed: number): Promise<void> {
     if (sending) return
@@ -73,15 +73,16 @@
 {/if}
 
 {#if asking}
+  {@const asked = asking}
   <!-- svelte-ignore a11y_no_static_element_interactions (Esc puts the ask away) -->
   <div onkeydown={keyed}>
     <Notice
-      words={copy.imports.remove.ask(asking.item.file, asking.changed, asking.accounts)}
+      words={copy.imports.remove.ask(asked.item.file, asked.changed, asked.accounts)}
       ondismiss={putAway}
     >
       {#snippet action()}
         <Button danger bind:this={confirm} onclick={confirmAsk}>
-          {copy.imports.remove.confirm(asking.changed)}
+          {copy.imports.remove.confirm(asked.changed)}
         </Button>
       {/snippet}
     </Notice>
