@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { canRefile, columnsOf, daysOf, NARROW_LIST, wayOf } from './row'
+import { canRefile, columnsOf, daysOf, NARROW_LIST, rowOfDay, wayOf } from './row'
 
 describe('which way a row’s money went', () => {
   test('income is in; a transfer is between; a spend, a start or an other is out', () => {
@@ -44,6 +44,30 @@ describe('the days of a list held whole', () => {
 
   test('none is none', () => {
     expect(daysOf([])).toEqual([])
+  })
+})
+
+describe('the row whose band carries a day', () => {
+  test('a day with no rows carries on the next older day that has rows', () => {
+    const days = [
+      { date: '2026-11-02', count: 0 },
+      { date: '2026-10-31', count: 1 },
+      { date: '2026-10-20', count: 0 },
+      { date: '2026-10-01', count: 1 },
+    ]
+    expect(rowOfDay(days, '2026-11-02')).toBe(0)
+    expect(rowOfDay(days, '2026-10-31')).toBe(0)
+    expect(rowOfDay(days, '2026-10-20')).toBe(1)
+    expect(rowOfDay(days, '2026-10-01')).toBe(1)
+    expect(rowOfDay(days, '2026-10-25')).toBe(-1)
+  })
+
+  test('a checked day with no rows and none older with rows has no row', () => {
+    const days = [
+      { date: '2026-10-31', count: 1 },
+      { date: '2026-10-20', count: 0 },
+    ]
+    expect(rowOfDay(days, '2026-10-20')).toBe(-1)
   })
 })
 

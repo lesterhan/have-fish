@@ -274,8 +274,9 @@
     {refusal}
     {unloaded}
     {composing}
-    {accounts}
+    {ledger}
     {forgetTyping}
+    onshow={(id) => (selectedId = id)}
     onnew={() => void newSpend()}
     onclear={() => (refusal = null)}
     onback={() => focus()}
