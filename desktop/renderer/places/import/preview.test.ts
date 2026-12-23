@@ -1,0 +1,170 @@
+import type { CsvTable } from '@have-fish/core/csv'
+import { describe, expect, test } from 'vitest'
+import { copy } from '../../../copy'
+import { assign, type Draft, type Opened, openFile } from './importing'
+import { mixedColumn, previewOf } from './preview'
+
+const MIXED =
+  'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
+
+const DRAFT: Draft = {
+  date: 'Date',
+  amount: 'Amount',
+  description: 'Description',
+}
+
+const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
+const openedOf = (text: string): Opened => openFile('mixed.csv', bytesOf(text))
+const tableOf = (text: string): CsvTable => {
+  const opened = openedOf(text)
+  if (!('table' in opened)) throw new Error('expected a table')
+  return opened.table
+}
+
+describe('mixedColumn', () => {
+  test('names the Currency column and its codes in the order met', () => {
+    expect(mixedColumn(tableOf(MIXED), DRAFT)).toEqual({
+      column: 'Currency',
+      codes: ['CZK', 'EUR'],
+    })
+  })
+
+  test('asks nothing when the Currency column holds one code twice', () => {
+    const one =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,CZK'
+    expect(mixedColumn(tableOf(one), DRAFT)).toBeNull()
+  })
+
+  test('asks nothing when the Currency column holds one code and a blank', () => {
+    const blank =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,'
+    expect(mixedColumn(tableOf(blank), DRAFT)).toBeNull()
+  })
+
+  test('asks when a blank sits between two codes', () => {
+    const gap =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,\n2026-07-16,-30.00,Cake,EUR'
+    expect(mixedColumn(tableOf(gap), DRAFT)).toEqual({
+      column: 'Currency',
+      codes: ['CZK', 'EUR'],
+    })
+  })
+
+  test('asks nothing when a column holds codes and a word that is no code', () => {
+    const unknown =
+      'Date,Amount,Description,Kind\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR\n2026-07-16,-30.00,Cake,Card'
+    expect(mixedColumn(tableOf(unknown), DRAFT)).toBeNull()
+  })
+
+  test('trims and upper-cases the codes it reads', () => {
+    const mixed =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee, eur \n2026-07-15,-20.00,Tea,EUR\n2026-07-16,-30.00,Cake,czk'
+    expect(mixedColumn(tableOf(mixed), DRAFT)).toEqual({
+      column: 'Currency',
+      codes: ['EUR', 'CZK'],
+    })
+  })
+
+  test('picks the first mixed column after a column of one code', () => {
+    const later =
+      'Date,Amount,Description,Paid in,Got in\n2026-07-14,-10.00,Coffee,CAD,EUR\n2026-07-15,-20.00,Tea,CAD,CZK'
+    expect(mixedColumn(tableOf(later), DRAFT)).toEqual({
+      column: 'Got in',
+      codes: ['EUR', 'CZK'],
+    })
+  })
+
+  test('picks the first mixed column in header order', () => {
+    const first =
+      'Date,Amount,Description,Paid in,Got in\n2026-07-14,-10.00,Coffee,CAD,EUR\n2026-07-15,-20.00,Tea,EUR,CZK'
+    expect(mixedColumn(tableOf(first), DRAFT)).toEqual({
+      column: 'Paid in',
+      codes: ['CAD', 'EUR'],
+    })
+  })
+
+  test('asks nothing for a mixed column with a blank name', () => {
+    const unnamed =
+      'Date,Amount,Description,\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
+    expect(mixedColumn(tableOf(unnamed), DRAFT)).toBeNull()
+  })
+
+  test('asks nothing when that column is mapped as Currency', () => {
+    expect(mixedColumn(tableOf(MIXED), { ...DRAFT, currency: 'Currency' })).toBeNull()
+  })
+
+  test('asks when Currency is set back to None', () => {
+    expect(mixedColumn(tableOf(MIXED), { ...DRAFT, currency: null })).toEqual({
+      column: 'Currency',
+      codes: ['CZK', 'EUR'],
+    })
+  })
+
+  test('asks nothing when Keep None has been pressed', () => {
+    expect(mixedColumn(tableOf(MIXED), { ...DRAFT, keepNone: true })).toBeNull()
+  })
+
+  test('keeps Keep None when that column is mapped and then None is picked again', () => {
+    const mapped = assign({ ...DRAFT, keepNone: true }, 'currency', 'Currency')
+    const none = assign(mapped, 'currency', null)
+    expect(mixedColumn(tableOf(MIXED), none)).toBeNull()
+  })
+})
+
+describe('previewOf', () => {
+  test('is null for a refused file, with no held currency, and with a column left unmapped', () => {
+    const refused = openFile(
+      'statement.pdf',
+      bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee'),
+    )
+    expect(previewOf(refused, DRAFT, false, 'CZK')).toBeNull()
+    expect(previewOf(openedOf(MIXED), DRAFT, false, null)).toBeNull()
+    expect(previewOf(openedOf(MIXED), { date: 'Date', amount: 'Amount' }, false, 'CZK')).toBeNull()
+  })
+
+  test('stops on the mixed column while its rows still read as the held currency', () => {
+    const preview = previewOf(openedOf(MIXED), DRAFT, false, 'CZK')
+    expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
+    if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
+    expect(preview.result.rows).toHaveLength(2)
+    expect(preview.result.rows.map((row) => row.currency)).toEqual(['CZK', 'CZK'])
+  })
+
+  test('does not stop when the mixed column is mapped as Currency', () => {
+    const preview = previewOf(openedOf(MIXED), { ...DRAFT, currency: 'Currency' }, false, 'CZK')
+    expect(preview?.stop).toBeNull()
+    if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
+    expect(preview.result.rows.find((row) => row.description === 'Tea')?.currency).toBe('EUR')
+  })
+
+  test('stops beside a left-out row and leaves its count as it was', () => {
+    const neither =
+      'Date,Amount,Description,Type,Currency\n2026-07-14,12.50,Coffee,OUT,CZK\n2026-07-15,40.00,Gift,IN,EUR\n2026-07-16,5.00,Swap,NEUTRAL,CZK'
+    const draft = { ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }
+    const preview = previewOf(openedOf(neither), draft, false, 'CZK')
+    expect(preview?.stop).not.toBeNull()
+    if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
+    expect(preview.result.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(preview.result.neither.map((row) => row.description)).toEqual(['Swap'])
+  })
+
+  test('counts a code held only by a left-out row', () => {
+    const leftOut =
+      'Date,Amount,Description,Type,Currency\n2026-07-14,12.50,Coffee,OUT,CZK\n2026-07-15,40.00,Gift,IN,CZK\n2026-07-16,5.00,Swap,NEUTRAL,EUR'
+    const draft = { ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }
+    const preview = previewOf(openedOf(leftOut), draft, false, 'CZK')
+    expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
+    if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
+    expect(preview.result.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(preview.result.neither.map((row) => row.description)).toEqual(['Swap'])
+  })
+
+  test('keeps its stop beside an unread row while the result is not ok', () => {
+    const unread =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\nsoon,-20.00,Tea,EUR'
+    const preview = previewOf(openedOf(unread), DRAFT, false, 'CZK')
+    expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
+    if (preview === null || preview.result.ok) throw new Error('expected an unread preview')
+    expect(preview.result.lines).toEqual([{ line: 3, why: 'date', text: 'soon' }])
+  })
+})

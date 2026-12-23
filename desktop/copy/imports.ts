@@ -77,6 +77,16 @@ export const imports = {
       `${summary}. ${neither === 1 ? '1 row' : `${neither} rows`} neither money out nor in, left out`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,
   },
+  mixed: {
+    stop: (column: string, codes: readonly string[], held: string) => {
+      const list =
+        codes.length <= 1
+          ? codes.join('')
+          : `${codes.slice(0, -1).join(', ')} and ${codes.at(-1) ?? ''}`
+      return `“${column}” holds ${list}, and Currency is None, so every row would go in as ${held}`
+    },
+    keep: 'Keep None',
+  },
   lines: {
     date: (line: number, text: string) =>
       `Line ${line}: “${text}” isn’t a date I can read. Dates go year first, like 2026-07-14, or day, month and year, like 14 Jul 2026`,

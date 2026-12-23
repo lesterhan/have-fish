@@ -289,6 +289,17 @@ describe('complete', () => {
       inWord: null,
     })
   })
+
+  test('leaves Keep None out of the mapping', () => {
+    const mapping = complete({ ...DRAFT, keepNone: true }, false)
+    expect(mapping).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(mapping).not.toHaveProperty('keepNone')
+  })
 })
 
 describe('asLiability', () => {
@@ -325,6 +336,14 @@ describe('byHand', () => {
       ...DRAFT,
       currency: null,
       liability: false,
+    })
+  })
+
+  test('keeps Keep None through a switch flip', () => {
+    expect(byHand({ ...DRAFT, keepNone: true }, true, CZK)).toEqual({
+      ...DRAFT,
+      keepNone: true,
+      liability: true,
     })
   })
 })
@@ -404,6 +423,18 @@ describe('chooseWord', () => {
     ])
     expect(next).toEqual({ direction: 'Type', inWord: 'OUT' })
     expect(next).not.toHaveProperty('outWord')
+  })
+
+  test('keeps Keep None when a direction word is picked', () => {
+    expect(
+      chooseWord({ ...DRAFT, direction: 'Type', keepNone: true }, 'out', 'OUT', ['OUT', 'IN']),
+    ).toEqual({
+      ...DRAFT,
+      direction: 'Type',
+      keepNone: true,
+      outWord: 'OUT',
+      inWord: 'IN',
+    })
   })
 })
 
