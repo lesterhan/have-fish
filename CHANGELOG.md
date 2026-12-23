@@ -14,6 +14,7 @@
 - See my imports, newest first, with how many rows each has left to sort.
 - See a balance check on a day I spent nothing, in its place in the Ledger.
 - Open an import and sort the rows it left, one at a time.
+- See which rows of a bank statement were imported before, and confirm only the new rows.
 
 ## [2.0.0] - 2026-12-22
 

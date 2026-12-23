@@ -473,26 +473,6 @@ describe("Import, writing a statement's rows", () => {
       ])
   })
 
-  test('says nothing new when July is imported again', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await confirmJuly(page)
-    await previewJuly(page)
-    const words = copy.imports.written('july.csv', 'wise:czk', {
-      written: 0,
-      skipped: 2,
-      other: 0,
-    })
-
-    await confirm(page).click()
-
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-    await goTo(page, 'Ledger')
-    await expect.poll(() => rows(page)).toHaveLength(2)
-  })
-
   test('writes only the CZK row and leaves the EUR row out', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
