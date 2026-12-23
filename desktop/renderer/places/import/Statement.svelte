@@ -8,6 +8,7 @@
   import Columns from './Columns.svelte'
   import Confirm from './Confirm.svelte'
   import DropTarget from './DropTarget.svelte'
+  import { countKnown, knownQuery } from './known'
   import {
     asLiability,
     assign,
@@ -46,8 +47,12 @@
       null,
   )
   const held = $derived(picked?.currency ?? null)
+  const pickedId = $derived(picked?.id ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
+
+  const known = knownQuery(window.haveFish)
+  $effect(() => known.start())
 
   const preview = $derived.by(() => {
     if (opened === null || !('table' in opened)) return null
@@ -61,6 +66,29 @@
       mapping: done,
       result: readStatement(opened.table, done, held),
     }
+  })
+
+  const asking = $derived(
+    preview !== null && preview.result.ok && pickedId !== null
+      ? {
+          file: preview.file,
+          bytes: preview.bytes,
+          accountId: pickedId,
+          mapping: preview.mapping,
+        }
+      : null,
+  )
+  $effect(() => {
+    if (asking !== null) known.set(asking)
+  })
+  $effect(() => known.show(asking !== null))
+  const lines = $derived(
+    $known.value !== null && $known.value.asked === asking ? $known.value.lines : null,
+  )
+  const nothingNew = $derived.by(() => {
+    if (lines === null || preview === null || !preview.result.ok) return false
+    const counted = countKnown(preview.result.rows, preview.held, lines)
+    return counted.fresh === 0 && counted.known > 0
   })
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
@@ -119,8 +147,8 @@
       onliability={changeLiability}
     />
     {#if preview !== null}
-      <Preview file={preview.file} result={preview.result} held={preview.held} />
-      {#if preview.result.ok && picked !== null}
+      <Preview file={preview.file} result={preview.result} held={preview.held} known={lines} />
+      {#if preview.result.ok && picked !== null && !nothingNew}
         <Confirm
           file={preview.file}
           bytes={preview.bytes}
