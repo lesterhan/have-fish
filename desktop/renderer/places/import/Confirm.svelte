@@ -12,14 +12,19 @@
     bytes: Uint8Array<ArrayBuffer>
     account: ListedAccount
     mapping: Mapping
+    also: readonly ListedAccount[]
     ondone: (words: string, bytes: Uint8Array<ArrayBuffer>) => void
     onrefused: (words: string) => void
     stop: string | null
     onkeep: () => void
   }
-  let { file, bytes, account, mapping, ondone, onrefused, stop, onkeep }: Props = $props()
+  let { file, bytes, account, mapping, also, ondone, onrefused, stop, onkeep }: Props = $props()
   let sending = $state(false)
   let importButton: Button | undefined = $state()
+
+  function accountNames(): string[] {
+    return [account, ...also].map((one) => one.name)
+  }
 
   async function write(): Promise<void> {
     if (sending) return
@@ -27,8 +32,11 @@
     const sentFile = file
     const sentBytes = bytes
     const accountId = account.id
-    const accountName = account.name
+    const sentNames = accountNames()
     const sentMapping = mapping
+    const byCurrency = also.flatMap((one) =>
+      one.currency === null ? [] : [{ currency: one.currency, accountId: one.id }],
+    )
     const done = ondone
     const refused = onrefused
     const answer = await window.haveFish.invoke('import.write', {
@@ -36,13 +44,14 @@
       bytes: sentBytes,
       accountId,
       mapping: sentMapping,
+      ...(byCurrency.length === 0 ? {} : { byCurrency }),
     })
     sending = false
     if (!answer.ok) {
       refused(wordsFor(answer))
       return
     }
-    done(copy.imports.written(sentFile, accountName, answer.value), sentBytes)
+    done(copy.imports.written(sentFile, copy.imports.accounts(sentNames), answer.value), sentBytes)
   }
 
   async function keep(): Promise<void> {
@@ -54,7 +63,7 @@
 
 {#if stop === null}
   <Button variant="primary" aria-disabled={sending} onclick={write} bind:this={importButton}>
-    {copy.imports.confirm(account.name)}
+    {copy.imports.confirm(copy.imports.accounts(accountNames()))}
   </Button>
 {:else}
   <div class="stop">

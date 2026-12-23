@@ -30,17 +30,17 @@ export function linesFor(
   return answer !== null && answer.asked === asking ? answer.lines : null
 }
 
-/** How many rows are known, and how many fresh rows are left in the account's currency. */
+/** How many rows are known, and how many fresh rows are left in the currencies written into. */
 export function countKnown(
   rows: readonly StatementRow[],
-  currency: string,
+  written: readonly string[],
   lines: ReadonlySet<number>,
 ): { known: number; fresh: number } {
   let known = 0
   let fresh = 0
   for (const row of rows) {
     if (lines.has(row.line)) known += 1
-    else if (row.currency === currency) fresh += 1
+    else if (written.includes(row.currency)) fresh += 1
   }
   return { known, fresh }
 }
@@ -48,11 +48,11 @@ export function countKnown(
 /** Which of the preview's states the rows and main's answer make. */
 export function stateOf(
   rows: readonly StatementRow[],
-  currency: string,
+  written: readonly string[],
   lines: ReadonlySet<number> | null,
 ): { state: 'unanswered' | 'none-known' | 'some-known' | 'nothing-new'; known: number } {
   if (lines === null) return { state: 'unanswered', known: 0 }
-  const { known, fresh } = countKnown(rows, currency, lines)
+  const { known, fresh } = countKnown(rows, written, lines)
   if (known === 0) return { state: 'none-known', known }
   if (fresh === 0) return { state: 'nothing-new', known }
   return { state: 'some-known', known }
@@ -62,11 +62,11 @@ export function stateOf(
 export function summaryOf(
   file: string,
   rows: readonly StatementRow[],
-  currency: string,
+  written: readonly string[],
   lines: ReadonlySet<number> | null,
   neither: number,
 ): string {
-  const { state, known } = stateOf(rows, currency, lines)
+  const { state, known } = stateOf(rows, written, lines)
   let summary: string
   if (state === 'unanswered' || state === 'none-known') {
     summary = copy.imports.preview.summary(file, rows.length)

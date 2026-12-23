@@ -14,13 +14,17 @@
     held: string
     /** The lines main says are in the ledger already; null until it answers. */
     known: ReadonlySet<number> | null
+    /** The currencies written into. */
+    written: readonly string[]
+    /** The currency of the account that read each line, where not Into's. */
+    readAs: ReadonlyMap<number, string>
   }
-  let { file, result, held, known }: Props = $props()
+  let { file, result, held, known, written, readAs }: Props = $props()
 </script>
 
 {#if result.ok}
   <section class="preview">
-    <p class="summary">{summaryOf(file, result.rows, held, known, result.neither.length)}</p>
+    <p class="summary">{summaryOf(file, result.rows, written, known, result.neither.length)}</p>
     <div class="scroll">
       <table aria-label={copy.imports.preview.label}>
         <thead>
@@ -62,7 +66,7 @@
                         /></span
                       >
                     {/if}
-                    {#if row.currency !== held}
+                    {#if !written.includes(row.currency)}
                       <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
                     {/if}
                   </div>
@@ -88,7 +92,7 @@
                       >{#if row.why === 'status'}
                         {copy.imports.preview.notThrough(row.word)}
                       {:else if row.why === 'fee'}
-                        {copy.imports.preview.feeOther(row.word, held)}
+                        {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
                       {:else if row.why === 'move'}
                         {copy.imports.preview.moveOther(row.word)}
                       {:else}

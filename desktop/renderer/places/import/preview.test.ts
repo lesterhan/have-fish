@@ -1,8 +1,9 @@
 import type { CsvTable } from '@have-fish/core/csv'
+import { readStatement } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import { assign, type Opened, openFile } from './importing'
-import { DRAFT } from './importing.fixtures'
+import { assign, type Draft, type Opened, openFile } from './importing'
+import { account, DRAFT } from './importing.fixtures'
 import { mixedColumn, previewOf } from './preview'
 
 const MIXED =
@@ -202,5 +203,77 @@ describe('previewOf', () => {
     expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
     if (preview === null || preview.result.ok) throw new Error('expected an unread preview')
     expect(preview.result.lines).toEqual([{ line: 3, why: 'date', text: 'soon' }])
+  })
+})
+
+const EACH = [
+  'Date,Amount,Currency,Description,Charge,Charge in',
+  '2026-07-14,-250.00,CZK,Bakery,,',
+  '2026-07-15,-20.00,CAD,Museum,0.50,',
+  '2026-07-16,-12.00,EUR,Tram,,',
+  '2026-07-17,-30.00,USD,Souvenirs,,',
+]
+
+const CZK = account('wise:czk', 'CZK')
+const CAD = account('wise:cad', 'CAD')
+const EUR = account('wise:eur', 'EUR')
+const JPY = account('wise:jpy', 'JPY')
+
+function eachDraft(): Draft {
+  return {
+    ...DRAFT,
+    currency: 'Currency',
+    fee: 'Charge',
+    feeIn: 'Charge in',
+    feeOn: 'top',
+    to: { CAD: CAD.id },
+  }
+}
+
+describe('previewOf in each currency', () => {
+  test('shows the currencies found and the rows written for those picked', () => {
+    const opened = openFile('each.csv', bytesOf(EACH.join('\n')))
+    const preview = previewOf(opened, eachDraft(), false, 'CZK', [CZK, CAD, EUR])
+
+    expect(preview?.found).toEqual(['CAD', 'EUR', 'USD'])
+    expect(preview?.also).toEqual([CAD])
+    expect(preview?.written).toEqual(['CZK', 'CAD'])
+    expect(preview?.readAs).toEqual(new Map([[3, 'CAD']]))
+    if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
+    expect(preview.result.rows.find((row) => row.description === 'Museum')?.fee).toEqual({
+      amount: '0.50',
+      on: 'top',
+    })
+  })
+
+  test('keeps the list and its pick when a picked currency makes the file unreadable', () => {
+    const lines = [
+      EACH[0] ?? '',
+      '2026-07-14,-250.00,CZK,Bakery,,',
+      '2026-07-18,-1200.50,JPY,Ramen,,',
+    ]
+    const opened = openFile('each.csv', bytesOf(lines.join('\n')))
+    const draft: Draft = { ...eachDraft(), to: { JPY: JPY.id } }
+    const preview = previewOf(opened, draft, false, 'CZK', [CZK, JPY])
+
+    expect(preview?.result.ok).toBe(false)
+    expect(preview?.also).toEqual([])
+    expect(preview?.written).toEqual(['CZK'])
+    expect(preview?.found).toEqual(['JPY'])
+  })
+
+  test('reads as before when no accounts are handed in', () => {
+    const opened = openFile('each.csv', bytesOf(EACH.join('\n')))
+    const draft = eachDraft()
+    const preview = previewOf(opened, draft, false, 'CZK')
+
+    expect(preview?.also).toEqual([])
+    expect(preview?.written).toEqual(['CZK'])
+    expect(preview?.readAs).toEqual(new Map())
+    expect(preview?.found).toEqual(['CAD', 'EUR', 'USD'])
+    if (opened === null || !('table' in opened) || preview === null) {
+      throw new Error('expected an opened table and preview')
+    }
+    expect(preview.result).toEqual(readStatement(opened.table, preview.mapping, 'CZK'))
   })
 })
