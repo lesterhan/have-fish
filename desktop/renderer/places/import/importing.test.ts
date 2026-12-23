@@ -3,7 +3,8 @@ import { readCsv } from '@have-fish/core/csv'
 import type { Mapping } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import type { ListedAccount } from '../../../shared/commands'
+import type { ListedAccount, WireFailure } from '../../../shared/commands'
+import { wordsFor } from '../../ledger/refusals'
 import {
   asLiability,
   assign,
@@ -12,6 +13,8 @@ import {
   complete,
   type Draft,
   importable,
+  loadWords,
+  openedLine,
   openFile,
   problemWords,
   refusalWords,
@@ -253,5 +256,34 @@ describe('sides', () => {
     expect(sides('-12.50')).toEqual({ out: '12.50', in: null })
     expect(sides('1500.00')).toEqual({ out: null, in: '1500.00' })
     expect(sides('0.00')).toEqual({ out: null, in: '0.00' })
+  })
+})
+
+describe('the words Import shows', () => {
+  const listRefused: WireFailure = { ok: false, error: 'AMOUNT_INVALID', detail: { amount: '1' } }
+  const rowsRefused: WireFailure = { ok: false, error: 'DATE_INVALID', detail: { date: '1' } }
+
+  test('an import into wise:czk with 2 left reads its account and count', () => {
+    expect(openedLine({ account: 'wise:czk', left: 2 })).toBe('wise:czk · 2 left to sort')
+  })
+
+  test('an import with no account and 0 left says nothing is left to sort', () => {
+    expect(openedLine({ account: null, left: 0 })).toBe(
+      'an account not here yet · nothing left to sort',
+    )
+  })
+
+  test('the list’s failure words come first while an import is open', () => {
+    const listed = loadWords(listRefused, rowsRefused, true)
+    expect(listed).toBe(wordsFor(listRefused))
+    expect(listed).not.toBe(wordsFor(rowsRefused))
+  })
+
+  test('the rows’ failure words show while an import is open', () => {
+    expect(loadWords(null, rowsRefused, true)).toBe(wordsFor(rowsRefused))
+  })
+
+  test('no failure words when the rows fail and no import is open', () => {
+    expect(loadWords(null, rowsRefused, false)).toBeNull()
   })
 })

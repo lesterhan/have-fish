@@ -185,6 +185,19 @@ describe('import.list', () => {
   })
 })
 
+describe('import.rows', () => {
+  test('replays import.rows as an empty list', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('import.rows', {
+        id: '00000000-0000-0000-0000-000000000001',
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: [],
+    })
+  })
+})
+
 describe('report.spending', () => {
   test('a recorded week answers its report; one not recorded, an empty one', async () => {
     const fixture = aFixture()

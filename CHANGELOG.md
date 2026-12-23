@@ -13,6 +13,7 @@
 - Check an account's balance against my statement, and see on the day's band whether my ledger agrees.
 - See my imports, newest first, with how many rows each has left to sort.
 - See a balance check on a day I spent nothing, in its place in the Ledger.
+- Open an import and sort the rows it left, one at a time.
 - Change or remove a balance check from its band, and take it back with Ctrl+Z.
 
 ## [2.0.0] - 2026-12-22
