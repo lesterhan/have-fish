@@ -56,7 +56,7 @@ export function rowIds(accountId: string, rows: readonly StatementRow[]): string
 function readStatementRows(
   input: Pick<InputOf<'import.write'>, 'file' | 'bytes' | 'mapping'>,
   locked: string,
-): Outcome<StatementRow[]> {
+): Outcome<{ rows: StatementRow[]; neither: number }> {
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes)
@@ -69,6 +69,7 @@ function readStatementRows(
   const columns = [
     mapping.date,
     mapping.amount.column,
+    ...(mapping.amount.kind === 'direction' ? [mapping.amount.direction] : []),
     mapping.description,
     ...(mapping.currency === null ? [] : [mapping.currency]),
   ]
@@ -77,11 +78,11 @@ function readStatementRows(
   }
   const read = readStatement(parsed.table, mapping, locked)
   return read.ok
-    ? { ok: true, value: read.rows }
+    ? { ok: true, value: { rows: read.rows, neither: read.neither.length } }
     : failure('STATEMENT_UNREADABLE', { file: input.file })
 }
 
-type Identified = { locked: string; rows: IdentifiedRow[] }
+type Identified = { locked: string; rows: IdentifiedRow[]; neither: number }
 
 function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Outcome<Identified> {
   const db = ctx.ledger.db
@@ -99,7 +100,14 @@ function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Out
   const locked = account.currency
   const read = readStatementRows(input, locked)
   if (!read.ok) return read
-  return { ok: true, value: { locked, rows: withRowIds(input.accountId, read.value) } }
+  return {
+    ok: true,
+    value: {
+      locked,
+      rows: withRowIds(input.accountId, read.value.rows),
+      neither: read.value.neither,
+    },
+  }
 }
 
 /**
@@ -109,7 +117,7 @@ function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Out
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { locked, rows: rowsWithIds } = shared.value
+  const { locked, rows: rowsWithIds, neither } = shared.value
   const db = ctx.ledger.db
   const known = heldIds(
     db,
@@ -182,7 +190,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   }
 
   if (written === 0) {
-    return { ok: true, value: { id: null, written: 0, skipped, other } }
+    return { ok: true, value: { id: null, written: 0, skipped, other, neither } }
   }
 
   const importDoc: ImportDoc = {
@@ -203,7 +211,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   const docs = [...accounts, ...writtenRows, importDoc]
   const { applied, changes } = applyKeeping(ctx, docs, now, [importDoc, ...writtenRows])
   record(ctx, { action: 'importFile', file: input.file }, changes)
-  return outcomeOf(applied, { id: importId, written, skipped, other })
+  return outcomeOf(applied, { id: importId, written, skipped, other, neither })
 }
 
 /** The lines of a statement's rows in the account's currency that the ledger holds already. */

@@ -15,10 +15,12 @@ import {
   knownOf,
   log,
   M,
+  NEUTRAL_TEXT,
   only,
+  TYPED_M,
   withCzk,
-  written,
   writeJuly,
+  written,
 } from './statement.fixtures'
 
 describe('knownLines', () => {
@@ -147,5 +149,14 @@ describe('knownLines', () => {
       error: 'STATEMENT_UNREADABLE',
       detail: { file: 'july.csv' },
     })
+  })
+
+  test('never answers a left-out row as known', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(NEUTRAL_TEXT), mapping: TYPED_M })
+
+    expect(
+      knownOf(ctx, inputOf(czk.id, { bytes: bytesOf(NEUTRAL_TEXT), mapping: TYPED_M })),
+    ).toEqual([2, 3])
   })
 })

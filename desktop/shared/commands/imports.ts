@@ -9,11 +9,19 @@ import { typed } from './wire'
 export const MAX_STATEMENT_BYTES = 10_000_000
 
 const column = typed(255)
+const word = typed(255).min(1)
 const mapping = z.strictObject({
   date: column,
   amount: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('signed'), column }),
     z.strictObject({ kind: z.literal('liability'), column }),
+    z.strictObject({
+      kind: z.literal('direction'),
+      column,
+      direction: column,
+      outWord: word,
+      inWord: word.nullable(),
+    }),
   ]),
   description: column,
   currency: column.nullable(),
@@ -33,12 +41,13 @@ export const importInputs = {
   'import.known': statement,
 }
 
-/** What one write did: the import it made, and the rows written, skipped or in another currency. */
+/** What one write did: its import, and the rows written, skipped, in another currency or left out. */
 export type ImportWritten = {
   id: string | null
   written: number
   skipped: number
   other: number
+  neither: number
 }
 
 /** One import: its file, account, days and state, and how many of its rows are left to sort. */
