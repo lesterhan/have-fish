@@ -72,6 +72,7 @@ function readStatementRows(
     ...(mapping.amount.kind === 'direction' ? [mapping.amount.direction] : []),
     mapping.description,
     ...(mapping.currency === null ? [] : [mapping.currency]),
+    ...(mapping.status === undefined ? [] : [mapping.status.column]),
   ]
   if (!columns.every((column) => parsed.table.header.includes(column))) {
     return failure('STATEMENT_UNREADABLE', { file: input.file })

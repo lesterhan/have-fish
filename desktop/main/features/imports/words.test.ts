@@ -153,3 +153,67 @@ describe('writeImport reads an in or out column', () => {
     refused(ctx, input, 'INPUT_MALFORMED')
   })
 })
+
+const STATUS_TEXT =
+  'Date,Amount,Description,Status\n2026-07-14,-12.50,Coffee,DONE\n2026-07-15,-40.00,Lamp,HELD'
+const BY_STATUS: Mapping = { ...M, status: { column: 'Status', through: ['DONE'] } }
+
+describe('writeImport leaves out rows whose status didn’t go through', () => {
+  test('writes the rows whose status went through and counts the rest as neither', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const answer = writeJuly(ctx, czk.id, { bytes: bytesOf(STATUS_TEXT), mapping: BY_STATUS })
+
+    expect(answer).toMatchObject({ written: 1, skipped: 0, other: 0, neither: 1 })
+    expect(all(ledger).map((doc) => doc.description)).not.toContain('Lamp')
+    expect(importDoc(ledger, answer.id)).toMatchObject({ written: 1, skipped: 0 })
+  })
+
+  test('writes a row a later file says went through', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(STATUS_TEXT), mapping: BY_STATUS })
+    const later = STATUS_TEXT.replace('HELD', 'DONE')
+
+    const answer = writeJuly(ctx, czk.id, { bytes: bytesOf(later), mapping: BY_STATUS })
+
+    expect(answer).toMatchObject({ written: 1, skipped: 1, other: 0, neither: 0 })
+    expect(all(ledger).map((doc) => doc.description)).toContain('Lamp')
+  })
+
+  test('refuses a status column the header lacks and writes nothing', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const mapping: Mapping = {
+      ...M,
+      status: { column: 'State', through: ['DONE'] },
+    }
+
+    refused(
+      ctx,
+      inputOf(czk.id, { bytes: bytesOf(STATUS_TEXT), mapping }),
+      'STATEMENT_UNREADABLE',
+    )
+    expect(count(ledger, 'transactions')).toBe(0)
+  })
+
+  test('accepts a status mapping through the command and refuses bad status words or keys', () => {
+    const { ctx, czk } = withCzk()
+
+    const answer = call(ctx, inputOf(czk.id, { bytes: bytesOf(STATUS_TEXT), mapping: BY_STATUS }))
+    expect(answer.ok).toBe(true)
+
+    const cases = [
+      {
+        file: 'july.csv',
+        bytes: bytesOf(STATUS_TEXT),
+        accountId: czk.id,
+        mapping: { ...M, status: { column: 'Status', through: [''] } },
+      },
+      {
+        file: 'july.csv',
+        bytes: bytesOf(STATUS_TEXT),
+        accountId: czk.id,
+        mapping: { ...M, status: { column: 'Status', through: ['DONE'], words: [] } },
+      },
+    ]
+    for (const input of cases) refused(ctx, input, 'INPUT_MALFORMED')
+  })
+})

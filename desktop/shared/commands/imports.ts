@@ -25,6 +25,7 @@ const mapping = z.strictObject({
   ]),
   description: column,
   currency: column.nullable(),
+  status: z.strictObject({ column, through: z.array(word).max(255) }).exactOptional(),
 }) satisfies z.ZodType<Mapping>
 
 const statement = z.strictObject({
