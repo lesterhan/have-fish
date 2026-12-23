@@ -8,7 +8,7 @@
   import Columns from './Columns.svelte'
   import Confirm from './Confirm.svelte'
   import DropTarget from './DropTarget.svelte'
-  import { countKnown, knownQuery } from './known'
+  import { knownQuery, linesFor, stateOf } from './known'
   import {
     asLiability,
     assign,
@@ -31,14 +31,17 @@
     onrefused: (words: string) => void
     /** What the place shows under the drop target until a file is read: none, or one refused. */
     idle: Snippet
+    /** The place hidden, or an import open over the statement: nothing is asked. */
+    hidden: boolean
   }
-  let { ledger, onrefused, idle }: Props = $props()
+  let { ledger, onrefused, idle, hidden }: Props = $props()
 
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
   let mapping = $state<Draft>({})
   let lastWrite = $state<string | null>(null)
   let drop: DropTarget | undefined
+  let area: HTMLDivElement
 
   const accounts = $derived(importable($ledger.accounts))
   const picked = $derived(
@@ -81,15 +84,13 @@
   $effect(() => {
     if (asking !== null) known.set(asking)
   })
-  $effect(() => known.show(asking !== null))
-  const lines = $derived(
-    $known.value !== null && $known.value.asked === asking ? $known.value.lines : null,
+  $effect(() => known.show(!hidden && asking !== null))
+  const lines = $derived(linesFor($known.value, asking))
+  const nothingNew = $derived(
+    preview !== null &&
+      preview.result.ok &&
+      stateOf(preview.result.rows, preview.held, lines).state === 'nothing-new',
   )
-  const nothingNew = $derived.by(() => {
-    if (lines === null || preview === null || !preview.result.ok) return false
-    const counted = countKnown(preview.result.rows, preview.held, lines)
-    return counted.fresh === 0 && counted.known > 0
-  })
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     opened = openFile(name, bytes)
@@ -100,6 +101,18 @@
   function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
     lastWrite = words
     if (!stillOpen(opened, bytes)) return
+    opened = null
+    mapping = {}
+    drop?.focus()
+  }
+
+  /** Esc on a preview with nothing new: back to the drop target and the imports list. */
+  function escapeAnywhere(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented || hidden) return
+    const from = event.target
+    if (from !== document.body && !(from instanceof Node && area.contains(from))) return
+    if (!nothingNew) return
+    event.preventDefault()
     opened = null
     mapping = {}
     drop?.focus()
@@ -127,7 +140,9 @@
   }
 </script>
 
-<div class="statement" class:idle={!(opened !== null && 'table' in opened)}>
+<svelte:window onkeydown={escapeAnywhere} />
+
+<div class="statement" bind:this={area} class:idle={!(opened !== null && 'table' in opened)}>
   <DropTarget
     bind:this={drop}
     words={refusal ?? lastWrite ?? copy.imports.drop.prompt}

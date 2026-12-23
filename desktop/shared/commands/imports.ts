@@ -28,9 +28,9 @@ const statement = z.strictObject({
 
 export const importInputs = {
   'import.write': statement,
-  'import.known': statement,
   'import.list': z.strictObject({}),
   'import.rows': z.strictObject({ id: z.uuid() }),
+  'import.known': statement,
 }
 
 /** What one write did: the import it made, and the rows written, skipped or in another currency. */
@@ -54,11 +54,11 @@ export type ListedImport = {
 
 export interface ImportValues {
   'import.write': ImportWritten
-  /** The lines of its rows in the account's currency that the ledger holds, live or removed. */
-  'import.known': number[]
   'import.list': ListedImport[]
   /** The ids of its live rows left to sort, in the list's order. */
   'import.rows': string[]
+  /** The lines of its rows in the account's currency that the ledger holds, live or removed. */
+  'import.known': number[]
 }
 
 /** What an undo step of an import is called. */

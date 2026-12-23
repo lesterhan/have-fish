@@ -22,6 +22,14 @@ export function knownQuery(
   })
 }
 
+/** The lines to draw: the answer's own while its asked is the ask shown, else nothing yet. */
+export function linesFor(
+  answer: Known | null,
+  asking: InputOf<'import.known'> | null,
+): ReadonlySet<number> | null {
+  return answer !== null && answer.asked === asking ? answer.lines : null
+}
+
 /** How many rows are known, and how many fresh rows are left in the account's currency. */
 export function countKnown(
   rows: readonly StatementRow[],
@@ -37,6 +45,19 @@ export function countKnown(
   return { known, fresh }
 }
 
+/** Which of the preview's states the rows and main's answer make. */
+export function stateOf(
+  rows: readonly StatementRow[],
+  currency: string,
+  lines: ReadonlySet<number> | null,
+): { state: 'unanswered' | 'none-known' | 'some-known' | 'nothing-new'; known: number } {
+  if (lines === null) return { state: 'unanswered', known: 0 }
+  const { known, fresh } = countKnown(rows, currency, lines)
+  if (known === 0) return { state: 'none-known', known }
+  if (fresh === 0) return { state: 'nothing-new', known }
+  return { state: 'some-known', known }
+}
+
 /** The preview's summary line, from main's answer: plain until it comes, or counts them. */
 export function summaryOf(
   file: string,
@@ -44,9 +65,10 @@ export function summaryOf(
   currency: string,
   lines: ReadonlySet<number> | null,
 ): string {
-  if (lines === null) return copy.imports.preview.summary(file, rows.length)
-  const { known, fresh } = countKnown(rows, currency, lines)
-  if (known === 0) return copy.imports.preview.summary(file, rows.length)
-  if (fresh === 0) return copy.imports.preview.nothingNew(file, known)
+  const { state, known } = stateOf(rows, currency, lines)
+  if (state === 'unanswered' || state === 'none-known') {
+    return copy.imports.preview.summary(file, rows.length)
+  }
+  if (state === 'nothing-new') return copy.imports.preview.nothingNew(file, known)
   return copy.imports.preview.someKnown(file, rows.length, known)
 }

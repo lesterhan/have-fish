@@ -38,6 +38,7 @@ const yearOf = (rows: number): Uint8Array => {
   for (let n = 1; n <= rows; n++) lines.push(`2026-07-14,-${n}.00,Row ${n}`)
   return bytesOf(lines.join('\n'))
 }
+const WARM = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
 const ONE_NEW = bytesOf('Date,Amount,Description\n2026-07-16,-8000,Rent')
 const OWED_M: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
 const CARD = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,-40.00,Payment'
@@ -564,9 +565,9 @@ describe('knownLines', () => {
     const ran = recorded(() => {
       expect(knownOf(ctx, mapped)).toEqual([2])
     })
-    const json = ran.filter(({ args }) => typeof args[0] === 'string' && args[0].startsWith('['))
-    expect(json).toHaveLength(1)
-    expect(JSON.parse(json[0]?.args[0] as string)).toHaveLength(1)
+    const held = ran.filter(({ sql }) => sql.includes('json_each'))
+    expect(held).toHaveLength(1)
+    expect(JSON.parse(held[0]?.args[0] as string)).toHaveLength(1)
   })
 
   test('writes nothing and adds no step', () => {
@@ -580,7 +581,7 @@ describe('knownLines', () => {
     expect(ctx.history.nextUndo()).toBe(step)
   })
 
-  test('refuses an account the ledger lacks and bytes that are not UTF-8 as import.write does', () => {
+  test('refuses an account the ledger lacks', () => {
     const { ctx } = withCzk()
     const absent = randomUUID()
     expect(runCommand(ctx, 'import.known', inputOf(absent), log)).toEqual({
@@ -588,15 +589,13 @@ describe('knownLines', () => {
       error: 'ACCOUNT_NOT_FOUND',
       detail: { accountId: absent },
     })
-    const second = withCzk()
+  })
+
+  test('refuses bytes that are not UTF-8', () => {
+    const { ctx, czk } = withCzk()
     const bad = new Uint8Array([...bytesOf('Date,Amount,Description\n2026-07-14,-1,Caf'), 0xe9])
     expect(
-      runCommand(
-        second.ctx,
-        'import.known',
-        inputOf(second.czk.id, { file: 'july.csv', bytes: bad }),
-        log,
-      ),
+      runCommand(ctx, 'import.known', inputOf(czk.id, { file: 'july.csv', bytes: bad }), log),
     ).toEqual({
       ok: false,
       error: 'STATEMENT_UNREADABLE',
@@ -807,8 +806,7 @@ describe('at ten years', { timeout: 120_000 }, () => {
     const set = setup(aLedgerOf(50_000))
     const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
     ok(applyLocal(set.ledger, [czk], NOW))
-    const warm = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
-    expect(written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: warm })).written).toBe(1)
+    expect(written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM })).written).toBe(1)
     const year = yearOf(3000)
 
     const started = performance.now()
@@ -827,8 +825,7 @@ describe('at ten years', { timeout: 120_000 }, () => {
     const year = yearOf(3000)
     const firstHalf = yearOf(1500)
     written(set.ctx, inputOf(czk.id, { file: 'first.csv', bytes: firstHalf }))
-    const warm = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
-    knownOf(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: warm }))
+    knownOf(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
 
     const started = performance.now()
     const lines = knownOf(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))

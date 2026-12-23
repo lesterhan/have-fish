@@ -35,13 +35,14 @@
         <tbody>
           {#each result.rows as row (row.line)}
             {@const side = sides(row.amount)}
-            <tr class:known={known?.has(row.line) ?? false}>
+            {@const knownRow = known?.has(row.line) ?? false}
+            <tr class:known={knownRow}>
               <td><Day date={row.date} /></td>
               <td>
                 <div class="bank">
                   <span>{row.description}</span>
-                  {#if known?.has(row.line) ?? false}
-                    <span class="imported">{copy.imports.preview.known}</span>
+                  {#if knownRow}
+                    <span class="known">{copy.imports.preview.known}</span>
                   {/if}
                   {#if row.currency !== held}
                     <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
@@ -134,13 +135,17 @@
   }
 
   .other,
-  .imported {
+  span.known {
     font-family: var(--font);
     font-size: var(--text-small);
     color: var(--color-muted);
   }
 
   tr.known {
+    color: var(--color-muted);
+  }
+
+  tr.known :global(.money) {
     color: var(--color-muted);
   }
 

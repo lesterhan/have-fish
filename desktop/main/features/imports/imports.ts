@@ -81,10 +81,9 @@ function readStatementRows(
     : failure('STATEMENT_UNREADABLE', { file: input.file })
 }
 
-type StatementInput = Pick<InputOf<'import.write'>, 'accountId' | 'file' | 'bytes' | 'mapping'>
-type Identified = { db: Context['ledger']['db']; locked: string; rows: IdentifiedRow[] }
+type Identified = { locked: string; rows: IdentifiedRow[] }
 
-function readForWrite(ctx: Context, input: StatementInput): Outcome<Identified> {
+function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Outcome<Identified> {
   const db = ctx.ledger.db
   const stored = getDocument(db, 'account', input.accountId)
   if (stored === null || !isAddable(stored.doc.kind)) {
@@ -100,7 +99,7 @@ function readForWrite(ctx: Context, input: StatementInput): Outcome<Identified> 
   const locked = account.currency
   const read = readStatementRows(input, locked)
   if (!read.ok) return read
-  return { ok: true, value: { db, locked, rows: withRowIds(input.accountId, read.value) } }
+  return { ok: true, value: { locked, rows: withRowIds(input.accountId, read.value) } }
 }
 
 /**
@@ -108,9 +107,10 @@ function readForWrite(ctx: Context, input: StatementInput): Outcome<Identified> 
  * document and one undo step. A row the ledger already holds is skipped.
  */
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
-  const shared = readForWrite(ctx, input)
+  const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { db, locked, rows: rowsWithIds } = shared.value
+  const { locked, rows: rowsWithIds } = shared.value
+  const db = ctx.ledger.db
   const known = heldIds(
     db,
     rowsWithIds.map(({ id }) => id),
@@ -208,9 +208,10 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
 
 /** The lines of a statement's rows in the account's currency that the ledger holds already. */
 export function knownLines(ctx: Context, input: InputOf<'import.known'>): Outcome<number[]> {
-  const shared = readForWrite(ctx, input)
+  const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { db, locked, rows } = shared.value
+  const { locked, rows } = shared.value
+  const db = ctx.ledger.db
   const inCurrency = rows.filter(({ row }) => row.currency === locked)
   const known = heldIds(
     db,

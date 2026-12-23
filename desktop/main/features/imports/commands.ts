@@ -7,7 +7,7 @@ import { listImports, rowIdsLeft } from './listing'
 
 export const handlers: HandlersFor<keyof typeof importInputs> = {
   'import.write': writeImport,
-  'import.known': knownLines,
   'import.list': (ctx) => ({ ok: true, value: listImports(ctx.ledger.db) }),
   'import.rows': (ctx, { id }) => ({ ok: true, value: rowIdsLeft(ctx.ledger.db, id) }),
+  'import.known': knownLines,
 }

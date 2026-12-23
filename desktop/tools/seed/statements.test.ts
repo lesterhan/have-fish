@@ -400,7 +400,9 @@ describe('the statements profile', () => {
         const said =
           result.written === 0 && result.skipped > 0
             ? ` The preview says "${importWords.preview.nothingNew(file, result.skipped)}", and there is no button to import.`
-            : `${result.skipped > 0 ? ` The preview says "${importWords.preview.someKnown(file, result.rows.length, result.skipped)}".` : ''} The app says "${written}".`
+            : result.skipped > 0
+              ? ` The preview says "${importWords.preview.someKnown(file, result.rows.length, result.skipped)}". The app says "${written}".`
+              : ` The app says "${written}".`
         expect(guide).toContain(
           ` into ${accountName}. Pick ${columns}.${said} Balance after: ${balance}.`,
         )
