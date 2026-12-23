@@ -668,16 +668,7 @@ describe('readStatement with what a row paid in another currency', () => {
   test('reads what an in or out row paid once its word decides the side', () => {
     const row = rowsOf(
       ['Date,Amount,Description,Spent,Spent in,Type', '2026-07-14,250.00,Bakery,10.00,EUR,OUT'],
-      {
-        ...BY_PAID,
-        amount: {
-          kind: 'direction',
-          column: 'Amount',
-          direction: 'Type',
-          outWord: 'OUT',
-          inWord: 'IN',
-        },
-      },
+      { ...BY_PAID, amount: BY_WORD.amount },
     )[0]
     expect(row?.amount).toBe('-250.00')
     expect(row?.paid).toEqual({ amount: '10.00', currency: 'EUR' })
@@ -700,13 +691,7 @@ describe('readStatement with what a row paid in another currency', () => {
   test('never reads what a row left out by its status or its word paid', () => {
     const mapping: Mapping = {
       ...BY_PAID,
-      amount: {
-        kind: 'direction',
-        column: 'Amount',
-        direction: 'Type',
-        outWord: 'OUT',
-        inWord: 'IN',
-      },
+      amount: BY_WORD.amount,
       status: { column: 'Status', through: ['DONE'] },
     }
     expect(
