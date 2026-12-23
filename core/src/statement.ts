@@ -1,5 +1,5 @@
 // Reading a statement's rows through a column mapping: dates, exact amounts, the currency held,
-// and what a row paid in another currency.
+// and what a row paid in another currency and the fee beside it.
 
 import { isCalendarDate } from './calendar-date'
 import type { CsvTable } from './csv'
@@ -15,6 +15,9 @@ export type AmountLayout =
 /** A status column, and the words in it that mean a payment went through. */
 export type StatusWords = { column: string; through: string[] }
 
+/** Whether a fee is on top of the amount or part of it. */
+export type FeeOn = 'top' | 'part'
+
 export type Mapping = {
   date: string
   amount: AmountLayout
@@ -24,6 +27,8 @@ export type Mapping = {
   status?: StatusWords
   /** The columns of what a row paid in another currency and its code; its amount is the cost. */
   paid?: { amount: string; currency: string }
+  /** The fee's column and code (null: the account's), and on top of the amount or part of it. */
+  fee?: { amount: string; currency: string | null; on: FeeOn }
 }
 
 export type StatementRow = {
@@ -34,23 +39,25 @@ export type StatementRow = {
   currency: string
   /** What it paid in another currency, above zero; its amount is then what that cost. */
   paid?: { amount: string; currency: string }
+  /** A fee in the account's currency, above zero; amount stays as read, for the id. */
+  fee?: { amount: string; on: FeeOn }
 }
 
 export type LineProblem = {
   line: number
-  why: 'date' | 'amount' | 'fits' | 'currency'
+  why: 'date' | 'amount' | 'fits' | 'currency' | 'fee'
   text: string
   /** The currency a fits amount has no cents in, when it isn't the account's. */
   currency?: string
 }
 
-/** Left out by its word, in or out or status: shown, never written; its day '' if unreadable. */
+/** Left out by its word or its fee's currency: shown, never written; its day '' if unreadable. */
 export type NeitherRow = {
   line: number
   date: string
   description: string
   word: string
-  why: 'direction' | 'status'
+  why: 'direction' | 'status' | 'fee'
 }
 
 export type StatementRead =
@@ -128,6 +135,14 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
     mapping.paid === undefined
       ? null
       : { amount: columnOf(mapping.paid.amount), code: columnOf(mapping.paid.currency) }
+  const feeAt =
+    mapping.fee === undefined
+      ? null
+      : {
+          amount: columnOf(mapping.fee.amount),
+          code: mapping.fee.currency === null ? null : columnOf(mapping.fee.currency),
+          on: mapping.fee.on,
+        }
   const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
   const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
   const inWord =
@@ -205,6 +220,42 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
         paid = { amount: format(value), currency: code }
       }
     }
+    let fee: StatementRow['fee']
+    if (feeAt !== null && currency === held && cents < 0) {
+      const rawFee = row.cells[feeAt.amount] ?? ''
+      const trimmedFee = rawFee.trim()
+      if (trimmedFee !== '') {
+        const writtenFee = parseExact(trimmedFee)
+        if (writtenFee === null) {
+          lines.push({ line: row.line, why: 'amount', text: rawFee })
+          continue
+        }
+        if (writtenFee !== 0) {
+          if (feeAt.code !== null) {
+            const rawCode = row.cells[feeAt.code] ?? ''
+            const code = rawCode.trim().toUpperCase()
+            if (code !== '' && code !== held) {
+              if (!isValidCurrency(code)) {
+                lines.push({ line: row.line, why: 'currency', text: rawCode })
+                continue
+              }
+              leaveOut(code, 'fee')
+              continue
+            }
+          }
+          const value = Math.abs(writtenFee)
+          if (!fitsCurrency(value, held)) {
+            lines.push({ line: row.line, why: 'fits', text: rawFee })
+            continue
+          }
+          if (feeAt.on === 'part' && value >= -cents) {
+            lines.push({ line: row.line, why: 'fee', text: rawFee })
+            continue
+          }
+          fee = { amount: format(value), on: feeAt.on }
+        }
+      }
+    }
     rows.push({
       line: row.line,
       date,
@@ -212,6 +263,7 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       description,
       currency,
       ...(paid === undefined ? {} : { paid }),
+      ...(fee === undefined ? {} : { fee }),
     })
   }
   return lines.length > 0 ? { ok: false, lines } : { ok: true, rows, neither }
