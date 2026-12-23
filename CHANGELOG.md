@@ -19,6 +19,7 @@
 - See which rows of a bank statement were imported before, and confirm only the new rows.
 - Import a file that says in or out in a column of its own, leaving out rows that say neither.
 - Be told when a file holds several currencies and Currency is None, before it is imported.
+- Leave out payments a file's status column says never went through, sorting its words myself.
 
 ## [2.0.0] - 2026-12-22
 
