@@ -643,7 +643,7 @@ describe('writeImport writes a move into the other account', () => {
     expect(importDoc(ledger, listed.id).written).toBe(3)
   })
 
-  test('writes a move picked from the list with the id Import-22 pinned', () => {
+  test('writes a move picked from the list with the pinned id', () => {
     const set = withCzk()
     const czkA = anAccount({
       id: '00000000-0000-4000-8000-0000000000a1',
