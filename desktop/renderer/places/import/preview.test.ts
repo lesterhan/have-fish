@@ -41,6 +41,15 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(blank), DRAFT)).toBeNull()
   })
 
+  test('asks when a blank sits between two codes', () => {
+    const gap =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,\n2026-07-16,-30.00,Cake,EUR'
+    expect(mixedColumn(tableOf(gap), DRAFT)).toEqual({
+      column: 'Currency',
+      codes: ['CZK', 'EUR'],
+    })
+  })
+
   test('asks nothing when a column holds codes and a word that is no code', () => {
     const unknown =
       'Date,Amount,Description,Kind\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR\n2026-07-16,-30.00,Cake,Card'

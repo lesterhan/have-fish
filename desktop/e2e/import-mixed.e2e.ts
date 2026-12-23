@@ -11,6 +11,9 @@ const MIXED =
 const ONE = 'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,'
 const STOP = copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK')
 
+const keepNone = (page: Page) =>
+  page.getByRole('button', { name: copy.imports.mixed.keep, exact: true })
+
 async function dropMixed(page: Page): Promise<void> {
   await dropFile(page, 'mixed.csv', MIXED)
   // A second drop keeps the old columns until the new file is read; map once they are reset.
@@ -18,10 +21,25 @@ async function dropMixed(page: Page): Promise<void> {
     .poll(async () => {
       const date = page.getByRole('combobox', { name: copy.imports.columns.date })
       if ((await date.count()) === 0) return ''
-      return await date.evaluate((element) => (element as HTMLSelectElement).value)
+      return await date.inputValue()
     })
     .toBe('')
   await mapTo(page, 'wise:czk')
+}
+
+/** Keeps Currency at None and writes both rows of MIXED, until the drop target says so. */
+async function keepAndWrite(page: Page): Promise<void> {
+  await keepNone(page).click()
+  await expect.poll(() => confirm(page).count()).toBe(1)
+  await confirm(page).click()
+  const words = copy.imports.written('mixed.csv', 'wise:czk', {
+    written: 2,
+    skipped: 0,
+    other: 0,
+  })
+  await expect
+    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+    .toBe(1)
 }
 
 describe('Import, a file that mixes currencies', () => {
@@ -30,9 +48,7 @@ describe('Import, a file that mixes currencies', () => {
     await onImport(page)
     await dropMixed(page)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await expect
-      .poll(() => page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).count())
-      .toBe(1)
+    await expect.poll(() => keepNone(page).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
   })
@@ -46,9 +62,7 @@ describe('Import, a file that mixes currencies', () => {
       .getByRole('combobox', { name: copy.imports.columns.currency })
       .selectOption({ label: 'Currency' })
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
-    await expect
-      .poll(() => page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).count())
-      .toBe(0)
+    await expect.poll(() => keepNone(page).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(1)
     const tea = table(page).locator('tbody tr').filter({ hasText: 'Tea' })
     await expect
@@ -61,7 +75,7 @@ describe('Import, a file that mixes currencies', () => {
     await onImport(page)
     await dropMixed(page)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).click()
+    await keepNone(page).click()
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(1)
     await expect.poll(() => focusedText(page)).toBe(copy.imports.confirm('wise:czk'))
@@ -72,17 +86,7 @@ describe('Import, a file that mixes currencies', () => {
     await onImport(page)
     await dropMixed(page)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).click()
-    await expect.poll(() => confirm(page).count()).toBe(1)
-    await confirm(page).click()
-    const words = copy.imports.written('mixed.csv', 'wise:czk', {
-      written: 2,
-      skipped: 0,
-      other: 0,
-    })
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
+    await keepAndWrite(page)
     await goTo(page, 'Ledger')
     await expect
       .poll(() => rows(page))
@@ -97,7 +101,7 @@ describe('Import, a file that mixes currencies', () => {
     await onImport(page)
     await dropMixed(page)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).click()
+    await keepNone(page).click()
     await expect.poll(() => confirm(page).count()).toBe(1)
     await dropMixed(page)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
@@ -108,17 +112,7 @@ describe('Import, a file that mixes currencies', () => {
     await onImport(page)
     await dropMixed(page)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).click()
-    await expect.poll(() => confirm(page).count()).toBe(1)
-    await confirm(page).click()
-    const words = copy.imports.written('mixed.csv', 'wise:czk', {
-      written: 2,
-      skipped: 0,
-      other: 0,
-    })
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
+    await keepAndWrite(page)
     await dropMixed(page)
     await expect
       .poll(() => page.getByText(copy.imports.preview.nothingNew('mixed.csv', 2)).count())
