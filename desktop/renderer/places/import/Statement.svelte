@@ -1,7 +1,6 @@
 <script lang="ts">
   // The statement being read: a file dropped, its columns mapped, its rows shown, and a confirm
   // that writes them; while none is being read, what the place shows under the drop target.
-  import { readStatement } from '@have-fish/core/statement'
   import type { Snippet } from 'svelte'
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
@@ -11,7 +10,6 @@
   import { knownQuery, linesFor, stateOf } from './known'
   import {
     asLiability,
-    complete,
     type Draft,
     importable,
     openFile,
@@ -20,6 +18,7 @@
     stillOpen,
   } from './importing'
   import Preview from './Preview.svelte'
+  import { previewOf } from './preview'
 
   type Props = {
     /** The ledger's lists: its accounts to import into. */
@@ -54,19 +53,7 @@
   const known = knownQuery(window.haveFish)
   $effect(() => known.start())
 
-  const preview = $derived.by(() => {
-    if (opened === null || !('table' in opened)) return null
-    if (held === null) return null
-    const done = complete(mapping, liability)
-    if (done === null) return null
-    return {
-      file: opened.file,
-      held,
-      bytes: opened.bytes,
-      mapping: done,
-      result: readStatement(opened.table, done, held),
-    }
-  })
+  const preview = $derived(previewOf(opened, mapping, liability, held))
 
   const asking = $derived(
     preview !== null && preview.result.ok && pickedId !== null
