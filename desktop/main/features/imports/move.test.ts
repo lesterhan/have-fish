@@ -508,9 +508,13 @@ describe('writeImport writes a move into the other account', () => {
     expect(sumOn(ledger, czk.id)).toBe('-400.00')
     expect(sumOn(ledger, cad.id)).toBe('24.00')
     expect(listImports(ledger.db)).toMatchObject([{ account: 'wise:czk' }])
-    expect(
-      writeJuly(ctx, czk.id, { file: 'move.csv', bytes, ...movingTo(cad) }),
-    ).toEqual({ id: null, written: 0, skipped: 1, other: 0, neither: 0 })
+    expect(writeJuly(ctx, czk.id, { file: 'move.csv', bytes, ...movingTo(cad) })).toEqual({
+      id: null,
+      written: 0,
+      skipped: 1,
+      other: 0,
+      neither: 0,
+    })
   })
 
   test('leaves out a move to a currency with no account picked', () => {
@@ -658,9 +662,7 @@ describe('writeImport writes a move into the other account', () => {
       currency: 'CAD',
     })
     ok(applyLocal(set.ledger, [czkA, cadB], NOW))
-    const bytes = bytesOf(
-      [HEADER, '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,'].join('\n'),
-    )
+    const bytes = bytesOf([HEADER, '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,'].join('\n'))
 
     writeJuly(set.ctx, czkA.id, { file: 'move.csv', bytes, ...movingTo(cadB) })
 

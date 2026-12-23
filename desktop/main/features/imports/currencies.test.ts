@@ -544,10 +544,7 @@ describe('writeImport writes moves between every account picked', () => {
         .filter((doc) => doc.description === description)
         .map((doc) => (doc.origin.source === 'import' ? doc.origin.importId : null))
 
-    expect(origins('Crowns to dollars')).toEqual([
-      imports.get('wise:czk'),
-      imports.get('wise:czk'),
-    ])
+    expect(origins('Crowns to dollars')).toEqual([imports.get('wise:czk'), imports.get('wise:czk')])
     expect(origins('Crowns to euros')).toEqual([imports.get('wise:czk')])
     expect(origins('Fee for Crowns to euros')).toEqual([imports.get('wise:czk')])
     expect(origins('Dollars to euros')).toEqual([imports.get('wise:cad')])

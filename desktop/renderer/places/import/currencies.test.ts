@@ -69,9 +69,7 @@ describe('currencies', () => {
   })
 
   test('picks with Currency at None, for the currencies moves reach', () => {
-    expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, 'CZK')).toEqual(
-      new Map([['CAD', CAD.id]]),
-    )
+    expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, 'CZK')).toEqual(new Map([['CAD', CAD.id]]))
   })
 
   test('forgets a pick whose account is gone or holds another currency', () => {

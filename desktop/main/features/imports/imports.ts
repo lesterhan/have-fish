@@ -14,12 +14,7 @@ import { accountFor, outcomeOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { uuidV5 } from '../../ledger/uuid-v5'
 import { applyKeeping, record } from '../../undo/steps'
-import {
-  heldOf,
-  type IdentifiedRow,
-  type IdentifiedRowWithFee,
-  writesFee,
-} from './held'
+import { heldOf, type IdentifiedRow, type IdentifiedRowWithFee, writesFee } from './held'
 import { readAccounts } from './reading'
 
 const VERSION = 'import-fingerprint/v1'

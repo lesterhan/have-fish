@@ -369,11 +369,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(() => accountLines(page))
       .toEqual(
-        expect.arrayContaining([
-          ':czk | 394.00 CZK',
-          ':cad | 18.10 CAD',
-          ':eur | 12.80 EUR',
-        ]),
+        expect.arrayContaining([':czk | 394.00 CZK', ':cad | 18.10 CAD', ':eur | 12.80 EUR']),
       )
   })
 
@@ -396,9 +392,7 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(() =>
         page
           .getByRole('button', {
-            name: copy.imports.confirm(
-              copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']),
-            ),
+            name: copy.imports.confirm(copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur'])),
             exact: true,
           })
           .count(),
@@ -408,11 +402,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(() => accountLines(page))
       .toEqual(
-        expect.arrayContaining([
-          ':czk | 394.00 CZK',
-          ':cad | 18.10 CAD',
-          ':eur | 12.80 EUR',
-        ]),
+        expect.arrayContaining([':czk | 394.00 CZK', ':cad | 18.10 CAD', ':eur | 12.80 EUR']),
       )
   })
 

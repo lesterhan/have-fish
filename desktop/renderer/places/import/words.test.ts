@@ -206,12 +206,11 @@ describe('chooseWord', () => {
 
   test('clears the move word when the move word is None', () => {
     expect(
-      chooseWord(
-        { ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL' },
-        'move',
-        '',
-        ['OUT', 'IN', 'NEUTRAL'],
-      ),
+      chooseWord({ ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL' }, 'move', '', [
+        'OUT',
+        'IN',
+        'NEUTRAL',
+      ]),
     ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'IN' })
   })
 })

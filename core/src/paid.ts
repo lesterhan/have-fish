@@ -1,8 +1,8 @@
 // Reading the cells beside a row's amount: its currency codes, what it paid in another currency
 // and the fee beside it.
 
-import { fitsCurrency, isValidCurrency } from './currencies'
 import type { CsvRow } from './csv'
+import { fitsCurrency, isValidCurrency } from './currencies'
 import { format, parseExact } from './money'
 import type { FeeOn, LineProblem, StatementRow } from './statement'
 

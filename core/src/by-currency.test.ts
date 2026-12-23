@@ -38,11 +38,7 @@ const BY_MOVE: Mapping = {
   paid: { amount: 'Got', currency: 'Got in' },
 }
 
-function readEach(
-  lines = EACH,
-  also: readonly string[] = ['CAD', 'EUR'],
-  mapping = BY,
-) {
+function readEach(lines = EACH, also: readonly string[] = ['CAD', 'EUR'], mapping = BY) {
   return readByCurrency(tableOf(lines.join('\n')), mapping, 'CZK', also)
 }
 

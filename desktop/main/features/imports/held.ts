@@ -9,10 +9,7 @@ export type IdentifiedRowWithFee = IdentifiedRow & { feeId: string | null }
 export type Held = { known: ReadonlySet<string>; live: ReadonlySet<string> }
 
 /** Which of the rows' ids and fee ids the ledger holds, and which purchases with a fee are live. */
-export function heldOf(
-  db: Context['ledger']['db'],
-  rows: readonly IdentifiedRowWithFee[],
-): Held {
+export function heldOf(db: Context['ledger']['db'], rows: readonly IdentifiedRowWithFee[]): Held {
   return {
     known: heldIds(
       db,
