@@ -99,7 +99,10 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
   const amountAt = columnOf(layout.column)
   const descriptionAt = columnOf(mapping.description)
   const currencyAt = mapping.currency === null ? null : columnOf(mapping.currency)
-  const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : -1
+  const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
+  const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
+  const inWord =
+    layout.kind === 'direction' && layout.inWord !== null ? layout.inWord.toLowerCase() : null
 
   const rows: StatementRow[] = []
   const neither: NeitherRow[] = []
@@ -119,10 +122,11 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
     }
     let cents: number
     if (layout.kind === 'direction') {
-      const word = (row.cells[directionAt] ?? '').trim()
+      const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
+      const word = rawWord.trim()
       const lowered = word.toLowerCase()
-      if (lowered === layout.outWord.toLowerCase()) cents = -Math.abs(written)
-      else if (layout.inWord !== null && lowered === layout.inWord.toLowerCase()) {
+      if (outWord !== null && lowered === outWord) cents = -Math.abs(written)
+      else if (inWord !== null && lowered === inWord) {
         cents = Math.abs(written)
       } else {
         neither.push({

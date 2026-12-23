@@ -41,8 +41,7 @@ export const importInputs = {
   'import.known': statement,
 }
 
-/** What one write did: its import, and the rows written, skipped, in another currency or left
- * out. */
+/** One write's import and its rows: written, skipped, in another currency or left out. */
 export type ImportWritten = {
   id: string | null
   written: number

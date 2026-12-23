@@ -119,13 +119,14 @@ describe('Import, a file that says in or out in its own column', () => {
     await pickDirection(page, 'Type', 'OUT')
 
     await expect.poll(() => owedSwitch(page).count()).toBe(0)
-    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
-    const [coffee, gift] = await cellsOf(table(page).locator('tbody tr'))
-    if (coffee === undefined || gift === undefined) throw new Error('expected two rows')
-    expect(coffee[2]).toBe('12.50 CZK')
-    expect(coffee[3]).toBe('')
-    expect(gift[2]).toBe('')
-    expect(gift[3]).toBe('+40.00 CZK')
+    await expect
+      .poll(async () =>
+        (await cellsOf(table(page).locator('tbody tr'))).map((cells) => [cells[2], cells[3]]),
+      )
+      .toEqual([
+        ['12.50 CZK', ''],
+        ['', '+40.00 CZK'],
+      ])
   })
 
   test('puts the switch back checked when In or out returns to None', async () => {
@@ -141,13 +142,14 @@ describe('Import, a file that says in or out in its own column', () => {
       .selectOption({ label: copy.imports.columns.noDirection })
 
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
-    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
-    const [coffee, gift] = await cellsOf(table(page).locator('tbody tr'))
-    if (coffee === undefined || gift === undefined) throw new Error('expected two rows')
-    expect(coffee[2]).toBe('12.50 CZK')
-    expect(coffee[3]).toBe('')
-    expect(gift[2]).toBe('40.00 CZK')
-    expect(gift[3]).toBe('')
+    await expect
+      .poll(async () =>
+        (await cellsOf(table(page).locator('tbody tr'))).map((cells) => [cells[2], cells[3]]),
+      )
+      .toEqual([
+        ['12.50 CZK', ''],
+        ['40.00 CZK', ''],
+      ])
   })
 
   test('waits for both words before showing rows', async () => {

@@ -35,18 +35,7 @@
   const words = $derived(mapping.direction === undefined ? [] : wordsOf(table, mapping.direction))
 
   function valueOf(role: Role): string {
-    switch (role) {
-      case 'date':
-        return mapping.date ?? ''
-      case 'amount':
-        return mapping.amount ?? ''
-      case 'description':
-        return mapping.description ?? ''
-      case 'currency':
-        return mapping.currency ?? ''
-      case 'direction':
-        return mapping.direction ?? ''
-    }
+    return mapping[role] ?? ''
   }
 
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {

@@ -391,6 +391,12 @@ describe('readStatement with an in or out column', () => {
     ])
   })
 
+  test('refuses a bad amount on a neither row first', () => {
+    expect(problemsOf([...TYPED, '2026-07-16,abc,Swap,NEUTRAL'], BY_WORD)).toEqual([
+      { line: 4, why: 'amount', text: 'abc' },
+    ])
+  })
+
   test('answers no neither rows for the signed layout', () => {
     const read = readOf(COMMA, OUT)
     if (!read.ok) throw new Error('expected rows')
