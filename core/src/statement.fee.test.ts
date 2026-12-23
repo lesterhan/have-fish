@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'vitest'
-import type { Mapping } from './statement'
+import type { Mapping, StatementRow } from './statement'
 import { OUT, problemsOf, readOf, rowsOf } from './statement.fixtures'
 
 const FEE = ['Date,Amount,Description,Charge,Charge in', '2026-07-14,-61.40,Bakery,0.42,CZK']
 const BY_FEE: Mapping = {
   ...OUT,
   fee: { amount: 'Charge', currency: 'Charge in', on: 'top' },
+}
+const BAKERY_ROW: StatementRow = {
+  line: 2,
+  date: '2026-07-14',
+  amount: '-61.40',
+  description: 'Bakery',
+  currency: 'CZK',
 }
 const bakery = (charge: string, code: string): string[] => [
   FEE[0] ?? '',
@@ -16,11 +23,7 @@ describe('readStatement with a fee', () => {
   test('reads a fee in the account’s currency on top of the amount', () => {
     expect(rowsOf(FEE, BY_FEE)).toEqual([
       {
-        line: 2,
-        date: '2026-07-14',
-        amount: '-61.40',
-        description: 'Bakery',
-        currency: 'CZK',
+        ...BAKERY_ROW,
         fee: { amount: '0.42', on: 'top' },
       },
     ])
@@ -37,39 +40,15 @@ describe('readStatement with a fee', () => {
   })
 
   test('reads no fee when none is mapped', () => {
-    expect(rowsOf(FEE, OUT)).toEqual([
-      {
-        line: 2,
-        date: '2026-07-14',
-        amount: '-61.40',
-        description: 'Bakery',
-        currency: 'CZK',
-      },
-    ])
+    expect(rowsOf(FEE, OUT)).toEqual([BAKERY_ROW])
   })
 
   test('reads no fee from a blank fee cell', () => {
-    expect(rowsOf(bakery('', 'CZK'), BY_FEE)).toEqual([
-      {
-        line: 2,
-        date: '2026-07-14',
-        amount: '-61.40',
-        description: 'Bakery',
-        currency: 'CZK',
-      },
-    ])
+    expect(rowsOf(bakery('', 'CZK'), BY_FEE)).toEqual([BAKERY_ROW])
   })
 
   test('reads no fee from a zero fee cell', () => {
-    expect(rowsOf(bakery('0.00', 'CZK'), BY_FEE)).toEqual([
-      {
-        line: 2,
-        date: '2026-07-14',
-        amount: '-61.40',
-        description: 'Bakery',
-        currency: 'CZK',
-      },
-    ])
+    expect(rowsOf(bakery('0.00', 'CZK'), BY_FEE)).toEqual([BAKERY_ROW])
   })
 
   test('drops a minus sign from the fee', () => {
@@ -120,15 +99,7 @@ describe('readStatement with a fee', () => {
   test('reads no fee and leaves out nothing for a blank fee with another currency', () => {
     expect(readOf(bakery('', 'EUR'), BY_FEE)).toEqual({
       ok: true,
-      rows: [
-        {
-          line: 2,
-          date: '2026-07-14',
-          amount: '-61.40',
-          description: 'Bakery',
-          currency: 'CZK',
-        },
-      ],
+      rows: [BAKERY_ROW],
       neither: [],
     })
   })
@@ -136,15 +107,7 @@ describe('readStatement with a fee', () => {
   test('reads no fee and leaves out nothing for a zero fee with another currency', () => {
     expect(readOf(bakery('0.00', 'EUR'), BY_FEE)).toEqual({
       ok: true,
-      rows: [
-        {
-          line: 2,
-          date: '2026-07-14',
-          amount: '-61.40',
-          description: 'Bakery',
-          currency: 'CZK',
-        },
-      ],
+      rows: [BAKERY_ROW],
       neither: [],
     })
   })

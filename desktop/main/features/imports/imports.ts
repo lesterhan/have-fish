@@ -59,17 +59,28 @@ export function feeIdOf(rowId: string): string {
   return uuidV5(ID_NAMESPACE, sha256([VERSION, 'fee', rowId]))
 }
 
-/** Whether a row's fee is written, from its row, ids and what the ledger holds. */
-function writesFee(
-  row: StatementRow,
-  id: string,
-  feeId: string | null,
-  known: ReadonlySet<string>,
-  live: ReadonlySet<string>,
-): boolean {
-  if (row.fee === undefined || feeId === null || known.has(feeId)) return false
+type Held = { known: ReadonlySet<string>; live: ReadonlySet<string> }
+
+/** Which of the rows' ids and fee ids the ledger holds, and which purchases with a fee are live. */
+function heldOf(db: Context['ledger']['db'], rows: readonly IdentifiedRowWithFee[]): Held {
+  return {
+    known: heldIds(
+      db,
+      rows.flatMap(({ id, feeId }) => (feeId === null ? [id] : [id, feeId])),
+    ),
+    live: liveIds(
+      db,
+      rows.filter(({ feeId }) => feeId !== null).map(({ id }) => id),
+    ),
+  }
+}
+
+/** Whether a row's fee is written, given its id and what the ledger holds. */
+function writesFee({ row, id }: IdentifiedRow, feeId: string, { known, live }: Held): boolean {
+  if (known.has(feeId)) return false
   if (!known.has(id)) return true
-  return live.has(id) && row.fee.on === 'top'
+  // A removed purchase stays out with its fee, and a live one already took out a part-of fee.
+  return live.has(id) && row.fee?.on === 'top'
 }
 
 function readStatementRows(
@@ -148,14 +159,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   if (!shared.ok) return shared
   const { locked, rows: rowsWithIds, neither } = shared.value
   const db = ctx.ledger.db
-  const known = heldIds(
-    db,
-    rowsWithIds.flatMap(({ id, feeId }) => (feeId === null ? [id] : [id, feeId])),
-  )
-  const live = liveIds(
-    db,
-    rowsWithIds.filter(({ row }) => row.fee !== undefined).map(({ id }) => id),
-  )
+  const held = heldOf(db, rowsWithIds)
   const now = ctx.now()
   const made = { createdAt: now, deviceId: ctx.ledger.meta.deviceId }
   const importId = randomUUID()
@@ -235,13 +239,13 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
       deletedAt: null,
       origin,
     })
-    if (known.has(id)) {
+    if (held.known.has(id)) {
       skipped += 1
     } else {
       writtenRows.push(transaction(id, row.description, purchaseLegs(row, fee)))
       written += 1
     }
-    if (feeId !== null && writesFee(row, id, feeId, known, live)) {
+    if (feeId !== null && writesFee({ row, id }, feeId, held)) {
       const legs = legsOf({
         from: { accountId: input.accountId, cents: -fee, currency: locked },
         to: { accountId: own(FEES), cents: fee, currency: locked },
@@ -288,20 +292,15 @@ export function knownLines(ctx: Context, input: InputOf<'import.known'>): Outcom
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
   const { locked, rows } = shared.value
-  const db = ctx.ledger.db
   const inCurrency = rows.filter(({ row }) => row.currency === locked)
-  const known = heldIds(
-    db,
-    inCurrency.flatMap(({ id, feeId }) => (feeId === null ? [id] : [id, feeId])),
-  )
-  const live = liveIds(
-    db,
-    inCurrency.filter(({ row }) => row.fee !== undefined).map(({ id }) => id),
-  )
+  const held = heldOf(ctx.ledger.db, inCurrency)
   return {
     ok: true,
     value: inCurrency
-      .filter(({ row, id, feeId }) => known.has(id) && !writesFee(row, id, feeId, known, live))
+      .filter(
+        ({ row, id, feeId }) =>
+          held.known.has(id) && (feeId === null || !writesFee({ row, id }, feeId, held)),
+      )
       .map(({ row }) => row.line),
   }
 }
