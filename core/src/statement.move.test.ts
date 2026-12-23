@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Mapping, readStatement } from './statement'
+import { type FeeOn, type Mapping, readStatement } from './statement'
 import { tableOf } from './statement.fixtures'
 
 const MOVE = [
@@ -41,6 +41,13 @@ const moving = (got: string, code: string): string[] => [
 function readMove(lines: string[], mapping: Mapping = BY_MOVE, other: string | undefined = 'CAD') {
   return readStatement(tableOf(lines.join('\n')), mapping, 'CZK', other)
 }
+
+const withFee = (on: FeeOn): Mapping => ({
+  ...BY_MOVE,
+  fee: { amount: 'Charge', currency: null, on },
+})
+const MOVE_FEE = [`${MOVE[0]},Charge`, `${MOVE[1]},5.00`]
+const TRANSFER_FEE = [`${MOVE[0]},Charge`, '2026-07-15,400.00,To my dollars,NEUTRAL,,,5.00']
 
 function withoutPaid(mapping: Mapping): Mapping {
   const next = { ...mapping }
@@ -249,23 +256,14 @@ describe('readStatement with a move', () => {
   })
 
   test('reads a move row with its fee on top', () => {
-    const read = readMove([MOVE[0] + ',Charge', MOVE[1] + ',5.00'], {
-      ...BY_MOVE,
-      fee: { amount: 'Charge', currency: null, on: 'top' },
-    })
+    const read = readMove(MOVE_FEE, withFee('top'))
 
     expect(read.ok && read.rows[0]?.move).toEqual({ amount: '24.00', currency: 'CAD' })
     expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'top' })
   })
 
   test('leaves a move row out without reading its fee when what reached is another currency', () => {
-    expect(
-      readMove(
-        [MOVE[0] + ',Charge', MOVE[1] + ',abc'],
-        { ...BY_MOVE, fee: { amount: 'Charge', currency: null, on: 'top' } },
-        'EUR',
-      ),
-    ).toEqual({
+    expect(readMove([`${MOVE[0]},Charge`, `${MOVE[1]},abc`], withFee('top'), 'EUR')).toEqual({
       ok: true,
       rows: [],
       neither: [
@@ -315,33 +313,59 @@ describe('readStatement with a move', () => {
     })
   })
 
+  test('keeps an ordinary zero row beside a move word', () => {
+    expect(readMove([MOVE[0] ?? '', '2026-07-16,0.00,Card check,OUT,,'])).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-16',
+          amount: '0.00',
+          description: 'Card check',
+          currency: 'CZK',
+        },
+      ],
+      neither: [],
+    })
+  })
+
+  test('pushes a zero move row in another currency as an ordinary row', () => {
+    expect(
+      readMove([`${MOVE[0]},Currency`, '2026-07-15,0.00,To my dollars,NEUTRAL,24.00,CAD,CAD'], {
+        ...BY_MOVE,
+        currency: 'Currency',
+      }),
+    ).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-15',
+          amount: '0.00',
+          description: 'To my dollars',
+          currency: 'CAD',
+        },
+      ],
+      neither: [],
+    })
+  })
+
   test('takes a part-of fee off a same-currency move’s arrived amount', () => {
-    const read = readMove(
-      [MOVE[0] + ',Charge', '2026-07-15,400.00,To my dollars,NEUTRAL,,,5.00'],
-      { ...BY_MOVE, fee: { amount: 'Charge', currency: null, on: 'part' } },
-      'CZK',
-    )
+    const read = readMove(TRANSFER_FEE, withFee('part'), 'CZK')
 
     expect(read.ok && read.rows[0]?.move).toEqual({ amount: '395.00', currency: 'CZK' })
     expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'part' })
   })
 
   test('leaves a same-currency move’s arrived amount alone for a top fee', () => {
-    const read = readMove(
-      [MOVE[0] + ',Charge', '2026-07-15,400.00,To my dollars,NEUTRAL,,,5.00'],
-      { ...BY_MOVE, fee: { amount: 'Charge', currency: null, on: 'top' } },
-      'CZK',
-    )
+    const read = readMove(TRANSFER_FEE, withFee('top'), 'CZK')
 
     expect(read.ok && read.rows[0]?.move).toEqual({ amount: '400.00', currency: 'CZK' })
     expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'top' })
   })
 
   test('reads a part-of fee on a move in another currency without changing what arrived', () => {
-    const read = readMove([MOVE[0] + ',Charge', MOVE[1] + ',5.00'], {
-      ...BY_MOVE,
-      fee: { amount: 'Charge', currency: null, on: 'part' },
-    })
+    const read = readMove(MOVE_FEE, withFee('part'))
 
     expect(read.ok && read.rows[0]?.move).toEqual({ amount: '24.00', currency: 'CAD' })
     expect(read.ok && read.rows[0]?.fee).toEqual({ amount: '5.00', on: 'part' })

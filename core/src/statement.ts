@@ -172,14 +172,14 @@ function readPaid(
   return { kind: 'paid', paid: { amount: format(value), currency: code.code } }
 }
 
-function moveIn(word: string, other: string | undefined): { word: string; other: string } {
+function moveOf(word: string, other: string | undefined): { word: string; other: string } {
   if (other === undefined) throw new RangeError('a move needs the other account’s currency')
   return { word: word.toLowerCase(), other }
 }
 
 type FeeRead =
   | { kind: 'none' }
-  | { kind: 'fee'; fee: NonNullable<StatementRow['fee']> }
+  | { kind: 'fee'; fee: NonNullable<StatementRow['fee']>; cents: number }
   | { kind: 'problem'; problem: LineProblem }
   | { kind: 'leaveOut'; word: string }
 
@@ -207,7 +207,7 @@ function readFee(
   if (at.on === 'part' && value >= -amountCents) {
     return { kind: 'problem', problem: { line: row.line, why: 'fee', text: raw } }
   }
-  return { kind: 'fee', fee: { amount: format(value), on: at.on } }
+  return { kind: 'fee', fee: { amount: format(value), on: at.on }, cents: value }
 }
 
 export function readStatement(
@@ -219,7 +219,7 @@ export function readStatement(
   const layout = mapping.amount
   const moving =
     layout.kind === 'direction' && layout.move !== undefined
-      ? moveIn(layout.move.word, other)
+      ? moveOf(layout.move.word, other)
       : null
   const columnOf = (name: string): number => {
     const index = table.header.indexOf(name)
@@ -271,7 +271,7 @@ export function readStatement(
       }
     }
     let sign: 1 | -1
-    let isMove: { word: string; other: string } | null = null
+    let rowMove: typeof moving = null
     if (layout.kind === 'direction') {
       const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
       const word = rawWord.trim()
@@ -280,7 +280,7 @@ export function readStatement(
       else if (inWord !== null && lowered === inWord) sign = 1
       else if (moving !== null && lowered === moving.word) {
         sign = -1
-        isMove = moving
+        rowMove = moving
       } else {
         leaveOut(word, 'direction')
         continue
@@ -309,7 +309,7 @@ export function readStatement(
     }
     let paid: StatementRow['paid']
     let move: StatementRow['move']
-    if (isMove !== null && currency === held) {
+    if (rowMove !== null && currency === held) {
       if (cents === 0) {
         lines.push({ line: row.line, why: 'amount', text: rawAmount })
         continue
@@ -321,7 +321,7 @@ export function readStatement(
       }
       const reached =
         read.kind === 'paid' ? read.paid : { amount: format(Math.abs(cents)), currency: held }
-      if (reached.currency !== isMove.other) {
+      if (reached.currency !== rowMove.other) {
         leaveOut(reached.currency, 'move')
         continue
       }
@@ -345,10 +345,12 @@ export function readStatement(
         leaveOut(read.word, 'fee')
         continue
       }
-      if (read.kind === 'fee') fee = read.fee
-    }
-    if (move !== undefined && move.currency === held && fee?.on === 'part') {
-      move = { ...move, amount: format(Math.abs(cents) - (parseExact(fee.amount) ?? 0)) }
+      if (read.kind === 'fee') {
+        fee = read.fee
+        if (fee.on === 'part' && move !== undefined && move.currency === held) {
+          move = { ...move, amount: format(Math.abs(cents) - read.cents) }
+        }
+      }
     }
     rows.push({
       line: row.line,

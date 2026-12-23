@@ -35,6 +35,7 @@ const MOVE_TEXT = [
   '2026-07-16,40.00,Gift,IN,,,',
 ].join('\n')
 const MOVE = bytesOf(MOVE_TEXT)
+const TRANSFER = bytesOf(MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00'))
 const HEADER = MOVE_TEXT.slice(0, MOVE_TEXT.indexOf('\n'))
 
 function withCad() {
@@ -48,6 +49,11 @@ function addBank(ledger: Ledger, path: string, currency: string) {
   const account = anAccount({ path, kind: 'bank', currency })
   ok(applyLocal(ledger, [account], NOW))
   return account
+}
+
+function withCzk2() {
+  const set = withCzk()
+  return { ...set, czk2: addBank(set.ledger, 'assets:wise:czk2', 'CZK') }
 }
 
 function movingTo(account: string, on?: FeeOn, word = 'NEUTRAL'): Mapping {
@@ -545,12 +551,10 @@ describe('writeImport writes a move into the other account', () => {
   })
 
   test('moves within one currency as a transfer', () => {
-    const { ledger, ctx, czk } = withCad()
-    const czk2 = addBank(ledger, 'assets:wise:czk2', 'CZK')
-    const text = MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00')
+    const { ledger, ctx, czk, czk2 } = withCzk2()
     writeJuly(ctx, czk.id, {
       file: 'move.csv',
-      bytes: bytesOf(text),
+      bytes: TRANSFER,
       mapping: movingTo(czk2.id),
     })
     const doc = only(ledger, 'To my dollars')
@@ -563,12 +567,10 @@ describe('writeImport writes a move into the other account', () => {
   })
 
   test('writes a transfer with a fee on top beside the move', () => {
-    const { ledger, ctx, czk } = withCad()
-    const czk2 = addBank(ledger, 'assets:wise:czk2', 'CZK')
-    const text = MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00')
+    const { ledger, ctx, czk, czk2 } = withCzk2()
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
-      bytes: bytesOf(text),
+      bytes: TRANSFER,
       mapping: movingTo(czk2.id, 'top'),
     })
     const fees = accountAt(ledger, 'expenses:fees')
@@ -587,12 +589,10 @@ describe('writeImport writes a move into the other account', () => {
   })
 
   test('takes a part-of fee off what a transfer puts into the other account', () => {
-    const { ledger, ctx, czk } = withCad()
-    const czk2 = addBank(ledger, 'assets:wise:czk2', 'CZK')
-    const text = MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00')
+    const { ledger, ctx, czk, czk2 } = withCzk2()
     writeJuly(ctx, czk.id, {
       file: 'move.csv',
-      bytes: bytesOf(text),
+      bytes: TRANSFER,
       mapping: movingTo(czk2.id, 'part'),
     })
     const fees = accountAt(ledger, 'expenses:fees')
