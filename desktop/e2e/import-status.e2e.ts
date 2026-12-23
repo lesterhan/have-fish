@@ -296,6 +296,20 @@ describe('Import, a file with a status column', () => {
       .toBe(copy.imports.status.through)
   })
 
+  test('shows no day for a left-out row whose day can’t be read', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    const blank = PAID.replace('2026-07-15,-40.00,Lamp,HELD', ',-40.00,Lamp,HELD')
+    await sortedReady(page, 'blank.csv', blank)
+
+    const cells = await cellsOf(table(page).locator('tbody tr'))
+    const lamp = cells[1]
+    if (lamp === undefined) throw new Error('expected three rows')
+    expect(lamp[0]).toBe('')
+    expect(lamp[1]).toContain(copy.imports.preview.notThrough('HELD'))
+    await expect.poll(() => confirm(page).count()).toBe(1)
+  })
+
   test('says a status column holds more than twelve words and shows no rows', async () => {
     const { page } = await launch(aHome())
     await onImport(page)

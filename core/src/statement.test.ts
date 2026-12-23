@@ -396,15 +396,21 @@ describe('readStatement with an in or out column', () => {
     ])
   })
 
-  test('refuses a bad date on a neither row first', () => {
-    expect(problemsOf([...TYPED, '14/07/2026,5.00,Swap,NEUTRAL'], BY_WORD)).toEqual([
-      { line: 4, why: 'date', text: '14/07/2026' },
+  test('leaves out a neither row with a bad date, with a blank day', () => {
+    const read = readOf([...TYPED, '14/07/2026,5.00,Swap,NEUTRAL'], BY_WORD)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(read.neither).toEqual([
+      { line: 4, date: '', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
     ])
   })
 
-  test('refuses a bad amount on a neither row first', () => {
-    expect(problemsOf([...TYPED, '2026-07-16,abc,Swap,NEUTRAL'], BY_WORD)).toEqual([
-      { line: 4, why: 'amount', text: 'abc' },
+  test('leaves out a neither row with a bad amount, with its day', () => {
+    const read = readOf([...TYPED, '2026-07-16,abc,Swap,NEUTRAL'], BY_WORD)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(read.neither).toEqual([
+      { line: 4, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
     ])
   })
 
@@ -538,5 +544,43 @@ describe('readStatement with a status column', () => {
     expect(() => readStatement(tableOf(STATUS.join('\n')), mapping, 'CZK')).toThrow(
       new RangeError('a mapped column is not in the header'),
     )
+  })
+
+  test('leaves out a status row with a bad date, with a blank day', () => {
+    const read = readOf([...STATUS, '14/07/2026,-3.00,Mug,HELD'], BY_STATUS)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+    expect(read.neither.at(-1)).toEqual({
+      line: 4,
+      date: '',
+      description: 'Mug',
+      word: 'HELD',
+      why: 'status',
+    })
+  })
+
+  test('leaves out a status row with a bad amount, with its day', () => {
+    const read = readOf([...STATUS, '2026-07-16,,Mug,HELD'], BY_STATUS)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+    expect(read.neither.at(-1)).toEqual({
+      line: 4,
+      date: '2026-07-16',
+      description: 'Mug',
+      word: 'HELD',
+      why: 'status',
+    })
+  })
+
+  test('still refuses a bad date on a row that would be written', () => {
+    expect(problemsOf([...STATUS, '14/07/2026,-3.00,Mug,DONE'], BY_STATUS)).toEqual([
+      { line: 4, why: 'date', text: '14/07/2026' },
+    ])
+  })
+
+  test('still refuses a bad amount on a row that would be written', () => {
+    expect(problemsOf([...STATUS, '2026-07-16,,Mug,DONE'], BY_STATUS)).toEqual([
+      { line: 4, why: 'amount', text: '' },
+    ])
   })
 })

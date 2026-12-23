@@ -62,7 +62,7 @@
               </tr>
             {:else}
               <tr>
-                <td><Day date={row.date} /></td>
+                <td>{#if row.date !== ''}<Day date={row.date} />{/if}</td>
                 <td>
                   <div class="bank">
                     <span>{row.description}</span>
