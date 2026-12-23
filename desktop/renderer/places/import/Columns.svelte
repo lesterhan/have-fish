@@ -3,6 +3,7 @@
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
+  import { COLUMNS } from './fields'
   import { columnsOf, type Draft, type Role } from './importing'
 
   type Props = {
@@ -31,51 +32,6 @@
   }: Props = $props()
 
   const names = $derived(columnsOf(header))
-
-  type Column = {
-    role: Role
-    id: string
-    label: string
-    first: string
-    /** The first option is a Choose placeholder and can't be chosen back. */
-    placeholder: boolean
-    /** Two tracks, for words longer than one holds. */
-    wide: boolean
-  }
-  const COLUMNS: readonly Column[] = [
-    {
-      role: 'date',
-      id: 'import-date',
-      label: copy.imports.columns.date,
-      first: copy.imports.columns.choose,
-      placeholder: true,
-      wide: false,
-    },
-    {
-      role: 'amount',
-      id: 'import-amount',
-      label: copy.imports.columns.amount,
-      first: copy.imports.columns.choose,
-      placeholder: true,
-      wide: false,
-    },
-    {
-      role: 'description',
-      id: 'import-description',
-      label: copy.imports.columns.description,
-      first: copy.imports.columns.choose,
-      placeholder: true,
-      wide: false,
-    },
-    {
-      role: 'currency',
-      id: 'import-currency',
-      label: copy.imports.columns.currency,
-      first: copy.imports.columns.noCurrency,
-      placeholder: false,
-      wide: true,
-    },
-  ]
 
   function valueOf(role: Role): string {
     switch (role) {
