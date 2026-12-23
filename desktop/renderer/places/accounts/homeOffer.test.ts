@@ -5,6 +5,8 @@ import { aBridge } from '../../ledger/bridge.fixtures'
 import { type Ask, onToast } from '../../parts/toast'
 import { homeOffered, offerHome } from './homeOffer'
 
+const CAD_CHOSEN = { ok: true, value: { currency: 'CAD' } }
+
 /** The one ask offerHome shows, heard through onToast. */
 function askHeard(
   bridge: Pick<Bridge, 'invoke'>,
@@ -47,11 +49,7 @@ describe('homeOffered', () => {
 
 describe('offerHome', () => {
   test('asks with the words Yes and Not now for CAD', () => {
-    const ask = askHeard(
-      aBridge({ ok: true, value: { currency: 'CAD' } }).bridge,
-      () => null,
-      vi.fn(),
-    )
+    const ask = askHeard(aBridge(CAD_CHOSEN).bridge, () => null, vi.fn())
 
     expect(ask.words).toBe('Make CAD your home currency?')
     expect(ask.yes).toBe('Yes')
@@ -59,7 +57,7 @@ describe('offerHome', () => {
   })
 
   test('chooses CAD through home.choose when Yes is pressed', async () => {
-    const { bridge, sent } = aBridge({ ok: true, value: { currency: 'CAD' } })
+    const { bridge, sent } = aBridge(CAD_CHOSEN)
     const ask = askHeard(bridge, () => null, vi.fn())
 
     ask.onyes()
@@ -68,7 +66,7 @@ describe('offerHome', () => {
   })
 
   test('sends nothing when a home was chosen since the offer', () => {
-    const { bridge, sent } = aBridge({ ok: true, value: { currency: 'CAD' } })
+    const { bridge, sent } = aBridge(CAD_CHOSEN)
     const ask = askHeard(bridge, () => 'EUR', vi.fn())
 
     ask.onyes()

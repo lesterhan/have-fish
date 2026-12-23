@@ -461,9 +461,8 @@ describe('removeImport', () => {
   })
 
   test('removes only the file named', () => {
-    const { ledger, ctx, czk, clock } = withCzk()
+    const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
-    clock.at += 60_000
     const aug = bytesOf('Date,Amount,Description\n2026-08-02,-3.00,Tea')
     const second = written(ctx, inputOf(czk.id, { file: 'aug.csv', bytes: aug }))
     if (second.id === null) throw new Error('expected an import id')
@@ -669,6 +668,25 @@ describe('removeImport takes the whole file', () => {
     if (czk === undefined) throw new Error('expected the czk line')
 
     expect(removal(set.ctx, { id: czk.id, changed: 0 })).toMatchObject({
+      ok: false,
+      error: 'IMPORT_ROWS_CHANGED',
+      detail: { changed: 1 },
+    })
+  })
+
+  test('counts a fee given another account of mine', () => {
+    const set = withThree()
+    const cash = anAccount({ path: 'assets:cash', kind: 'cash', currency: 'CAD' })
+    ok(applyLocal(set.ledger, [cash], NOW))
+    written(set.ctx, eachInput(set))
+    const description = 'Fee for Museum'
+    const fee = all(set.ledger).find((doc) => doc.description === description)
+    if (fee === undefined) throw new Error('expected a fee')
+    ok(editSpend(set.ctx, { id: fee.id, amount: '0.50', description, to: { account: cash.id } }))
+    const cad = listImports(set.ledger.db).find((line) => line.account === 'wise:cad')
+    if (cad === undefined) throw new Error('expected the cad line')
+
+    expect(removal(set.ctx, { id: cad.id, changed: 0 })).toMatchObject({
       ok: false,
       error: 'IMPORT_ROWS_CHANGED',
       detail: { changed: 1 },

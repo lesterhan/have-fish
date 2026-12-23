@@ -163,14 +163,9 @@ describe('Import, removing an import', () => {
     await pressDelete(page, 'july.csv')
 
     await expect
-      .poll(async () => {
-        const text = await selectedLine(importsList(page)).innerText()
-        return text.includes('each.csv') && text.includes('wise:eur')
-      })
-      .toBe(true)
-    await expect
-      .poll(async () => (await importLines(page)).some((line) => line.includes('july.csv')))
-      .toBe(false)
+      .poll(() => fileAndAccount(page))
+      .toEqual(['aug.csv wise:czk', 'each.csv wise:czk', 'each.csv wise:cad', 'each.csv wise:eur'])
+    await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('wise:eur')
   })
 
   test('asks before removing an import with a sorted row', async () => {
