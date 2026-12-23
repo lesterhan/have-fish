@@ -179,7 +179,7 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(() => rows(page))
       .toEqual(
         expect.arrayContaining([
-          `${shownDay('2026-07-15')} | To my dollars | ⇄ 24.00 CAD`,
+          `${shownDay('2026-07-15')} | To my dollars | ⇄ 24.00`,
           `${shownDay('2026-07-15')} | Fee for To my dollars | 5.00 CZK`,
         ]),
       )
