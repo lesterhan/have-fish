@@ -15,7 +15,6 @@ import type { Context } from '../../context'
 import { uuidV5 } from '../../ledger/uuid-v5'
 import { applyKeeping, record } from '../../undo/steps'
 import {
-  type Held,
   heldOf,
   type IdentifiedRow,
   type IdentifiedRowWithFee,
@@ -37,7 +36,7 @@ function sha256(parts: string[]): string {
 function withRowIds(
   accountId: string,
   rows: readonly StatementRow[],
-  other: string | null,
+  otherOf: (currency: string) => string | null,
 ): IdentifiedRow[] {
   const seen = new Map<string, number>()
   return rows.map((row) => {
@@ -62,6 +61,7 @@ function withRowIds(
     seen.set(identity, occurrence + 1)
     const key = sha256([VERSION, identity, String(occurrence)])
     if (row.move !== undefined) {
+      const other = otherOf(row.move.currency)
       if (other === null) throw new RangeError('a move needs its other account')
       const fingerprint = sha256([VERSION, accountId, other, key])
       return { row, id: uuidV5(ID_NAMESPACE, fingerprint) }
@@ -77,7 +77,7 @@ export function rowIds(
   rows: readonly StatementRow[],
   other: string | null = null,
 ): string[] {
-  return withRowIds(accountId, rows, other).map(({ id }) => id)
+  return withRowIds(accountId, rows, () => other).map(({ id }) => id)
 }
 
 /** A fee's id, from its purchase's id and nothing else. */
@@ -88,11 +88,11 @@ export function feeIdOf(rowId: string): string {
 type IdentifiedAccount = {
   id: string
   currency: string
-  other: string | null
   rows: IdentifiedRowWithFee[]
 }
 type Identified = {
   accounts: IdentifiedAccount[]
+  otherOf: (currency: string) => string | null
   other: number
   neither: number
 }
@@ -100,23 +100,22 @@ type Identified = {
 function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Outcome<Identified> {
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
-  const { accounts, otherAccount, other, neither } = read.value
+  const { accounts, other, neither } = read.value
+  const byCurrency = new Map(accounts.map((account) => [account.currency, account.id]))
+  const otherOf = (currency: string): string | null => byCurrency.get(currency) ?? null
   return {
     ok: true,
     value: {
-      accounts: accounts.map((account, at) => {
-        const otherId = at === 0 ? otherAccount : null
-        return {
-          id: account.id,
-          currency: account.currency,
-          other: otherId,
-          rows: withRowIds(account.id, account.rows, otherId).map(({ row, id }) => ({
-            row,
-            id,
-            feeId: row.fee === undefined ? null : feeIdOf(id),
-          })),
-        }
-      }),
+      accounts: accounts.map((account) => ({
+        id: account.id,
+        currency: account.currency,
+        rows: withRowIds(account.id, account.rows, otherOf).map(({ row, id }) => ({
+          row,
+          id,
+          feeId: row.fee === undefined ? null : feeIdOf(id),
+        })),
+      })),
+      otherOf,
       other,
       neither,
     },
@@ -127,11 +126,12 @@ function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Out
  * Reads a statement again in main and writes its new rows into the account of each currency it
  * goes into, with an import document per account and one undo step. A row the ledger already
  * holds is skipped.
+ * A move goes into the account of the currency it reached, under the import of the one it left.
  */
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { accounts: identifiedAccounts, other, neither } = shared.value
+  const { accounts: identifiedAccounts, otherOf, other, neither } = shared.value
   const db = ctx.ledger.db
   const allRows = identifiedAccounts.flatMap((account) => account.rows)
   const held = heldOf(db, allRows)
@@ -193,14 +193,15 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     fee: number,
   ): ReturnType<typeof legsOf> => {
     const reached = row.move
-    if (reached === undefined || account.other === null) {
+    const otherId = reached === undefined ? null : otherOf(reached.currency)
+    if (reached === undefined || otherId === null) {
       throw new RangeError('a move needs its other account')
     }
     const amount = cents(row.amount)
     const fromCents = row.fee?.on === 'part' ? amount + fee : amount
     const from = { accountId: account.id, cents: fromCents, currency: account.currency }
     const to = {
-      accountId: account.other,
+      accountId: otherId,
       cents: cents(reached.amount),
       currency: reached.currency,
     }

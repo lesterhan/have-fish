@@ -1,27 +1,26 @@
 // Writing a move between two accounts of mine: one exchange, its own id, its fee beside it.
 
-import type { FeeOn, Mapping, StatementRow } from '@have-fish/core/statement'
+import type { AccountDoc } from '@have-fish/core/documents'
+import type { FeeOn, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
-import { runCommand } from '../../commands/run'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, NOW, ok } from '../../ledger/fixtures'
+import { anAccount, aSpendIn, NOW, ok } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
 import { removeSpend } from '../spends/spends'
 import { accountAt } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { feeIdOf, rowIds } from './imports'
-import { rowIdsLeft } from './listing'
+import { listImports, rowIdsLeft } from './listing'
 import {
   addBank,
   all,
   bytesOf,
   call,
+  type FileInput,
   importDoc,
   inputOf,
   knownOf,
-  log,
   only,
-  refused,
   sumOn,
   TYPED_M,
   withCzk,
@@ -50,19 +49,27 @@ function withCzk2() {
   return { ...set, czk2: addBank(set.ledger, 'assets:wise:czk2', 'CZK') }
 }
 
-function movingTo(account: string, on?: FeeOn, word = 'NEUTRAL'): Mapping {
+function movingTo(
+  to: AccountDoc,
+  on?: FeeOn,
+  word = 'NEUTRAL',
+): Pick<Required<FileInput>, 'mapping' | 'byCurrency'> {
+  if (to.currency === null) throw new Error('a move reaches an account that holds a currency')
   return {
-    ...TYPED_M,
-    amount: {
-      kind: 'direction',
-      column: 'Amount',
-      direction: 'Type',
-      outWord: 'OUT',
-      inWord: 'IN',
-      move: { word, account },
+    mapping: {
+      ...TYPED_M,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: 'IN',
+        move: { word },
+      },
+      paid: { amount: 'Got', currency: 'Got in' },
+      ...(on === undefined ? {} : { fee: { amount: 'Charge', currency: null, on } }),
     },
-    paid: { amount: 'Got', currency: 'Got in' },
-    ...(on === undefined ? {} : { fee: { amount: 'Charge', currency: null, on } }),
+    byCurrency: [{ currency: to.currency, accountId: to.id }],
   }
 }
 
@@ -78,7 +85,7 @@ describe('writeImport writes a move into the other account', () => {
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
 
     expect(answer).toEqual({
@@ -94,7 +101,7 @@ describe('writeImport writes a move into the other account', () => {
 
   test('writes a move as an exchange through the conversion account', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
     const conversion = accountAt(ledger, 'equity:conversion')
 
     expect(only(ledger, 'To my dollars').postings).toEqual([
@@ -107,7 +114,7 @@ describe('writeImport writes a move into the other account', () => {
 
   test('gives a move the exchange shape', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
 
     const shape = listTransactions(ledger.db).find(
       (row) => row.description === 'To my dollars',
@@ -117,7 +124,7 @@ describe('writeImport writes a move into the other account', () => {
 
   test('takes what left from this account and puts what arrived into the other', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
 
     expect(sumOn(ledger, czk.id)).toBe('-372.50')
     expect(sumOn(ledger, cad.id)).toBe('24.00')
@@ -128,7 +135,7 @@ describe('writeImport writes a move into the other account', () => {
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     const left = new Set(rowIdsLeft(ledger.db, importIdOf(answer)))
     const names = all(ledger)
@@ -144,7 +151,7 @@ describe('writeImport writes a move into the other account', () => {
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     const fees = accountAt(ledger, 'expenses:fees')
 
@@ -158,14 +165,14 @@ describe('writeImport writes a move into the other account', () => {
 
   test('makes a move’s fee id from the move’s id', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id, 'top') })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad, 'top') })
 
     expect(only(ledger, 'Fee for To my dollars').id).toBe(feeIdOf(only(ledger, 'To my dollars').id))
   })
 
   test('takes a part-of fee off the move’s amount', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id, 'part') })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad, 'part') })
     const postings = only(ledger, 'To my dollars').postings
 
     expect(postings.find((posting) => posting.accountId === czk.id)?.amount).toBe('-395.00')
@@ -176,11 +183,11 @@ describe('writeImport writes a move into the other account', () => {
 
   test('skips a move on a second import and leaves no moves key', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
 
     expect(second).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
@@ -189,11 +196,11 @@ describe('writeImport writes a move into the other account', () => {
 
   test('writes no move and no fee twice', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id, 'top') })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad, 'top') })
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
 
     expect(second).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
@@ -205,20 +212,20 @@ describe('writeImport writes a move into the other account', () => {
     const first = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     expect(first).toMatchObject({ moves: 1 })
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     expect(knownOf(ctx, input)).toEqual([2, 4])
     const movePostings = only(ledger, 'To my dollars').postings
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     const fees = accountAt(ledger, 'expenses:fees')
 
@@ -241,17 +248,17 @@ describe('writeImport writes a move into the other account', () => {
 
   test('skips a part-of fee beside a live move', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'part'),
+      ...movingTo(cad, 'part'),
     })
     expect(knownOf(ctx, input)).toEqual([2, 3, 4])
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'part'),
+      ...movingTo(cad, 'part'),
     })
 
     expect(second).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
@@ -261,18 +268,18 @@ describe('writeImport writes a move into the other account', () => {
 
   test('keeps a removed move and its fee out', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
     ok(removeSpend(ctx, { id: only(ledger, 'To my dollars').id }))
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     expect(knownOf(ctx, input)).toEqual([2, 3, 4])
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
 
     expect(second).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
@@ -290,7 +297,7 @@ describe('writeImport writes a move into the other account', () => {
     const first = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: twins,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     const moves = all(ledger).filter((doc) => doc.description === 'To my dollars')
 
@@ -300,7 +307,7 @@ describe('writeImport writes a move into the other account', () => {
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: twins,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
   })
@@ -319,7 +326,7 @@ describe('writeImport writes a move into the other account', () => {
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     expect(second).toMatchObject({ written: 1, skipped: 2, moves: 1 })
     expect(only(ledger, 'Coffee').id).toBe(coffeeId)
@@ -340,7 +347,7 @@ describe('writeImport writes a move into the other account', () => {
       bytes: bytesOf(
         [HEADER, '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,', outLine].join('\n'),
       ),
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
 
     expect(second).toMatchObject({ written: 1, skipped: 1, moves: 1 })
@@ -355,12 +362,12 @@ describe('writeImport writes a move into the other account', () => {
     const first = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad2.id),
+      ...movingTo(cad2),
     })
 
     expect(first).toMatchObject({ moves: 1 })
@@ -370,12 +377,12 @@ describe('writeImport writes a move into the other account', () => {
 
   test('leaves a move’s id alone when what arrived rounds differently', () => {
     const { ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
     const rounded = bytesOf(MOVE_TEXT.replace('24.00,CAD,', '24.01,CAD,'))
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: rounded,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
 
     expect(knownOf(ctx, input)).toContain(3)
@@ -383,7 +390,7 @@ describe('writeImport writes a move into the other account', () => {
       writeJuly(ctx, czk.id, {
         file: 'move.csv',
         bytes: rounded,
-        mapping: movingTo(cad.id),
+        ...movingTo(cad),
       }),
     ).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
   })
@@ -393,11 +400,11 @@ describe('writeImport writes a move into the other account', () => {
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
 
     expect(knownOf(ctx, input)).toEqual([])
-    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) })
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
     expect(knownOf(ctx, input)).toEqual([2, 3, 4])
   })
 
@@ -406,7 +413,7 @@ describe('writeImport writes a move into the other account', () => {
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     const id = importIdOf(answer)
     ok(undoLast(ctx))
@@ -422,20 +429,20 @@ describe('writeImport writes a move into the other account', () => {
     writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     ok(undoLast(ctx))
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
 
     expect(knownOf(ctx, input)).toEqual([2, 3, 4])
     const again = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     expect(again).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
     expect(all(ledger)).toEqual([])
@@ -446,12 +453,12 @@ describe('writeImport writes a move into the other account', () => {
     const first = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     ok(undoLast(ctx))
 
@@ -464,40 +471,55 @@ describe('writeImport writes a move into the other account', () => {
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     expect(knownOf(ctx, input)).toEqual([2, 3, 4])
     const again = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
-      mapping: movingTo(cad.id, 'top'),
+      ...movingTo(cad, 'top'),
     })
     expect(again).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
   })
 
-  test('writes nothing from the account a move reached', () => {
-    const { ctx, czk, cad } = withCad()
+  test('writes a move from the account it left when imported into the account it reached', () => {
+    const { ledger, ctx, czk, cad } = withCad()
     const text = [
       'Date,Amount,Description,Type,Got,Got in,Currency',
       '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,CZK',
     ].join('\n')
-    const mapping: Mapping = { ...movingTo(czk.id), currency: 'Currency' }
+    const bytes = bytesOf(text)
+    const mapped = movingTo(czk)
     const answer = writeJuly(ctx, cad.id, {
       file: 'move.csv',
-      bytes: bytesOf(text),
-      mapping,
+      bytes,
+      ...mapped,
+      mapping: { ...mapped.mapping, currency: 'Currency' },
     })
 
-    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 1, neither: 0 })
+    expect(answer).toEqual({
+      id: expect.any(String),
+      written: 1,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+      moves: 1,
+    })
+    expect(sumOn(ledger, czk.id)).toBe('-400.00')
+    expect(sumOn(ledger, cad.id)).toBe('24.00')
+    expect(listImports(ledger.db)).toMatchObject([{ account: 'wise:czk' }])
+    expect(
+      writeJuly(ctx, czk.id, { file: 'move.csv', bytes, ...movingTo(cad) }),
+    ).toEqual({ id: null, written: 0, skipped: 1, other: 0, neither: 0 })
   })
 
-  test('leaves out a move whose paid currency the other account does not hold', () => {
+  test('leaves out a move to a currency with no account picked', () => {
     const { ledger, ctx, czk, cad } = withCad()
     const wrong = bytesOf(MOVE_TEXT.replace('24.00,CAD,', '24.00,EUR,'))
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: wrong,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
 
     expect(answer).toMatchObject({ written: 2, neither: 1 })
@@ -517,82 +539,171 @@ describe('writeImport writes a move into the other account', () => {
     const first = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: file,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     const firstId = only(ledger, 'To my own').id
     expect(first).toMatchObject({ moves: 1, neither: 1 })
     const second = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: file,
-      mapping: movingTo(eur.id),
+      ...movingTo(eur),
     })
     expect(second).toMatchObject({ moves: 1, neither: 1 })
     expect(all(ledger).map((doc) => doc.id)).toContain(firstId)
     const third = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: file,
-      mapping: movingTo(cad.id),
+      ...movingTo(cad),
     })
     expect(third).toEqual({ id: null, written: 0, skipped: 1, other: 0, neither: 1 })
   })
 
-  test('moves within one currency as a transfer', () => {
-    const { ledger, ctx, czk, czk2 } = withCzk2()
-    writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: TRANSFER,
-      mapping: movingTo(czk2.id),
-    })
-    const doc = only(ledger, 'To my dollars')
-
-    expect(doc.postings).toEqual([
-      { accountId: czk2.id, amount: '400.00', currency: 'CZK' },
-      { accountId: czk.id, amount: '-400.00', currency: 'CZK' },
-    ])
-    expect(listTransactions(ledger.db).find((row) => row.id === doc.id)?.shape).toBe('transfer')
-  })
-
-  test('writes a transfer with a fee on top beside the move', () => {
+  test('leaves out a move within one currency and counts it', () => {
     const { ledger, ctx, czk, czk2 } = withCzk2()
     const answer = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: TRANSFER,
-      mapping: movingTo(czk2.id, 'top'),
+      mapping: movingTo(czk2).mapping,
     })
-    const fees = accountAt(ledger, 'expenses:fees')
 
-    expect(answer).toMatchObject({ written: 3, moves: 1, fees: 1 })
-    expect(only(ledger, 'To my dollars').postings).toEqual([
-      { accountId: czk2.id, amount: '400.00', currency: 'CZK' },
-      { accountId: czk.id, amount: '-400.00', currency: 'CZK' },
-    ])
-    expect(only(ledger, 'Fee for To my dollars').postings).toEqual([
-      { accountId: fees.id, amount: '5.00', currency: 'CZK' },
-      { accountId: czk.id, amount: '-5.00', currency: 'CZK' },
-    ])
-    expect(sumOn(ledger, czk.id)).toBe('-377.50')
-    expect(sumOn(ledger, czk2.id)).toBe('400.00')
+    expect(answer).toMatchObject({ written: 2, other: 0, neither: 1 })
+    expect(
+      all(ledger).some((doc) => doc.postings.some((posting) => posting.accountId === czk2.id)),
+    ).toBe(false)
   })
 
-  test('takes a part-of fee off what a transfer puts into the other account', () => {
+  test('leaves a transfer within one currency written before as it is when its file comes again', () => {
     const { ledger, ctx, czk, czk2 } = withCzk2()
-    writeJuly(ctx, czk.id, {
+    const input = {
       file: 'move.csv',
       bytes: TRANSFER,
-      mapping: movingTo(czk2.id, 'part'),
-    })
-    const fees = accountAt(ledger, 'expenses:fees')
+      accountId: czk.id,
+      mapping: movingTo(czk2, 'top').mapping,
+    }
+    const first = writeJuly(ctx, czk.id, input)
+    expect(first).toMatchObject({ written: 2, neither: 1 })
+    const moveId = rowIds(
+      czk.id,
+      [
+        {
+          line: 3,
+          date: '2026-07-15',
+          amount: '-400.00',
+          description: 'To my dollars',
+          currency: 'CZK',
+          move: { amount: '400.00', currency: 'CZK' },
+          fee: { amount: '5.00', on: 'top' },
+        },
+      ],
+      czk2.id,
+    )[0]
+    if (moveId === undefined) throw new Error('expected a move id')
+    const fees = anAccount({ path: 'expenses:fees', kind: 'category' })
+    ok(
+      applyLocal(
+        ledger,
+        [
+          fees,
+          aSpendIn('CZK', czk.id, czk2.id, '400.00', {
+            id: moveId,
+            date: '2026-07-15',
+            description: 'To my dollars',
+          }),
+          aSpendIn('CZK', czk.id, fees.id, '5.00', {
+            id: feeIdOf(moveId),
+            date: '2026-07-15',
+            description: 'Fee for To my dollars',
+          }),
+        ],
+        NOW,
+      ),
+    )
+    const before = all(ledger)
 
-    expect(only(ledger, 'To my dollars').postings).toEqual([
-      { accountId: czk2.id, amount: '395.00', currency: 'CZK' },
-      { accountId: czk.id, amount: '-395.00', currency: 'CZK' },
-    ])
-    expect(only(ledger, 'Fee for To my dollars').postings).toEqual([
-      { accountId: fees.id, amount: '5.00', currency: 'CZK' },
-      { accountId: czk.id, amount: '-5.00', currency: 'CZK' },
-    ])
-    expect(sumOn(ledger, czk.id)).toBe('-372.50')
-    expect(sumOn(ledger, czk2.id)).toBe('395.00')
+    expect(writeJuly(ctx, czk.id, input)).toEqual({
+      id: null,
+      written: 0,
+      skipped: 2,
+      other: 0,
+      neither: 1,
+    })
+    expect(all(ledger)).toEqual(before)
+    expect(sumOn(ledger, czk.id)).toBe('-377.50')
+    expect(sumOn(ledger, czk2.id)).toBe('400.00')
+    expect(knownOf(ctx, input)).toEqual([2, 4])
+  })
+
+  test('gives the account a move reached no import of its own', () => {
+    const { ledger, ctx, czk, cad } = withCad()
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes: MOVE, ...movingTo(cad) })
+
+    expect(listImports(ledger.db).map((item) => item.account)).toEqual(['wise:czk'])
+    const listed = listImports(ledger.db)[0]
+    if (listed === undefined) throw new Error('expected an import')
+    expect(importDoc(ledger, listed.id).written).toBe(3)
+  })
+
+  test('writes a move picked from the list with the id Import-22 pinned', () => {
+    const set = withCzk()
+    const czkA = anAccount({
+      id: '00000000-0000-4000-8000-0000000000a1',
+      path: 'assets:wise:czk-a',
+      kind: 'bank',
+      currency: 'CZK',
+    })
+    const cadB = anAccount({
+      id: '00000000-0000-4000-8000-0000000000b2',
+      path: 'assets:wise:cad-b',
+      kind: 'bank',
+      currency: 'CAD',
+    })
+    ok(applyLocal(set.ledger, [czkA, cadB], NOW))
+    const bytes = bytesOf(
+      [HEADER, '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,'].join('\n'),
+    )
+
+    writeJuly(set.ctx, czkA.id, { file: 'move.csv', bytes, ...movingTo(cadB) })
+
+    expect(only(set.ledger, 'To my dollars').id).toBe('76ede96c-8c15-5548-88a1-6c8ad2099ef0')
+    expect(writeJuly(set.ctx, czkA.id, { file: 'move.csv', bytes, ...movingTo(cadB) })).toEqual({
+      id: null,
+      written: 0,
+      skipped: 1,
+      other: 0,
+      neither: 0,
+    })
+  })
+
+  test('writes twin moves picked from the list with the ids a one-account import gave', () => {
+    const { ledger, ctx, czk, cad } = withCad()
+    const line = '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD,'
+    const bytes = bytesOf([HEADER, line, line].join('\n'))
+    writeJuly(ctx, czk.id, { file: 'move.csv', bytes, ...movingTo(cad) })
+    const rows: StatementRow[] = [
+      {
+        line: 2,
+        date: '2026-07-15',
+        amount: '-400.00',
+        description: 'To my dollars',
+        currency: 'CZK',
+        move: { amount: '24.00', currency: 'CAD' },
+      },
+      {
+        line: 3,
+        date: '2026-07-15',
+        amount: '-400.00',
+        description: 'To my dollars',
+        currency: 'CZK',
+        move: { amount: '24.00', currency: 'CAD' },
+      },
+    ]
+
+    expect(
+      all(ledger)
+        .filter((doc) => doc.description === 'To my dollars')
+        .map((doc) => doc.id)
+        .sort(),
+    ).toEqual(rowIds(czk.id, rows, cad.id).sort())
   })
 
   test('pins the golden move id', () => {
@@ -631,107 +742,28 @@ describe('writeImport writes a move into the other account', () => {
     )
   })
 
-  test('refuses an other account that is not there', () => {
-    const { ctx, czk } = withCad()
-    const absent = '00000000-0000-4000-8000-0000000000ff'
-    const answer = refused(
-      ctx,
-      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(absent) }),
-      'ACCOUNT_NOT_FOUND',
-    )
-
-    expect(answer).toMatchObject({ error: 'ACCOUNT_NOT_FOUND', detail: { accountId: absent } })
-  })
-
-  test('refuses the account imported into as the other account', () => {
-    const { ctx, czk } = withCad()
-    const answer = refused(
-      ctx,
-      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(czk.id) }),
-      'ACCOUNT_NOT_FOUND',
-    )
-
-    expect(answer).toMatchObject({ error: 'ACCOUNT_NOT_FOUND', detail: { accountId: czk.id } })
-  })
-
-  test('refuses a deleted other account', () => {
-    const { ledger, ctx, czk, cad } = withCad()
-    ok(applyLocal(ledger, [{ ...cad, deletedAt: NOW }], NOW))
-    const answer = refused(
-      ctx,
-      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(cad.id) }),
-      'ACCOUNT_DELETED',
-    )
-
-    expect(answer).toMatchObject({ error: 'ACCOUNT_DELETED', detail: { accountId: cad.id } })
-  })
-
-  test('refuses import.known for a deleted other account', () => {
-    const { ledger, ctx, czk, cad } = withCad()
-    ok(applyLocal(ledger, [{ ...cad, deletedAt: NOW }], NOW))
-    const answer = runCommand(
-      ctx,
-      'import.known',
-      inputOf(czk.id, { file: 'move.csv', bytes: MOVE, mapping: movingTo(cad.id) }),
-      log,
-    )
-
-    expect(answer).toMatchObject({
-      ok: false,
-      error: 'ACCOUNT_DELETED',
-      detail: { accountId: cad.id },
-    })
-  })
-
-  test('refuses an expense account as the other account', () => {
-    const { ledger, ctx, czk } = withCad()
-    const trips = anAccount({ path: 'expenses:trips', kind: 'category', currency: 'CAD' })
-    ok(applyLocal(ledger, [trips], NOW))
-    const answer = refused(
-      ctx,
-      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(trips.id) }),
-      'ACCOUNT_NOT_FOUND',
-    )
-
-    expect(answer).toMatchObject({ error: 'ACCOUNT_NOT_FOUND', detail: { accountId: trips.id } })
-    expect(all(ledger)).toEqual([])
-  })
-
-  test('refuses an other account with no currency', () => {
-    const { ledger, ctx, czk } = withCad()
-    const bank = anAccount({ path: 'assets:bank', kind: 'bank', currency: null })
-    ok(applyLocal(ledger, [bank], NOW))
-    const answer = refused(
-      ctx,
-      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(bank.id) }),
-      'ACCOUNT_NOT_LOCKED',
-    )
-
-    expect(answer).toMatchObject({ error: 'ACCOUNT_NOT_LOCKED', detail: { accountId: bank.id } })
-  })
-
-  test('refuses import.known for a missing other account', () => {
-    const { ctx, czk } = withCad()
-    const absent = '00000000-0000-4000-8000-0000000000ff'
-    const answer = runCommand(
-      ctx,
-      'import.known',
-      inputOf(czk.id, { bytes: MOVE, mapping: movingTo(absent) }),
-      log,
-    )
-
-    expect(answer).toMatchObject({ ok: false, error: 'ACCOUNT_NOT_FOUND' })
-  })
-
   test('refuses a malformed move on the command', () => {
     const { ctx, czk, cad } = withCad()
     const base = { file: 'move.csv', bytes: MOVE, accountId: czk.id }
+    const held = movingTo(cad)
 
-    expect(call(ctx, { ...base, mapping: movingTo('cad') })).toMatchObject({
-      ok: false,
-      error: 'INPUT_MALFORMED',
-    })
-    expect(call(ctx, { ...base, mapping: movingTo(cad.id, undefined, '') })).toMatchObject({
+    expect(
+      call(ctx, {
+        ...base,
+        mapping: {
+          ...held.mapping,
+          amount: {
+            kind: 'direction',
+            column: 'Amount',
+            direction: 'Type',
+            outWord: 'OUT',
+            inWord: 'IN',
+            move: { word: 'NEUTRAL', account: cad.id },
+          },
+        },
+      }),
+    ).toMatchObject({ ok: false, error: 'INPUT_MALFORMED' })
+    expect(call(ctx, { ...base, ...movingTo(cad, undefined, '') })).toMatchObject({
       ok: false,
       error: 'INPUT_MALFORMED',
     })
@@ -739,12 +771,8 @@ describe('writeImport writes a move into the other account', () => {
       call(ctx, {
         ...base,
         mapping: {
-          ...movingTo(cad.id),
-          amount: {
-            kind: 'signed',
-            column: 'Amount',
-            move: { word: 'NEUTRAL', account: cad.id },
-          },
+          ...held.mapping,
+          amount: { kind: 'signed', column: 'Amount', move: { word: 'NEUTRAL' } },
         },
       }),
     ).toMatchObject({ ok: false, error: 'INPUT_MALFORMED' })
