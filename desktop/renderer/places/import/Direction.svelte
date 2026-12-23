@@ -7,15 +7,16 @@
     words: readonly string[]
     outWord: string | undefined
     inWord: string | null | undefined
-    onword: (side: 'out' | 'in', word: string) => void
+    moveWord: string | undefined
+    onword: (side: 'out' | 'in' | 'move', word: string) => void
   }
-  let { words, outWord, inWord, onword }: Props = $props()
+  let { words, outWord, inWord, moveWord, onword }: Props = $props()
 </script>
 
 {#snippet rest()}{copy.imports.direction.rest(inWord ?? '')}{/snippet}
 
 {#snippet choices(
-  side: 'out' | 'in',
+  side: 'out' | 'in' | 'move',
   describedby: string | undefined,
   value: string,
   options: readonly string[],
@@ -58,6 +59,27 @@
           inWord ?? '',
           words.filter((word) => word !== outWord),
         )}
+      {/snippet}
+    </Field>
+  </div>
+{/if}
+
+{#if words.length > 1}
+  <div class="column">
+    <Field id="import-move" label={copy.imports.direction.move}>
+      {#snippet children(describedby)}
+        <select
+          id="import-move"
+          name="move-word"
+          aria-describedby={describedby}
+          value={moveWord ?? ''}
+          onchange={(event) => onword('move', event.currentTarget.value)}
+        >
+          <option value="">{copy.imports.direction.noMove}</option>
+          {#each words.filter((word) => word !== outWord) as word (word)}
+            <option value={word}>{word}</option>
+          {/each}
+        </select>
       {/snippet}
     </Field>
   </div>

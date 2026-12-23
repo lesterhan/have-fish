@@ -11,11 +11,14 @@ import {
   byHand,
   columnsOf,
   complete,
+  type Draft,
   importable,
   inLineOrder,
+  intoAccount,
   loadWords,
   openedLine,
   openFile,
+  pickMoveTo,
   problemWords,
   refusalWords,
   sides,
@@ -210,6 +213,86 @@ describe('assign', () => {
     )
     expect(moved).toEqual({ ...DRAFT, status: 'Note' })
     expect(moved).not.toHaveProperty('sorts')
+  })
+})
+
+describe('a move', () => {
+  const CAD = account('wise:cad', 'CAD')
+  const CAD_TO = { account: CAD.id, currency: 'CAD' }
+  const MOVING: Draft = {
+    ...DRAFT,
+    direction: 'Type',
+    outWord: 'OUT',
+    inWord: 'IN',
+    moveWord: 'NEUTRAL',
+    moveTo: CAD_TO,
+  }
+
+  test('clears the direction, its words and the move when direction is None', () => {
+    expect(assign(MOVING, 'direction', null)).toEqual(DRAFT)
+  })
+
+  test('clears the move word and account when another role takes the direction column', () => {
+    expect(assign(MOVING, 'description', 'Type')).toEqual({
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Type',
+    })
+  })
+
+  test('clears the move word and account when direction moves to another column', () => {
+    expect(assign(MOVING, 'direction', 'Kind')).toEqual({ ...DRAFT, direction: 'Kind' })
+  })
+
+  const without = (key: 'moveTo' | 'moveWord'): Draft => {
+    const next = { ...MOVING }
+    delete next[key]
+    return next
+  }
+
+  test('waits for the other account before completing a move mapping', () => {
+    expect(complete(without('moveTo'), false)).toBeNull()
+  })
+
+  test('completes the direction layout with the move word and its account', () => {
+    expect(complete(MOVING, false)?.amount).toEqual({
+      kind: 'direction',
+      column: 'Amount',
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: 'IN',
+      move: { word: 'NEUTRAL', account: CAD.id },
+    })
+  })
+
+  test('leaves the move out of the layout when no move word is picked', () => {
+    const amount = complete(without('moveWord'), false)?.amount
+    expect(amount).toEqual({
+      kind: 'direction',
+      column: 'Amount',
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: 'IN',
+    })
+    expect(amount).not.toHaveProperty('move')
+  })
+
+  test('adds the other account and its currency to the draft', () => {
+    expect(pickMoveTo(DRAFT, [CZK, CAD], CAD.id)).toEqual({ ...DRAFT, moveTo: CAD_TO })
+  })
+
+  test('leaves the draft as it was for an account not listed', () => {
+    expect(pickMoveTo(DRAFT, [CZK], CAD.id)).toBe(DRAFT)
+  })
+
+  test('forgets the other account when Into becomes it', () => {
+    const next = intoAccount(MOVING, CAD.id)
+    expect(next).toEqual(without('moveTo'))
+    expect(next).not.toHaveProperty('moveTo')
+  })
+
+  test('leaves the draft as it was when Into changes to another account', () => {
+    expect(intoAccount(MOVING, CZK.id)).toBe(MOVING)
   })
 })
 

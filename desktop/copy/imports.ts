@@ -61,6 +61,11 @@ export const imports = {
     in: 'Money in is',
     choose: 'Choose a word',
     rest: (word: string) => `${word} is money in`,
+    move: 'A move is',
+    noMove: 'None, no row is a move',
+  },
+  move: {
+    label: 'The other account',
   },
   status: {
     choose: 'Choose',
@@ -87,6 +92,7 @@ export const imports = {
       `${file}: ${rows} ${rows === 1 ? 'row' : 'rows'}, nothing saved yet`,
     known: 'Imported before',
     paid: 'Paid',
+    arrives: 'Arrives as',
     fee: 'Fee',
     someKnown: (file: string, rows: number, known: number) =>
       `${file}: ${rows} rows, ${known} imported before, nothing saved yet`,
@@ -102,6 +108,8 @@ export const imports = {
       word === ''
         ? 'No status: it won’t be written'
         : `“${word}” didn’t go through: it won’t be written`,
+    moveOther: (currency: string) =>
+      `Moves to ${currency}, which the other account doesn’t hold: it won’t be written`,
     feeOther: (currency: string, held: string) =>
       `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
     withNeither: (summary: string, neither: number) =>
@@ -134,18 +142,26 @@ export const imports = {
   written: (
     file: string,
     account: string,
-    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other' | 'fees'> & { neither?: number },
+    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other' | 'fees' | 'moves'> & {
+      neither?: number
+    },
   ): string => {
-    const { written, skipped, other, neither, fees } = counts
+    const { written, skipped, other, neither, fees, moves } = counts
     const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
+    const moveWords = (n: number) => (n === 1 ? '1 move' : `${n} moves`)
     const feeWords = (n: number) => (n === 1 ? '1 fee' : `${n} fees`)
+    const moveCount = moves ?? 0
     const feeCount = fees ?? 0
     const was = (n: number) => (n === 1 ? 'was' : 'were')
     const writtenAs =
       written === 0 ? (feeCount > 0 ? feeWords(feeCount) : 'nothing new') : rows(written)
-    const feesClause = feeCount > 0 && written > 0 ? ` with ${feeWords(feeCount)}` : ''
-    const sortClause = written > 0 ? `, ${written} left to sort` : ''
-    const head = `${file}: ${writtenAs} written into ${account}${feesClause}${sortClause}`
+    const withParts = [
+      ...(moveCount > 0 ? [moveWords(moveCount)] : []),
+      ...(feeCount > 0 ? [feeWords(feeCount)] : []),
+    ]
+    const withClause = written > 0 && withParts.length > 0 ? ` with ${withParts.join(' and ')}` : ''
+    const sortClause = written > 0 ? `, ${written - moveCount} left to sort` : ''
+    const head = `${file}: ${writtenAs} written into ${account}${withClause}${sortClause}`
     const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
     const neitherLeft =

@@ -39,18 +39,48 @@ export function sortStatus(draft: Draft, word: string, went: boolean): Draft {
 
 export function chooseWord(
   draft: Draft,
-  side: 'out' | 'in',
+  side: 'out' | 'in' | 'move',
   word: string,
   words: readonly string[],
 ): Draft {
-  const mine = side === 'out' ? 'outWord' : 'inWord'
-  const theirs = side === 'out' ? 'inWord' : 'outWord'
-  const next: Draft = { ...draft, [mine]: word }
-  if (words.length === 1 && side === 'out') return { ...next, inWord: null }
+  const next: Draft = { ...draft }
+  const same = (word: string | null | undefined, other: string): boolean =>
+    word?.toLowerCase() === other.toLowerCase()
+  if (side === 'move') {
+    if (word === '') {
+      delete next.moveWord
+      delete next.moveTo
+      return next
+    }
+    next.moveWord = word
+    if (same(next.inWord, word)) {
+      if (words.length === 2) next.inWord = null
+      else delete next.inWord
+    }
+    return next
+  }
+  if (side === 'out') next.outWord = word
+  else next.inWord = word
+  if (same(next.moveWord, word)) {
+    delete next.moveWord
+    delete next.moveTo
+  }
+  if (words.length === 1 && side === 'out') {
+    next.inWord = null
+    return next
+  }
   if (words.length === 2) {
     const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
-    if (otherWord !== undefined) return { ...next, [theirs]: otherWord }
+    if (otherWord !== undefined) {
+      if (side === 'out') next.inWord = same(next.moveWord, otherWord) ? null : otherWord
+      else next.outWord = otherWord
+      return next
+    }
   }
-  if (next[theirs]?.toLowerCase() === word.toLowerCase()) delete next[theirs]
+  if (side === 'out') {
+    if (same(next.inWord, word)) delete next.inWord
+  } else if (same(next.outWord, word)) {
+    delete next.outWord
+  }
   return next
 }

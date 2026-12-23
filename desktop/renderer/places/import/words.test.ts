@@ -9,6 +9,9 @@ const tableOf = (words: string[], column: string): CsvTable => ({
   rows: words.map((word, i) => ({ line: i + 2, cells: [word] })),
 })
 
+const TYPE = { ...DRAFT, direction: 'Type' }
+const TO = { account: '00000000-0000-4000-8000-0000000000c1', currency: 'CAD' }
+
 describe('wordsOf', () => {
   test('lists each word once as first written in order met, blanks skipped', () => {
     expect(wordsOf(tableOf(['OUT', 'IN', 'out', '', 'IN'], 'Type'), 'Type')).toEqual(['OUT', 'IN'])
@@ -156,5 +159,71 @@ describe('chooseWord', () => {
       outWord: 'OUT',
       inWord: 'IN',
     })
+  })
+
+  test('sets the move word beside the out and in words', () => {
+    expect(
+      chooseWord({ ...TYPE, outWord: 'OUT', inWord: 'IN' }, 'move', 'NEUTRAL', [
+        'OUT',
+        'IN',
+        'NEUTRAL',
+      ]),
+    ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL' })
+  })
+
+  test('takes the in word for the move word when there are two', () => {
+    expect(
+      chooseWord({ ...TYPE, outWord: 'OUT', inWord: 'NEUTRAL' }, 'move', 'neutral', [
+        'OUT',
+        'NEUTRAL',
+      ]),
+    ).toEqual({ ...TYPE, outWord: 'OUT', inWord: null, moveWord: 'neutral' })
+  })
+
+  test('clears the in word when the move word takes it with more words', () => {
+    expect(
+      chooseWord({ ...TYPE, outWord: 'OUT', inWord: 'IN' }, 'move', 'IN', ['OUT', 'IN', 'NEUTRAL']),
+    ).toEqual({ ...TYPE, outWord: 'OUT', moveWord: 'IN' })
+  })
+
+  test('leaves the in word null when the other word is the move word', () => {
+    expect(chooseWord({ ...TYPE, moveWord: 'NEUTRAL' }, 'out', 'OUT', ['OUT', 'NEUTRAL'])).toEqual({
+      ...TYPE,
+      moveWord: 'NEUTRAL',
+      outWord: 'OUT',
+      inWord: null,
+    })
+  })
+
+  test('takes the move word and its account when the in word takes the same word', () => {
+    expect(
+      chooseWord({ ...TYPE, outWord: 'OUT', moveWord: 'NEUTRAL', moveTo: TO }, 'in', 'NEUTRAL', [
+        'OUT',
+        'IN',
+        'NEUTRAL',
+      ]),
+    ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'NEUTRAL' })
+  })
+
+  test('clears the move word and its account when the move word is None', () => {
+    expect(
+      chooseWord(
+        { ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL', moveTo: TO },
+        'move',
+        '',
+        ['OUT', 'IN', 'NEUTRAL'],
+      ),
+    ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'IN' })
+  })
+
+  test('keeps the other account when the move word changes', () => {
+    expect(
+      chooseWord(
+        { ...TYPE, outWord: 'OUT', inWord: 'IN', moveWord: 'NEUTRAL', moveTo: TO },
+        'move',
+        'SWAP',
+        ['OUT', 'IN', 'NEUTRAL', 'SWAP'],
+      ).moveTo,
+    ).toBe(TO)
   })
 })

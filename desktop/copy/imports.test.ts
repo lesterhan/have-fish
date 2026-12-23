@@ -198,4 +198,40 @@ describe('the words for an import', () => {
       copy.imports.written('f.csv', 'wise:czk', { written: 0, skipped: 2, other: 0, fees: 1 }),
     ).toBe('f.csv: 1 fee written into wise:czk. 2 rows were there already')
   })
+
+  test('pins the move’s words', () => {
+    expect(copy.imports.direction.move).toBe('A move is')
+    expect(copy.imports.direction.noMove).toBe('None, no row is a move')
+    expect(copy.imports.move.label).toBe('The other account')
+    expect(copy.imports.preview.arrives).toBe('Arrives as')
+    expect(copy.imports.preview.moveOther('EUR')).toBe(
+      'Moves to EUR, which the other account doesn’t hold: it won’t be written',
+    )
+  })
+
+  test('says the rows with a move and its fee written and left to sort', () => {
+    expect(
+      copy.imports.written('move.csv', 'wise:czk', {
+        written: 3,
+        skipped: 0,
+        other: 0,
+        neither: 1,
+        moves: 1,
+        fees: 1,
+      }),
+    ).toBe(
+      'move.csv: 3 rows written into wise:czk with 1 move and 1 fee, 2 left to sort. 1 row was left out for what it says',
+    )
+  })
+
+  test('says two moves written with none left to sort', () => {
+    expect(
+      copy.imports.written('move.csv', 'wise:czk', {
+        written: 2,
+        skipped: 0,
+        other: 0,
+        moves: 2,
+      }),
+    ).toBe('move.csv: 2 rows written into wise:czk with 2 moves, 0 left to sort')
+  })
 })

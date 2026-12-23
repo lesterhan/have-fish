@@ -49,6 +49,11 @@
                         >{copy.imports.preview.paid} <Money of={row.paid} code /></span
                       >
                     {/if}
+                    {#if row.move !== undefined}
+                      <span class="move"
+                        >{copy.imports.preview.arrives} <Money of={row.move} code /></span
+                      >
+                    {/if}
                     {#if row.fee !== undefined}
                       <span class="fee"
                         >{copy.imports.preview.fee} <Money
@@ -84,6 +89,8 @@
                         {copy.imports.preview.notThrough(row.word)}
                       {:else if row.why === 'fee'}
                         {copy.imports.preview.feeOther(row.word, held)}
+                      {:else if row.why === 'move'}
+                        {copy.imports.preview.moveOther(row.word)}
                       {:else}
                         {copy.imports.preview.neither(row.word)}
                       {/if}</span
@@ -171,7 +178,8 @@
   .other,
   span.known,
   .paid,
-  .fee {
+  .fee,
+  .move {
     font-family: var(--font);
     font-size: var(--text-small);
     color: var(--color-muted);
