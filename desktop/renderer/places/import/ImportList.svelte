@@ -40,7 +40,7 @@
     return leftWords(item.left)
   }
 
-  /** Enter opens the row drawn selected; other keys move the list's own cursor. */
+  /** Enter opens the row drawn selected, Delete removes its file; other keys move the cursor. */
   function onkey(event: KeyboardEvent): boolean {
     if (active === null) return false
     if (windowKeyOf(event) === 'remove') {

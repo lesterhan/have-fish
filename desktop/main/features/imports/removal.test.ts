@@ -272,6 +272,33 @@ describe('removeImport', () => {
     expect(accounts).toEqual(expect.arrayContaining([set.czk.id, cash.id]))
   })
 
+  test('names other accounts by name, case aside', () => {
+    const set = withCzk()
+    const cash = anAccount({ path: 'assets:cash', kind: 'cash' })
+    const pocket = anAccount({ path: 'assets:Pocket', kind: 'cash' })
+    const wallet = anAccount({ path: 'assets:wallet', kind: 'cash' })
+    ok(applyLocal(set.ledger, [cash, pocket, wallet], NOW))
+    const three = bytesOf(
+      'Date,Amount,Description\n2026-07-03,-3.00,Tea\n2026-07-04,-4.00,Bread\n2026-07-05,-5.00,Soap',
+    )
+    const answer = written(set.ctx, inputOf(set.czk.id, { file: 'three.csv', bytes: three }))
+    if (answer.id === null) throw new Error('expected an import id')
+    const moves = [
+      ['Tea', '3.00', pocket],
+      ['Bread', '4.00', cash],
+      ['Soap', '5.00', wallet],
+    ] as const
+    for (const [description, amount, account] of moves) {
+      const row = only(set.ledger, description)
+      ok(editSpend(set.ctx, { id: row.id, amount, description, to: { account: account.id } }))
+    }
+
+    expect(removal(set.ctx, { id: answer.id, changed: 0 })).toEqual({
+      ok: true,
+      value: { ids: [answer.id], rows: 3, accounts: ['wise:czk', 'cash', 'Pocket', 'wallet'] },
+    })
+  })
+
   test('ignores an edit taken back', () => {
     const set = withCzk()
     const answer = writeJuly(set.ctx, set.czk.id)
@@ -448,6 +475,24 @@ describe('removeImport', () => {
     expect(only(ledger, 'Tea')).toBeDefined()
   })
 
+  test('leaves a spend typed by hand live beside the file', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const answer = writeJuly(ctx, czk.id)
+    if (answer.id === null) throw new Error('expected an import id')
+    const unsorted = accountAt(ledger, 'expenses:unsorted')
+    const bread = aSpendIn('CZK', czk.id, unsorted.id, '4.00', { description: 'Bread' })
+    ok(applyLocal(ledger, [bread], NOW))
+    const postings = bread.postings
+
+    expect(removal(ctx, { id: answer.id, changed: 0 })).toEqual({
+      ok: true,
+      value: { ids: [answer.id], rows: 2, accounts: ['wise:czk'] },
+    })
+    const live = spendOf(ledger, bread.id)
+    expect(live.deletedAt).toBeNull()
+    expect(live.postings).toEqual(postings)
+  })
+
   test('leaves rows an earlier import held live', () => {
     const { ledger, ctx, czk, clock } = withCzk()
     const july = writeJuly(ctx, czk.id)
@@ -581,6 +626,49 @@ describe('removeImport takes the whole file', () => {
     if (eur === undefined) throw new Error('expected the eur line')
 
     expect(removal(set.ctx, { id: eur.id, changed: 0 })).toMatchObject({
+      ok: false,
+      error: 'IMPORT_ROWS_CHANGED',
+      detail: { changed: 1 },
+    })
+  })
+
+  test('counts a fee renamed to the words of its purchase', () => {
+    const set = withThree()
+    written(set.ctx, eachInput(set))
+    const fee = all(set.ledger).find((doc) => doc.description === 'Fee for Museum')
+    if (fee === undefined) throw new Error('expected a fee')
+    ok(
+      editSpend(set.ctx, {
+        id: fee.id,
+        amount: '0.50',
+        description: 'Museum',
+      }),
+    )
+    const cad = listImports(set.ledger.db).find((line) => line.account === 'wise:cad')
+    if (cad === undefined) throw new Error('expected the cad line')
+
+    expect(removal(set.ctx, { id: cad.id, changed: 0 })).toMatchObject({
+      ok: false,
+      error: 'IMPORT_ROWS_CHANGED',
+      detail: { changed: 1 },
+    })
+  })
+
+  test('counts a purchase renamed to the words of a fee', () => {
+    const set = withThree()
+    written(set.ctx, eachInput(set))
+    const bakery = only(set.ledger, 'Bakery')
+    ok(
+      editSpend(set.ctx, {
+        id: bakery.id,
+        amount: '250.00',
+        description: 'Fee for Bakery',
+      }),
+    )
+    const czk = listImports(set.ledger.db).find((line) => line.account === 'wise:czk')
+    if (czk === undefined) throw new Error('expected the czk line')
+
+    expect(removal(set.ctx, { id: czk.id, changed: 0 })).toMatchObject({
       ok: false,
       error: 'IMPORT_ROWS_CHANGED',
       detail: { changed: 1 },
@@ -770,6 +858,33 @@ describe('removeImport takes the whole file', () => {
     expect(listImports(set.ledger.db).map((line) => line.account)).toEqual(['wise:cad', 'wise:eur'])
   })
 
+  test('removes only the import on this device when another device wrote the same file', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const july = writeJuly(ctx, czk.id)
+    if (july.id === null) throw new Error('expected an import id')
+    const doc = importDoc(ledger, july.id)
+    const other = anImport({
+      file: 'july.csv',
+      hash: doc.hash,
+      accountId: czk.id,
+      origin: { ...doc.origin, deviceId: 'c0ffee00c0ffee00' },
+    })
+    const unsorted = accountAt(ledger, 'expenses:unsorted')
+    const row = aSpendIn('CZK', czk.id, unsorted.id, '6.00', {
+      description: 'GROCER',
+      origin: importedFrom(other),
+    })
+    ok(applyLocal(ledger, [other, row], NOW))
+
+    expect(removal(ctx, { id: july.id, changed: 0 })).toMatchObject({
+      ok: true,
+      value: { ids: [july.id], rows: 2 },
+    })
+    expect(importDoc(ledger, other.id).deletedAt).toBeNull()
+    expect(spendOf(ledger, row.id).deletedAt).toBeNull()
+    expect(listImports(ledger.db).map((line) => line.id)).toEqual([other.id])
+  })
+
   test('names an account reached by a move though it has no line', () => {
     const set = withThree()
     written(set.ctx, whole(set, ['EUR']))
@@ -834,7 +949,11 @@ describe('at ten years', { timeout: 120_000 }, () => {
 
   test('scans transactions once to find the rows of the file', () => {
     const { set, id } = withYear()
-    const ran = recorded(() => removal(set.ctx, { id, changed: 0 }))
+    let answer: ReturnType<typeof removal> | undefined
+    const ran = recorded(() => {
+      answer = removal(set.ctx, { id, changed: 10 })
+    })
+    expect(answer).toMatchObject({ ok: true })
     const selects = ran.filter(({ sql }) => /^\s*select/i.test(sql))
     const plans = selects.map(({ sql, args }) => ({
       sql,

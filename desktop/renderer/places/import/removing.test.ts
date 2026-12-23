@@ -1,19 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import type { Bridge, CommandName } from '../../../shared/commands'
+import { aBridge } from '../../ledger/bridge.fixtures'
 import { removeAsked } from './removing'
-
-/** A bridge that answers every command with `answer`, and keeps what it sent. */
-function aBridge(answer: unknown) {
-  const sent: [CommandName, unknown][] = []
-  const bridge = {
-    async invoke(name: CommandName, input: unknown) {
-      sent.push([name, input])
-      return answer
-    },
-  } as Pick<Bridge, 'invoke'>
-  return { bridge, sent }
-}
 
 describe('removeAsked', () => {
   test('sends import.remove with the id and changed count', async () => {

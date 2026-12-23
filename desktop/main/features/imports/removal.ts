@@ -3,7 +3,12 @@
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
-import { type AccountDoc, DOCUMENT_TYPES, type TransactionDoc } from '@have-fish/core/documents'
+import {
+  type AccountDoc,
+  DOCUMENT_TYPES,
+  type ImportDoc,
+  type TransactionDoc,
+} from '@have-fish/core/documents'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, FEES, UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
 import { compareVersions } from '@have-fish/core/version'
@@ -21,6 +26,8 @@ const OWN_PATHS: ReadonlySet<string> = new Set([
   CONVERSION.path,
   FEES.path,
 ])
+
+const byName = new Intl.Collator('en', { sensitivity: 'accent' })
 
 type GroupKey = { hash: string; createdAt: number; deviceId: string }
 
@@ -44,15 +51,38 @@ const statements = perConnection((_, db) => ({
     .pluck(),
 }))
 
-/** Sorted or renamed: words not the bank's, or a posting on a category or source. */
+/** Sorted or renamed: not the words the import wrote, or a posting on a category or source. */
 function sortedOrRenamed(row: TransactionDoc, accountOf: (id: string) => AccountDoc): boolean {
   if (row.origin.source !== 'import') return false
-  const words = row.description
-  if (words !== row.origin.text && words !== copy.imports.feeFor(row.origin.text)) return true
-  return row.postings.some((posting) => {
-    const account = accountOf(posting.accountId)
-    return !isAddable(account.kind) && !OWN_PATHS.has(account.path)
-  })
+  const accounts = row.postings.map((posting) => accountOf(posting.accountId))
+  const isFee = accounts.some((account) => account.path === FEES.path)
+  const words = isFee ? copy.imports.feeFor(row.origin.text) : row.origin.text
+  if (row.description !== words) return true
+  return accounts.some((account) => !isAddable(account.kind) && !OWN_PATHS.has(account.path))
+}
+
+function accountNames(
+  rows: readonly { doc: TransactionDoc }[],
+  newestFirst: readonly { doc: ImportDoc }[],
+  accountOf: (id: string) => AccountDoc,
+): string[] {
+  const posted = new Set<string>()
+  for (const { doc } of rows) {
+    for (const posting of doc.postings) {
+      if (isAddable(accountOf(posting.accountId).kind)) posted.add(posting.accountId)
+    }
+  }
+  const names: string[] = []
+  const add = (id: string) => {
+    if (!posted.delete(id)) return
+    names.push(nameOf(accountOf(id).path))
+  }
+  for (const { doc } of newestFirst) add(doc.accountId)
+  const rest = [...posted]
+    .map((id) => ({ id, name: nameOf(accountOf(id).path) }))
+    .sort((a, b) => byName.compare(a.name, b.name) || (a.id < b.id ? -1 : 1))
+  for (const { name } of rest) names.push(name)
+  return names
 }
 
 /** Every import its file wrote at once, and their live rows, as tombstones in one undo step. */
@@ -65,11 +95,11 @@ export function removeImport(
   if (pressed === null || pressed.doc.deletedAt !== null) {
     return failure('IMPORT_NOT_FOUND', { id: input.id })
   }
-  const held = pressed.doc
+  const pressedDoc = pressed.doc
   const key: GroupKey = {
-    hash: held.hash,
-    createdAt: held.origin.createdAt,
-    deviceId: held.origin.deviceId,
+    hash: pressedDoc.hash,
+    createdAt: pressedDoc.origin.createdAt,
+    deviceId: pressedDoc.origin.deviceId,
   }
   const statementsFor = statements(db)
   const importDocs = statementsFor.imports.all(key).map((id) => {
@@ -94,31 +124,12 @@ export function removeImport(
   }
 
   const newestFirst = [...importDocs].sort((a, b) => compareVersions(b.version, a.version))
-  const oldestFirst = [...importDocs].sort((a, b) => compareVersions(a.version, b.version))
-
-  const posted = new Set<string>()
-  for (const { doc } of rows) {
-    for (const posting of doc.postings) {
-      if (isAddable(accountOf(posting.accountId).kind)) posted.add(posting.accountId)
-    }
-  }
-  const names: string[] = []
-  const named = new Set<string>()
-  const nameLine = (id: string) => {
-    if (!posted.has(id) || named.has(id)) return
-    named.add(id)
-    names.push(nameOf(accountOf(id).path))
-  }
-  for (const { doc } of newestFirst) nameLine(doc.accountId)
-  const others = [...posted]
-    .filter((id) => !named.has(id))
-    .map((id) => ({ id, name: nameOf(accountOf(id).path) }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  for (const { id } of others) nameLine(id)
+  const oldestFirst = newestFirst.toReversed()
+  const accounts = accountNames(rows, newestFirst, accountOf)
 
   const changed = rows.filter(({ doc }) => sortedOrRenamed(doc, accountOf)).length
   if (changed > 0 && changed !== input.changed) {
-    return failure('IMPORT_ROWS_CHANGED', { changed, accounts: names })
+    return failure('IMPORT_ROWS_CHANGED', { changed, accounts })
   }
 
   const now = ctx.now()
@@ -128,10 +139,13 @@ export function removeImport(
     ...oldestFirst.map(({ doc }) => DOCUMENT_TYPES.import.tombstone(doc, now)),
   ]
   const { applied, changes } = applyKeeping(ctx, docs, now, docs)
-  record(ctx, { action: 'removeImport', file: held.file }, changes, { spends: [], accounts: [] })
+  record(ctx, { action: 'removeImport', file: pressedDoc.file }, changes, {
+    spends: [],
+    accounts: [],
+  })
   return outcomeOf(applied, {
     ids: newestFirst.map(({ doc }) => doc.id),
     rows: rows.length,
-    accounts: names,
+    accounts,
   })
 }

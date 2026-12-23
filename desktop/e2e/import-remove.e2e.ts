@@ -162,9 +162,15 @@ describe('Import, removing an import', () => {
 
     await pressDelete(page, 'july.csv')
 
-    const selected = await selectedLine(importsList(page)).innerText()
-    expect(selected).toContain('each.csv')
-    expect(selected).toContain('wise:eur')
+    await expect
+      .poll(async () => {
+        const text = await selectedLine(importsList(page)).innerText()
+        return text.includes('each.csv') && text.includes('wise:eur')
+      })
+      .toBe(true)
+    await expect
+      .poll(async () => (await importLines(page)).some((line) => line.includes('july.csv')))
+      .toBe(false)
   })
 
   test('asks before removing an import with a sorted row', async () => {

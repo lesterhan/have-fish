@@ -1,20 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
 import { copy } from '../../../copy'
-import type { Bridge, CommandName } from '../../../shared/commands'
+import type { Bridge } from '../../../shared/commands'
+import { aBridge } from '../../ledger/bridge.fixtures'
 import { type Ask, onToast } from '../../parts/toast'
 import { homeOffered, offerHome } from './homeOffer'
-
-/** A bridge that answers every command with `answer`, and keeps what it sent. */
-function aBridge(answer: unknown = { ok: true, value: { currency: 'CAD' } }) {
-  const sent: [CommandName, unknown][] = []
-  const bridge = {
-    async invoke(name: CommandName, input: unknown) {
-      sent.push([name, input])
-      return answer
-    },
-  } as Pick<Bridge, 'invoke'>
-  return { bridge, sent }
-}
 
 /** The one ask offerHome shows, heard through onToast. */
 function askHeard(
@@ -58,7 +47,11 @@ describe('homeOffered', () => {
 
 describe('offerHome', () => {
   test('asks with the words Yes and Not now for CAD', () => {
-    const ask = askHeard(aBridge().bridge, () => null, vi.fn())
+    const ask = askHeard(
+      aBridge({ ok: true, value: { currency: 'CAD' } }).bridge,
+      () => null,
+      vi.fn(),
+    )
 
     expect(ask.words).toBe('Make CAD your home currency?')
     expect(ask.yes).toBe('Yes')
@@ -66,7 +59,7 @@ describe('offerHome', () => {
   })
 
   test('chooses CAD through home.choose when Yes is pressed', async () => {
-    const { bridge, sent } = aBridge()
+    const { bridge, sent } = aBridge({ ok: true, value: { currency: 'CAD' } })
     const ask = askHeard(bridge, () => null, vi.fn())
 
     ask.onyes()
@@ -75,7 +68,7 @@ describe('offerHome', () => {
   })
 
   test('sends nothing when a home was chosen since the offer', () => {
-    const { bridge, sent } = aBridge()
+    const { bridge, sent } = aBridge({ ok: true, value: { currency: 'CAD' } })
     const ask = askHeard(bridge, () => 'EUR', vi.fn())
 
     ask.onyes()
