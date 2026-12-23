@@ -7,7 +7,7 @@ import { readCsv } from '@have-fish/core/csv'
 import type { AccountDoc, ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
-import { UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
+import { CONVERSION, UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
 import { legsOf } from '@have-fish/core/shapes'
 import { type Mapping, readStatement, type StatementRow } from '@have-fish/core/statement'
 import type { ImportWritten, InputOf } from '../../../shared/commands'
@@ -73,6 +73,7 @@ function readStatementRows(
     mapping.description,
     ...(mapping.currency === null ? [] : [mapping.currency]),
     ...(mapping.status === undefined ? [] : [mapping.status.column]),
+    ...(mapping.paid === undefined ? [] : [mapping.paid.amount, mapping.paid.currency]),
   ]
   if (!columns.every((column) => parsed.table.header.includes(column))) {
     return failure('STATEMENT_UNREADABLE', { file: input.file })
@@ -135,7 +136,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   let from = ''
   let to = ''
   const ownIds = new Map<string, string>()
-  const own = (at: typeof UNSORTED | typeof UNSORTED_INCOME): string => {
+  const own = (at: typeof UNSORTED | typeof UNSORTED_INCOME | typeof CONVERSION): string => {
     const existing = ownIds.get(at.path)
     if (existing !== undefined) return existing
     const madeAccount = accountFor(db, at, made)
@@ -159,10 +160,21 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     let legs: ReturnType<typeof legsOf>
     if (amount < 0) {
       const unsorted = own(UNSORTED)
-      legs = legsOf({
-        from: { accountId: input.accountId, cents: amount, currency: locked },
-        to: { accountId: unsorted, cents: -amount, currency: locked },
-      })
+      legs =
+        row.paid === undefined
+          ? legsOf({
+              from: { accountId: input.accountId, cents: amount, currency: locked },
+              to: { accountId: unsorted, cents: -amount, currency: locked },
+            })
+          : legsOf({
+              from: { accountId: input.accountId, cents: amount, currency: locked },
+              to: {
+                accountId: unsorted,
+                cents: cents(row.paid.amount),
+                currency: row.paid.currency,
+              },
+              via: own(CONVERSION),
+            })
     } else {
       const income = own(UNSORTED_INCOME)
       legs = legsOf({
