@@ -5,6 +5,7 @@ import {
   type LineProblem,
   type Mapping,
   readStatement,
+  type StatementRead,
   type StatementRow,
 } from './statement'
 
@@ -26,14 +27,35 @@ const OWED: Mapping = {
   amount: { kind: 'liability', column: 'Amount' },
 }
 
+const TYPED = [
+  'Date,Amount,Description,Type',
+  '2026-07-14,12.50,Coffee,OUT',
+  '2026-07-15,40.00,Gift,IN',
+]
+const NEUTRAL = '2026-07-16,5.00,Swap,NEUTRAL'
+const BY_WORD: Mapping = {
+  ...OUT,
+  amount: {
+    kind: 'direction',
+    column: 'Amount',
+    direction: 'Type',
+    outWord: 'OUT',
+    inWord: 'IN',
+  },
+}
+
+function readOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): StatementRead {
+  return readStatement(tableOf(lines.join('\n')), mapping, held)
+}
+
 function rowsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): StatementRow[] {
-  const result = readStatement(tableOf(lines.join('\n')), mapping, held)
+  const result = readOf(lines, mapping, held)
   if (!result.ok) throw new Error(`expected rows, got ${result.lines.length} line problems`)
   return result.rows
 }
 
 function problemsOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): LineProblem[] {
-  const result = readStatement(tableOf(lines.join('\n')), mapping, held)
+  const result = readOf(lines, mapping, held)
   if (result.ok) throw new Error('expected line problems')
   return result.lines
 }
@@ -283,5 +305,117 @@ describe('readStatement', () => {
     const rows = rowsOf(lines)
     expect(rows).toHaveLength(3000)
     expect(rows.at(-1)?.line).toBe(3001)
+  })
+})
+
+describe('readStatement with an in or out column', () => {
+  test('reads an OUT row as money out', () => {
+    expect(rowsOf(TYPED, BY_WORD).find((row) => row.description === 'Coffee')?.amount).toBe(
+      '-12.50',
+    )
+  })
+
+  test('reads an IN row as money in', () => {
+    expect(rowsOf(TYPED, BY_WORD).find((row) => row.description === 'Gift')?.amount).toBe('40.00')
+  })
+
+  test('matches a word trimmed and in any case', () => {
+    expect(rowsOf([TYPED[0] ?? '', '2026-07-14,12.50,Coffee, out '], BY_WORD)[0]?.amount).toBe(
+      '-12.50',
+    )
+  })
+
+  test('reads a -12.50 row with OUT as -12.50, not flipped twice', () => {
+    expect(rowsOf([TYPED[0] ?? '', '2026-07-14,-12.50,Coffee,OUT'], BY_WORD)[0]?.amount).toBe(
+      '-12.50',
+    )
+  })
+
+  test('reads a -12.50 row with IN as money in, the word deciding', () => {
+    expect(rowsOf([TYPED[0] ?? '', '2026-07-14,-12.50,Coffee,IN'], BY_WORD)[0]?.amount).toBe(
+      '12.50',
+    )
+  })
+
+  test('keeps a zero row with OUT as zero', () => {
+    expect(rowsOf([TYPED[0] ?? '', '2026-07-16,0.00,Card check,OUT'], BY_WORD)[0]?.amount).toBe(
+      '0.00',
+    )
+  })
+
+  test('answers a third word as neither, with no amount', () => {
+    const read = readOf([...TYPED, NEUTRAL], BY_WORD)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(read.neither).toEqual([
+      { line: 4, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL' },
+    ])
+  })
+
+  test('answers a blank word as neither with an empty word', () => {
+    const read = readOf([...TYPED, '2026-07-16,5.00,Swap,'], BY_WORD)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(read.neither).toEqual([{ line: 4, date: '2026-07-16', description: 'Swap', word: '' }])
+  })
+
+  test('answers a word other than the single out word as neither', () => {
+    const oneWord: Mapping = {
+      ...BY_WORD,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: null,
+      },
+    }
+    const read = readOf(TYPED, oneWord)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+    expect(read.neither).toEqual([{ line: 3, date: '2026-07-15', description: 'Gift', word: 'IN' }])
+  })
+
+  test('leaves a neither row out before checking fits', () => {
+    const read = readOf([TYPED[0] ?? '', '2026-07-16,5.50,Swap,NEUTRAL'], BY_WORD, 'JPY')
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows).toEqual([])
+    expect(read.neither).toEqual([
+      { line: 2, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL' },
+    ])
+  })
+
+  test('refuses a bad date on a neither row first', () => {
+    expect(problemsOf([...TYPED, '14/07/2026,5.00,Swap,NEUTRAL'], BY_WORD)).toEqual([
+      { line: 4, why: 'date', text: '14/07/2026' },
+    ])
+  })
+
+  test('refuses a bad amount on a neither row first', () => {
+    expect(problemsOf([...TYPED, '2026-07-16,abc,Swap,NEUTRAL'], BY_WORD)).toEqual([
+      { line: 4, why: 'amount', text: 'abc' },
+    ])
+  })
+
+  test('answers no neither rows for the signed layout', () => {
+    const read = readOf(COMMA, OUT)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.neither).toEqual([])
+  })
+
+  test('throws when the in or out column is missing from the header', () => {
+    const missing: Mapping = {
+      ...BY_WORD,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Kind',
+        outWord: 'OUT',
+        inWord: 'IN',
+      },
+    }
+    expect(() => readStatement(tableOf(TYPED.join('\n')), missing, 'CZK')).toThrow(
+      new RangeError('a mapped column is not in the header'),
+    )
   })
 })

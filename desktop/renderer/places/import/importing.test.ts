@@ -1,6 +1,6 @@
 import type { AddableKind } from '@have-fish/core/account-kind'
-import { readCsv } from '@have-fish/core/csv'
-import type { Mapping } from '@have-fish/core/statement'
+import { type CsvTable, readCsv } from '@have-fish/core/csv'
+import type { Mapping, NeitherRow, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { ListedAccount, WireFailure } from '../../../shared/commands'
@@ -9,10 +9,12 @@ import {
   asLiability,
   assign,
   byHand,
+  chooseWord,
   columnsOf,
   complete,
   type Draft,
   importable,
+  inLineOrder,
   loadWords,
   openedLine,
   openFile,
@@ -20,6 +22,7 @@ import {
   refusalWords,
   sides,
   stillOpen,
+  wordsOf,
 } from './importing'
 
 const COMMA_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
@@ -153,6 +156,38 @@ describe('assign', () => {
       currency: null,
     })
   })
+
+  test('sets a direction column beside the other roles', () => {
+    expect(assign(DRAFT, 'direction', 'Type')).toEqual({ ...DRAFT, direction: 'Type' })
+  })
+
+  test('clears the direction and both words when another role takes its column', () => {
+    expect(
+      assign({ ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }, 'description', 'Type'),
+    ).toEqual({ date: 'Date', amount: 'Amount', description: 'Type' })
+  })
+
+  test('clears both words when the direction moves to another column', () => {
+    expect(
+      assign({ direction: 'Type', outWord: 'OUT', inWord: 'IN' }, 'direction', 'Kind'),
+    ).toEqual({ direction: 'Kind' })
+  })
+
+  test('clears the direction and both words when direction is set to None', () => {
+    expect(
+      assign({ ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }, 'direction', null),
+    ).toEqual(DRAFT)
+  })
+
+  test('keeps a hand choice on the switch when direction is set to None', () => {
+    expect(
+      assign(
+        { ...DRAFT, liability: false, direction: 'Type', outWord: 'OUT', inWord: 'IN' },
+        'direction',
+        null,
+      ),
+    ).toEqual({ ...DRAFT, liability: false })
+  })
 })
 
 describe('stillOpen', () => {
@@ -205,6 +240,55 @@ describe('complete', () => {
     })
     expect(signed).not.toHaveProperty('liability')
   })
+
+  test('builds a direction amount from the column and both words', () => {
+    const mapping = complete({ ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }, false)
+    expect(mapping).toEqual({
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: 'IN',
+      },
+      description: 'Description',
+      currency: null,
+    })
+    expect(mapping).not.toHaveProperty('direction')
+    expect(mapping).not.toHaveProperty('outWord')
+    expect(mapping).not.toHaveProperty('inWord')
+  })
+
+  test('builds the same direction amount whatever the switch says', () => {
+    const mapping = complete({ ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }, true)
+    expect(mapping?.amount).toEqual({
+      kind: 'direction',
+      column: 'Amount',
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: 'IN',
+    })
+  })
+
+  test('is null while a direction column has no out word', () => {
+    expect(complete({ ...DRAFT, direction: 'Type' }, false)).toBeNull()
+  })
+
+  test('is null until both words are picked', () => {
+    expect(complete({ ...DRAFT, direction: 'Type', outWord: 'OUT' }, false)).toBeNull()
+  })
+
+  test('builds a one-word direction amount with a null in word', () => {
+    const mapping = complete({ ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: null }, false)
+    expect(mapping?.amount).toEqual({
+      kind: 'direction',
+      column: 'Amount',
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: null,
+    })
+  })
 })
 
 describe('asLiability', () => {
@@ -256,6 +340,90 @@ describe('sides', () => {
     expect(sides('-12.50')).toEqual({ out: '12.50', in: null })
     expect(sides('1500.00')).toEqual({ out: null, in: '1500.00' })
     expect(sides('0.00')).toEqual({ out: null, in: '0.00' })
+  })
+})
+
+describe('wordsOf', () => {
+  const tableOf = (words: string[]): CsvTable => ({
+    header: ['Type'],
+    rows: words.map((word, i) => ({ line: i + 2, cells: [word] })),
+  })
+
+  test('lists each word once as first written in order met, blanks skipped', () => {
+    expect(wordsOf(tableOf(['OUT', 'IN', 'out', '', 'IN']), 'Type')).toEqual(['OUT', 'IN'])
+  })
+
+  test('offers at most the first twelve different words', () => {
+    const words = Array.from({ length: 15 }, (_, i) => `W${i + 1}`)
+    expect(wordsOf(tableOf(words), 'Type')).toEqual(words.slice(0, 12))
+  })
+})
+
+describe('chooseWord', () => {
+  test('sets the out word and a null in word for a one-word column', () => {
+    expect(chooseWord({ direction: 'Type' }, 'out', 'OUT', ['OUT'])).toEqual({
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: null,
+    })
+  })
+
+  test('leaves the out word unset when the only word is picked for money in', () => {
+    const next = chooseWord({ direction: 'Type' }, 'in', 'OUT', ['OUT'])
+    expect(next).toEqual({ direction: 'Type', inWord: 'OUT' })
+    expect(next).not.toHaveProperty('outWord')
+  })
+
+  test('makes the other word money in when there are two', () => {
+    expect(chooseWord({ direction: 'Type' }, 'out', 'OUT', ['OUT', 'IN'])).toEqual({
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: 'IN',
+    })
+  })
+
+  test('makes the other word money out when money in is picked first', () => {
+    expect(chooseWord({ direction: 'Type' }, 'in', 'OUT', ['OUT', 'IN'])).toEqual({
+      direction: 'Type',
+      outWord: 'IN',
+      inWord: 'OUT',
+    })
+  })
+
+  test('leaves the other side unset when there are more than two words', () => {
+    const next = chooseWord({ direction: 'Type' }, 'out', 'OUT', ['OUT', 'IN', 'NEUTRAL'])
+    expect(next).toEqual({ direction: 'Type', outWord: 'OUT' })
+    expect(next).not.toHaveProperty('inWord')
+  })
+
+  test('clears the other side when it held the word picked here', () => {
+    const next = chooseWord({ direction: 'Type', outWord: 'OUT', inWord: 'IN' }, 'in', 'OUT', [
+      'OUT',
+      'IN',
+      'NEUTRAL',
+    ])
+    expect(next).toEqual({ direction: 'Type', inWord: 'OUT' })
+    expect(next).not.toHaveProperty('outWord')
+  })
+})
+
+describe('inLineOrder', () => {
+  const row = (line: number): StatementRow => ({
+    line,
+    date: '2026-07-14',
+    amount: '-1.00',
+    description: 'Coffee',
+    currency: 'CZK',
+  })
+  const neither: NeitherRow = {
+    line: 3,
+    date: '2026-07-15',
+    description: 'Swap',
+    word: 'NEUTRAL',
+  }
+
+  test('puts a neither row back in its place by line', () => {
+    expect(inLineOrder([row(2), row(4)], [neither]).map((one) => one.line)).toEqual([2, 3, 4])
   })
 })
 

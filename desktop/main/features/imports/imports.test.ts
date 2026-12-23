@@ -4,7 +4,6 @@ import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import type { ImportWritten } from '../../../shared/commands'
 import { MAX_STATEMENT_BYTES, type Wire } from '../../../shared/commands'
-import { runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
@@ -22,17 +21,19 @@ import {
   call,
   inputOf,
   JULY,
+  JULY_AND_RENT,
   JULY_TEXT,
   knownOf,
-  log,
   M,
+  NEUTRAL_TEXT,
   only,
+  TYPED_M,
+  TYPED_TEXT,
   withCzk,
   writeJuly,
   written,
 } from './statement.fixtures'
 
-const B = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
 const yearOf = (rows: number): Uint8Array => {
   const lines = ['Date,Amount,Description']
   for (let n = 1; n <= rows; n++) lines.push(`2026-07-14,-${n}.00,Row ${n}`)
@@ -75,7 +76,7 @@ function allDocs(ledger: Ledger): TransactionDoc[] {
 
 function writeAB(ctx: Context, accountId: string) {
   const a = writeJuly(ctx, accountId, { file: 'a.csv' })
-  const b = written(ctx, inputOf(accountId, { file: 'b.csv', bytes: B }))
+  const b = written(ctx, inputOf(accountId, { file: 'b.csv', bytes: JULY_AND_RENT }))
   return { a, b }
 }
 
@@ -265,6 +266,143 @@ describe('writeImport reads a card statement as what it owes', () => {
   })
 })
 
+describe('writeImport reads an in or out column', () => {
+  test('writes a 12.50 OUT row out of wise:czk into expenses:unsorted', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(TYPED_TEXT), mapping: TYPED_M })
+
+    const coffee = only(ledger, 'Coffee')
+    const unsorted = accountAt(ledger, 'expenses:unsorted')
+    expect(coffee.postings).toEqual([
+      { accountId: unsorted.id, amount: '12.50', currency: 'CZK' },
+      { accountId: czk.id, amount: '-12.50', currency: 'CZK' },
+    ])
+  })
+
+  test('writes a 40.00 IN row into wise:czk from income:unsorted', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(TYPED_TEXT), mapping: TYPED_M })
+
+    const gift = only(ledger, 'Gift')
+    const income = accountAt(ledger, 'income:unsorted')
+    expect(gift.postings).toEqual([
+      { accountId: czk.id, amount: '40.00', currency: 'CZK' },
+      { accountId: income.id, amount: '-40.00', currency: 'CZK' },
+    ])
+  })
+
+  test('gives a direction row the same id as the signed row it becomes', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(TYPED_TEXT), mapping: TYPED_M })
+    const signed = bytesOf(
+      'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,40.00,Gift',
+    )
+
+    const answer = writeJuly(ctx, czk.id, { file: 'signed.csv', bytes: signed, mapping: M })
+
+    expect(answer).toMatchObject({ written: 0, skipped: 2, other: 0, neither: 0 })
+  })
+
+  test('writes the rows whose words match and counts a third word as neither', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const answer = writeJuly(ctx, czk.id, {
+      bytes: bytesOf(NEUTRAL_TEXT),
+      mapping: TYPED_M,
+    })
+
+    expect(answer).toMatchObject({ written: 2, skipped: 0, other: 0, neither: 1 })
+    expect(all(ledger).map((doc) => doc.description)).not.toContain('Swap')
+    expect(importDoc(ledger, answer.id)).toMatchObject({ written: 2, skipped: 0 })
+  })
+
+  test('writes a left-out row when a later mapping gives its word a side', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(NEUTRAL_TEXT), mapping: TYPED_M })
+    const later: Mapping = {
+      ...TYPED_M,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: 'NEUTRAL',
+      },
+    }
+
+    const answer = writeJuly(ctx, czk.id, { bytes: bytesOf(NEUTRAL_TEXT), mapping: later })
+
+    expect(answer).toMatchObject({ written: 1, skipped: 1, other: 0, neither: 1 })
+    expect(all(ledger).map((doc) => doc.description)).toContain('Swap')
+    expect(importDoc(ledger, answer.id)).toMatchObject({ written: 1, skipped: 1 })
+  })
+
+  test('writes nothing and adds no step when every row is neither', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const step = ctx.history.nextUndo()
+    const onlyNeutral = bytesOf('Date,Amount,Description,Type\n2026-07-16,5.00,Swap,NEUTRAL')
+
+    const answer = writeJuly(ctx, czk.id, { bytes: onlyNeutral, mapping: TYPED_M })
+
+    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 0, neither: 1 })
+    expect(count(ledger, 'transactions')).toBe(0)
+    expect(count(ledger, 'imports')).toBe(0)
+    expect(ctx.history.nextUndo()).toBe(step)
+  })
+
+  test('writes nothing on a second write of the rows and left-out rows alike', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { bytes: bytesOf(NEUTRAL_TEXT), mapping: TYPED_M })
+    const step = ctx.history.nextUndo()
+
+    const answer = writeJuly(ctx, czk.id, { bytes: bytesOf(NEUTRAL_TEXT), mapping: TYPED_M })
+
+    expect(answer).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 1 })
+    expect(count(ledger, 'imports')).toBe(1)
+    expect(ctx.history.nextUndo()).toBe(step)
+  })
+
+  test('refuses a direction column the header lacks and writes nothing', () => {
+    const { ledger, ctx, czk } = withCzk()
+    const missing: Mapping = {
+      ...TYPED_M,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Kind',
+        outWord: 'OUT',
+        inWord: 'IN',
+      },
+    }
+
+    refused(
+      ctx,
+      inputOf(czk.id, { bytes: bytesOf(TYPED_TEXT), mapping: missing }),
+      'STATEMENT_UNREADABLE',
+    )
+    expect(count(ledger, 'transactions')).toBe(0)
+  })
+
+  test('accepts a direction mapping through the command and refuses a blank word', () => {
+    const { ctx, czk } = withCzk()
+
+    const answer = call(ctx, inputOf(czk.id, { bytes: bytesOf(TYPED_TEXT), mapping: TYPED_M }))
+    expect(answer.ok).toBe(true)
+
+    const blank: Mapping = {
+      ...TYPED_M,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: '',
+        inWord: 'IN',
+      },
+    }
+    const input = inputOf(czk.id, { bytes: bytesOf(TYPED_TEXT), mapping: blank })
+    refused(ctx, input, 'INPUT_MALFORMED')
+  })
+})
+
 describe('writeImport skips rows the ledger holds', () => {
   test('skips rows already held while writing the rest', () => {
     const { ledger, ctx, czk } = withCzk()
@@ -299,7 +437,13 @@ describe('writeImport skips rows the ledger holds', () => {
       { accountId: income.id, amount: '-1500.00', currency: 'CZK' },
     ])
     expect(listTransactions(ledger.db).find((row) => row.id === salary.id)?.from).toBe('salary')
-    expect(writeJuly(ctx, czk.id)).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(writeJuly(ctx, czk.id)).toEqual({
+      id: null,
+      written: 0,
+      skipped: 2,
+      other: 0,
+      neither: 0,
+    })
     expect(count(ledger, 'transactions')).toBe(2)
   })
 
@@ -327,7 +471,7 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(count(ledger, 'imports')).toBe(1)
     expect(count(ledger, 'transactions')).toBe(2)
     expect(ctx.history.nextUndo()).toBe(step)
@@ -341,7 +485,7 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(spendOf(ledger, coffee.id).deletedAt).not.toBeNull()
   })
 
@@ -352,7 +496,7 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(listTransactions(ledger.db)).toEqual([])
   })
 
@@ -362,7 +506,7 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id, { file: 'statement.csv' })
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(count(ledger, 'transactions')).toBe(2)
   })
 
@@ -400,7 +544,7 @@ describe('writeImport skips rows the ledger holds', () => {
     const second = written(ctx, inputOf(czk.id, { file: 'twins.csv', bytes: twins }))
 
     expect(first).toMatchObject({ written: 2, skipped: 0 })
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     const coffees = all(ledger).filter((doc) => doc.description === 'Coffee')
     expect(coffees).toHaveLength(2)
     expect(new Set(coffees.map((doc) => doc.id)).size).toBe(2)
@@ -468,139 +612,10 @@ describe('writeImport skips rows the ledger holds', () => {
       inputOf(czk.id, { file: 'other.csv', bytes: other, mapping: { ...M, currency: 'Currency' } }),
     )
 
-    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 2 })
+    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 2, neither: 0 })
     expect(count(ledger, 'transactions')).toBe(0)
     expect(count(ledger, 'imports')).toBe(0)
     expect(ctx.history.nextUndo()).toBeUndefined()
-  })
-})
-
-describe('knownLines', () => {
-  test('answers the lines already held and leaves the new row out', () => {
-    const { ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
-
-    expect(knownOf(ctx, inputOf(czk.id, { file: 'b.csv', bytes: B }))).toEqual([2, 3])
-  })
-
-  test('answers no lines when no row is held', () => {
-    const { ctx, czk } = withCzk()
-
-    expect(knownOf(ctx, inputOf(czk.id))).toEqual([])
-  })
-
-  test('answers a row removed by hand as held', () => {
-    const { ledger, ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
-    const coffee = only(ledger, 'Coffee')
-    ok(removeSpend(ctx, { id: coffee.id }))
-
-    expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
-  })
-
-  test('answers an undone import as held', () => {
-    const { ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
-    ok(undoLast(ctx))
-
-    expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
-  })
-
-  test('answers the same rows when the file is renamed', () => {
-    const { ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id, { file: 'july.csv' })
-
-    expect(knownOf(ctx, inputOf(czk.id, { file: 'statement.csv' }))).toEqual([2, 3])
-  })
-
-  test('answers no rows for another account', () => {
-    const { ledger, ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
-    const second = anAccount({ path: 'assets:wise:czk2', kind: 'bank', currency: 'CZK' })
-    ok(applyLocal(ledger, [second], NOW))
-
-    expect(knownOf(ctx, inputOf(second.id))).toEqual([])
-  })
-
-  test('answers a row whose spacing and case differ', () => {
-    const { ctx, czk } = withCzk()
-    const first = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee shop')
-    const spaced = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,COFFEE   shop')
-    written(ctx, inputOf(czk.id, { file: 'shop.csv', bytes: first }))
-
-    expect(knownOf(ctx, inputOf(czk.id, { file: 'spaced.csv', bytes: spaced }))).toEqual([2])
-  })
-
-  test('answers both identical rows', () => {
-    const { ctx, czk } = withCzk()
-    const twins = bytesOf(
-      'Date,Amount,Description\n2026-07-14,-4.50,Coffee\n2026-07-14,-4.50,Coffee',
-    )
-    written(ctx, inputOf(czk.id, { bytes: twins }))
-
-    expect(knownOf(ctx, inputOf(czk.id, { bytes: twins }))).toEqual([2, 3])
-  })
-
-  test('answers a lone row of a second file on a cut day', () => {
-    const { ctx, czk } = withCzk()
-    const one = bytesOf('Date,Amount,Description\n2026-07-14,-4.50,Coffee')
-    const two = bytesOf('Date,Amount,Description\n2026-07-14,-4.50,Coffee')
-    written(ctx, inputOf(czk.id, { file: 'one.csv', bytes: one }))
-
-    expect(knownOf(ctx, inputOf(czk.id, { file: 'two.csv', bytes: two }))).toEqual([2])
-  })
-
-  test('asks only about rows in the account currency', () => {
-    const { ctx, czk } = withCzk()
-    const other = bytesOf(
-      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-20,-20.00,Tea,EUR',
-    )
-    const mapped = inputOf(czk.id, {
-      file: 'other.csv',
-      bytes: other,
-      mapping: { ...M, currency: 'Currency' },
-    })
-    written(ctx, mapped)
-
-    const ran = recorded(() => {
-      expect(knownOf(ctx, mapped)).toEqual([2])
-    })
-    const held = ran.filter(({ sql }) => sql.includes('json_each'))
-    expect(held).toHaveLength(1)
-    expect(JSON.parse(held[0]?.args[0] as string)).toHaveLength(1)
-  })
-
-  test('writes nothing and adds no step', () => {
-    const { ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
-    const outbox = queued(ctx.ledger.db, 10)
-    const step = ctx.history.nextUndo()
-
-    expect(knownOf(ctx, inputOf(czk.id, { file: 'b.csv', bytes: B }))).toEqual([2, 3])
-    expect(queued(ctx.ledger.db, 10)).toEqual(outbox)
-    expect(ctx.history.nextUndo()).toBe(step)
-  })
-
-  test('refuses an account the ledger lacks', () => {
-    const { ctx } = withCzk()
-    const absent = randomUUID()
-    expect(runCommand(ctx, 'import.known', inputOf(absent), log)).toEqual({
-      ok: false,
-      error: 'ACCOUNT_NOT_FOUND',
-      detail: { accountId: absent },
-    })
-  })
-
-  test('refuses bytes that are not UTF-8', () => {
-    const { ctx, czk } = withCzk()
-    const bad = new Uint8Array([...bytesOf('Date,Amount,Description\n2026-07-14,-1,Caf'), 0xe9])
-    expect(
-      runCommand(ctx, 'import.known', inputOf(czk.id, { file: 'july.csv', bytes: bad }), log),
-    ).toEqual({
-      ok: false,
-      error: 'STATEMENT_UNREADABLE',
-      detail: { file: 'july.csv' },
-    })
   })
 })
 

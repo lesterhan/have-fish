@@ -58,7 +58,13 @@ const MAPPINGS = {
   },
   'wise-history.csv': {
     date: 'Finished on',
-    amount: { kind: 'signed', column: 'Source amount (after fees)' },
+    amount: {
+      kind: 'direction',
+      column: 'Source amount (after fees)',
+      direction: 'Direction',
+      outWord: 'OUT',
+      inWord: null,
+    },
     description: 'Target name',
     currency: 'Source currency',
   },
@@ -555,11 +561,11 @@ describe('the statements profile', () => {
       }
     }
     expect(guide).toContain(
-      '10. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency. Preview only: do not import. Its layout has a direction column and no sign, so every row shows under In.',
+      `10. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency, ${importWords.columns.direction} = Direction, ${importWords.direction.out} OUT. Preview only: do not import. Every row now shows under Out, but the fee beside it isn't read yet, so the balance would come out short.`,
     )
   })
 
-  test('wise-history reads as money in and the guide warns', () => {
+  test('wise-history reads as money out through its Direction column', () => {
     const where = seeded()
     const table = tableOf(where, 'wise-history.csv')
     const directionAt = table.header.indexOf('Direction')
@@ -568,13 +574,14 @@ describe('the statements profile', () => {
     if (!read.ok) throw new Error('wise-history has line problems')
 
     expect(read.rows.length).toBeGreaterThan(0)
-    expect(read.rows.every((row) => cents(row.amount) > 0)).toBe(true)
+    expect(read.rows.every((row) => cents(row.amount) < 0)).toBe(true)
+    expect(read.neither).toEqual([])
     const line = guideOf(where)
       .split('\n')
       .find((l) => l.includes('wise-history.csv into wise:cad'))
     expect(line).toBeDefined()
     expect(line).toContain('Preview only: do not import')
-    expect(line).toMatch(/every row shows under In/i)
+    expect(line).toContain('under Out')
   })
 
   test('chequing files quote every cell and write amounts in their style', () => {

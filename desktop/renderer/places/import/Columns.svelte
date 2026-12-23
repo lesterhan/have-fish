@@ -1,93 +1,41 @@
 <script lang="ts">
   // The account, the column mapping (one column for one role) and how the amounts read.
+  import type { CsvTable } from '@have-fish/core/csv'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
-  import { columnsOf, type Draft, type Role } from './importing'
+  import Direction from './Direction.svelte'
+  import { COLUMNS } from './fields'
+  import {
+    assign,
+    byHand,
+    chooseWord,
+    columnsOf,
+    type Draft,
+    type Role,
+    wordsOf,
+  } from './importing'
 
   type Props = {
     accounts: readonly ListedAccount[]
-    accountId: string | null
-    header: readonly string[]
+    /** The account picked: its id is the select's value. */
+    account: ListedAccount | null
+    /** The statement's table: its header names the columns. */
+    table: CsvTable
     mapping: Draft
     /** Whether the amounts read as a card's statement writes them. */
     liability: boolean
     onaccount: (id: string) => void
-    onassign: (role: Role, column: string) => void
-    /** Currency's None: every row is in the account's currency. */
-    onnone: () => void
-    onliability: (on: boolean) => void
+    /** A new draft: a column picked, the switch flipped or a word chosen. */
+    onmapping: (next: Draft) => void
   }
-  let {
-    accounts,
-    accountId,
-    header,
-    mapping,
-    liability,
-    onaccount,
-    onassign,
-    onnone,
-    onliability,
-  }: Props = $props()
+  let { accounts, account, table, mapping, liability, onaccount, onmapping }: Props = $props()
 
-  const names = $derived(columnsOf(header))
-
-  type Column = {
-    role: Role
-    id: string
-    label: string
-    first: string
-    /** The first option is a Choose placeholder and can't be chosen back. */
-    placeholder: boolean
-    /** Two tracks, for words longer than one holds. */
-    wide: boolean
-  }
-  const COLUMNS: readonly Column[] = [
-    {
-      role: 'date',
-      id: 'import-date',
-      label: copy.imports.columns.date,
-      first: copy.imports.columns.choose,
-      placeholder: true,
-      wide: false,
-    },
-    {
-      role: 'amount',
-      id: 'import-amount',
-      label: copy.imports.columns.amount,
-      first: copy.imports.columns.choose,
-      placeholder: true,
-      wide: false,
-    },
-    {
-      role: 'description',
-      id: 'import-description',
-      label: copy.imports.columns.description,
-      first: copy.imports.columns.choose,
-      placeholder: true,
-      wide: false,
-    },
-    {
-      role: 'currency',
-      id: 'import-currency',
-      label: copy.imports.columns.currency,
-      first: copy.imports.columns.noCurrency,
-      placeholder: false,
-      wide: true,
-    },
-  ]
+  const names = $derived(columnsOf(table.header))
+  const words = $derived(mapping.direction === undefined ? [] : wordsOf(table, mapping.direction))
 
   function valueOf(role: Role): string {
-    switch (role) {
-      case 'date':
-        return mapping.date ?? ''
-      case 'amount':
-        return mapping.amount ?? ''
-      case 'description':
-        return mapping.description ?? ''
-      case 'currency':
-        return mapping.currency ?? ''
-    }
+    return mapping[role] ?? ''
   }
 
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {
@@ -96,12 +44,17 @@
 
   function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
-    if (column === '') onnone()
-    else onassign(role, column)
+    if (column === '') {
+      if (role === 'currency' || role === 'direction') onmapping(assign(mapping, role, null))
+    } else onmapping(assign(mapping, role, column))
   }
 
   function flipped(event: Event & { currentTarget: HTMLInputElement }) {
-    onliability(event.currentTarget.checked)
+    onmapping(byHand(mapping, event.currentTarget.checked, account))
+  }
+
+  function word(side: 'out' | 'in', chosen: string) {
+    onmapping(chooseWord(mapping, side, chosen, words))
   }
 </script>
 
@@ -115,7 +68,7 @@
           id="import-account"
           name="account"
           aria-describedby={describedby}
-          value={accountId ?? ''}
+          value={account?.id ?? ''}
           onchange={chose}
         >
           {#if accounts.length > 1}
@@ -150,22 +103,26 @@
     </div>
   {/each}
 
-  <div class="column">
-    <Field id="import-liability" label={copy.imports.liability.label}>
-      {#snippet note()}{copy.imports.liability.note}{/snippet}
-      {#snippet children(describedby)}
-        <input
-          id="import-liability"
-          name="liability"
-          type="checkbox"
-          role="switch"
-          aria-describedby={describedby}
-          checked={liability}
-          onchange={flipped}
-        />
-      {/snippet}
-    </Field>
-  </div>
+  {#if mapping.direction === undefined}
+    <div class="column">
+      <Field id="import-liability" label={copy.imports.liability.label}>
+        {#snippet note()}{copy.imports.liability.note}{/snippet}
+        {#snippet children(describedby)}
+          <input
+            id="import-liability"
+            name="liability"
+            type="checkbox"
+            role="switch"
+            aria-describedby={describedby}
+            checked={liability}
+            onchange={flipped}
+          />
+        {/snippet}
+      </Field>
+    </div>
+  {:else}
+    <Direction {words} outWord={mapping.outWord} inWord={mapping.inWord} onword={word} />
+  {/if}
 </section>
 
 <style>

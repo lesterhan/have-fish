@@ -58,17 +58,22 @@ export function stateOf(
   return { state: 'some-known', known }
 }
 
-/** The preview's summary line, from main's answer: plain until it comes, or counts them. */
+/** The preview's summary line: plain until main answers, then counted; and the rows left out. */
 export function summaryOf(
   file: string,
   rows: readonly StatementRow[],
   currency: string,
   lines: ReadonlySet<number> | null,
+  neither: number,
 ): string {
   const { state, known } = stateOf(rows, currency, lines)
+  let summary: string
   if (state === 'unanswered' || state === 'none-known') {
-    return copy.imports.preview.summary(file, rows.length)
+    summary = copy.imports.preview.summary(file, rows.length)
+  } else if (state === 'nothing-new') {
+    summary = copy.imports.preview.nothingNew(file, known)
+  } else {
+    summary = copy.imports.preview.someKnown(file, rows.length, known)
   }
-  if (state === 'nothing-new') return copy.imports.preview.nothingNew(file, known)
-  return copy.imports.preview.someKnown(file, rows.length, known)
+  return neither > 0 ? copy.imports.preview.withNeither(summary, neither) : summary
 }

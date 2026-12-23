@@ -80,4 +80,45 @@ describe('the words for an import', () => {
     expect(copy.errors.codes.STATEMENT_UNREADABLE).toBe('Something went wrong. Try again.')
     expect(copy.errors.codes.ACCOUNT_NOT_LOCKED).toBe('Something went wrong. Try again.')
   })
+
+  test('adds the left-out count to a preview summary', () => {
+    expect(copy.imports.preview.withNeither('typed.csv: 2 rows, nothing saved yet', 1)).toBe(
+      'typed.csv: 2 rows, nothing saved yet. 1 row neither money out nor in, left out',
+    )
+  })
+
+  test('says why a row whose word is neither won’t be written', () => {
+    expect(copy.imports.preview.neither('NEUTRAL')).toBe(
+      '“NEUTRAL” is neither money out nor in: it won’t be written',
+    )
+    expect(copy.imports.preview.neither('')).toBe(
+      'No word for money out or in: it won’t be written',
+    )
+  })
+
+  test('says how many rows were left out for their word', () => {
+    expect(
+      copy.imports.written('typed.csv', 'wise:czk', {
+        written: 2,
+        skipped: 0,
+        other: 0,
+        neither: 1,
+      }),
+    ).toBe(
+      'typed.csv: 2 rows written into wise:czk, 2 left to sort. 1 row neither money out nor in was left out',
+    )
+  })
+
+  test('lists the other-currency and neither counts after the known rows', () => {
+    expect(
+      copy.imports.written('july.csv', 'wise:czk', {
+        written: 0,
+        skipped: 1,
+        other: 1,
+        neither: 2,
+      }),
+    ).toBe(
+      'july.csv: nothing new written into wise:czk. 1 row was there already. 1 row in another currency was left out. 2 rows neither money out nor in were left out',
+    )
+  })
 })

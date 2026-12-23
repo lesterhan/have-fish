@@ -15,11 +15,25 @@ import { listTransactions } from '../spends/transactions'
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
 export const JULY_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 export const JULY = bytesOf(JULY_TEXT)
+export const JULY_AND_RENT = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
+export const TYPED_TEXT =
+  'Date,Amount,Description,Type\n2026-07-14,12.50,Coffee,OUT\n2026-07-15,40.00,Gift,IN'
+export const NEUTRAL_TEXT = `${TYPED_TEXT}\n2026-07-16,5.00,Swap,NEUTRAL`
 export const M: Mapping = {
   date: 'Date',
   amount: { kind: 'signed', column: 'Amount' },
   description: 'Description',
   currency: null,
+}
+export const TYPED_M: Mapping = {
+  ...M,
+  amount: {
+    kind: 'direction',
+    column: 'Amount',
+    direction: 'Type',
+    outWord: 'OUT',
+    inWord: 'IN',
+  },
 }
 export const log: Log = { info: () => {}, error: () => {} }
 

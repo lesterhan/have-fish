@@ -41,8 +41,16 @@ export const imports = {
     amount: 'Amount',
     description: 'Description',
     currency: 'Currency',
+    direction: 'In or out',
     choose: 'Choose a column',
     noCurrency: 'None, every row is in the account’s currency',
+    noDirection: 'None, each amount has its own sign',
+  },
+  direction: {
+    out: 'Money out is',
+    in: 'Money in is',
+    choose: 'Choose a word',
+    rest: (word: string) => `${word} is money in`,
   },
   liability: {
     label: 'Import as what I owe',
@@ -61,6 +69,12 @@ export const imports = {
       `${file}: nothing new, ${known === 1 ? '1 row was' : `${known} rows were`} imported before`,
     other: (currency: string, held: string) =>
       `In ${currency}, and this account holds ${held}: it won’t be written`,
+    neither: (word: string) =>
+      word === ''
+        ? 'No word for money out or in: it won’t be written'
+        : `“${word}” is neither money out nor in: it won’t be written`,
+    withNeither: (summary: string, neither: number) =>
+      `${summary}. ${neither === 1 ? '1 row' : `${neither} rows`} neither money out nor in, left out`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,
   },
   lines: {
@@ -74,9 +88,9 @@ export const imports = {
   written: (
     file: string,
     account: string,
-    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other'>,
+    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other'> & { neither?: number },
   ): string => {
-    const { written, skipped, other } = counts
+    const { written, skipped, other, neither } = counts
     const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
     const was = (n: number) => (n === 1 ? 'was' : 'were')
     const head =
@@ -85,6 +99,10 @@ export const imports = {
         : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
     const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
-    return `${head}${wasThere}${leftOut}`
+    const neitherLeft =
+      neither !== undefined && neither > 0
+        ? `. ${rows(neither)} neither money out nor in ${was(neither)} left out`
+        : ''
+    return `${head}${wasThere}${leftOut}${neitherLeft}`
   },
 }
