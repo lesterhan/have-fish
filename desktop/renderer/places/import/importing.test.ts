@@ -202,11 +202,7 @@ describe('assign', () => {
 
   test('clears the status and its sorts when status is set to None', () => {
     expect(
-      assign(
-        { ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] },
-        'status',
-        null,
-      ),
+      assign({ ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] }, 'status', null),
     ).toEqual(DRAFT)
   })
 
@@ -471,10 +467,7 @@ describe('sides', () => {
 
 describe('wordsOf', () => {
   test('lists each word once as first written in order met, blanks skipped', () => {
-    expect(wordsOf(tableOf(['OUT', 'IN', 'out', '', 'IN'], 'Type'), 'Type')).toEqual([
-      'OUT',
-      'IN',
-    ])
+    expect(wordsOf(tableOf(['OUT', 'IN', 'out', '', 'IN'], 'Type'), 'Type')).toEqual(['OUT', 'IN'])
   })
 
   test('offers at most the first twelve different words', () => {
@@ -490,9 +483,7 @@ describe('wordsOf', () => {
 
 describe('pickStatus and sortStatus', () => {
   test('sets status with each word as first written, at null', () => {
-    expect(
-      pickStatus(DRAFT, tableOf(['DONE', 'HELD', 'done', ''], 'Status'), 'Status'),
-    ).toEqual({
+    expect(pickStatus(DRAFT, tableOf(['DONE', 'HELD', 'done', ''], 'Status'), 'Status')).toEqual({
       ...DRAFT,
       status: 'Status',
       sorts: [

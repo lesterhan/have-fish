@@ -106,7 +106,11 @@ export function byHand(draft: Draft, on: boolean, account: ListedAccount | null)
 }
 
 export function assign(mapping: Draft, role: Role, column: string): Draft
-export function assign(mapping: Draft, role: 'currency' | 'direction' | 'status', column: null): Draft
+export function assign(
+  mapping: Draft,
+  role: 'currency' | 'direction' | 'status',
+  column: null,
+): Draft
 export function assign(mapping: Draft, role: Role, column: string | null): Draft {
   const next = { ...mapping }
   if (column === null) {

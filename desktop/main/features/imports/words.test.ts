@@ -186,11 +186,7 @@ describe('writeImport leaves out rows whose status didn’t go through', () => {
       status: { column: 'State', through: ['DONE'] },
     }
 
-    refused(
-      ctx,
-      inputOf(czk.id, { bytes: bytesOf(STATUS_TEXT), mapping }),
-      'STATEMENT_UNREADABLE',
-    )
+    refused(ctx, inputOf(czk.id, { bytes: bytesOf(STATUS_TEXT), mapping }), 'STATEMENT_UNREADABLE')
     expect(count(ledger, 'transactions')).toBe(0)
   })
 
