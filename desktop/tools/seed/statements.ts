@@ -158,8 +158,14 @@ function renderStatementsGuide(
           ? ` Leave "${importWords.liability.label}" on: this file writes its charges above zero.`
           : ` Turn "${importWords.liability.label}" off: this file writes its charges below zero already.`
         : ''
+    const sentence =
+      step.written === 0 && step.skipped > 0
+        ? `The preview says "${importWords.preview.nothingNew(step.file, step.skipped)}", and there is no button to import.`
+        : step.skipped > 0 && step.written > 0
+          ? `The preview says "${importWords.preview.someKnown(step.file, step.rows.length, step.skipped)}". The app says "${words}".`
+          : `The app says "${words}".`
     lines.push(
-      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}.${switchWords} The app says "${words}". Balance after: ${balance}.`,
+      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}.${switchWords} ${sentence} Balance after: ${balance}.`,
       '',
     )
   }

@@ -19,15 +19,18 @@ const mapping = z.strictObject({
   currency: column.nullable(),
 }) satisfies z.ZodType<Mapping>
 
+const statement = z.strictObject({
+  file: typed(255).min(1),
+  bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_STATEMENT_BYTES),
+  accountId: z.uuid(),
+  mapping,
+})
+
 export const importInputs = {
-  'import.write': z.strictObject({
-    file: typed(255).min(1),
-    bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_STATEMENT_BYTES),
-    accountId: z.uuid(),
-    mapping,
-  }),
+  'import.write': statement,
   'import.list': z.strictObject({}),
   'import.rows': z.strictObject({ id: z.uuid() }),
+  'import.known': statement,
 }
 
 /** What one write did: the import it made, and the rows written, skipped or in another currency. */
@@ -54,6 +57,8 @@ export interface ImportValues {
   'import.list': ListedImport[]
   /** The ids of its live rows left to sort, in the list's order. */
   'import.rows': string[]
+  /** The lines of its rows in the account's currency that the ledger holds, live or removed. */
+  'import.known': number[]
 }
 
 /** What an undo step of an import is called. */

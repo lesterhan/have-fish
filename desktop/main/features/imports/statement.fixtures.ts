@@ -40,10 +40,19 @@ export function withCzk() {
   return { ...set, czk }
 }
 
-export function call(ctx: Context, input: unknown): Wire<ImportWritten> {
-  const answer = runCommand(ctx, 'import.write', input, log)
-  if (answer instanceof Promise) throw new Error('import.write answers at once')
+function atOnce<T>(answer: Wire<T> | Promise<Wire<T>>, name: string): Wire<T> {
+  if (answer instanceof Promise) throw new Error(`${name} answers at once`)
   return answer
+}
+
+export function call(ctx: Context, input: unknown): Wire<ImportWritten> {
+  return atOnce(runCommand(ctx, 'import.write', input, log), 'import.write')
+}
+
+export function knownOf(ctx: Context, input: unknown): number[] {
+  const answer = atOnce(runCommand(ctx, 'import.known', input, log), 'import.known')
+  if (!answer.ok) throw new Error(`import.known refused: ${JSON.stringify(answer)}`)
+  return answer.value
 }
 
 export function written(ctx: Context, input: unknown): ImportWritten {

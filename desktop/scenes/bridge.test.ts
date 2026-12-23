@@ -198,6 +198,27 @@ describe('import.rows', () => {
   })
 })
 
+describe('import.known', () => {
+  test('replays import.known as an empty list', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('import.known', {
+        file: 'july.csv',
+        bytes: new Uint8Array(),
+        accountId: '00000000-0000-4000-8000-000000000001',
+        mapping: {
+          date: 'Date',
+          amount: { kind: 'signed', column: 'Amount' },
+          description: 'Description',
+          currency: null,
+        },
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: [],
+    })
+  })
+})
+
 describe('report.spending', () => {
   test('a recorded week answers its report; one not recorded, an empty one', async () => {
     const fixture = aFixture()

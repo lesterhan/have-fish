@@ -54,6 +54,11 @@ export const imports = {
     in: 'In',
     summary: (file: string, rows: number) =>
       `${file}: ${rows} ${rows === 1 ? 'row' : 'rows'}, nothing saved yet`,
+    known: 'Imported before',
+    someKnown: (file: string, rows: number, known: number) =>
+      `${file}: ${rows} rows, ${known} imported before, nothing saved yet`,
+    nothingNew: (file: string, known: number) =>
+      `${file}: nothing new, ${known === 1 ? '1 row was' : `${known} rows were`} imported before`,
     other: (currency: string, held: string) =>
       `In ${currency}, and this account holds ${held}: it won’t be written`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,

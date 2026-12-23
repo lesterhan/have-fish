@@ -20,6 +20,24 @@ describe('the words for an import', () => {
     )
   })
 
+  test('says how many rows were imported before and nothing saved yet', () => {
+    expect(copy.imports.preview.someKnown('july.csv', 3, 1)).toBe(
+      'july.csv: 3 rows, 1 imported before, nothing saved yet',
+    )
+  })
+
+  test('says one row was imported before when nothing new is left', () => {
+    expect(copy.imports.preview.nothingNew('july.csv', 1)).toBe(
+      'july.csv: nothing new, 1 row was imported before',
+    )
+  })
+
+  test('says several rows were imported before when nothing new is left', () => {
+    expect(copy.imports.preview.nothingNew('july.csv', 2)).toBe(
+      'july.csv: nothing new, 2 rows were imported before',
+    )
+  })
+
   test('lists written, skipped and other rows together', () => {
     expect(copy.imports.written('july.csv', 'wise:czk', { written: 1, skipped: 1, other: 1 })).toBe(
       'july.csv: 1 row written into wise:czk, 1 left to sort. 1 row was there already. 1 row in another currency was left out',
