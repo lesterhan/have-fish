@@ -17,6 +17,8 @@ export type Draft = Partial<Omit<Mapping, 'amount'>> & {
   direction?: string
   outWord?: string
   inWord?: string | null
+  /** Keep None pressed: Currency is None on purpose, for this file. */
+  keepNone?: true
 }
 
 export type Opened =

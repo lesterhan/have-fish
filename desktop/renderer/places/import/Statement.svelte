@@ -143,6 +143,8 @@
           mapping={preview.mapping}
           ondone={wrote}
           {onrefused}
+          stop={preview.stop}
+          onkeep={() => (mapping = { ...mapping, keepNone: true })}
         />
       {/if}
     {/if}

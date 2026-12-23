@@ -121,4 +121,16 @@ describe('the words for an import', () => {
       'july.csv: nothing new written into wise:czk. 1 row was there already. 1 row in another currency was left out. 2 rows neither money out nor in were left out',
     )
   })
+
+  test('says two mixed-currency codes with and', () => {
+    expect(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK')).toBe(
+      '“Currency” holds CZK and EUR, and Currency is None, so every row would go in as CZK',
+    )
+  })
+
+  test('says three mixed-currency codes with commas and and', () => {
+    expect(copy.imports.mixed.stop('Target currency', ['CAD', 'EUR', 'CZK'], 'CAD')).toBe(
+      '“Target currency” holds CAD, EUR and CZK, and Currency is None, so every row would go in as CAD',
+    )
+  })
 })
