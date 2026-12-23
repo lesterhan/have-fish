@@ -58,7 +58,8 @@ export function stateOf(
   return { state: 'some-known', known }
 }
 
-/** The preview's summary line, from main's answer: plain until it comes, or counts them; and the rows left out. */
+/** The preview's summary line, from main's answer: plain until it comes, or counts them; and the
+ * rows left out. */
 export function summaryOf(
   file: string,
   rows: readonly StatementRow[],

@@ -11,15 +11,12 @@
   import { knownQuery, linesFor, stateOf } from './known'
   import {
     asLiability,
-    assign,
-    byHand,
     complete,
     type Draft,
     importable,
     openFile,
     type Opened,
     refusalWords,
-    type Role,
     stillOpen,
   } from './importing'
   import Preview from './Preview.svelte'
@@ -124,18 +121,6 @@
     accountId = id
   }
 
-  function changeColumn(role: Role, column: string) {
-    mapping = assign(mapping, role, column)
-  }
-
-  function changeLiability(on: boolean) {
-    mapping = byHand(mapping, on, picked)
-  }
-
-  function noCurrency() {
-    mapping = assign(mapping, 'currency', null)
-  }
-
   /** Coming here from another place, or from Ctrl+I: the cursor on the drop target. */
   export function focus() {
     drop?.focus()
@@ -154,14 +139,12 @@
   {#if opened !== null && 'table' in opened}
     <Columns
       {accounts}
-      accountId={picked?.id ?? null}
-      header={opened.table.header}
+      account={picked}
+      table={opened.table}
       {mapping}
       {liability}
       onaccount={changeAccount}
-      onassign={changeColumn}
-      onnone={noCurrency}
-      onliability={changeLiability}
+      onmapping={(next) => (mapping = next)}
     />
     {#if preview !== null}
       <Preview file={preview.file} result={preview.result} held={preview.held} known={lines} />

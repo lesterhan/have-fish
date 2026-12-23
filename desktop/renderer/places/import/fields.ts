@@ -47,4 +47,12 @@ export const COLUMNS: readonly Column[] = [
     placeholder: false,
     wide: true,
   },
+  {
+    role: 'direction',
+    id: 'import-direction',
+    label: copy.imports.columns.direction,
+    first: copy.imports.columns.noDirection,
+    placeholder: false,
+    wide: true,
+  },
 ]

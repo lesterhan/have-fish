@@ -1,37 +1,38 @@
 <script lang="ts">
   // The account, the column mapping (one column for one role) and how the amounts read.
+  import type { CsvTable } from '@have-fish/core/csv'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
+  import Direction from './Direction.svelte'
   import { COLUMNS } from './fields'
-  import { columnsOf, type Draft, type Role } from './importing'
+  import {
+    assign,
+    byHand,
+    chooseWord,
+    columnsOf,
+    type Draft,
+    type Role,
+    wordsOf,
+  } from './importing'
 
   type Props = {
     accounts: readonly ListedAccount[]
-    accountId: string | null
-    header: readonly string[]
+    /** The account picked: its id is the select's value. */
+    account: ListedAccount | null
+    /** The statement's table: its header names the columns. */
+    table: CsvTable
     mapping: Draft
     /** Whether the amounts read as a card's statement writes them. */
     liability: boolean
     onaccount: (id: string) => void
-    onassign: (role: Role, column: string) => void
-    /** Currency's None: every row is in the account's currency. */
-    onnone: () => void
-    onliability: (on: boolean) => void
+    /** A new draft: a column picked, the switch flipped or a word chosen. */
+    onmapping: (next: Draft) => void
   }
-  let {
-    accounts,
-    accountId,
-    header,
-    mapping,
-    liability,
-    onaccount,
-    onassign,
-    onnone,
-    onliability,
-  }: Props = $props()
+  let { accounts, account, table, mapping, liability, onaccount, onmapping }: Props = $props()
 
-  const names = $derived(columnsOf(header))
+  const names = $derived(columnsOf(table.header))
+  const words = $derived(mapping.direction === undefined ? [] : wordsOf(table, mapping.direction))
 
   function valueOf(role: Role): string {
     switch (role) {
@@ -43,6 +44,8 @@
         return mapping.description ?? ''
       case 'currency':
         return mapping.currency ?? ''
+      case 'direction':
+        return mapping.direction ?? ''
     }
   }
 
@@ -52,12 +55,17 @@
 
   function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
-    if (column === '') onnone()
-    else onassign(role, column)
+    if (column === '') {
+      if (role === 'currency' || role === 'direction') onmapping(assign(mapping, role, null))
+    } else onmapping(assign(mapping, role, column))
   }
 
   function flipped(event: Event & { currentTarget: HTMLInputElement }) {
-    onliability(event.currentTarget.checked)
+    onmapping(byHand(mapping, event.currentTarget.checked, account))
+  }
+
+  function word(side: 'out' | 'in', chosen: string) {
+    onmapping(chooseWord(mapping, side, chosen, words))
   }
 </script>
 
@@ -71,7 +79,7 @@
           id="import-account"
           name="account"
           aria-describedby={describedby}
-          value={accountId ?? ''}
+          value={account?.id ?? ''}
           onchange={chose}
         >
           {#if accounts.length > 1}
@@ -106,22 +114,26 @@
     </div>
   {/each}
 
-  <div class="column">
-    <Field id="import-liability" label={copy.imports.liability.label}>
-      {#snippet note()}{copy.imports.liability.note}{/snippet}
-      {#snippet children(describedby)}
-        <input
-          id="import-liability"
-          name="liability"
-          type="checkbox"
-          role="switch"
-          aria-describedby={describedby}
-          checked={liability}
-          onchange={flipped}
-        />
-      {/snippet}
-    </Field>
-  </div>
+  {#if mapping.direction === undefined}
+    <div class="column">
+      <Field id="import-liability" label={copy.imports.liability.label}>
+        {#snippet note()}{copy.imports.liability.note}{/snippet}
+        {#snippet children(describedby)}
+          <input
+            id="import-liability"
+            name="liability"
+            type="checkbox"
+            role="switch"
+            aria-describedby={describedby}
+            checked={liability}
+            onchange={flipped}
+          />
+        {/snippet}
+      </Field>
+    </div>
+  {:else}
+    <Direction {words} outWord={mapping.outWord} inWord={mapping.inWord} onword={word} />
+  {/if}
 </section>
 
 <style>

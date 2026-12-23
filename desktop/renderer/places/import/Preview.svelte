@@ -1,16 +1,15 @@
 <script lang="ts">
   // The rows read through the mapping, or every line that can't be read and why.
-  import type { LineProblem, StatementRow } from '@have-fish/core/statement'
+  import type { StatementRead } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
-  import { problemWords, sides } from './importing'
+  import { inLineOrder, problemWords, sides } from './importing'
   import { summaryOf } from './known'
 
-  type Result = { ok: true; rows: StatementRow[] } | { ok: false; lines: LineProblem[] }
   type Props = {
     file: string
-    result: Result
+    result: StatementRead
     /** The account's currency, for a row in another one and a whole-currency refusal. */
     held: string
     /** The lines main says are in the ledger already; null until it answers. */
@@ -21,7 +20,7 @@
 
 {#if result.ok}
   <section class="preview">
-    <p class="summary">{summaryOf(file, result.rows, held, known)}</p>
+    <p class="summary">{summaryOf(file, result.rows, held, known, result.neither.length)}</p>
     <div class="scroll">
       <table aria-label={copy.imports.preview.label}>
         <thead>
@@ -33,33 +32,47 @@
           </tr>
         </thead>
         <tbody>
-          {#each result.rows as row (row.line)}
-            {@const side = sides(row.amount)}
-            {@const knownRow = known?.has(row.line) ?? false}
-            <tr class:known={knownRow}>
-              <td><Day date={row.date} /></td>
-              <td>
-                <div class="bank">
-                  <span>{row.description}</span>
-                  {#if knownRow}
-                    <span class="known">{copy.imports.preview.known}</span>
+          {#each inLineOrder(result.rows, result.neither) as row (row.line)}
+            {#if 'amount' in row}
+              {@const side = sides(row.amount)}
+              {@const knownRow = known?.has(row.line) ?? false}
+              <tr class:known={knownRow}>
+                <td><Day date={row.date} /></td>
+                <td>
+                  <div class="bank">
+                    <span>{row.description}</span>
+                    {#if knownRow}
+                      <span class="known">{copy.imports.preview.known}</span>
+                    {/if}
+                    {#if row.currency !== held}
+                      <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+                    {/if}
+                  </div>
+                </td>
+                <td class="amount">
+                  {#if side.out !== null}
+                    <Money of={{ amount: side.out, currency: row.currency }} way="out" column />
                   {/if}
-                  {#if row.currency !== held}
-                    <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+                </td>
+                <td class="amount">
+                  {#if side.in !== null}
+                    <Money of={{ amount: side.in, currency: row.currency }} way="in" column />
                   {/if}
-                </div>
-              </td>
-              <td class="amount">
-                {#if side.out !== null}
-                  <Money of={{ amount: side.out, currency: row.currency }} way="out" column />
-                {/if}
-              </td>
-              <td class="amount">
-                {#if side.in !== null}
-                  <Money of={{ amount: side.in, currency: row.currency }} way="in" column />
-                {/if}
-              </td>
-            </tr>
+                </td>
+              </tr>
+            {:else}
+              <tr>
+                <td><Day date={row.date} /></td>
+                <td>
+                  <div class="bank">
+                    <span>{row.description}</span>
+                    <span class="other">{copy.imports.preview.neither(row.word)}</span>
+                  </div>
+                </td>
+                <td class="amount"></td>
+                <td class="amount"></td>
+              </tr>
+            {/if}
           {/each}
         </tbody>
       </table>
