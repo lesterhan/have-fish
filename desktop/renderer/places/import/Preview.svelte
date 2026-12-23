@@ -73,12 +73,12 @@
                 </td>
                 <td class="amount">
                   {#if side.out !== null}
-                    <Money of={{ amount: side.out, currency: row.currency }} way="out" column />
+                    <Money of={{ amount: side.out, currency: row.currency }} way="out" code column />
                   {/if}
                 </td>
                 <td class="amount">
                   {#if side.in !== null}
-                    <Money of={{ amount: side.in, currency: row.currency }} way="in" column />
+                    <Money of={{ amount: side.in, currency: row.currency }} way="in" code column />
                   {/if}
                 </td>
               </tr>
