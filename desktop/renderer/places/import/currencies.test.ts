@@ -2,7 +2,7 @@ import { readByCurrency } from '@have-fish/core/by-currency'
 import type { Mapping } from '@have-fish/core/statement'
 import { tableOf } from '@have-fish/core/statement.fixtures'
 import { describe, expect, test } from 'vitest'
-import { foundIn, pickedFor, pickTo } from './currencies'
+import { foundIn, listedTo, namesOf, pickedFor, pickTo } from './currencies'
 import { account, DRAFT } from './importing.fixtures'
 
 const CZK = account('wise:czk', 'CZK')
@@ -49,22 +49,36 @@ describe('currencies', () => {
 
   test("picks only accounts for other currencies than Into's", () => {
     expect(
-      pickedFor(
-        { ...DRAFT, currency: 'Currency', to: { CAD: CAD.id, CZK: CZK.id } },
-        [CZK, CAD],
-        'CZK',
-      ),
-    ).toEqual(new Map([['CAD', CAD]]))
+      pickedFor({ ...DRAFT, currency: 'Currency', to: { CAD: CAD.id, CZK: CZK.id } }, 'CZK'),
+    ).toEqual(new Map([['CAD', CAD.id]]))
   })
 
   test('picks nothing while Currency is None', () => {
-    expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, [CZK, CAD], 'CZK')).toEqual(new Map())
+    expect(pickedFor({ ...DRAFT, to: { CAD: CAD.id } }, 'CZK')).toEqual(new Map())
   })
 
-  test('picks nothing for an account no longer listed', () => {
+  test('forgets a pick whose account is gone or holds another currency', () => {
+    const two = { ...DRAFT, to: { CAD: CAD.id, EUR: EUR.id } }
+    expect(listedTo(two, [CZK, EUR])).toEqual({ ...DRAFT, to: { EUR: EUR.id } })
+    const gone = listedTo({ ...DRAFT, to: { CAD: CAD.id } }, [CZK, { ...CAD, currency: 'USD' }])
+    expect(gone).toEqual(DRAFT)
+    expect(gone).not.toHaveProperty('to')
+    expect(listedTo(two, [CZK, CAD, EUR])).toBe(two)
+  })
+
+  test("names Into's account, then each picked account's", () => {
     expect(
-      pickedFor({ ...DRAFT, currency: 'Currency', to: { CAD: CAD.id } }, [CZK], 'CZK'),
-    ).toEqual(new Map())
+      namesOf(
+        CZK,
+        [
+          { currency: 'CAD', accountId: CAD.id },
+          { currency: 'EUR', accountId: EUR.id },
+        ],
+        [EUR, CZK, CAD],
+      ),
+    ).toEqual(['wise:czk', 'wise:cad', 'wise:eur'])
+    expect(namesOf(CZK, [], [CZK, CAD])).toEqual(['wise:czk'])
+    expect(namesOf(CZK, [{ currency: 'CAD', accountId: CAD.id }], [CZK])).toEqual(['wise:czk'])
   })
 
   test("shows no list for rows in one currency, even into another currency's account", () => {

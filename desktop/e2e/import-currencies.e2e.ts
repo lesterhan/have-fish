@@ -92,7 +92,9 @@ describe('Import, each currency into its own account', () => {
     await expect
       .poll(async () => (await cellsAt(page, 'Museum'))[1])
       .toContain(`${copy.imports.preview.fee} 0.50 CAD`)
-    await expect.poll(async () => (await cellsAt(page, 'Museum'))[2]).toBe('20.00 CAD')
+    await expect.poll(async () => (await cellsAt(page, 'Museum'))[2]).toBe('20.00')
+    await expect.poll(async () => (await cellsAt(page, 'Bakery'))[2]).toBe('250.00 CZK')
+    await expect.poll(async () => (await cellsAt(page, 'Tram'))[2]).toBe('12.00 EUR')
     await expect
       .poll(() =>
         page
@@ -100,6 +102,30 @@ describe('Import, each currency into its own account', () => {
           .count(),
       )
       .toBe(1)
+  })
+
+  test('names the account that read a row whose fee is in a third currency', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+
+    await dropFile(
+      page,
+      'fee-each.csv',
+      [
+        'Date,Amount,Currency,Description,Charge,Charge in',
+        '2026-07-14,-250.00,CZK,Bakery,,',
+        '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
+      ].join('\n'),
+    )
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+    await pickColumn(page, copy.imports.columns.fee, 'Charge')
+    await pickColumn(page, copy.imports.columns.feeIn, 'Charge in')
+    await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
+    await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+
+    await expect
+      .poll(async () => (await cellsAt(page, 'Museum'))[1])
+      .toContain(copy.imports.preview.feeOther('EUR', 'CAD'))
   })
 
   test('writes each currency into its own account', async () => {
@@ -180,6 +206,36 @@ describe('Import, each currency into its own account', () => {
     await expect
       .poll(() => accountLines(page))
       .toEqual(expect.arrayContaining([':cad | 79.50 CAD']))
+  })
+
+  test('keeps the Import button for rows still to write after one account alone', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+    await eachReady(page)
+    await importEach(page, ['wise:czk'], {
+      written: 2,
+      skipped: 0,
+      other: 5,
+      neither: 0,
+    })
+
+    await eachReady(page)
+    await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+    await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
+
+    await expect
+      .poll(() => page.getByText(copy.imports.preview.someKnown('each.csv', 7, 2)).count())
+      .toBe(1)
+    await expect
+      .poll(() =>
+        page
+          .getByRole('button', {
+            name: copy.imports.confirm('wise:czk, wise:cad and wise:eur'),
+            exact: true,
+          })
+          .count(),
+      )
+      .toBe(1)
   })
 
   test('moves the list when Into changes to another currency', async () => {

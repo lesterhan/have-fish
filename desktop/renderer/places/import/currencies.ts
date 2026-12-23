@@ -24,21 +24,43 @@ export function pickTo(
   return { ...draft, to: { ...draft.to, [currency]: id } }
 }
 
-/** The accounts picked for currencies other than held, each one listed and holding its code. */
-export function pickedFor(
-  draft: Draft,
-  accounts: readonly ListedAccount[],
-  held: string,
-): Map<string, ListedAccount> {
-  const picked = new Map<string, ListedAccount>()
+/** The account id picked for each currency other than held, while Currency is a column. */
+export function pickedFor(draft: Draft, held: string): Map<string, string> {
+  const picked = new Map<string, string>()
   if (typeof draft.currency !== 'string') return picked
   for (const [currency, id] of Object.entries(draft.to ?? {})) {
     if (currency === held) continue
-    const account = accounts.find((one) => one.id === id)
-    if (account === undefined || account.currency !== currency) continue
-    picked.set(currency, account)
+    picked.set(currency, id)
   }
   return picked
+}
+
+/** The draft, each pick forgotten once its account isn't listed. */
+export function listedTo(draft: Draft, accounts: readonly ListedAccount[]): Draft {
+  const entries = Object.entries(draft.to ?? {})
+  const kept = entries.filter(([currency, id]) => {
+    const account = accounts.find((one) => one.id === id)
+    return account !== undefined && account.currency === currency
+  })
+  if (kept.length === entries.length) return draft
+  const next = { ...draft }
+  if (kept.length === 0) delete next.to
+  else next.to = Object.fromEntries(kept)
+  return next
+}
+
+/** Into's name, then each picked account's, in byCurrency's order. */
+export function namesOf(
+  into: ListedAccount,
+  byCurrency: readonly { currency: string; accountId: string }[],
+  accounts: readonly ListedAccount[],
+): string[] {
+  const names = [into.name]
+  for (const entry of byCurrency) {
+    const account = accounts.find((one) => one.id === entry.accountId)
+    if (account !== undefined) names.push(account.name)
+  }
+  return names
 }
 
 /** The currencies other than held, as first met, when the lines hold two or more. */

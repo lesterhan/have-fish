@@ -6,6 +6,7 @@
   import type { LedgerStore } from '../../ledger/ledger'
   import Columns from './Columns.svelte'
   import Confirm from './Confirm.svelte'
+  import { listedTo, namesOf } from './currencies'
   import Currencies from './Currencies.svelte'
   import DropTarget from './DropTarget.svelte'
   import { knownQuery, linesFor, stateOf } from './known'
@@ -41,16 +42,7 @@
   let drop: DropTarget | undefined
   let area: HTMLDivElement
 
-  let lastAccounts: ReturnType<typeof importable> = []
-  let lastAccountKey = ''
-  const accounts = $derived.by(() => {
-    const next = importable($ledger.accounts)
-    const key = next.map((one) => `${one.id}\0${one.name}\0${one.kind}\0${one.currency}`).join('\0')
-    if (key === lastAccountKey) return lastAccounts
-    lastAccountKey = key
-    lastAccounts = next
-    return next
-  })
+  const accounts = $derived(importable($ledger.accounts))
   const picked = $derived(
     accounts.find((account) => account.id === accountId) ??
       (accounts.length === 1 ? accounts[0] : undefined) ??
@@ -60,25 +52,21 @@
   const pickedId = $derived(picked?.id ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
-  const draft = $derived(listedMoveTo(mapping, accounts))
+  const draft = $derived(listedTo(listedMoveTo(mapping, accounts), accounts))
 
   const known = knownQuery(window.haveFish)
   $effect(() => known.start())
 
-  const preview = $derived(previewOf(opened, draft, liability, held, accounts))
+  const preview = $derived(previewOf(opened, draft, liability, held))
 
   const asking = $derived.by(() => {
     if (preview === null || !preview.result.ok || pickedId === null) return null
-    const byCurrency = preview.also.flatMap((account, at) => {
-      const currency = preview.written[at + 1]
-      return currency === undefined ? [] : [{ currency, accountId: account.id }]
-    })
     return {
       file: preview.file,
       bytes: preview.bytes,
       accountId: pickedId,
       mapping: preview.mapping,
-      ...(byCurrency.length === 0 ? {} : { byCurrency }),
+      ...(preview.byCurrency.length === 0 ? {} : { byCurrency: preview.byCurrency }),
     }
   })
   $effect(() => {
@@ -168,13 +156,10 @@
         written={preview.written}
         readAs={preview.readAs}
       />
-      {#if preview.result.ok && picked !== null && !nothingNew}
+      {#if preview.result.ok && picked !== null && !nothingNew && asking !== null}
         <Confirm
-          file={preview.file}
-          bytes={preview.bytes}
-          account={picked}
-          mapping={preview.mapping}
-          also={preview.also}
+          input={asking}
+          names={namesOf(picked, preview.byCurrency, accounts)}
           ondone={wrote}
           {onrefused}
           stop={preview.stop}

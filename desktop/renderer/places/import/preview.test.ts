@@ -214,29 +214,27 @@ const EACH = [
   '2026-07-17,-30.00,USD,Souvenirs,,',
 ]
 
-const CZK = account('wise:czk', 'CZK')
 const CAD = account('wise:cad', 'CAD')
-const EUR = account('wise:eur', 'EUR')
 const JPY = account('wise:jpy', 'JPY')
 
-function eachDraft(): Draft {
+function eachDraft(withPick = true): Draft {
   return {
     ...DRAFT,
     currency: 'Currency',
     fee: 'Charge',
     feeIn: 'Charge in',
     feeOn: 'top',
-    to: { CAD: CAD.id },
+    ...(withPick ? { to: { CAD: CAD.id } } : {}),
   }
 }
 
 describe('previewOf in each currency', () => {
   test('shows the currencies found and the rows written for those picked', () => {
     const opened = openFile('each.csv', bytesOf(EACH.join('\n')))
-    const preview = previewOf(opened, eachDraft(), false, 'CZK', [CZK, CAD, EUR])
+    const preview = previewOf(opened, eachDraft(), false, 'CZK')
 
     expect(preview?.found).toEqual(['CAD', 'EUR', 'USD'])
-    expect(preview?.also).toEqual([CAD])
+    expect(preview?.byCurrency).toEqual([{ currency: 'CAD', accountId: CAD.id }])
     expect(preview?.written).toEqual(['CZK', 'CAD'])
     expect(preview?.readAs).toEqual(new Map([[3, 'CAD']]))
     if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
@@ -254,20 +252,19 @@ describe('previewOf in each currency', () => {
     ]
     const opened = openFile('each.csv', bytesOf(lines.join('\n')))
     const draft: Draft = { ...eachDraft(), to: { JPY: JPY.id } }
-    const preview = previewOf(opened, draft, false, 'CZK', [CZK, JPY])
+    const preview = previewOf(opened, draft, false, 'CZK')
 
     expect(preview?.result.ok).toBe(false)
-    expect(preview?.also).toEqual([])
+    expect(preview?.byCurrency).toEqual([])
     expect(preview?.written).toEqual(['CZK'])
     expect(preview?.found).toEqual(['JPY'])
   })
 
-  test('reads as before when no accounts are handed in', () => {
+  test('reads as before without a currency picked', () => {
     const opened = openFile('each.csv', bytesOf(EACH.join('\n')))
-    const draft = eachDraft()
-    const preview = previewOf(opened, draft, false, 'CZK')
+    const preview = previewOf(opened, eachDraft(false), false, 'CZK')
 
-    expect(preview?.also).toEqual([])
+    expect(preview?.byCurrency).toEqual([])
     expect(preview?.written).toEqual(['CZK'])
     expect(preview?.readAs).toEqual(new Map())
     expect(preview?.found).toEqual(['CAD', 'EUR', 'USD'])

@@ -22,60 +22,45 @@ export type Reading = {
   neither: number
 }
 
-export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outcome<Reading> {
+function checkedAccount(ctx: Context, id: string, into?: string): Outcome<string> {
   const db = ctx.ledger.db
-  const stored = getDocument(db, 'account', input.accountId)
-  if (stored === null || !isAddable(stored.doc.kind)) {
-    return failure('ACCOUNT_NOT_FOUND', { accountId: input.accountId })
+  const stored = getDocument(db, 'account', id)
+  if (stored === null || !isAddable(stored.doc.kind) || id === into) {
+    return failure('ACCOUNT_NOT_FOUND', { accountId: id })
   }
   const account = stored.doc
   if (account.deletedAt !== null) {
-    return failure('ACCOUNT_DELETED', { accountId: input.accountId })
+    return failure('ACCOUNT_DELETED', { accountId: id })
   }
   if (account.currency === null) {
-    return failure('ACCOUNT_NOT_LOCKED', { accountId: input.accountId })
+    return failure('ACCOUNT_NOT_LOCKED', { accountId: id })
   }
-  const locked = account.currency
+  return { ok: true, value: account.currency }
+}
+
+export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outcome<Reading> {
+  const into = checkedAccount(ctx, input.accountId)
+  if (!into.ok) return into
+  const locked = into.value
   const mapping: Mapping = input.mapping
   let otherAccount: string | null = null
   let otherCurrency: string | undefined
   if (mapping.amount.kind === 'direction' && mapping.amount.move !== undefined) {
     const otherId = mapping.amount.move.account
-    const storedOther = getDocument(db, 'account', otherId)
-    if (storedOther === null || !isAddable(storedOther.doc.kind) || otherId === input.accountId) {
-      return failure('ACCOUNT_NOT_FOUND', { accountId: otherId })
-    }
-    if (storedOther.doc.deletedAt !== null) {
-      return failure('ACCOUNT_DELETED', { accountId: otherId })
-    }
-    if (storedOther.doc.currency === null) {
-      return failure('ACCOUNT_NOT_LOCKED', { accountId: otherId })
-    }
+    const other = checkedAccount(ctx, otherId, input.accountId)
+    if (!other.ok) return other
     otherAccount = otherId
-    otherCurrency = storedOther.doc.currency
+    otherCurrency = other.value
   }
   const entries: { id: string; currency: string }[] = []
   for (const entry of input.byCurrency ?? []) {
-    const storedEntry = getDocument(db, 'account', entry.accountId)
-    if (
-      storedEntry === null ||
-      !isAddable(storedEntry.doc.kind) ||
-      entry.accountId === input.accountId
-    ) {
-      return failure('ACCOUNT_NOT_FOUND', { accountId: entry.accountId })
-    }
-    const picked = storedEntry.doc
-    if (picked.deletedAt !== null) {
-      return failure('ACCOUNT_DELETED', { accountId: entry.accountId })
-    }
-    if (picked.currency === null) {
-      return failure('ACCOUNT_NOT_LOCKED', { accountId: entry.accountId })
-    }
-    if (picked.currency !== entry.currency) {
+    const checked = checkedAccount(ctx, entry.accountId, input.accountId)
+    if (!checked.ok) return checked
+    if (checked.value !== entry.currency) {
       return failure('ACCOUNT_CURRENCY_LOCKED', {
         accountId: entry.accountId,
         currency: entry.currency,
-        locked: picked.currency,
+        locked: checked.value,
       })
     }
     if (entry.currency === locked) {

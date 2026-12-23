@@ -5,7 +5,6 @@ import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
 import type { Mapping, StatementRead } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
-import type { ListedAccount } from '../../../shared/commands'
 import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
@@ -40,7 +39,6 @@ export function previewOf(
   draft: Draft,
   liability: boolean,
   held: string | null,
-  accounts: readonly ListedAccount[] = [],
 ): {
   file: string
   held: string
@@ -49,7 +47,7 @@ export function previewOf(
   result: StatementRead
   stop: string | null
   found: string[]
-  also: ListedAccount[]
+  byCurrency: { currency: string; accountId: string }[]
   written: string[]
   readAs: ReadonlyMap<number, string>
 } | null {
@@ -58,7 +56,7 @@ export function previewOf(
   const done = complete(draft, liability)
   if (done === null) return null
   const mixed = mixedColumn(opened.table, draft)
-  const picked = pickedFor(draft, accounts, held)
+  const picked = pickedFor(draft, held)
   const read: ByCurrency = readByCurrency(
     opened.table,
     done,
@@ -70,16 +68,14 @@ export function previewOf(
     ? { ok: true, rows: read.rows, neither: read.neither }
     : read
   let found: string[]
-  const also: ListedAccount[] = []
-  const others: string[] = []
+  const byCurrency: { currency: string; accountId: string }[] = []
   let readAs: ReadonlyMap<number, string> = new Map()
   if (read.ok) {
     found = foundIn(read, held)
     for (const code of found) {
-      const account = picked.get(code)
-      if (account === undefined) continue
-      also.push(account)
-      others.push(code)
+      const accountId = picked.get(code)
+      if (accountId === undefined) continue
+      byCurrency.push({ currency: code, accountId })
     }
     readAs = read.readAs
   } else {
@@ -94,8 +90,8 @@ export function previewOf(
     result,
     stop: mixed === null ? null : copy.imports.mixed.stop(mixed.column, mixed.codes, held),
     found,
-    also,
-    written: [held, ...others],
+    byCurrency,
+    written: [held, ...byCurrency.map((entry) => entry.currency)],
     readAs,
   }
 }

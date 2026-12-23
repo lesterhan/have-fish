@@ -137,10 +137,35 @@ describe('readByCurrency', () => {
   })
 
   test('lists one problem per line though several reads find it', () => {
-    const lines = [HEADER, '14.07.2026,-250.00,CZK,Bakery,,']
+    const lines = [HEADER, '15.07.2026,-20.00,CAD,Museum,,']
     expect(readEach(lines)).toEqual({
       ok: false,
-      lines: [{ line: 2, why: 'date', text: '14.07.2026' }],
+      lines: [{ line: 2, why: 'date', text: '15.07.2026' }],
+    })
+  })
+
+  test('keeps a line with an empty Currency cell as Into’s alone', () => {
+    const lines = [HEADER, '2026-07-14,-12.50,,Bakery,,', '2026-07-18,-1200,JPY,Ramen,,']
+    expect(readEach(lines, ['JPY'])).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-14',
+          amount: '-12.50',
+          description: 'Bakery',
+          currency: 'CZK',
+        },
+        {
+          line: 3,
+          date: '2026-07-18',
+          amount: '-1200.00',
+          description: 'Ramen',
+          currency: 'JPY',
+        },
+      ],
+      neither: [],
+      readAs: new Map([[3, 'JPY']]),
     })
   })
 

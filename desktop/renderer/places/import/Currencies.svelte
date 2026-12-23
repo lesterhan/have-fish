@@ -16,7 +16,7 @@
 </script>
 
 <section class="to" aria-label={copy.imports.to.label}>
-  <p class="none">{copy.imports.to.label}</p>
+  <p class="heading">{copy.imports.to.label}</p>
   <ul>
     {#each currencies as code (code)}
       {@const id = `import-to-${code.toLowerCase()}`}
@@ -45,7 +45,7 @@
     gap: var(--space-2);
   }
 
-  .none {
+  .heading {
     margin: 0;
     color: var(--color-muted);
   }

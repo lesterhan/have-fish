@@ -146,6 +146,8 @@ describe('writeImport writes each currency into its own account', () => {
       .filter((doc) => doc.description === 'Museum')
       .map((doc) => doc.id)
       .sort()
+    const firstImports = listImports(set.ledger.db)
+    expect(firstImports.map((item) => item.account)).toEqual(['wise:cad'])
 
     expect(written(set.ctx, eachInput(set))).toEqual({
       id: expect.any(String),
@@ -162,6 +164,11 @@ describe('writeImport writes each currency into its own account', () => {
         .sort(),
     ).toEqual(museumIds)
     expect(all(set.ledger)).toHaveLength(7)
+    const listed = listImports(set.ledger.db)
+    expect(listed).toHaveLength(3)
+    const newer = listed.filter((item) => item.id !== firstImports[0]?.id)
+    expect(newer.map((item) => item.account).sort()).toEqual(['wise:czk', 'wise:eur'])
+    expect(newer.map((item) => importDoc(set.ledger, item.id).written).sort()).toEqual([1, 1])
   })
 
   test('writes nothing when each account already holds its rows', () => {

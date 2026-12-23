@@ -15,6 +15,16 @@ export type ByCurrency =
   | { ok: true; rows: StatementRow[]; neither: NeitherRow[]; readAs: ReadonlyMap<number, string> }
   | { ok: false; lines: LineProblem[] }
 
+function codeTable(table: CsvTable, mapping: Mapping, code: string): CsvTable {
+  if (mapping.currency === null) return { header: table.header, rows: [] }
+  const at = table.header.indexOf(mapping.currency)
+  if (at === -1) return { header: table.header, rows: [] }
+  return {
+    header: table.header,
+    rows: table.rows.filter((row) => (row.cells[at] ?? '').trim().toUpperCase() === code),
+  }
+}
+
 function withoutMove(mapping: Mapping): Mapping {
   if (mapping.amount.kind !== 'direction' || mapping.amount.move === undefined) return mapping
   const amount = { ...mapping.amount }
@@ -36,7 +46,10 @@ export function readByCurrency(
   const first = readStatement(table, mapping, held, other)
   if (also.length === 0) return first.ok ? { ...first, readAs: new Map() } : first
   const rest = withoutMove(mapping)
-  const others = also.map((code) => ({ code, read: readStatement(table, rest, code) }))
+  const others = also.map((code) => ({
+    code,
+    read: readStatement(codeTable(table, mapping, code), rest, code),
+  }))
   const lines: LineProblem[] = []
   const listed = new Set<number>()
   const add = (problems: readonly LineProblem[], code?: string): void => {
