@@ -175,4 +175,12 @@ export const imports = {
         : ''
     return `${head}${wasThere}${leftOut}${neitherLeft}`
   },
+  remove: {
+    action: 'Remove import',
+    ask: (file: string, n: number, accounts: readonly string[]) =>
+      `${n === 1 ? '1 row' : `${n} rows`} you sorted or renamed will go with ${file}${accounts.length > 1 ? `, from ${joinNames(accounts)}` : ''}`,
+    confirm: (n: number) => (n === 1 ? 'Remove it too' : 'Remove them too'),
+    done: (file: string, n: number, accounts: readonly string[]) =>
+      `Removed ${file}: ${n === 1 ? '1 row' : `${n} rows`} from ${joinNames(accounts)}`,
+  },
 }

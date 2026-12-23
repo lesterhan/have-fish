@@ -18,9 +18,7 @@ import {
   keptHome,
   launch,
   openChip,
-  pickPath,
   rows,
-  selectedRow,
   shownDay,
   spendCells,
   writeInto,
@@ -993,6 +991,21 @@ describe('Import, sorting the rows an import left', () => {
     await expect
       .poll(() => left(page))
       .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.sorted))
+  })
+
+  test('Delete in an opened import removes the selected spend, not the import', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Delete')
+
+    await expect.poll(() => openedOut(page)).toEqual(['Coffee'])
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(1)))
   })
 
   test('Enter on an income row opens its card', async () => {

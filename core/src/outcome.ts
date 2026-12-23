@@ -106,6 +106,10 @@ export interface FailureDetails {
   BALANCE_CHECK_CHANGED: { id: string }
   /** A statement file that can't be read, or a mapped column its header lacks. */
   STATEMENT_UNREADABLE: { file: string }
+  /** A removal named an import this ledger doesn't hold, or one already removed. */
+  IMPORT_NOT_FOUND: { id: string }
+  /** A removal said another count of its file's rows sorted or renamed since than there are. */
+  IMPORT_ROWS_CHANGED: { changed: number; accounts: string[] }
 }
 
 export type FailureCode = keyof FailureDetails

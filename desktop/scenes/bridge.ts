@@ -72,6 +72,7 @@ const REFUSED = [
   'settings.updates.set',
   'file.backUp',
   'import.write',
+  'import.remove',
 ] as const satisfies readonly CommandName[]
 type Refused = (typeof REFUSED)[number]
 

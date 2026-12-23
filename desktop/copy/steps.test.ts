@@ -87,4 +87,13 @@ describe('the words for a step', () => {
       'Redo import july.csv',
     )
   })
+
+  test('names the undo and redo of a removed import', () => {
+    expect(copy.steps.said('undo', { action: 'removeImport', file: 'july.csv' })).toBe(
+      'Undo remove import july.csv',
+    )
+    expect(copy.steps.said('redo', { action: 'removeImport', file: 'july.csv' })).toBe(
+      'Redo remove import july.csv',
+    )
+  })
 })

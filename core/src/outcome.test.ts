@@ -74,6 +74,8 @@ test('every code takes the detail the table gives it', () => {
   })
   failure('START_COSTED', { accountId: '00000000-0000-4000-8000-0000000000a1' })
   failure('STATEMENT_UNREADABLE', { file: 'july.csv' })
+  failure('IMPORT_NOT_FOUND', { id: '00000000-0000-4000-8000-000000000001' })
+  failure('IMPORT_ROWS_CHANGED', { changed: 3, accounts: ['wise:czk'] })
 })
 
 test('a code with detail refuses to compile without it', () => {

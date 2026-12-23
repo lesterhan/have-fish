@@ -59,6 +59,8 @@ export const importInputs = {
   'import.list': z.strictObject({}),
   'import.rows': z.strictObject({ id: z.uuid() }),
   'import.known': statement,
+  /** An import's file taken out, if `changed` is how many of its rows were sorted or renamed. */
+  'import.remove': z.strictObject({ id: z.uuid(), changed: z.number().int().min(0) }),
 }
 
 /** One write's imports and rows: written, skipped, in a currency with no account or left out. */
@@ -86,6 +88,16 @@ export type ListedImport = {
   left: number
 }
 
+/** What a removal took: its file's imports, its live rows' count, and the accounts they left. */
+export type ImportRemoved = {
+  /** The file's import documents, in the list's order, newest first. */
+  ids: string[]
+  /** How many live rows it took, fees and moves included. */
+  rows: number
+  /** The names of the accounts of mine whose balances it changed. */
+  accounts: string[]
+}
+
 export interface ImportValues {
   'import.write': ImportWritten
   'import.list': ListedImport[]
@@ -93,7 +105,11 @@ export interface ImportValues {
   'import.rows': string[]
   /** The lines of its rows in a currency it goes into that the ledger holds, live or removed. */
   'import.known': number[]
+  /** What removing a file's import took. */
+  'import.remove': ImportRemoved
 }
 
-/** What an undo step of an import is called. */
-export type ImportStep = { action: 'importFile'; file: string }
+/** What an undo step of an import, or of its file's removal, is called. */
+export type ImportStep =
+  | { action: 'importFile'; file: string }
+  | { action: 'removeImport'; file: string }

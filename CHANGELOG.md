@@ -25,6 +25,7 @@
 - Import a move out of one of my accounts into another of mine in another currency, with its fee.
 - Import one file into an account for each of its currencies, in one step I can undo.
 - Import every move between my currencies in one file at once, into the accounts I pick.
+- Remove an import I didn't mean, every account's part of its file at once; Ctrl+Z puts it back.
 
 ## [2.0.0] - 2026-12-22
 

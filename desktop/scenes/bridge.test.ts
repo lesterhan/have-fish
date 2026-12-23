@@ -346,6 +346,7 @@ describe('writes', () => {
     'settings.updates.set',
     'file.backUp',
     'import.write',
+    'import.remove',
   ] as const
 
   test.each(WRITES)('%s is refused as unknown, and the fixture is as it was', async (name) => {

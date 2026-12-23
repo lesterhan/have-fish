@@ -97,6 +97,7 @@ const TRAITS = {
   'import.list': { writes: false, reads: ALL_TYPES },
   'import.rows': { writes: false, reads: ALL_TYPES },
   'import.known': { writes: false, reads: ALL_TYPES },
+  'import.remove': { writes: true, reads: ALL_TYPES },
 } satisfies TraitsTable
 
 /** Every command's traits, as main and the window read them at run time. */

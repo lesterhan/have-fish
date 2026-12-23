@@ -4,7 +4,7 @@ import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import type { Mapping } from '@have-fish/core/statement'
 import { expect } from 'vitest'
-import type { ImportWritten, Wire } from '../../../shared/commands'
+import type { ImportRemoved, ImportWritten, Wire } from '../../../shared/commands'
 import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
@@ -78,6 +78,10 @@ export function refused(ctx: Context, input: unknown, code: string): Wire<Import
   expect(answer).toMatchObject({ ok: false, error: code })
   expect(queued(ctx.ledger.db, 10)).toEqual(before)
   return answer
+}
+
+export function removal(ctx: Context, input: unknown): Wire<ImportRemoved> {
+  return atOnce(runCommand(ctx, 'import.remove', input, log), 'import.remove')
 }
 
 export function importDoc(ledger: Ledger, id: string | null): ImportDoc {

@@ -2,27 +2,37 @@
   // The imports written, newest first: each with its file, account, days and what is left to sort.
   import { copy } from '../../../copy'
   import type { ListedImport } from '../../../shared/commands'
+  import { kept, afterRemoving } from '../../ledger/selection'
   import Day from '../../parts/Day.svelte'
   import Hint from '../../parts/Hint.svelte'
   import Listbox from '../../parts/Listbox.svelte'
+  import { windowKeyOf } from '../../shortcuts'
   import { leftWords } from './importing'
 
   type Props = {
     imports: ListedImport[]
     /** An import opened: Enter on the list, or a click on the row already selected. */
     onopen: (id: string) => void
+    /** Delete on the import drawn selected. */
+    onremove: (item: ListedImport) => void
   }
-  let { imports, onopen }: Props = $props()
+  let { imports, onopen, onremove }: Props = $props()
 
   let listbox: ReturnType<typeof Listbox<ListedImport>> | undefined = $state()
   let selectedId = $state<string | null>(null)
-  const active = $derived(
-    imports.some((item) => item.id === selectedId) ? selectedId : (imports[0]?.id ?? null),
-  )
+  let instead: string | null = null
+  const active = $derived(kept(imports, selectedId, instead))
 
   /** Puts the cursor on the list. */
   export function focus() {
     listbox?.focus()
+  }
+
+  /** After a removal: the line below the one drawn selected not among `ids`, else above. */
+  export function removed(ids: string[]) {
+    if (active === null || !ids.includes(active)) return
+    const lines = imports.filter((item) => item.id === active || !ids.includes(item.id))
+    instead = afterRemoving(lines, active)
   }
 
   function stands(item: ListedImport): string {
@@ -32,7 +42,15 @@
 
   /** Enter opens the row drawn selected; other keys move the list's own cursor. */
   function onkey(event: KeyboardEvent): boolean {
-    if (event.key !== 'Enter' || active === null) return false
+    if (active === null) return false
+    if (windowKeyOf(event) === 'remove') {
+      const item = imports.find((one) => one.id === active)
+      if (item === undefined) return false
+      event.preventDefault()
+      onremove(item)
+      return true
+    }
+    if (event.key !== 'Enter') return false
     event.preventDefault()
     onopen(active)
     return true
@@ -63,6 +81,7 @@
       {/snippet}
       {#snippet hint()}
         <Hint key={copy.spends.list.enter} icon="list-details" word={copy.imports.list.open} />
+        <Hint action="remove" word={copy.imports.remove.action} />
       {/snippet}
     </Listbox>
   </div>

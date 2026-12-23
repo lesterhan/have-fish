@@ -9,6 +9,7 @@
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
   import ImportList from './ImportList.svelte'
+  import RemoveImport from './RemoveImport.svelte'
   import Statement from './Statement.svelte'
   import { loadWords, openedLine } from './importing'
   import { rowsLeft } from './rows'
@@ -30,6 +31,7 @@
   let held: HeldSpends | undefined = $state()
   let statement: Statement | undefined
   let picker: ImportList | undefined
+  let remover: RemoveImport | undefined
 
   const listed = query(window.haveFish, ['import.list'], (ask) => ask('import.list', {}))
   listed.set({})
@@ -91,6 +93,14 @@
     await Promise.all([rows.caughtUp(), listed.caughtUp()])
   }
 
+  /** After a removal or its ask put away: the list as it is now, and the cursor back on it. */
+  async function settled(removed: string[] | null) {
+    if (removed !== null) picker?.removed(removed)
+    await listed.caughtUp()
+    if (opened !== null) held?.focus()
+    else backToList()
+  }
+
   /** Coming here from another place, or from Ctrl+I: the rows when open, else the drop target. */
   export function focus() {
     if (openedId !== null) held?.focus()
@@ -135,6 +145,12 @@
     <div class="top">
       <Header title={opened?.file ?? copy.imports.title} {line} />
       {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
+      <RemoveImport
+        bind:this={remover}
+        {opened}
+        onrefused={refused}
+        ondone={(removed) => void settled(removed)}
+      />
     </div>
     <div class="reading" hidden={openedId !== null}>
       <Statement
@@ -148,6 +164,7 @@
             bind:this={picker}
             imports={$listed.value ?? []}
             onopen={(id) => void open(id)}
+            onremove={(item) => void remover?.ask(item)}
           />
         {/snippet}
       </Statement>
