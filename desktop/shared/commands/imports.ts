@@ -33,12 +33,26 @@ const mapping = z.strictObject({
     .exactOptional(),
 }) satisfies z.ZodType<Mapping>
 
-const statement = z.strictObject({
-  file: typed(255).min(1),
-  bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_STATEMENT_BYTES),
-  accountId: z.uuid(),
-  mapping,
-})
+const statement = z
+  .strictObject({
+    file: typed(255).min(1),
+    bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_STATEMENT_BYTES),
+    accountId: z.uuid(),
+    mapping,
+    /** The account for each other currency's rows; a currency not listed is left out. */
+    byCurrency: z
+      .array(z.strictObject({ currency: typed(3).min(3), accountId: z.uuid() }))
+      .max(50)
+      .exactOptional(),
+  })
+  .refine((value) => {
+    const entries = value.byCurrency ?? []
+    return (
+      new Set(entries.map((entry) => entry.currency)).size === entries.length &&
+      new Set(entries.map((entry) => entry.accountId)).size === entries.length &&
+      entries.every((entry) => entry.accountId !== value.accountId)
+    )
+  })
 
 export const importInputs = {
   'import.write': statement,
@@ -47,8 +61,9 @@ export const importInputs = {
   'import.known': statement,
 }
 
-/** One write's import and its rows: written, skipped, in another currency or left out. */
+/** One write's imports and rows: written, skipped, in a currency with no account or left out. */
 export type ImportWritten = {
+  /** The first import written, Into's when it wrote; null when none was. */
   id: string | null
   written: number
   skipped: number
@@ -76,7 +91,7 @@ export interface ImportValues {
   'import.list': ListedImport[]
   /** The ids of its live rows left to sort, in the list's order. */
   'import.rows': string[]
-  /** The lines of its rows in the account's currency that the ledger holds, live or removed. */
+  /** The lines of its rows in a currency it goes into that the ledger holds, live or removed. */
   'import.known': number[]
 }
 

@@ -62,69 +62,97 @@ const OTHER: InputOf<'import.known'> = {
 
 describe('known rows in the preview', () => {
   test('counts a known row and a fresh row, leaving another currency out', () => {
-    expect(countKnown(ROWS, 'CZK', new Set([2]))).toEqual({ known: 1, fresh: 1 })
+    expect(countKnown(ROWS, ['CZK'], new Set([2]))).toEqual({ known: 1, fresh: 1 })
+  })
+
+  test('counts fresh rows in any currency written into', () => {
+    const rows: StatementRow[] = [
+      {
+        line: 2,
+        date: '2026-07-14',
+        amount: '-12.50',
+        description: 'Coffee',
+        currency: 'CZK',
+      },
+      {
+        line: 3,
+        date: '2026-07-15',
+        amount: '-20.00',
+        description: 'Tea',
+        currency: 'CAD',
+      },
+      {
+        line: 4,
+        date: '2026-07-16',
+        amount: '-3.00',
+        description: 'Tram',
+        currency: 'EUR',
+      },
+    ]
+    expect(countKnown(rows, ['CZK', 'CAD'], new Set([2]))).toEqual({ known: 1, fresh: 1 })
+    expect(countKnown(rows, ['CZK'], new Set([2]))).toEqual({ known: 1, fresh: 0 })
   })
 
   test('counts two known rows and no fresh when both CZK rows are known', () => {
-    expect(countKnown(ROWS, 'CZK', new Set([2, 3]))).toEqual({ known: 2, fresh: 0 })
+    expect(countKnown(ROWS, ['CZK'], new Set([2, 3]))).toEqual({ known: 2, fresh: 0 })
   })
 
   test('uses the plain summary until main answers', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', null, 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], null, 0)).toBe(
       copy.imports.preview.summary('july.csv', 3),
     )
   })
 
   test('uses the plain summary when no row is known', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set(), 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], new Set(), 0)).toBe(
       copy.imports.preview.summary('july.csv', 3),
     )
   })
 
   test('counts the imported rows in the summary', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2]), 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], new Set([2]), 0)).toBe(
       copy.imports.preview.someKnown('july.csv', 3, 1),
     )
   })
 
   test('says nothing is new when every row is known', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2, 3]), 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], new Set([2, 3]), 0)).toBe(
       copy.imports.preview.nothingNew('july.csv', 2),
     )
   })
 
   test('adds the left-out rows to the plain summary', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', null, 1)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], null, 1)).toBe(
       copy.imports.preview.withNeither(copy.imports.preview.summary('july.csv', 3), 1),
     )
   })
 
   test('adds the left-out rows to a summary with known rows', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2]), 1)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], new Set([2]), 1)).toBe(
       copy.imports.preview.withNeither(copy.imports.preview.someKnown('july.csv', 3, 1), 1),
     )
   })
 
   test('counts left-out rows beside a nothing-new summary', () => {
-    expect(summaryOf('july.csv', ROWS, 'CZK', new Set([2, 3]), 1)).toBe(
+    expect(summaryOf('july.csv', ROWS, ['CZK'], new Set([2, 3]), 1)).toBe(
       copy.imports.preview.withNeither(copy.imports.preview.nothingNew('july.csv', 2), 1),
     )
   })
 
   test('says a null answer is unanswered, with no rows known', () => {
-    expect(stateOf(ROWS, 'CZK', null)).toEqual({ state: 'unanswered', known: 0 })
+    expect(stateOf(ROWS, ['CZK'], null)).toEqual({ state: 'unanswered', known: 0 })
   })
 
   test('says an empty answer is none known', () => {
-    expect(stateOf(ROWS, 'CZK', new Set())).toEqual({ state: 'none-known', known: 0 })
+    expect(stateOf(ROWS, ['CZK'], new Set())).toEqual({ state: 'none-known', known: 0 })
   })
 
   test('says a partial answer is some known, with its count', () => {
-    expect(stateOf(ROWS, 'CZK', new Set([2]))).toEqual({ state: 'some-known', known: 1 })
+    expect(stateOf(ROWS, ['CZK'], new Set([2]))).toEqual({ state: 'some-known', known: 1 })
   })
 
   test('says every account-currency row known is nothing new, without the EUR row', () => {
-    expect(stateOf(ROWS, 'CZK', new Set([2, 3]))).toEqual({ state: 'nothing-new', known: 2 })
+    expect(stateOf(ROWS, ['CZK'], new Set([2, 3]))).toEqual({ state: 'nothing-new', known: 2 })
   })
 
   test('draws the very lines of the answer whose asked is this input', () => {

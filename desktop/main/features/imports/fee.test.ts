@@ -22,6 +22,7 @@ import {
   M,
   only,
   refused,
+  sumOn,
   withCzk,
   writeJuly,
 } from './statement.fixtures'
@@ -56,14 +57,6 @@ function importIdOf(answer: { id: string | null }): string {
   const id = answer.id
   if (id === null) throw new Error('expected an import id')
   return id
-}
-
-function sumOn(ledger: Parameters<typeof all>[0], accountId: string): string {
-  const sum = all(ledger)
-    .flatMap((doc) => doc.postings)
-    .filter((posting) => posting.accountId === accountId)
-    .reduce((total, posting) => total + cents(posting.amount), 0)
-  return format(sum)
 }
 
 describe('writeImport writes the fee beside each row', () => {

@@ -1,9 +1,11 @@
 // What the preview shows of an opened file: its rows read through the mapping, and its stop.
 
+import { type ByCurrency, readByCurrency } from '@have-fish/core/by-currency'
 import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
-import { type Mapping, readStatement } from '@have-fish/core/statement'
+import type { Mapping, StatementRead } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
+import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
 export function mixedColumn(
@@ -42,20 +44,54 @@ export function previewOf(
   held: string
   bytes: Uint8Array<ArrayBuffer>
   mapping: Mapping
-  result: ReturnType<typeof readStatement>
+  result: StatementRead
   stop: string | null
+  found: string[]
+  byCurrency: { currency: string; accountId: string }[]
+  written: string[]
+  readAs: ReadonlyMap<number, string>
 } | null {
   if (opened === null || !('table' in opened)) return null
   if (held === null) return null
   const done = complete(draft, liability)
   if (done === null) return null
   const mixed = mixedColumn(opened.table, draft)
+  const picked = pickedFor(draft, held)
+  const read: ByCurrency = readByCurrency(
+    opened.table,
+    done,
+    held,
+    [...picked.keys()],
+    draft.moveTo?.currency,
+  )
+  const result: StatementRead = read.ok
+    ? { ok: true, rows: read.rows, neither: read.neither }
+    : read
+  let found: string[]
+  const byCurrency: { currency: string; accountId: string }[] = []
+  let readAs: ReadonlyMap<number, string> = new Map()
+  if (read.ok) {
+    found = foundIn(read, held)
+    for (const code of found) {
+      const accountId = picked.get(code)
+      if (accountId === undefined) continue
+      byCurrency.push({ currency: code, accountId })
+    }
+    readAs = read.readAs
+  } else {
+    const into = readByCurrency(opened.table, done, held, [], draft.moveTo?.currency)
+    found = into.ok ? foundIn(into, held) : []
+  }
   return {
     file: opened.file,
     held,
     bytes: opened.bytes,
     mapping: done,
-    result: readStatement(opened.table, done, held, draft.moveTo?.currency),
+    result,
     stop: mixed === null ? null : copy.imports.mixed.stop(mixed.column, mixed.codes, held),
+    found,
+    byCurrency,
+    written: [held, ...byCurrency.map((entry) => entry.currency)],
+    readAs,
   }
 }

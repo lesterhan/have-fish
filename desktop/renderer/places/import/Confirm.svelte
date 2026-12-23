@@ -1,48 +1,42 @@
 <script lang="ts">
   // The one press that writes the statement's rows, held while main answers; or why not yet.
-  import type { Mapping } from '@have-fish/core/statement'
   import { tick } from 'svelte'
   import { copy } from '../../../copy'
-  import type { ListedAccount } from '../../../shared/commands'
+  import type { InputOf } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
   import Button from '../../parts/Button.svelte'
 
   type Props = {
-    file: string
-    bytes: Uint8Array<ArrayBuffer>
-    account: ListedAccount
-    mapping: Mapping
+    /** What to write: the ask Statement sends import.known, byCurrency in it. */
+    input: InputOf<'import.write'>
+    /** Into's name, then each picked account's. */
+    names: readonly string[]
     ondone: (words: string, bytes: Uint8Array<ArrayBuffer>) => void
     onrefused: (words: string) => void
     stop: string | null
     onkeep: () => void
   }
-  let { file, bytes, account, mapping, ondone, onrefused, stop, onkeep }: Props = $props()
+  let { input, names, ondone, onrefused, stop, onkeep }: Props = $props()
   let sending = $state(false)
   let importButton: Button | undefined = $state()
 
   async function write(): Promise<void> {
     if (sending) return
     sending = true
-    const sentFile = file
-    const sentBytes = bytes
-    const accountId = account.id
-    const accountName = account.name
-    const sentMapping = mapping
+    const sent = input
+    const sentNames = names
     const done = ondone
     const refused = onrefused
-    const answer = await window.haveFish.invoke('import.write', {
-      file: sentFile,
-      bytes: sentBytes,
-      accountId,
-      mapping: sentMapping,
-    })
+    const answer = await window.haveFish.invoke('import.write', sent)
     sending = false
     if (!answer.ok) {
       refused(wordsFor(answer))
       return
     }
-    done(copy.imports.written(sentFile, accountName, answer.value), sentBytes)
+    done(
+      copy.imports.written(sent.file, copy.imports.accounts(sentNames), answer.value),
+      sent.bytes,
+    )
   }
 
   async function keep(): Promise<void> {
@@ -54,7 +48,7 @@
 
 {#if stop === null}
   <Button variant="primary" aria-disabled={sending} onclick={write} bind:this={importButton}>
-    {copy.imports.confirm(account.name)}
+    {copy.imports.confirm(copy.imports.accounts(names))}
   </Button>
 {:else}
   <div class="stop">

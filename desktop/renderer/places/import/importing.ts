@@ -56,6 +56,8 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   sorts?: readonly StatusSort[]
   /** Keep None pressed: Currency is None on purpose, for this file. */
   keepNone?: true
+  /** The account picked for each other currency, by its code. */
+  to?: Readonly<Record<string, string>>
 }
 
 /** A status word as first written, and whether it means it went through; null until sorted. */

@@ -235,3 +235,31 @@ describe('the words for an import', () => {
     ).toBe('move.csv: 2 rows written into wise:czk with 2 moves, 0 left to sort')
   })
 })
+
+describe('the per-currency list and its words', () => {
+  test('pins the list’s words', () => {
+    expect(copy.imports.to.label).toBe('Each currency’s account')
+    expect(copy.imports.to.row('CAD')).toBe('CAD →')
+    expect(copy.imports.to.none).toBe('None, its rows are left out')
+  })
+
+  test('joins account names with and', () => {
+    expect(copy.imports.accounts(['wise:czk'])).toBe('wise:czk')
+    expect(copy.imports.accounts(['wise:czk', 'wise:cad'])).toBe('wise:czk and wise:cad')
+    expect(copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur'])).toBe(
+      'wise:czk, wise:cad and wise:eur',
+    )
+  })
+
+  test('says the rows written into each account', () => {
+    expect(
+      copy.imports.written(
+        'each.csv',
+        copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']),
+        { written: 6, skipped: 0, other: 1, neither: 0, fees: 1 },
+      ),
+    ).toBe(
+      'each.csv: 6 rows written into wise:czk, wise:cad and wise:eur with 1 fee, 6 left to sort. 1 row in another currency was left out',
+    )
+  })
+})

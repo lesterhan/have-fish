@@ -6,6 +6,8 @@
   import type { LedgerStore } from '../../ledger/ledger'
   import Columns from './Columns.svelte'
   import Confirm from './Confirm.svelte'
+  import { listedTo, namesOf } from './currencies'
+  import Currencies from './Currencies.svelte'
   import DropTarget from './DropTarget.svelte'
   import { knownQuery, linesFor, stateOf } from './known'
   import {
@@ -50,23 +52,23 @@
   const pickedId = $derived(picked?.id ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
-  const draft = $derived(listedMoveTo(mapping, accounts))
+  const draft = $derived(listedTo(listedMoveTo(mapping, accounts), accounts))
 
   const known = knownQuery(window.haveFish)
   $effect(() => known.start())
 
   const preview = $derived(previewOf(opened, draft, liability, held))
 
-  const asking = $derived(
-    preview !== null && preview.result.ok && pickedId !== null
-      ? {
-          file: preview.file,
-          bytes: preview.bytes,
-          accountId: pickedId,
-          mapping: preview.mapping,
-        }
-      : null,
-  )
+  const asking = $derived.by(() => {
+    if (preview === null || !preview.result.ok || pickedId === null) return null
+    return {
+      file: preview.file,
+      bytes: preview.bytes,
+      accountId: pickedId,
+      mapping: preview.mapping,
+      ...(preview.byCurrency.length === 0 ? {} : { byCurrency: preview.byCurrency }),
+    }
+  })
   $effect(() => {
     if (asking !== null) known.set(asking)
   })
@@ -75,7 +77,7 @@
   const nothingNew = $derived(
     preview !== null &&
       preview.result.ok &&
-      stateOf(preview.result.rows, preview.held, lines).state === 'nothing-new',
+      stateOf(preview.result.rows, preview.written, lines).state === 'nothing-new',
   )
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
@@ -126,23 +128,38 @@
     onfile={takeFile}
   />
   {#if opened !== null && 'table' in opened}
-    <Columns
-      {accounts}
-      account={picked}
-      table={opened.table}
-      mapping={draft}
-      {liability}
-      onaccount={changeAccount}
-      onmapping={(next) => (mapping = next)}
-    />
+    <div class="mapping">
+      <Columns
+        {accounts}
+        account={picked}
+        table={opened.table}
+        mapping={draft}
+        {liability}
+        onaccount={changeAccount}
+        onmapping={(next) => (mapping = next)}
+      />
+      {#if preview !== null && preview.found.length > 0}
+        <Currencies
+          {accounts}
+          currencies={preview.found}
+          mapping={draft}
+          onmapping={(next) => (mapping = next)}
+        />
+      {/if}
+    </div>
     {#if preview !== null}
-      <Preview file={preview.file} result={preview.result} held={preview.held} known={lines} />
-      {#if preview.result.ok && picked !== null && !nothingNew}
+      <Preview
+        file={preview.file}
+        result={preview.result}
+        held={preview.held}
+        known={lines}
+        written={preview.written}
+        readAs={preview.readAs}
+      />
+      {#if asking !== null && picked !== null && !nothingNew}
         <Confirm
-          file={preview.file}
-          bytes={preview.bytes}
-          account={picked}
-          mapping={preview.mapping}
+          input={asking}
+          names={namesOf(picked, preview.byCurrency, accounts)}
           ondone={wrote}
           {onrefused}
           stop={preview.stop}
@@ -166,5 +183,12 @@
 
   .statement.idle {
     grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .mapping {
+    min-width: 0;
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
   }
 </style>

@@ -3,6 +3,11 @@
 
 import type { ImportWritten } from '../shared/commands'
 
+function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+}
+
 export const imports = {
   title: 'Import',
   drop: {
@@ -22,6 +27,12 @@ export const imports = {
     choose: 'Choose an account',
     none: 'Add an account that holds one currency, in Accounts, to import into it',
   },
+  to: {
+    label: 'Each currency’s account',
+    row: (currency: string) => `${currency} →`,
+    none: 'None, its rows are left out',
+  },
+  accounts: (names: readonly string[]) => joinNames(names),
   list: {
     label: 'Imports',
     left: (n: number) => `${n} left to sort`,
@@ -117,13 +128,8 @@ export const imports = {
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,
   },
   mixed: {
-    stop: (column: string, codes: readonly string[], held: string) => {
-      const list =
-        codes.length <= 1
-          ? codes.join('')
-          : `${codes.slice(0, -1).join(', ')} and ${codes.at(-1) ?? ''}`
-      return `“${column}” holds ${list}, and Currency is None, so every row would go in as ${held}`
-    },
+    stop: (column: string, codes: readonly string[], held: string) =>
+      `“${column}” holds ${joinNames(codes)}, and Currency is None, so every row would go in as ${held}`,
     keep: 'Keep None',
   },
   lines: {
