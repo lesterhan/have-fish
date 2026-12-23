@@ -83,7 +83,26 @@ describe('the words for an import', () => {
 
   test('adds the left-out count to a preview summary', () => {
     expect(copy.imports.preview.withNeither('typed.csv: 2 rows, nothing saved yet', 1)).toBe(
-      'typed.csv: 2 rows, nothing saved yet. 1 row neither money out nor in, left out',
+      'typed.csv: 2 rows, nothing saved yet. 1 row left out for what it says',
+    )
+  })
+
+  test('says two rows are left out for what they say', () => {
+    expect(copy.imports.preview.withNeither('typed.csv: 3 rows, nothing saved yet', 2)).toBe(
+      'typed.csv: 3 rows, nothing saved yet. 2 rows left out for what they say',
+    )
+  })
+
+  test('says why a row whose status didn’t go through or is blank won’t be written', () => {
+    expect(copy.imports.preview.notThrough('HELD')).toBe(
+      '“HELD” didn’t go through: it won’t be written',
+    )
+    expect(copy.imports.preview.notThrough('')).toBe('No status: it won’t be written')
+  })
+
+  test('says a column of too many words can’t be sorted', () => {
+    expect(copy.imports.status.more('Description', 12)).toBe(
+      '“Description” holds more than 12 words, too many to sort',
     )
   })
 
@@ -105,7 +124,7 @@ describe('the words for an import', () => {
         neither: 1,
       }),
     ).toBe(
-      'typed.csv: 2 rows written into wise:czk, 2 left to sort. 1 row neither money out nor in was left out',
+      'typed.csv: 2 rows written into wise:czk, 2 left to sort. 1 row was left out for what it says',
     )
   })
 
@@ -118,7 +137,7 @@ describe('the words for an import', () => {
         neither: 2,
       }),
     ).toBe(
-      'july.csv: nothing new written into wise:czk. 1 row was there already. 1 row in another currency was left out. 2 rows neither money out nor in were left out',
+      'july.csv: nothing new written into wise:czk. 1 row was there already. 1 row in another currency was left out. 2 rows were left out for what they say',
     )
   })
 

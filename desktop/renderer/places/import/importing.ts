@@ -4,22 +4,34 @@
 import { owes } from '@have-fish/core/account-kind'
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, neg } from '@have-fish/core/money'
-import type { LineProblem, Mapping, NeitherRow, StatementRow } from '@have-fish/core/statement'
+import type {
+  LineProblem,
+  Mapping,
+  NeitherRow,
+  StatementRow,
+  StatusWords,
+} from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import type { ListedAccount, ListedImport, WireFailure } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
 
-export type Role = 'date' | 'amount' | 'description' | 'currency' | 'direction'
+export type Role = 'date' | 'amount' | 'description' | 'currency' | 'direction' | 'status'
 
-export type Draft = Partial<Omit<Mapping, 'amount'>> & {
+export type Draft = Partial<Omit<Mapping, 'amount' | 'status'>> & {
   amount?: string
   liability?: boolean
   direction?: string
   outWord?: string
   inWord?: string | null
+  status?: string
+  /** The status column's words to sort, in the order met; none past MAX_WORDS. */
+  sorts?: readonly StatusSort[]
   /** Keep None pressed: Currency is None on purpose, for this file. */
   keepNone?: true
 }
+
+/** A status word as first written, and whether it means it went through; null until sorted. */
+export type StatusSort = { word: string; went: boolean | null }
 
 export type Opened =
   | { file: string; table: CsvTable; bytes: Uint8Array<ArrayBuffer> }
@@ -94,7 +106,11 @@ export function byHand(draft: Draft, on: boolean, account: ListedAccount | null)
 }
 
 export function assign(mapping: Draft, role: Role, column: string): Draft
-export function assign(mapping: Draft, role: 'currency' | 'direction', column: null): Draft
+export function assign(
+  mapping: Draft,
+  role: 'currency' | 'direction' | 'status',
+  column: null,
+): Draft
 export function assign(mapping: Draft, role: Role, column: string | null): Draft {
   const next = { ...mapping }
   if (column === null) {
@@ -102,6 +118,11 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
       delete next.direction
       delete next.outWord
       delete next.inWord
+      return next
+    }
+    if (role === 'status') {
+      delete next.status
+      delete next.sorts
       return next
     }
     return { ...next, currency: null }
@@ -115,10 +136,15 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
     delete next.outWord
     delete next.inWord
   }
+  if (role !== 'status' && next.status === column) {
+    delete next.status
+    delete next.sorts
+  }
   if (role === 'direction' && next.direction !== undefined && next.direction !== column) {
     delete next.outWord
     delete next.inWord
   }
+  if (role === 'status' && next.status !== undefined && next.status !== column) delete next.sorts
   return { ...next, [role]: column }
 }
 
@@ -130,24 +156,38 @@ function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['am
   return { kind: 'direction', column, direction, outWord, inWord }
 }
 
+/** The status words that went through, or null while one is unsorted. */
+function statusOf(draft: Draft): StatusWords | undefined | null {
+  if (draft.status === undefined) return undefined
+  if (draft.sorts === undefined) return null
+  if (draft.sorts.some((sort) => sort.went === null)) return null
+  return {
+    column: draft.status,
+    through: draft.sorts.filter((sort) => sort.went === true).map((sort) => sort.word),
+  }
+}
+
 export function complete(draft: Draft, liability: boolean): Mapping | null {
   if (draft.date === undefined || draft.amount === undefined || draft.description === undefined) {
     return null
   }
   const amount = layoutOf(draft, draft.amount, liability)
   if (amount === null) return null
-  return {
+  const status = statusOf(draft)
+  if (status === null) return null
+  const base: Mapping = {
     date: draft.date,
     amount,
     description: draft.description,
     currency: draft.currency ?? null,
   }
+  return status === undefined ? base : { ...base, status }
 }
 
-/** The most different words an in or out column offers: past them it is not one. */
+/** The most different words a column can offer before it is too many to sort. */
 export const MAX_WORDS = 12
 
-export function wordsOf(table: CsvTable, column: string): string[] {
+export function wordsOf(table: CsvTable, column: string, limit = MAX_WORDS): string[] {
   const at = table.header.indexOf(column)
   if (at === -1) return []
   const words = new Map<string, string>()
@@ -156,10 +196,25 @@ export function wordsOf(table: CsvTable, column: string): string[] {
     if (trimmed === '') continue
     const key = trimmed.toLowerCase()
     if (words.has(key)) continue
-    if (words.size >= MAX_WORDS) break
+    if (words.size >= limit) break
     words.set(key, trimmed)
   }
   return [...words.values()]
+}
+
+export function pickStatus(draft: Draft, table: CsvTable, column: string): Draft {
+  const next = assign(draft, 'status', column)
+  const words = wordsOf(table, column, MAX_WORDS + 1)
+  if (words.length > MAX_WORDS) return next
+  return { ...next, sorts: words.map((word) => ({ word, went: null })) }
+}
+
+export function sortStatus(draft: Draft, word: string, went: boolean): Draft {
+  if (draft.sorts === undefined) return draft
+  return {
+    ...draft,
+    sorts: draft.sorts.map((one) => (one.word === word ? { ...one, went } : one)),
+  }
 }
 
 export function chooseWord(

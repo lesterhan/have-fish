@@ -55,4 +55,12 @@ export const COLUMNS: readonly Column[] = [
     placeholder: false,
     wide: true,
   },
+  {
+    role: 'status',
+    id: 'import-status',
+    label: copy.imports.columns.status,
+    first: copy.imports.columns.noStatus,
+    placeholder: false,
+    wide: true,
+  },
 ]

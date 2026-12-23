@@ -44,6 +44,13 @@ const BY_WORD: Mapping = {
   },
 }
 
+const STATUS = [
+  'Date,Amount,Description,Status',
+  '2026-07-14,-12.50,Coffee,DONE',
+  '2026-07-15,-40.00,Lamp,HELD',
+]
+const BY_STATUS: Mapping = { ...OUT, status: { column: 'Status', through: ['DONE'] } }
+
 function readOf(lines: string[], mapping: Mapping = OUT, held = 'CZK'): StatementRead {
   return readStatement(tableOf(lines.join('\n')), mapping, held)
 }
@@ -348,7 +355,7 @@ describe('readStatement with an in or out column', () => {
     if (!read.ok) throw new Error('expected rows')
     expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
     expect(read.neither).toEqual([
-      { line: 4, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL' },
+      { line: 4, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
     ])
   })
 
@@ -356,7 +363,9 @@ describe('readStatement with an in or out column', () => {
     const read = readOf([...TYPED, '2026-07-16,5.00,Swap,'], BY_WORD)
     if (!read.ok) throw new Error('expected rows')
     expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
-    expect(read.neither).toEqual([{ line: 4, date: '2026-07-16', description: 'Swap', word: '' }])
+    expect(read.neither).toEqual([
+      { line: 4, date: '2026-07-16', description: 'Swap', word: '', why: 'direction' },
+    ])
   })
 
   test('answers a word other than the single out word as neither', () => {
@@ -373,7 +382,9 @@ describe('readStatement with an in or out column', () => {
     const read = readOf(TYPED, oneWord)
     if (!read.ok) throw new Error('expected rows')
     expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
-    expect(read.neither).toEqual([{ line: 3, date: '2026-07-15', description: 'Gift', word: 'IN' }])
+    expect(read.neither).toEqual([
+      { line: 3, date: '2026-07-15', description: 'Gift', word: 'IN', why: 'direction' },
+    ])
   })
 
   test('leaves a neither row out before checking fits', () => {
@@ -381,18 +392,36 @@ describe('readStatement with an in or out column', () => {
     if (!read.ok) throw new Error('expected rows')
     expect(read.rows).toEqual([])
     expect(read.neither).toEqual([
-      { line: 2, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL' },
+      { line: 2, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
     ])
   })
 
-  test('refuses a bad date on a neither row first', () => {
-    expect(problemsOf([...TYPED, '14/07/2026,5.00,Swap,NEUTRAL'], BY_WORD)).toEqual([
+  test('leaves out a neither row with a bad date, with a blank day', () => {
+    const read = readOf([...TYPED, '14/07/2026,5.00,Swap,NEUTRAL'], BY_WORD)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(read.neither).toEqual([
+      { line: 4, date: '', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
+    ])
+  })
+
+  test('leaves out a neither row with a bad amount, with its day', () => {
+    const read = readOf([...TYPED, '2026-07-16,abc,Swap,NEUTRAL'], BY_WORD)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
+    expect(read.neither).toEqual([
+      { line: 4, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
+    ])
+  })
+
+  test('still refuses a bad date on a row its word would write out', () => {
+    expect(problemsOf([...TYPED, '14/07/2026,12.50,Mug,OUT'], BY_WORD)).toEqual([
       { line: 4, why: 'date', text: '14/07/2026' },
     ])
   })
 
-  test('refuses a bad amount on a neither row first', () => {
-    expect(problemsOf([...TYPED, '2026-07-16,abc,Swap,NEUTRAL'], BY_WORD)).toEqual([
+  test('still refuses a bad amount on a row its word would write in', () => {
+    expect(problemsOf([...TYPED, '2026-07-16,abc,Mug,IN'], BY_WORD)).toEqual([
       { line: 4, why: 'amount', text: 'abc' },
     ])
   })
@@ -417,5 +446,153 @@ describe('readStatement with an in or out column', () => {
     expect(() => readStatement(tableOf(TYPED.join('\n')), missing, 'CZK')).toThrow(
       new RangeError('a mapped column is not in the header'),
     )
+  })
+})
+
+describe('readStatement with a status column', () => {
+  test('leaves out a row whose status didn’t go through, with why status', () => {
+    const read = readOf(STATUS, BY_STATUS)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+    expect(read.rows[0]?.amount).toBe('-12.50')
+    expect(read.neither).toEqual([
+      { line: 3, date: '2026-07-15', description: 'Lamp', word: 'HELD', why: 'status' },
+    ])
+  })
+
+  test('reads a row for each of several words that went through', () => {
+    const mapping: Mapping = {
+      ...BY_STATUS,
+      status: { column: 'Status', through: ['DONE', 'HELD'] },
+    }
+    const read = readOf(STATUS, mapping)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Lamp'])
+    expect(read.neither).toEqual([])
+  })
+
+  test('matches a status word trimmed and in any case', () => {
+    const mapping: Mapping = { ...BY_STATUS, status: { column: 'Status', through: ['Done'] } }
+    const read = readOf([STATUS[0] ?? '', '2026-07-14,-12.50,Coffee, done '], mapping)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+  })
+
+  test('answers a blank status as left out with an empty word', () => {
+    const read = readOf([STATUS[0] ?? '', '2026-07-15,-40.00,Lamp,'], BY_STATUS)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows).toEqual([])
+    expect(read.neither).toEqual([
+      { line: 2, date: '2026-07-15', description: 'Lamp', word: '', why: 'status' },
+    ])
+  })
+
+  test('reads every row when no status column is mapped', () => {
+    const read = readOf(STATUS, OUT)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Lamp'])
+    expect(read.neither).toEqual([])
+  })
+
+  test('reads a blank status while no status column is mapped', () => {
+    const read = readOf([STATUS[0] ?? '', STATUS[1] ?? '', '2026-07-15,-40.00,Lamp,'], OUT)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee', 'Lamp'])
+    expect(read.neither).toEqual([])
+  })
+
+  test('leaves every row out when through is empty', () => {
+    const mapping: Mapping = { ...BY_STATUS, status: { column: 'Status', through: [] } }
+    const read = readOf(STATUS, mapping)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows).toEqual([])
+    expect(read.neither.map((row) => row.description)).toEqual(['Coffee', 'Lamp'])
+  })
+
+  test('leaves a row out by its status before its in or out word', () => {
+    const mapping: Mapping = {
+      ...BY_WORD,
+      status: { column: 'Status', through: ['DONE'] },
+    }
+    const read = readOf(
+      ['Date,Amount,Description,Type,Status', '2026-07-16,5.00,Swap,NEUTRAL,HELD'],
+      mapping,
+    )
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows).toEqual([])
+    expect(read.neither).toEqual([
+      { line: 2, date: '2026-07-16', description: 'Swap', word: 'HELD', why: 'status' },
+    ])
+  })
+
+  test('leaves a row out by its in or out word when its status went through', () => {
+    const mapping: Mapping = {
+      ...BY_WORD,
+      status: { column: 'Status', through: ['DONE'] },
+    }
+    const read = readOf(
+      ['Date,Amount,Description,Type,Status', '2026-07-16,5.00,Swap,NEUTRAL,DONE'],
+      mapping,
+    )
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows).toEqual([])
+    expect(read.neither).toEqual([
+      { line: 2, date: '2026-07-16', description: 'Swap', word: 'NEUTRAL', why: 'direction' },
+    ])
+  })
+
+  test('leaves a row out by its status before checking fits', () => {
+    const read = readOf([STATUS[0] ?? '', '2026-07-16,5.50,Lamp,HELD'], BY_STATUS, 'JPY')
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows).toEqual([])
+    expect(read.neither.map((row) => row.description)).toEqual(['Lamp'])
+  })
+
+  test('throws when the status column is missing from the header', () => {
+    const mapping: Mapping = {
+      ...OUT,
+      status: { column: 'State', through: ['DONE'] },
+    }
+    expect(() => readStatement(tableOf(STATUS.join('\n')), mapping, 'CZK')).toThrow(
+      new RangeError('a mapped column is not in the header'),
+    )
+  })
+
+  test('leaves out a status row with a bad date, with a blank day', () => {
+    const read = readOf([...STATUS, '14/07/2026,-3.00,Mug,HELD'], BY_STATUS)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+    expect(read.neither.at(-1)).toEqual({
+      line: 4,
+      date: '',
+      description: 'Mug',
+      word: 'HELD',
+      why: 'status',
+    })
+  })
+
+  test('leaves out a status row with a bad amount, with its day', () => {
+    const read = readOf([...STATUS, '2026-07-16,,Mug,HELD'], BY_STATUS)
+    if (!read.ok) throw new Error('expected rows')
+    expect(read.rows.map((row) => row.description)).toEqual(['Coffee'])
+    expect(read.neither.at(-1)).toEqual({
+      line: 4,
+      date: '2026-07-16',
+      description: 'Mug',
+      word: 'HELD',
+      why: 'status',
+    })
+  })
+
+  test('still refuses a bad date on a row that would be written', () => {
+    expect(problemsOf([...STATUS, '14/07/2026,-3.00,Mug,DONE'], BY_STATUS)).toEqual([
+      { line: 4, why: 'date', text: '14/07/2026' },
+    ])
+  })
+
+  test('still refuses a bad amount on a row that would be written', () => {
+    expect(problemsOf([...STATUS, '2026-07-16,,Mug,DONE'], BY_STATUS)).toEqual([
+      { line: 4, why: 'amount', text: '' },
+    ])
   })
 })

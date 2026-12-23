@@ -62,11 +62,15 @@
               </tr>
             {:else}
               <tr>
-                <td><Day date={row.date} /></td>
+                <td>{#if row.date !== ''}<Day date={row.date} />{/if}</td>
                 <td>
                   <div class="bank">
                     <span>{row.description}</span>
-                    <span class="other">{copy.imports.preview.neither(row.word)}</span>
+                    <span class="other"
+                      >{row.why === 'status'
+                        ? copy.imports.preview.notThrough(row.word)
+                        : copy.imports.preview.neither(row.word)}</span
+                    >
                   </div>
                 </td>
                 <td class="amount"></td>

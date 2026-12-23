@@ -11,11 +11,16 @@ export type AmountLayout =
   | { kind: 'liability'; column: string }
   | { kind: 'direction'; column: string; direction: string; outWord: string; inWord: string | null }
 
+/** A status column, and the words in it that mean a payment went through. */
+export type StatusWords = { column: string; through: string[] }
+
 export type Mapping = {
   date: string
   amount: AmountLayout
   description: string
   currency: string | null
+  /** Left out: every row is read. Else a row whose status isn't in through is left out. */
+  status?: StatusWords
 }
 
 export type StatementRow = {
@@ -32,8 +37,14 @@ export type LineProblem = {
   text: string
 }
 
-/** A row whose word is neither money out nor money in: shown, never written. */
-export type NeitherRow = { line: number; date: string; description: string; word: string }
+/** Left out by its word, in or out or status: shown, never written; its day '' if unreadable. */
+export type NeitherRow = {
+  line: number
+  date: string
+  description: string
+  word: string
+  why: 'direction' | 'status'
+}
 
 export type StatementRead =
   | { ok: true; rows: StatementRow[]; neither: NeitherRow[] }
@@ -99,6 +110,13 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
   const amountAt = columnOf(layout.column)
   const descriptionAt = columnOf(mapping.description)
   const currencyAt = mapping.currency === null ? null : columnOf(mapping.currency)
+  const status =
+    mapping.status === undefined
+      ? null
+      : {
+          at: columnOf(mapping.status.column),
+          through: mapping.status.through.map((word) => word.toLowerCase()),
+        }
   const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
   const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
   const inWord =
@@ -109,6 +127,31 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
   const lines: LineProblem[] = []
   for (const row of table.rows) {
     const rawDate = row.cells[dateAt] ?? ''
+    const description = (row.cells[descriptionAt] ?? '').trim()
+    const leaveOut = (word: string, why: NeitherRow['why']): void => {
+      neither.push({ line: row.line, date: readDate(rawDate) ?? '', description, word, why })
+    }
+    if (status !== null) {
+      const word = (row.cells[status.at] ?? '').trim()
+      if (!status.through.includes(word.toLowerCase())) {
+        leaveOut(word, 'status')
+        continue
+      }
+    }
+    let sign: 1 | -1
+    if (layout.kind === 'direction') {
+      const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
+      const word = rawWord.trim()
+      const lowered = word.toLowerCase()
+      if (outWord !== null && lowered === outWord) sign = -1
+      else if (inWord !== null && lowered === inWord) sign = 1
+      else {
+        leaveOut(word, 'direction')
+        continue
+      }
+    } else {
+      sign = signOf(layout)
+    }
     const date = readDate(rawDate)
     if (date === null) {
       lines.push({ line: row.line, why: 'date', text: rawDate })
@@ -120,26 +163,7 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       lines.push({ line: row.line, why: 'amount', text: rawAmount })
       continue
     }
-    let cents: number
-    if (layout.kind === 'direction') {
-      const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
-      const word = rawWord.trim()
-      const lowered = word.toLowerCase()
-      if (outWord !== null && lowered === outWord) cents = -Math.abs(written)
-      else if (inWord !== null && lowered === inWord) {
-        cents = Math.abs(written)
-      } else {
-        neither.push({
-          line: row.line,
-          date,
-          description: (row.cells[descriptionAt] ?? '').trim(),
-          word,
-        })
-        continue
-      }
-    } else {
-      cents = written * signOf(layout)
-    }
+    const cents = (layout.kind === 'direction' ? Math.abs(written) : written) * sign
     const rawCurrency = currencyAt === null ? '' : (row.cells[currencyAt] ?? '')
     const trimmed = rawCurrency.trim()
     const currency = trimmed === '' ? held : trimmed.toUpperCase()
@@ -151,7 +175,7 @@ export function readStatement(table: CsvTable, mapping: Mapping, held: string): 
       line: row.line,
       date,
       amount: format(cents),
-      description: (row.cells[descriptionAt] ?? '').trim(),
+      description,
       currency,
     })
   }

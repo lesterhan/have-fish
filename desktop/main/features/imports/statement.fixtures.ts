@@ -1,6 +1,6 @@
 // Test-only: the statement builders the import tests share, and the readers of what they wrote.
 
-import type { TransactionDoc } from '@have-fish/core/documents'
+import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import type { Mapping } from '@have-fish/core/statement'
 import { expect } from 'vitest'
 import type { ImportWritten, Wire } from '../../../shared/commands'
@@ -9,6 +9,8 @@ import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
+import { queued } from '../../ledger/outbox'
+import { getDocument } from '../../ledger/store'
 import { setup, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 
@@ -61,6 +63,21 @@ function atOnce<T>(answer: Wire<T> | Promise<Wire<T>>, name: string): Wire<T> {
 
 export function call(ctx: Context, input: unknown): Wire<ImportWritten> {
   return atOnce(runCommand(ctx, 'import.write', input, log), 'import.write')
+}
+
+export function refused(ctx: Context, input: unknown, code: string): Wire<ImportWritten> {
+  const before = queued(ctx.ledger.db, 10)
+  const answer = call(ctx, input)
+  expect(answer).toMatchObject({ ok: false, error: code })
+  expect(queued(ctx.ledger.db, 10)).toEqual(before)
+  return answer
+}
+
+export function importDoc(ledger: Ledger, id: string | null): ImportDoc {
+  if (id === null) throw new Error('expected an import id')
+  const stored = getDocument(ledger.db, 'import', id)
+  if (stored === null) throw new Error('expected an import document')
+  return stored.doc
 }
 
 export function knownOf(ctx: Context, input: unknown): number[] {
