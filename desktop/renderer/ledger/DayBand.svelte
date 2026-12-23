@@ -59,6 +59,11 @@
     white-space: nowrap;
   }
 
+  .checks > span:not([data-off]) {
+    flex-shrink: 1000;
+    min-inline-size: 5ch;
+  }
+
   .checks > span[data-off] {
     color: var(--color-error);
   }

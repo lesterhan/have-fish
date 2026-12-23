@@ -1,8 +1,8 @@
 // Checking an account's balance against a statement, in the Ledger: its form, band and toast.
 
-import { calendarDateAt } from '@have-fish/core/calendar-date'
+import { addDays, calendarDateAt } from '@have-fish/core/calendar-date'
 import { dateFrom } from '@have-fish/core/typed-date'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { anAccount, aSpend } from '../main/ledger/fixtures'
@@ -14,19 +14,25 @@ import {
   goTo,
   launch,
   openChip,
+  openComposer,
   openSelected,
   shownDay,
   toastIn,
+  WRITE,
   writeInto,
 } from './app'
 
 const FORM = `form[aria-label="${copy.spends.check.label}"]`
 const LEDGER = 'ol[aria-label=Ledger]'
 const BAND = `${LEDGER} [role=option] > div`
+const SELECTED = `${LEDGER} [role=option][aria-selected=true]`
 
 /** A home with chequing, food and opening, a 1,264.56 start and a 30.00 lunch on Oct 31. */
 function aChequing(
-  also: (accounts: { food: ReturnType<typeof anAccount> }) => unknown[] = () => [],
+  also: (accounts: {
+    chequing: ReturnType<typeof anAccount>
+    food: ReturnType<typeof anAccount>
+  }) => unknown[] = () => [],
 ): string {
   const home = aHome()
   const chequing = anAccount({ path: 'assets:chequing', kind: 'bank' })
@@ -36,9 +42,9 @@ function aChequing(
     chequing,
     food,
     opening,
-    aSpend(opening.id, chequing.id, '1264.56', { date: '2026-10-01' }),
+    aSpend(opening.id, chequing.id, '1264.56', { date: '2026-10-01', description: 'Opening' }),
     aSpend(chequing.id, food.id, '30.00', { date: '2026-10-31', description: 'Lunch' }),
-    ...also({ food }),
+    ...also({ chequing, food }),
   ])
   return home
 }
@@ -51,8 +57,40 @@ function aChequingWithCard(): string {
   })
 }
 
+/** Chequing, food and opening, a 1,000.00 start on Aug 1 and a 3.00 coffee every day to Oct 31. */
+function aLongChequing(): string {
+  const home = aHome()
+  const chequing = anAccount({ path: 'assets:chequing', kind: 'bank' })
+  const food = anAccount({ path: 'expenses:food', kind: 'category' })
+  const opening = anAccount({ path: 'equity:opening', kind: 'opening' })
+  const coffee = []
+  for (let date = '2026-08-02'; date <= '2026-10-31'; date = addDays(date, 1)) {
+    if (date === '2026-08-20') continue
+    coffee.push(aSpend(chequing.id, food.id, '3.00', { date, description: 'Coffee' }))
+  }
+  writeInto(home, [
+    chequing,
+    food,
+    opening,
+    aSpend(opening.id, chequing.id, '1000.00', { date: '2026-08-01' }),
+    ...coffee,
+  ])
+  return home
+}
+
 const bands = (page: Page) => page.locator(BAND).allInnerTexts()
 const folded = (text: string) => text.replace(/\s+/g, ' ')
+
+/** Whether `target`'s box lies inside the Ledger list's scroller, within 1 px. */
+async function inScroller(target: Locator): Promise<boolean> {
+  return target.evaluate((el, ledger) => {
+    const scroller = document.querySelector(ledger)?.parentElement
+    if (scroller === undefined || scroller === null) return false
+    const box = scroller.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+  }, LEDGER)
+}
 
 async function bandGap(page: Page): Promise<number> {
   return page
@@ -77,15 +115,23 @@ async function checkFrom(page: Page, account: string, day: string, amount: strin
   return form
 }
 
-/** Selects Lunch and changes its amount to 60.00, as a person edits the chip. */
-async function lunchTo60(page: Page) {
-  await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
+/** Selects the spend with `description` and changes its amount, as a person edits the chip. */
+async function amountTo(page: Page, description: string, amount: string) {
+  await page.locator(`${LEDGER} li`, { hasText: description }).click()
   await openSelected(page)
   await openChip(page, 'amount')
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.press('Backspace')
-  await page.keyboard.type('60')
+  await page.keyboard.type(amount)
   await page.keyboard.press('Enter')
+}
+
+/** Writes a matching check on the quiet day Oct 20 and waits for its band to show. */
+async function quietCheck(page: Page) {
+  await checkFrom(page, 'chequing', '2026-10-20', '1,264.56')
+  await expect
+    .poll(async () => folded((await bands(page)).join('\n')))
+    .toContain('chequing 1,264.56 CAD matches')
 }
 
 describe('checking a balance in the Ledger', () => {
@@ -130,7 +176,7 @@ describe('checking a balance in the Ledger', () => {
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('chequing 1,234.56 CAD matches')
 
-    await lunchTo60(page)
+    await amountTo(page, 'Lunch', '60')
 
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
@@ -299,15 +345,184 @@ describe('checking a balance in the Ledger', () => {
     expect(await form.count()).toBe(1)
   })
 
-  test('a check on a quiet day says so in the toast and gets no band yet', async () => {
+  test('a check on a quiet day gets a band of its own, between the days around it', async () => {
     const { page } = await launch(aChequing())
-    const before = await bands(page)
-    await checkFrom(page, 'chequing', '2026-10-20', '1,264.56')
+    await quietCheck(page)
+    await expect.poll(async () => (await bands(page)).length).toBe(3)
+    const texts = (await bands(page)).map(folded)
+    expect(texts[0]).toContain(shownDay('2026-10-31'))
+    expect(texts[1]?.startsWith(shownDay('2026-10-20'))).toBe(true)
+    expect(texts[1]).toContain('chequing 1,264.56 CAD matches')
+    expect(texts[2]).toContain(shownDay('2026-10-01'))
+  })
 
+  test('the empty day band says no net, while a day with rows still shows its own', async () => {
+    const { page } = await launch(aChequing())
+    await quietCheck(page)
+    await expect.poll(async () => (await bands(page)).length).toBe(3)
+    const quiet = page.locator(BAND).filter({ hasText: shownDay('2026-10-20') })
+    expect(await quiet.locator('[data-net]').count()).toBe(0)
+    expect(folded(await quiet.innerText())).not.toContain('−')
+    const oct31 = page.locator(BAND).filter({ hasText: shownDay('2026-10-31') })
+    expect(folded(await oct31.innerText())).toContain('−30.00')
+  })
+
+  test('changing a spend after a quiet day check makes its band fail', async () => {
+    const { page } = await launch(
+      aChequing(({ chequing, food }) => [
+        aSpend(chequing.id, food.id, '20.00', { date: '2026-10-10', description: 'Groceries' }),
+      ]),
+    )
+    await checkFrom(page, 'chequing', '2026-10-20', '1,244.56')
     await expect
-      .poll(() => toastIn(page).innerText())
-      .toContain(copy.spends.check.toastMatches('chequing', shownDay('2026-10-20')))
-    expect(await bands(page)).toEqual(before)
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,244.56 CAD matches')
+    await amountTo(page, 'Groceries', '50')
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,244.56 CAD ledger says 1,214.56 CAD 30.00 CAD off')
+    expect(await page.locator(`${BAND} [data-off]`).count()).toBe(1)
+  })
+
+  test('Ctrl+Z takes a quiet day check off, and its band with it', async () => {
+    const { page, press } = await launch(aChequing())
+    await expect.poll(async () => (await bands(page)).length).toBe(2)
+    const before = (await bands(page)).map(folded)
+    await quietCheck(page)
+    await page.locator(LEDGER).focus()
+    press('ctrl+z')
+    await expect.poll(async () => (await bands(page)).map(folded)).toEqual(before)
+  })
+
+  test('a spend written on a checked quiet day joins its band with a net', async () => {
+    const { page } = await launch(aChequing())
+    await quietCheck(page)
+    await openComposer(page)
+    await page.fill(`${WRITE} input[name=amount]`, '12')
+    await page.fill(`${WRITE} input[name=description]`, 'Tea')
+    await page.fill(`${WRITE} input[name=date]`, '2026-10-20')
+    await page.press(`${WRITE} input[name=date]`, 'Enter')
+    const oct20 = shownDay('2026-10-20')
+    await expect
+      .poll(async () => {
+        const matching = (await bands(page)).map(folded).filter((text) => text.startsWith(oct20))
+        return matching.length === 1 && matching[0]?.includes('−12.00') === true
+      })
+      .toBe(true)
+    const option = page.locator(`${LEDGER} [role=option]`).filter({ hasText: oct20 })
+    expect(await option.count()).toBe(1)
+    expect(await option.locator('[data-check]').count()).toBe(1)
+    expect(await option.locator('[data-net]').count()).toBe(1)
+  })
+
+  test('the arrow keys pass over a quiet day band to the next row', async () => {
+    const { page } = await launch(aChequing())
+    await quietCheck(page)
+    await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
+    await expect
+      .poll(async () => folded(await page.locator(SELECTED).innerText()))
+      .toContain('Lunch')
+    await page.keyboard.press('ArrowDown')
+    await expect
+      .poll(async () => folded(await page.locator(SELECTED).innerText()))
+      .toContain(shownDay('2026-10-01'))
+    const sizes = await page
+      .locator(`${LEDGER} [role=option]`)
+      .evaluateAll((options) => options.map((option) => option.getAttribute('aria-setsize')))
+    expect(sizes).toEqual(['2', '2'])
+  })
+
+  test('a check newer than the newest row sticks its band under the top edge', async () => {
+    const { page } = await launch(aChequing())
+    await checkFrom(page, 'chequing', '2026-11-02', '1,234.56')
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,234.56 CAD matches')
+    const texts = (await bands(page)).map(folded)
+    expect(texts[0]).toContain(shownDay('2026-11-02'))
+    expect(texts[1]).toContain(shownDay('2026-10-31'))
+    const under = await page.evaluate((ledger) => {
+      const ol = document.querySelector(ledger)
+      const scroller = ol?.parentElement
+      if (scroller === undefined || scroller === null) return null
+      const box = scroller.getBoundingClientRect()
+      return document.elementFromPoint(box.left + 4, box.top + 4)?.textContent ?? null
+    }, LEDGER)
+    expect(under).toContain(shownDay('2026-11-02'))
+    expect(under).not.toContain(shownDay('2026-10-31'))
+  })
+
+  test('writing a check on a day with no rows scrolls its band into view', async () => {
+    const { page } = await launch(aLongChequing())
+    await checkFrom(page, 'chequing', '2026-08-20', '100')
+    const day = shownDay('2026-08-20')
+    const prev = shownDay('2026-08-19')
+    const band = page.locator(BAND).filter({ hasText: day })
+    const selected = page.locator(SELECTED)
+    await expect
+      .poll(async () => {
+        if ((await band.count()) !== 1 || (await selected.count()) !== 1) return false
+        const text = await selected.innerText()
+        return (await inScroller(band)) && text.includes(day) && text.includes(prev)
+      })
+      .toBe(true)
+  })
+
+  test('writing a check on a day with rows scrolls its row into view', async () => {
+    const { page } = await launch(aLongChequing())
+    await checkFrom(page, 'chequing', '2026-08-25', '100')
+    const day = shownDay('2026-08-25')
+    const row = page.locator(SELECTED)
+    await expect
+      .poll(async () => {
+        if ((await row.count()) !== 1) return false
+        const text = folded(await row.innerText())
+        return text.startsWith(day) && (await inScroller(row))
+      })
+      .toBe(true)
+  })
+
+  test('a row carrying two bands stacks them and its open tile starts under both', async () => {
+    const { page } = await launch(aChequing())
+    await quietCheck(page)
+    const oct20 = shownDay('2026-10-20')
+    const option = page.locator(`${LEDGER} [role=option]`).filter({ hasText: oct20 })
+    await expect.poll(() => option.count()).toBe(1)
+    const stacked = await option.evaluate((el) => {
+      const bands = [...el.querySelectorAll(':scope > div')]
+      const band = parseFloat(getComputedStyle(el).getPropertyValue('--band'))
+      return {
+        band,
+        tops: bands.map((b) => b.getBoundingClientRect().top),
+        bottoms: bands.map((b) => b.getBoundingClientRect().bottom),
+        cells: [...el.querySelectorAll('[data-cell]')].map(
+          (cell) => cell.getBoundingClientRect().top,
+        ),
+      }
+    })
+    expect(stacked.tops).toHaveLength(2)
+    expect(Math.abs((stacked.tops[1] ?? 0) - (stacked.bottoms[0] ?? 0))).toBeLessThanOrEqual(1)
+    for (const [i, top] of stacked.tops.entries()) {
+      expect(Math.abs((stacked.bottoms[i] ?? 0) - top - stacked.band)).toBeLessThanOrEqual(1)
+    }
+    for (const cell of stacked.cells) {
+      expect(cell).toBeGreaterThanOrEqual((stacked.bottoms[1] ?? 0) - 1)
+    }
+    await page.locator(`${LEDGER} li`, { hasText: 'Lunch' }).click()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(async () => folded(await page.locator(SELECTED).innerText())).toContain(oct20)
+    await openSelected(page)
+    const tile = await option.evaluate((el) => {
+      const bands = [...el.querySelectorAll(':scope > div')]
+      const last = bands.at(-1)?.getBoundingClientRect().bottom ?? 0
+      const box = el.getBoundingClientRect()
+      const space1 = parseFloat(getComputedStyle(el).getPropertyValue('--space-1'))
+      return {
+        before: parseFloat(getComputedStyle(el, '::before').top),
+        expected: last - box.top + space1,
+      }
+    })
+    expect(Math.abs(tile.before - tile.expected)).toBeLessThanOrEqual(1)
   })
 
   test('typing a short day shows the day it means under the field', async () => {
@@ -326,6 +541,25 @@ describe('checking a balance in the Ledger', () => {
       .toBe(shownDay(day))
   })
 
+  test('at the size the window opens a failing check keeps its last word whole', async () => {
+    const { page } = await launch(aChequingWithCard())
+    await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
+    await checkFrom(page, 'visa', '2026-10-31', '-30')
+    await expect.poll(() => page.locator(`${BAND} [data-check]`).count()).toBe(2)
+    await amountTo(page, 'Lunch', '60')
+    await expect.poll(async () => folded((await bands(page)).join('\n'))).toContain('30.00 CAD off')
+    expect(await page.evaluate(() => innerWidth)).toBe(960)
+    const failing = page.locator(`${BAND} [data-check][data-off]`)
+    await expect.poll(() => failing.count()).toBe(1)
+    const check = await failing.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      text: (el as HTMLElement).innerText,
+    }))
+    expect(check.scrollWidth).toBeLessThanOrEqual(check.clientWidth)
+    expect(folded(check.text).endsWith(copy.spends.check.off)).toBe(true)
+  })
+
   test('a narrow window cuts the checks and keeps the net whole', async () => {
     const { page } = await launch(aChequingWithCard())
     await checkFrom(page, 'chequing', '2026-10-31', '1,234.56')
@@ -334,7 +568,7 @@ describe('checking a balance in the Ledger', () => {
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('chequing 1,234.56 CAD matches')
-    await lunchTo60(page)
+    await amountTo(page, 'Lunch', '60')
     await expect
       .poll(async () => folded((await bands(page))[0] ?? ''))
       .toContain('chequing 1,234.56 CAD ledger says 1,204.56 CAD 30.00 CAD off')
@@ -369,6 +603,7 @@ describe('checking a balance in the Ledger', () => {
         }
       })
     expect(checks.right).toBeLessThanOrEqual(net.x - gap + 1)
+    for (const span of checks.spans) expect(span.clientWidth).toBeGreaterThanOrEqual(24)
     const clipped = checks.spans.filter((span) => span.scrollWidth > span.clientWidth)
     expect(clipped.length).toBeGreaterThan(0)
     for (const span of clipped) {

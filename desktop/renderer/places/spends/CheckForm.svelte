@@ -16,10 +16,12 @@
     accounts: ListedAccount[]
     /** After a save: the fields' own undo has nothing left to take back. */
     forgetTyping: () => void
+    /** A check was written on `date`; the list goes to its day. */
+    onchecked: (date: string) => void
     /** Closed from inside: the opener takes the cursor back. */
     onclose: (from: Opener) => void
   }
-  let { accounts, forgetTyping, onclose }: Props = $props()
+  let { accounts, forgetTyping, onchecked, onclose }: Props = $props()
 
   type Refusal = { field: 'account' | 'day' | 'amount'; words: string }
 
@@ -57,6 +59,7 @@
     forgetTyping()
     showToast(checkToastOf(answer.value, todayIn()))
     close()
+    onchecked(answer.value.date)
   }
 
   function close() {

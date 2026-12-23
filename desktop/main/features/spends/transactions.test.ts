@@ -29,6 +29,13 @@ function setup() {
   return { ledger, ctx, write }
 }
 
+/** A check of '0' on assets:cash on `date`, through writeCheck. */
+function checkWallet(s: ReturnType<typeof setup>, date: string) {
+  const wallet = liveAccountAt(s.ledger.db, 'assets:cash')
+  if (wallet === undefined) throw new Error('the wallet has no account')
+  return ok(writeCheck(s.ctx, { accountId: wallet, date, amount: '0' }))
+}
+
 /** Seven spends over three days, two of them on one day. */
 function aWeek() {
   const s = setup()
@@ -260,6 +267,101 @@ describe('the days of the list', () => {
     ok(removeSpend(ctx, { id: ids[3] as string }))
     expect(daysOfTransactions(ledger.db).map((d) => d.date)).toEqual(['2026-10-29', '2026-10-26'])
   })
+
+  test('a checked empty day between days with rows is listed in its place with 0 rows', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-27')
+    expect(daysOfTransactions(s.ledger.db)).toEqual([
+      { date: '2026-10-29', count: 3 },
+      { date: '2026-10-28', count: 2 },
+      { date: '2026-10-27', count: 0 },
+      { date: '2026-10-26', count: 2 },
+    ])
+  })
+
+  test('a checked empty day newer than the newest row is listed first with 0 rows', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-31')
+    expect(daysOfTransactions(s.ledger.db)).toEqual([
+      { date: '2026-10-31', count: 0 },
+      { date: '2026-10-29', count: 3 },
+      { date: '2026-10-28', count: 2 },
+      { date: '2026-10-26', count: 2 },
+    ])
+  })
+
+  test('a checked day older than the oldest row is not listed', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-20')
+    expect(daysOfTransactions(s.ledger.db)).toEqual([
+      { date: '2026-10-29', count: 3 },
+      { date: '2026-10-28', count: 2 },
+      { date: '2026-10-26', count: 2 },
+    ])
+  })
+
+  test('a check on a day with rows leaves that day listed once with its count', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-28')
+    expect(daysOfTransactions(s.ledger.db)).toEqual([
+      { date: '2026-10-29', count: 3 },
+      { date: '2026-10-28', count: 2 },
+      { date: '2026-10-26', count: 2 },
+    ])
+  })
+
+  test('two checks on one empty day list that day once with 0 rows', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-27')
+    const chequing = anAccount({ path: 'assets:chequing', kind: 'bank' })
+    const other = aBalanceCheck(chequing.id, { date: '2026-10-27', amount: '0' })
+    ok(applyLocal(s.ledger, [chequing, other], NOW))
+    expect(daysOfTransactions(s.ledger.db)).toEqual([
+      { date: '2026-10-29', count: 3 },
+      { date: '2026-10-28', count: 2 },
+      { date: '2026-10-27', count: 0 },
+      { date: '2026-10-26', count: 2 },
+    ])
+  })
+
+  test('a check on a removed account leaves its day unlisted', () => {
+    const s = aWeek()
+    const account = anAccount({ path: 'assets:chequing', kind: 'bank' })
+    const check = aBalanceCheck(account.id, { date: '2026-10-27', amount: '0' })
+    ok(applyLocal(s.ledger, [account, check], NOW))
+    ok(applyLocal(s.ledger, [{ ...account, deletedAt: NOW }], NOW))
+    expect(daysOfTransactions(s.ledger.db).map((d) => d.date)).toEqual([
+      '2026-10-29',
+      '2026-10-28',
+      '2026-10-26',
+    ])
+  })
+
+  test('a removed check leaves its day unlisted', () => {
+    const s = aWeek()
+    const account = liveAccountAt(s.ledger.db, 'assets:cash')
+    if (account === undefined) throw new Error('the wallet has no account')
+    const check = aBalanceCheck(account, { date: '2026-10-27', amount: '0' })
+    ok(applyLocal(s.ledger, [check], NOW))
+    ok(applyLocal(s.ledger, [{ ...check, deletedAt: NOW }], NOW))
+    expect(daysOfTransactions(s.ledger.db).map((d) => d.date)).toEqual([
+      '2026-10-29',
+      '2026-10-28',
+      '2026-10-26',
+    ])
+  })
+
+  test('a spend written on a checked empty day joins that day with count 1', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-27')
+    s.write('Tue', '2026-10-27')
+    expect(daysOfTransactions(s.ledger.db)).toEqual([
+      { date: '2026-10-29', count: 3 },
+      { date: '2026-10-28', count: 2 },
+      { date: '2026-10-27', count: 1 },
+      { date: '2026-10-26', count: 2 },
+    ])
+  })
 })
 
 describe("a page's day nets", () => {
@@ -323,15 +425,67 @@ describe("a page's day nets", () => {
   })
 
   test("a page's days bring their checks, for those days alone", () => {
-    const { ledger, ctx } = aWeek()
-    const wallet = liveAccountAt(ledger.db, 'assets:cash')
-    if (wallet === undefined) throw new Error('the wallet has no account')
-    const check = ok(writeCheck(ctx, { accountId: wallet, date: '2026-10-29', amount: '0' }))
-    const page = pageOfTransactions(ledger.db, { from: 0, limit: 10 })
+    const s = aWeek()
+    const check = checkWallet(s, '2026-10-29')
+    const page = pageOfTransactions(s.ledger.db, { from: 0, limit: 10 })
     const day = (date: string) => page.nets.find((d) => d.date === date)
     expect(day('2026-10-29')?.checks).toEqual([check])
     expect(day('2026-10-28')?.checks).toEqual([])
     expect(day('2026-10-26')?.checks).toEqual([])
+  })
+
+  test("a page's nets bring an empty day's checks with no net, merged in its place", () => {
+    const s = aWeek()
+    const check = checkWallet(s, '2026-10-27')
+    const page = pageOfTransactions(s.ledger.db, { from: 0, limit: 10 })
+    expect(page.nets.find((d) => d.date === '2026-10-27')).toEqual({
+      date: '2026-10-27',
+      net: [],
+      checks: [check],
+    })
+    expect(page.nets.map((d) => d.date)).toEqual([
+      '2026-10-29',
+      '2026-10-28',
+      '2026-10-27',
+      '2026-10-26',
+    ])
+  })
+
+  test("a page brings an empty day's checks only when the row it rides on is on the page", () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-27')
+    const has27 = (from: number, limit: number) =>
+      pageOfTransactions(s.ledger.db, { from, limit }).nets.some((d) => d.date === '2026-10-27')
+    expect(has27(5, 2)).toBe(true)
+    expect(has27(4, 2)).toBe(true)
+    expect(has27(3, 2)).toBe(false)
+    expect(has27(0, 3)).toBe(false)
+  })
+
+  test('a page from the top brings an empty day newer than the newest row with its check', () => {
+    const s = aWeek()
+    const check = checkWallet(s, '2026-10-31')
+    const top = pageOfTransactions(s.ledger.db, { from: 0, limit: 3 })
+    expect(top.nets.find((d) => d.date === '2026-10-31')).toEqual({
+      date: '2026-10-31',
+      net: [],
+      checks: [check],
+    })
+    const later = pageOfTransactions(s.ledger.db, { from: 3, limit: 2 })
+    expect(later.nets.some((d) => d.date === '2026-10-31')).toBe(false)
+  })
+
+  test('a page of the oldest rows brings no check older than them', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-20')
+    const page = pageOfTransactions(s.ledger.db, { from: 5, limit: 2 })
+    expect(page.nets.some((d) => d.date === '2026-10-20')).toBe(false)
+  })
+
+  test('a page past the end has no nets', () => {
+    const s = aWeek()
+    checkWallet(s, '2026-10-31')
+    expect(pageOfTransactions(s.ledger.db, { from: 7, limit: 10 }).nets).toEqual([])
   })
 })
 
@@ -382,6 +536,21 @@ const planOf = (ledger: Ledger, sql: string) =>
     .all()
     .map((row) => row.detail)
 
+/** The 1,200 checks the ten-year tests read: 600 each on chequing and visa, every sixth day. */
+function checksAtTenYears(ledger: Ledger): string {
+  const chequing = liveAccountAt(ledger.db, 'assets:chequing')
+  const visa = liveAccountAt(ledger.db, 'liabilities:visa')
+  if (chequing === undefined || visa === undefined) throw new Error('no accounts')
+  const newest = new Date(NOW).toISOString().slice(0, 10)
+  const checks = [chequing, visa].flatMap((accountId) =>
+    Array.from({ length: 600 }, (_, i) =>
+      aBalanceCheck(accountId, { date: addDays(newest, -6 * i), amount: '0' }),
+    ),
+  )
+  ok(applyLocal(ledger, checks, NOW))
+  return newest
+}
+
 describe('at ten years', { timeout: 60_000 }, () => {
   test('a page, its total and a position read the index, and never sort', () => {
     const ledger = aLedgerOf(200)
@@ -421,16 +590,7 @@ describe('at ten years', { timeout: 60_000 }, () => {
 
   test('a page with 1,200 checks at ten years reads them on its days, quickly', () => {
     const ledger = aLedgerOf(49_998)
-    const chequing = liveAccountAt(ledger.db, 'assets:chequing')
-    const visa = liveAccountAt(ledger.db, 'liabilities:visa')
-    if (chequing === undefined || visa === undefined) throw new Error('no accounts')
-    const newest = new Date(NOW).toISOString().slice(0, 10)
-    const checks = [chequing, visa].flatMap((accountId) =>
-      Array.from({ length: 600 }, (_, i) =>
-        aBalanceCheck(accountId, { date: addDays(newest, -6 * i), amount: '0' }),
-      ),
-    )
-    ok(applyLocal(ledger, checks, NOW))
+    const newest = checksAtTenYears(ledger)
 
     // Warm the statements before timing the three pages.
     pageOfTransactions(ledger.db, { from: 0, limit: 100 })
@@ -451,5 +611,33 @@ describe('at ten years', { timeout: 60_000 }, () => {
     // Measured at about 37 ms warm, most of it the middle page; the bound is loose so a slow
     // runner doesn't fail it.
     expect(took).toBeLessThan(250)
+  })
+
+  test('a day with only a check reads on the days and the first page, at ten years', () => {
+    const ledger = aLedgerOf(49_998)
+    const newest = checksAtTenYears(ledger)
+    const chequing = liveAccountAt(ledger.db, 'assets:chequing')
+    if (chequing === undefined) throw new Error('no accounts')
+    const quiet = Array.from({ length: 30 }, (_, i) =>
+      aBalanceCheck(chequing, { date: addDays(newest, i + 1), amount: '0' }),
+    )
+    ok(applyLocal(ledger, quiet, NOW))
+    // Warm the statements before timing the two reads.
+    daysOfTransactions(ledger.db)
+    pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    const started = performance.now()
+    const days = daysOfTransactions(ledger.db)
+    const page = pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    const took = performance.now() - started
+    expect(days.slice(0, 30).map((d) => d.count)).toEqual(Array.from({ length: 30 }, () => 0))
+    expect(days.filter((d) => d.count === 0)).toHaveLength(30)
+    expect(days.at(-1)?.count).toBeGreaterThan(0)
+    const quietDates = new Set(quiet.map((c) => c.date))
+    expect(page.nets.filter((d) => quietDates.has(d.date))).toHaveLength(30)
+    expect(page.nets.filter((d) => quietDates.has(d.date)).every((d) => d.net.length === 0)).toBe(
+      true,
+    )
+    // Measured at about 24 ms warm; the bound is loose so a slow runner doesn't fail it.
+    expect(took).toBeLessThan(100)
   })
 })

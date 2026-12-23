@@ -2,6 +2,7 @@
 
 import type { ShapeName } from '@have-fish/core/shapes'
 import type { ListedDay, ListedTransaction } from '../../shared/commands'
+import { present } from '../../shared/present'
 import type { Way } from '../format'
 
 /** Income comes in; a transfer or an exchange moves between accounts of mine; the rest go out. */
@@ -34,6 +35,18 @@ export function daysOf(rows: readonly Pick<ListedTransaction, 'date'>[]): Listed
     else days.push({ date, count: 1 })
   }
   return days
+}
+
+/**
+ * The index of the row whose band carries `date`: the first row of that day, or of the next
+ * older day with rows; -1 when no listed day is `date`, or no day from it on has rows.
+ */
+export function rowOfDay(days: readonly ListedDay[], date: string): number {
+  const at = days.findIndex((d) => d.date === date)
+  if (at < 0) return -1
+  let row = 0
+  for (let i = 0; i < at; i++) row += present(days[i], 'days[i]').count
+  return days.slice(at).some((d) => d.count > 0) ? row : -1
 }
 
 /** A ledger row's cells, in the order they read. */

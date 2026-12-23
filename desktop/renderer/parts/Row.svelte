@@ -2,8 +2,8 @@
   // One option of a Listbox, and its states (DESIGN.md, "Parts"): at rest; a lighter step under
   // the pointer; selected, a tint, with an accent edge and its keys while its list has focus;
   // landed, lit where it lands; open, lifted with its details under it, while the rest of the
-  // list steps back. A row that starts a day carries the day's band above it. In a tree it is an
-  // item of it, at its level and open or closed (#640).
+  // list steps back. A row that starts a day carries its band and those of empty days before it.
+  // In a tree it is an item of it, at its level and open or closed (#640).
   import { type Snippet, untrack } from 'svelte'
   import { roomForHint, type TreeSpot } from './listbox'
 
@@ -27,9 +27,9 @@
     columns?: string | undefined
     /** Its whole height in px, its band's included. */
     height: number
-    /** The band of `group`, when the row starts it. */
+    /** The band snippet, and `groups`: the run it carries, an empty day's to its own. */
     band?: Snippet<[number]> | undefined
-    group?: number | undefined
+    groups?: { from: number; to: number } | undefined
     /** Open: the room under it its details take, in px; 0 when it's closed. */
     room?: number
     /** Shown while it's selected and its list has focus: what its keys do. */
@@ -50,7 +50,7 @@
     columns,
     height,
     band,
-    group,
+    groups,
     room = 0,
     hint,
     children,
@@ -71,16 +71,21 @@
   aria-posinset={spot?.posinset ?? posinset}
   data-id={dataId}
   data-landed={landedAs}
-  class:banded={band !== undefined && group !== undefined}
+  class:banded={band !== undefined && groups !== undefined}
   class:open={room > 0}
   style:grid-template-columns={columns}
   style:block-size="{height}px"
   style:margin-block-end={room > 0 ? `${room}px` : undefined}
+  style:--bands={groups && groups.to - groups.from + 1}
   onanimationend={(event) => {
     if (landed && event.target === event.currentTarget) onlanded?.()
   }}
 >
-  {#if band && group !== undefined}<div class="band">{@render band(group)}</div>{/if}
+  {#if band && groups !== undefined}
+    {#each Array.from({ length: groups.to - groups.from + 1 }, (_, i) => groups.from + i) as g (g)}
+      <div class="band">{@render band(g)}</div>
+    {/each}
+  {/if}
   {@render children?.()}
   {#if hint && selected}<span class="hint" {@attach roomForHint}>{@render hint()}</span>{/if}
 </li>
@@ -112,7 +117,7 @@
   }
 
   li.banded {
-    grid-template-rows: var(--band) 1fr;
+    grid-template-rows: repeat(var(--bands), var(--band)) 1fr;
   }
 
   .band {
@@ -129,23 +134,24 @@
     background: var(--color-selected);
   }
 
-  /* On glass a band's head is see-through, so the row's fill and edge start under it. */
+  /* On glass a band's head is see-through, so the row's fill and edge start under its bands. */
   :global([data-glass]) li.banded:hover {
-    background: linear-gradient(var(--color-band), var(--color-band)) 0 var(--band) / 100% 100%
-      no-repeat;
+    background: linear-gradient(var(--color-band), var(--color-band)) 0
+      calc(var(--bands) * var(--band)) / 100% 100% no-repeat;
   }
 
   :global([data-glass]) li.banded[aria-selected='true'] {
-    background: linear-gradient(var(--color-selected), var(--color-selected)) 0 var(--band) / 100%
-      100% no-repeat;
+    background: linear-gradient(var(--color-selected), var(--color-selected)) 0
+      calc(var(--bands) * var(--band)) / 100% 100% no-repeat;
   }
 
   :global([data-glass] ol:focus) > li.banded[aria-selected='true'] {
     box-shadow: none;
     background:
-      linear-gradient(var(--color-accent), var(--color-accent)) 0 var(--band) / 3px 100% no-repeat,
-      linear-gradient(var(--color-selected), var(--color-selected)) 0 var(--band) / 100% 100%
-        no-repeat;
+      linear-gradient(var(--color-accent), var(--color-accent)) 0
+        calc(var(--bands) * var(--band)) / 3px 100% no-repeat,
+      linear-gradient(var(--color-selected), var(--color-selected)) 0
+        calc(var(--bands) * var(--band)) / 100% 100% no-repeat;
   }
 
   /* A selected row's tint washes out a path tag's own tint, so the tag alone lifts onto the card:
@@ -183,7 +189,7 @@
   }
 
   li.open.banded::before {
-    inset-block-start: calc(var(--band) + var(--space-1));
+    inset-block-start: calc(var(--bands) * var(--band) + var(--space-1));
   }
 
   /* The cells, centred in the tile rather than the row it starts a space below the top of. */

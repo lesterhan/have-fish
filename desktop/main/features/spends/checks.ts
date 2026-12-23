@@ -52,6 +52,15 @@ const statements = perConnection((_orm, db) => ({
         AND a.id = c.accountId AND a.deletedAt IS NULL
       ORDER BY c.date DESC, a.path, c.currency`,
   ),
+  // Days with a live check: read whole as checks do, no index on balanceChecks (PR 811).
+  daysBetween: db
+    .prepare<{ after: string; before: string | null }, string>(
+      `SELECT DISTINCT c.date FROM balanceChecks AS c CROSS JOIN accounts AS a
+        WHERE c.deletedAt IS NULL AND c.date > :after AND (:before IS NULL OR c.date < :before)
+          AND a.id = c.accountId AND a.deletedAt IS NULL
+        ORDER BY c.date DESC`,
+    )
+    .pluck(),
 }))
 
 /** A statement's figure for an account's day, written as one balance check and one undo step. */
@@ -106,6 +115,18 @@ export function writeCheck(
     'check',
   )
   return { ok: true, value: entry }
+}
+
+/**
+ * The days with a live check on a live account, strictly after `after` and strictly before
+ * `before` (no upper bound when null), newest first.
+ */
+export function checkDaysBetween(
+  db: Database.Database,
+  after: string,
+  before: string | null,
+): string[] {
+  return statements(db).daysBetween.all({ after, before })
 }
 
 /** The live checks on a page's days, newest day first, then by path, then currency. */
