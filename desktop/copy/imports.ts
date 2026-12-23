@@ -45,12 +45,21 @@ export const imports = {
     choose: 'Choose a column',
     noCurrency: 'None, every row is in the account’s currency',
     noDirection: 'None, each amount has its own sign',
+    status: 'Status',
+    noStatus: 'None, every row is read',
   },
   direction: {
     out: 'Money out is',
     in: 'Money in is',
     choose: 'Choose a word',
     rest: (word: string) => `${word} is money in`,
+  },
+  status: {
+    choose: 'Choose',
+    through: 'Went through',
+    out: 'Didn’t go through',
+    more: (column: string, max: number) =>
+      `“${column}” holds more than ${max} words, too many to sort`,
   },
   liability: {
     label: 'Import as what I owe',
@@ -73,8 +82,12 @@ export const imports = {
       word === ''
         ? 'No word for money out or in: it won’t be written'
         : `“${word}” is neither money out nor in: it won’t be written`,
+    notThrough: (word: string) =>
+      word === ''
+        ? 'No status: it won’t be written'
+        : `“${word}” didn’t go through: it won’t be written`,
     withNeither: (summary: string, neither: number) =>
-      `${summary}. ${neither === 1 ? '1 row' : `${neither} rows`} neither money out nor in, left out`,
+      `${summary}. ${neither === 1 ? '1 row left out for what it says' : `${neither} rows left out for what they say`}`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,
   },
   mixed: {
@@ -111,7 +124,7 @@ export const imports = {
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
     const neitherLeft =
       neither !== undefined && neither > 0
-        ? `. ${rows(neither)} neither money out nor in ${was(neither)} left out`
+        ? `. ${rows(neither)} ${was(neither)} left out for what ${neither === 1 ? 'it says' : 'they say'}`
         : ''
     return `${head}${wasThere}${leftOut}${neitherLeft}`
   },
