@@ -48,7 +48,13 @@
   function picked(role: Role, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
     if (column === '') {
-      if (role === 'currency' || role === 'direction' || role === 'status') {
+      if (
+        role === 'currency' ||
+        role === 'direction' ||
+        role === 'status' ||
+        role === 'paid' ||
+        role === 'paidIn'
+      ) {
         onmapping(assign(mapping, role, null))
       }
     } else if (role === 'status') onmapping(pickStatus(mapping, table, column))

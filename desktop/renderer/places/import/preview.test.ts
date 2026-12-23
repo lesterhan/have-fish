@@ -109,6 +109,23 @@ describe('mixedColumn', () => {
     const none = assign(mapped, 'currency', null)
     expect(mixedColumn(tableOf(MIXED), none)).toBeNull()
   })
+
+  test('asks nothing for a paid-in column when Paid there is picked too', () => {
+    const paidMixed =
+      'Date,Amount,Description,Spent,Spent in\n2026-07-14,-250.00,Bakery,10.00,EUR\n2026-07-15,-230.00,Ramen,1500,JPY'
+    expect(
+      mixedColumn(tableOf(paidMixed), { ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }),
+    ).toBeNull()
+  })
+
+  test('asks about a paid-in column of several codes when Paid there is at None', () => {
+    const paidMixed =
+      'Date,Amount,Description,Spent,Spent in\n2026-07-14,-250.00,Bakery,10.00,EUR\n2026-07-15,-230.00,Ramen,1500,JPY'
+    expect(mixedColumn(tableOf(paidMixed), { ...DRAFT, paidIn: 'Spent in' })).toEqual({
+      column: 'Spent in',
+      codes: ['EUR', 'JPY'],
+    })
+  })
 })
 
 describe('previewOf', () => {

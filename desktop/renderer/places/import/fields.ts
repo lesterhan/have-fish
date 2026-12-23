@@ -32,6 +32,22 @@ export const COLUMNS: readonly Column[] = [
     wide: false,
   },
   {
+    role: 'paid',
+    id: 'import-paid',
+    label: copy.imports.columns.paid,
+    first: copy.imports.columns.noPaid,
+    placeholder: false,
+    wide: true,
+  },
+  {
+    role: 'paidIn',
+    id: 'import-paid-in',
+    label: copy.imports.columns.paidIn,
+    first: copy.imports.columns.noPaidIn,
+    placeholder: false,
+    wide: true,
+  },
+  {
     role: 'description',
     id: 'import-description',
     label: copy.imports.columns.description,
