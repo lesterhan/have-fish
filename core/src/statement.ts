@@ -5,10 +5,11 @@ import type { CsvTable } from './csv'
 import { fitsCurrency } from './currencies'
 import { format, parseExact } from './money'
 
-/** Signed as written, or as a card's statement writes it: above zero money out. */
+/** Signed as written, a card's way (above zero money out), or by a word in a column of its own. */
 export type AmountLayout =
   | { kind: 'signed'; column: string }
   | { kind: 'liability'; column: string }
+  | { kind: 'direction'; column: string; direction: string; outWord: string; inWord: string | null }
 
 export type Mapping = {
   date: string
@@ -30,6 +31,13 @@ export type LineProblem = {
   why: 'date' | 'amount' | 'fits'
   text: string
 }
+
+/** A row whose word is neither money out nor money in: shown, never written. */
+export type NeitherRow = { line: number; date: string; description: string; word: string }
+
+export type StatementRead =
+  | { ok: true; rows: StatementRow[]; neither: NeitherRow[] }
+  | { ok: false; lines: LineProblem[] }
 
 const DATE = /^(\d{4})([-/])(\d{2})\2(\d{2})(?:$|[T ])/
 const NAMED = /^(\d{1,2}) ([A-Za-z]+) (\d{4})$/
@@ -66,7 +74,7 @@ function readDate(text: string): string | null {
   return isCalendarDate(date) ? date : null
 }
 
-function signOf(layout: AmountLayout): 1 | -1 {
+function signOf(layout: Exclude<AmountLayout, { kind: 'direction' }>): 1 | -1 {
   const kind = layout.kind
   switch (kind) {
     case 'signed':
@@ -80,22 +88,21 @@ function signOf(layout: AmountLayout): 1 | -1 {
   }
 }
 
-export function readStatement(
-  table: CsvTable,
-  mapping: Mapping,
-  held: string,
-): { ok: true; rows: StatementRow[] } | { ok: false; lines: LineProblem[] } {
+export function readStatement(table: CsvTable, mapping: Mapping, held: string): StatementRead {
+  const layout = mapping.amount
   const columnOf = (name: string): number => {
     const index = table.header.indexOf(name)
     if (index === -1) throw new RangeError('a mapped column is not in the header')
     return index
   }
   const dateAt = columnOf(mapping.date)
-  const amountAt = columnOf(mapping.amount.column)
+  const amountAt = columnOf(layout.column)
   const descriptionAt = columnOf(mapping.description)
   const currencyAt = mapping.currency === null ? null : columnOf(mapping.currency)
+  const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : -1
 
   const rows: StatementRow[] = []
+  const neither: NeitherRow[] = []
   const lines: LineProblem[] = []
   for (const row of table.rows) {
     const rawDate = row.cells[dateAt] ?? ''
@@ -110,6 +117,25 @@ export function readStatement(
       lines.push({ line: row.line, why: 'amount', text: rawAmount })
       continue
     }
+    let cents: number
+    if (layout.kind === 'direction') {
+      const word = (row.cells[directionAt] ?? '').trim()
+      const lowered = word.toLowerCase()
+      if (lowered === layout.outWord.toLowerCase()) cents = -Math.abs(written)
+      else if (layout.inWord !== null && lowered === layout.inWord.toLowerCase()) {
+        cents = Math.abs(written)
+      } else {
+        neither.push({
+          line: row.line,
+          date,
+          description: (row.cells[descriptionAt] ?? '').trim(),
+          word,
+        })
+        continue
+      }
+    } else {
+      cents = written * signOf(layout)
+    }
     const rawCurrency = currencyAt === null ? '' : (row.cells[currencyAt] ?? '')
     const trimmed = rawCurrency.trim()
     const currency = trimmed === '' ? held : trimmed.toUpperCase()
@@ -117,7 +143,6 @@ export function readStatement(
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
-    const cents = written * signOf(mapping.amount)
     rows.push({
       line: row.line,
       date,
@@ -126,5 +151,5 @@ export function readStatement(
       currency,
     })
   }
-  return lines.length > 0 ? { ok: false, lines } : { ok: true, rows }
+  return lines.length > 0 ? { ok: false, lines } : { ok: true, rows, neither }
 }
