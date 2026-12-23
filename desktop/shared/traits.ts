@@ -92,6 +92,7 @@ const TRAITS = {
 
   // A statement's rows, its import and the unsorted accounts they need.
   'import.write': { writes: true, reads: ALL_TYPES },
+  'import.known': { writes: false, reads: ALL_TYPES },
   'import.list': { writes: false, reads: ALL_TYPES },
   'import.rows': { writes: false, reads: ALL_TYPES },
 } satisfies TraitsTable

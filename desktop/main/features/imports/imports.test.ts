@@ -4,6 +4,7 @@ import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import type { ImportWritten } from '../../../shared/commands'
 import { MAX_STATEMENT_BYTES, type Wire } from '../../../shared/commands'
+import { runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
@@ -22,6 +23,8 @@ import {
   inputOf,
   JULY,
   JULY_TEXT,
+  knownOf,
+  log,
   M,
   only,
   withCzk,
@@ -30,6 +33,11 @@ import {
 } from './statement.fixtures'
 
 const B = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
+const yearOf = (rows: number): Uint8Array => {
+  const lines = ['Date,Amount,Description']
+  for (let n = 1; n <= rows; n++) lines.push(`2026-07-14,-${n}.00,Row ${n}`)
+  return bytesOf(lines.join('\n'))
+}
 const ONE_NEW = bytesOf('Date,Amount,Description\n2026-07-16,-8000,Rent')
 const OWED_M: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
 const CARD = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,-40.00,Payment'
@@ -466,6 +474,137 @@ describe('writeImport skips rows the ledger holds', () => {
   })
 })
 
+describe('knownLines', () => {
+  test('answers the lines already held and leaves the new row out', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'b.csv', bytes: B }))).toEqual([2, 3])
+  })
+
+  test('answers no lines when no row is held', () => {
+    const { ctx, czk } = withCzk()
+
+    expect(knownOf(ctx, inputOf(czk.id))).toEqual([])
+  })
+
+  test('answers a row removed by hand as held', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+    const coffee = only(ledger, 'Coffee')
+    ok(removeSpend(ctx, { id: coffee.id }))
+
+    expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
+  })
+
+  test('answers an undone import as held', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+    ok(undoLast(ctx))
+
+    expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
+  })
+
+  test('answers the same rows when the file is renamed', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id, { file: 'july.csv' })
+
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'statement.csv' }))).toEqual([2, 3])
+  })
+
+  test('answers no rows for another account', () => {
+    const { ledger, ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+    const second = anAccount({ path: 'assets:wise:czk2', kind: 'bank', currency: 'CZK' })
+    ok(applyLocal(ledger, [second], NOW))
+
+    expect(knownOf(ctx, inputOf(second.id))).toEqual([])
+  })
+
+  test('answers a row whose spacing and case differ', () => {
+    const { ctx, czk } = withCzk()
+    const first = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee shop')
+    const spaced = bytesOf('Date,Amount,Description\n2026-07-14,-12.50,COFFEE   shop')
+    written(ctx, inputOf(czk.id, { file: 'shop.csv', bytes: first }))
+
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'spaced.csv', bytes: spaced }))).toEqual([2])
+  })
+
+  test('answers both identical rows', () => {
+    const { ctx, czk } = withCzk()
+    const twins = bytesOf(
+      'Date,Amount,Description\n2026-07-14,-4.50,Coffee\n2026-07-14,-4.50,Coffee',
+    )
+    written(ctx, inputOf(czk.id, { bytes: twins }))
+
+    expect(knownOf(ctx, inputOf(czk.id, { bytes: twins }))).toEqual([2, 3])
+  })
+
+  test('answers a lone row of a second file on a cut day', () => {
+    const { ctx, czk } = withCzk()
+    const one = bytesOf('Date,Amount,Description\n2026-07-14,-4.50,Coffee')
+    const two = bytesOf('Date,Amount,Description\n2026-07-14,-4.50,Coffee')
+    written(ctx, inputOf(czk.id, { file: 'one.csv', bytes: one }))
+
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'two.csv', bytes: two }))).toEqual([2])
+  })
+
+  test('asks only about rows in the account currency', () => {
+    const { ctx, czk } = withCzk()
+    const other = bytesOf(
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-20,-20.00,Tea,EUR',
+    )
+    const mapped = inputOf(czk.id, {
+      file: 'other.csv',
+      bytes: other,
+      mapping: { ...M, currency: 'Currency' },
+    })
+    written(ctx, mapped)
+
+    const ran = recorded(() => {
+      expect(knownOf(ctx, mapped)).toEqual([2])
+    })
+    const json = ran.filter(({ args }) => typeof args[0] === 'string' && args[0].startsWith('['))
+    expect(json).toHaveLength(1)
+    expect(JSON.parse(json[0]?.args[0] as string)).toHaveLength(1)
+  })
+
+  test('writes nothing and adds no step', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+    const outbox = queued(ctx.ledger.db, 10)
+    const step = ctx.history.nextUndo()
+
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'b.csv', bytes: B }))).toEqual([2, 3])
+    expect(queued(ctx.ledger.db, 10)).toEqual(outbox)
+    expect(ctx.history.nextUndo()).toBe(step)
+  })
+
+  test('refuses an account the ledger lacks and bytes that are not UTF-8 as import.write does', () => {
+    const { ctx } = withCzk()
+    const absent = randomUUID()
+    expect(runCommand(ctx, 'import.known', inputOf(absent), log)).toEqual({
+      ok: false,
+      error: 'ACCOUNT_NOT_FOUND',
+      detail: { accountId: absent },
+    })
+    const second = withCzk()
+    const bad = new Uint8Array([...bytesOf('Date,Amount,Description\n2026-07-14,-1,Caf'), 0xe9])
+    expect(
+      runCommand(
+        second.ctx,
+        'import.known',
+        inputOf(second.czk.id, { file: 'july.csv', bytes: bad }),
+        log,
+      ),
+    ).toEqual({
+      ok: false,
+      error: 'STATEMENT_UNREADABLE',
+      detail: { file: 'july.csv' },
+    })
+  })
+})
+
 describe('writeImport undo and refusals', () => {
   test('records one importFile undo step', () => {
     const { ctx, czk } = withCzk()
@@ -670,9 +809,7 @@ describe('at ten years', { timeout: 120_000 }, () => {
     ok(applyLocal(set.ledger, [czk], NOW))
     const warm = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
     expect(written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: warm })).written).toBe(1)
-    const lines = ['Date,Amount,Description']
-    for (let n = 1; n <= 3000; n++) lines.push(`2026-07-14,-${n}.00,Row ${n}`)
-    const year = bytesOf(lines.join('\n'))
+    const year = yearOf(3000)
 
     const started = performance.now()
     const answer = call(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
@@ -681,6 +818,25 @@ describe('at ten years', { timeout: 120_000 }, () => {
     expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0, other: 0 } })
     // About 255 ms warm, bounded about seven times over for a cold or busy runner.
     expect(took).toBeLessThan(1800)
+  })
+
+  test('answers 1,500 held rows in a year of 3,000, timed warm', () => {
+    const set = setup(aLedgerOf(50_000))
+    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
+    ok(applyLocal(set.ledger, [czk], NOW))
+    const year = yearOf(3000)
+    const firstHalf = yearOf(1500)
+    written(set.ctx, inputOf(czk.id, { file: 'first.csv', bytes: firstHalf }))
+    const warm = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
+    knownOf(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: warm }))
+
+    const started = performance.now()
+    const lines = knownOf(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const took = performance.now() - started
+
+    expect(lines).toEqual(Array.from({ length: 1500 }, (_, i) => i + 2))
+    // About 24 ms warm, bounded about twenty-five times over for a cold or busy runner.
+    expect(took).toBeLessThan(600)
   })
 
   test('searches held ids by the transactions primary key and never scans', () => {
