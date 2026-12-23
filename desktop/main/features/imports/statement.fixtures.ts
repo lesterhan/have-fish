@@ -8,7 +8,7 @@ import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, NOW, ok } from '../../ledger/fixtures'
+import { anAccount, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { queued } from '../../ledger/outbox'
 import { getDocument } from '../../ledger/store'
 import { setup, spendOf } from '../spends/spends.fixtures'
@@ -49,8 +49,8 @@ export const inputOf = (accountId: string, fields: Partial<FileInput> = {}): Fil
   ...fields,
 })
 
-export function withCzk() {
-  const set = setup()
+export function withCzk(home = 'CAD') {
+  const set = setup(withHome(tempLedger(), home))
   const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
   ok(applyLocal(set.ledger, [czk], NOW))
   return { ...set, czk }

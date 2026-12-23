@@ -49,6 +49,14 @@
                         >{copy.imports.preview.paid} <Money of={row.paid} code /></span
                       >
                     {/if}
+                    {#if row.fee !== undefined}
+                      <span class="fee"
+                        >{copy.imports.preview.fee} <Money
+                          of={{ amount: row.fee.amount, currency: row.currency }}
+                          code
+                        /></span
+                      >
+                    {/if}
                     {#if row.currency !== held}
                       <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
                     {/if}
@@ -72,9 +80,13 @@
                   <div class="bank">
                     <span>{row.description}</span>
                     <span class="other"
-                      >{row.why === 'status'
-                        ? copy.imports.preview.notThrough(row.word)
-                        : copy.imports.preview.neither(row.word)}</span
+                      >{#if row.why === 'status'}
+                        {copy.imports.preview.notThrough(row.word)}
+                      {:else if row.why === 'fee'}
+                        {copy.imports.preview.feeOther(row.word, held)}
+                      {:else}
+                        {copy.imports.preview.neither(row.word)}
+                      {/if}</span
                     >
                   </div>
                 </td>
@@ -158,7 +170,8 @@
 
   .other,
   span.known,
-  .paid {
+  .paid,
+  .fee {
     font-family: var(--font);
     font-size: var(--text-small);
     color: var(--color-muted);

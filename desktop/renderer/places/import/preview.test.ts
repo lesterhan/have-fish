@@ -10,6 +10,8 @@ const PAID_MIXED =
   'Date,Amount,Description,Spent,Spent in\n2026-07-14,-250.00,Bakery,10.00,EUR\n2026-07-15,-230.00,Ramen,1500,JPY'
 const PAID_AND_CURRENCY =
   'Date,Amount,Description,Spent,Spent in,Currency\n2026-07-14,-250.00,Bakery,10.00,EUR,CZK\n2026-07-15,-230.00,Ramen,1500,JPY,EUR'
+const FEE_MIXED =
+  'Date,Amount,Description,Charge,Charge in\n2026-07-14,-250.00,Bakery,5.00,CZK\n2026-07-15,-230.00,Ramen,1.00,EUR'
 
 const DRAFT: Draft = {
   date: 'Date',
@@ -132,6 +134,19 @@ describe('mixedColumn', () => {
       mixedColumn(tableOf(PAID_AND_CURRENCY), { ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }),
     ).toEqual({
       column: 'Currency',
+      codes: ['CZK', 'EUR'],
+    })
+  })
+
+  test('asks nothing for a fee-in column when Fee is picked too', () => {
+    expect(
+      mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, fee: 'Charge', feeIn: 'Charge in' }),
+    ).toBeNull()
+  })
+
+  test('asks about a fee-in column of several codes when Fee is at None', () => {
+    expect(mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, feeIn: 'Charge in' })).toEqual({
+      column: 'Charge in',
       codes: ['CZK', 'EUR'],
     })
   })

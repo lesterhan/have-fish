@@ -51,6 +51,10 @@ export const imports = {
     noDirection: 'None, each amount has its own sign',
     status: 'Status',
     noStatus: 'None, every row is read',
+    fee: 'Fee',
+    noFee: 'None, no fee is read',
+    feeIn: 'Fee in',
+    noFeeIn: 'None, every fee is in the account’s currency',
   },
   direction: {
     out: 'Money out is',
@@ -65,6 +69,12 @@ export const imports = {
     more: (column: string, max: number) =>
       `“${column}” holds more than ${max} words, too many to sort`,
   },
+  fee: {
+    label: 'The fee is',
+    choose: 'Choose',
+    top: 'On top of the amount',
+    part: 'Part of the amount',
+  },
   liability: {
     label: 'Import as what I owe',
     note: 'On, an amount above zero is money out, as a card’s statement writes it',
@@ -77,6 +87,7 @@ export const imports = {
       `${file}: ${rows} ${rows === 1 ? 'row' : 'rows'}, nothing saved yet`,
     known: 'Imported before',
     paid: 'Paid',
+    fee: 'Fee',
     someKnown: (file: string, rows: number, known: number) =>
       `${file}: ${rows} rows, ${known} imported before, nothing saved yet`,
     nothingNew: (file: string, known: number) =>
@@ -91,6 +102,8 @@ export const imports = {
       word === ''
         ? 'No status: it won’t be written'
         : `“${word}” didn’t go through: it won’t be written`,
+    feeOther: (currency: string, held: string) =>
+      `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
     withNeither: (summary: string, neither: number) =>
       `${summary}. ${neither === 1 ? '1 row left out for what it says' : `${neither} rows left out for what they say`}`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,
@@ -113,20 +126,29 @@ export const imports = {
       `Line ${line}: ${currency} has no cents, and “${text}” has some`,
     currency: (line: number, text: string) =>
       `Line ${line}: “${text}” isn’t a currency code I know`,
+    fee: (line: number, text: string) =>
+      `Line ${line}: the fee “${text}” isn’t less than the amount it is part of`,
   },
   confirm: (account: string) => `Import into ${account}`,
+  feeFor: (description: string) => `Fee for ${description}`,
   written: (
     file: string,
     account: string,
-    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other'> & { neither?: number },
+    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other' | 'fees'> & { neither?: number },
   ): string => {
-    const { written, skipped, other, neither } = counts
+    const { written, skipped, other, neither, fees } = counts
     const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
+    const feeRows = (n: number) => (n === 1 ? '1 fee' : `${n} fees`)
     const was = (n: number) => (n === 1 ? 'was' : 'were')
+    const hasFees = fees !== undefined && fees > 0
     const head =
       written === 0
-        ? `${file}: nothing new written into ${account}`
-        : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
+        ? hasFees
+          ? `${file}: ${feeRows(fees)} written into ${account}`
+          : `${file}: nothing new written into ${account}`
+        : hasFees
+          ? `${file}: ${rows(written)} written into ${account} with ${feeRows(fees)}, ${written} left to sort`
+          : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
     const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
     const neitherLeft =

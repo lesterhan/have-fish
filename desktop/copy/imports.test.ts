@@ -161,4 +161,41 @@ describe('the words for an import', () => {
     expect(copy.imports.preview.paid).toBe('Paid')
     expect(copy.imports.lines.currency(5, 'XYZ')).toBe('Line 5: “XYZ” isn’t a currency code I know')
   })
+
+  test('pins the fee’s words', () => {
+    expect(copy.imports.columns.fee).toBe('Fee')
+    expect(copy.imports.columns.noFee).toBe('None, no fee is read')
+    expect(copy.imports.columns.feeIn).toBe('Fee in')
+    expect(copy.imports.columns.noFeeIn).toBe('None, every fee is in the account’s currency')
+    expect(copy.imports.fee.label).toBe('The fee is')
+    expect(copy.imports.fee.choose).toBe('Choose')
+    expect(copy.imports.fee.top).toBe('On top of the amount')
+    expect(copy.imports.fee.part).toBe('Part of the amount')
+    expect(copy.imports.preview.fee).toBe('Fee')
+    expect(copy.imports.preview.feeOther('EUR', 'CZK')).toBe(
+      'Its fee is in EUR, and this account holds CZK: it won’t be written',
+    )
+    expect(copy.imports.lines.fee(5, '61.40')).toBe(
+      'Line 5: the fee “61.40” isn’t less than the amount it is part of',
+    )
+    expect(copy.imports.feeFor('Bakery')).toBe('Fee for Bakery')
+  })
+
+  test('says the rows and their fees written and left to sort', () => {
+    expect(
+      copy.imports.written('f.csv', 'wise:czk', { written: 3, skipped: 0, other: 0, fees: 3 }),
+    ).toBe('f.csv: 3 rows written into wise:czk with 3 fees, 3 left to sort')
+  })
+
+  test('says one row with one fee written', () => {
+    expect(
+      copy.imports.written('f.csv', 'wise:czk', { written: 1, skipped: 0, other: 0, fees: 1 }),
+    ).toBe('f.csv: 1 row written into wise:czk with 1 fee, 1 left to sort')
+  })
+
+  test('says one fee written when no purchase was new', () => {
+    expect(
+      copy.imports.written('f.csv', 'wise:czk', { written: 0, skipped: 2, other: 0, fees: 1 }),
+    ).toBe('f.csv: 1 fee written into wise:czk. 2 rows were there already')
+  })
 })
