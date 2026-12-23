@@ -44,6 +44,7 @@ const TRAITS = {
   'transaction.get': { writes: false, reads: ALL_TYPES },
   'balanceCheck.write': { writes: true, reads: ALL_TYPES },
   'balanceCheck.remove': { writes: true, reads: ALL_TYPES },
+  'balanceCheck.meet': { writes: true, reads: ALL_TYPES },
 
   'account.add': { writes: true, reads: ALL_TYPES },
   'account.start': { writes: true, reads: ALL_TYPES },

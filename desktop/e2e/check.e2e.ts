@@ -1,13 +1,14 @@
 // Checking an account's balance against a statement, in the Ledger: its form, band and toast,
-// and changing or removing a check.
+// changing or removing a check, and making a start meet one.
 
+import { randomUUID } from 'node:crypto'
 import { addDays, calendarDateAt } from '@have-fish/core/calendar-date'
 import { dateFrom } from '@have-fish/core/typed-date'
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { aBalanceCheck } from '../main/ledger/balance-checks.fixtures'
-import { anAccount, aSpend } from '../main/ledger/fixtures'
+import { anAccount, aSpend, aSpendIn, MANUAL } from '../main/ledger/fixtures'
 import {
   aHome,
   boxOf,
@@ -30,12 +31,16 @@ const LEDGER = 'ol[aria-label=Ledger]'
 const BAND = `${LEDGER} [role=option] > div`
 const SELECTED = `${LEDGER} [role=option][aria-selected=true]`
 
-/** A home with chequing, food and opening, a 1,264.56 start and a 30.00 lunch on Oct 31. */
+/**
+ * A home with chequing, food and opening, its Opening start (1,264.56 on Oct 1 unless given)
+ * and a 30.00 lunch on Oct 31.
+ */
 function aChequing(
   also: (accounts: {
     chequing: ReturnType<typeof anAccount>
     food: ReturnType<typeof anAccount>
   }) => unknown[] = () => [],
+  start = { amount: '1264.56', date: '2026-10-01' },
 ): string {
   const home = aHome()
   const chequing = anAccount({ path: 'assets:chequing', kind: 'bank' })
@@ -45,7 +50,7 @@ function aChequing(
     chequing,
     food,
     opening,
-    aSpend(opening.id, chequing.id, '1264.56', { date: '2026-10-01', description: 'Opening' }),
+    aSpend(opening.id, chequing.id, start.amount, { date: start.date, description: 'Opening' }),
     aSpend(chequing.id, food.id, '30.00', { date: '2026-10-31', description: 'Lunch' }),
     ...also({ chequing, food }),
   ])
@@ -160,6 +165,21 @@ async function openCheck(page: Page, text: string) {
   return form
 }
 
+/**
+ * chequing started with 1,234.56 on Oct 31, 200.00 of rows on and before it, and a 1,234.56
+ * check that day.
+ */
+function aLateStart(): string {
+  return aChequing(
+    ({ chequing, food }) => [
+      aSpend(chequing.id, food.id, '150.00', { date: '2026-08-14' }),
+      aSpend(chequing.id, food.id, '20.00', { date: '2026-09-01', description: 'Rent' }),
+      aBalanceCheck(chequing.id),
+    ],
+    { amount: '1234.56', date: '2026-10-31' },
+  )
+}
+
 /** aChecked launched, its band polled in, Opening's row selected, its check's form open. */
 async function launchOnCheck() {
   const { page, press } = await launch(aChecked())
@@ -170,6 +190,33 @@ async function launchOnCheck() {
   const form = await openCheck(page, 'chequing')
   await expect.poll(() => focusedName(page)).toBe('amount')
   return { page, press, form }
+}
+
+/** aLateStart launched, its band failing, Opening's row selected, its check's form open. */
+async function launchOnFailing(home = aLateStart()) {
+  const { page, press } = await launch(home)
+  await expect.poll(async () => folded((await bands(page)).join('\n'))).toContain(' CAD off')
+  await page.locator(`${LEDGER} li`, { hasText: 'Opening' }).click()
+  const form = await openCheck(page, 'chequing')
+  await expect.poll(() => focusedName(page)).toBe('amount')
+  return { page, press, form }
+}
+
+/** Each button's left edge less the one before's right edge less the row's column gap. */
+async function buttonsApart(form: Locator): Promise<number[]> {
+  const buttons = form.getByRole('button')
+  const count = await buttons.count()
+  const boxes = await Promise.all(
+    Array.from({ length: count }, (_, i) => buttons.nth(i).boundingBox()),
+  )
+  const gap = await buttons
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el.parentElement as Element).columnGap))
+  return boxes.slice(1).flatMap((box, i) => {
+    const before = boxes[i]
+    if (box === null || before === undefined || before === null) return []
+    return [box.x - (before.x + before.width) - gap]
+  })
 }
 
 /** aChequingWithCard with matching chequing and visa checks on Oct 31, both polled on the band. */
@@ -743,14 +790,9 @@ describe('changing or removing a balance check in the Ledger', () => {
     await expect
       .poll(async () => (await buttons.allInnerTexts()).map((t) => t.trim()))
       .toEqual([copy.spends.check.save, copy.spends.check.remove, copy.spends.check.cancel])
-    const boxes = await Promise.all([0, 1, 2].map((i) => buttons.nth(i).boundingBox()))
-    const [first, second, third] = boxes
-    if (first === null || second === null || third === null) throw new Error('a button has no box')
-    const gap = await buttons
-      .first()
-      .evaluate((el) => parseFloat(getComputedStyle(el.parentElement as Element).columnGap))
-    expect(Math.abs(second.x - (first.x + first.width) - gap)).toBeLessThanOrEqual(1)
-    expect(Math.abs(third.x - (second.x + second.width) - gap)).toBeLessThanOrEqual(1)
+    await expect
+      .poll(async () => (await buttonsApart(form)).map((n) => Math.abs(n) <= 1))
+      .toEqual([true, true])
   })
 
   test('changing the amount runs the check again and says how far off', async () => {
@@ -1005,5 +1047,177 @@ describe('changing or removing a balance check in the Ledger', () => {
     const form = await openCheck(page, 'wise')
     await form.getByRole('button', { name: copy.spends.check.remove }).click()
     await expect.poll(async () => folded((await bands(page))[0] ?? '')).not.toContain('wise')
+  })
+})
+
+describe('making a start meet a balance check in the Ledger', () => {
+  test('a failing check reads Check, Remove, Make the start meet this check, Cancel, evenly apart', async () => {
+    const { form } = await launchOnFailing()
+    const buttons = form.getByRole('button')
+    await expect
+      .poll(async () => (await buttons.allInnerTexts()).map((t) => t.trim()))
+      .toEqual([
+        copy.spends.check.save,
+        copy.spends.check.remove,
+        copy.spends.check.meet,
+        copy.spends.check.cancel,
+      ])
+    await expect
+      .poll(async () => (await buttonsApart(form)).map((n) => Math.abs(n) <= 1))
+      .toEqual([true, true, true])
+    const last = await buttons.last().boundingBox()
+    const box = await form.boundingBox()
+    if (last === null || box === null) throw new Error('a box is missing')
+    expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width + 1)
+  })
+
+  test('making the start meet a failing check moves it and raises it', async () => {
+    const { page, form } = await launchOnFailing()
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,234.56 CAD matches')
+    const opening = page.locator(`${LEDGER} li`, { hasText: 'Opening' })
+    await expect.poll(async () => folded(await opening.innerText())).toContain('1,434.56')
+    await expect
+      .poll(async () => folded(await opening.innerText()))
+      .toContain(shownDay('2026-08-13'))
+  })
+
+  test('a met start says what it is now and what it was, and closes the form', async () => {
+    const { page, form } = await launchOnFailing()
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(() => toastIn(page).innerText())
+      .toContain(
+        copy.spends.check.toastMet(
+          'chequing',
+          '1,434.56 CAD',
+          shownDay('2026-08-13'),
+          '1,234.56 CAD',
+          shownDay('2026-10-31'),
+        ),
+      )
+    expect(await page.locator(FORM).count()).toBe(0)
+  })
+
+  test('a met check puts the selected row on the check’s day', async () => {
+    const { page, form } = await launchOnFailing()
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(async () => {
+        const text = folded(await page.locator(SELECTED).innerText())
+        return text.includes('Lunch') && text.includes(shownDay('2026-10-31'))
+      })
+      .toBe(true)
+  })
+
+  test('after a met check the cursor is on the list', async () => {
+    const { page, form } = await launchOnFailing()
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect.poll(() => focusedName(page)).toBe('OL')
+  })
+
+  test('a met check sends the check as listed, never what is typed in It held', async () => {
+    const { page, form } = await launchOnFailing()
+    await form.locator('input[name=amount]').fill('1,300.00')
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,234.56 CAD matches')
+    await expect
+      .poll(async () =>
+        folded(await page.locator(`${LEDGER} li`, { hasText: 'Opening' }).innerText()),
+      )
+      .toContain('1,434.56')
+  })
+
+  test('a met check opened again has Check, Remove and Cancel', async () => {
+    const { page, form } = await launchOnFailing()
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,234.56 CAD matches')
+    const reopened = await openCheck(page, 'chequing')
+    await expect
+      .poll(async () => (await reopened.getByRole('button').allInnerTexts()).map((t) => t.trim()))
+      .toEqual([copy.spends.check.save, copy.spends.check.remove, copy.spends.check.cancel])
+  })
+
+  test('Ctrl+Z puts a met start back and the check fails again', async () => {
+    const { page, press, form } = await launchOnFailing()
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing 1,234.56 CAD matches')
+    await page.locator(LEDGER).focus()
+    press('ctrl+z')
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('200.00 CAD off')
+    await expect
+      .poll(async () =>
+        folded(await page.locator(`${LEDGER} li`, { hasText: 'Opening' }).innerText()),
+      )
+      .toContain('1,234.56')
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .not.toContain(shownDay('2026-08-13'))
+  })
+
+  test('a start that comes to zero is removed, and the toast says so', async () => {
+    const { page, form } = await launchOnFailing(
+      aChequing(({ chequing }) => [aBalanceCheck(chequing.id, { amount: '-30.00' })]),
+    )
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(async () => folded((await bands(page)).join('\n')))
+      .toContain('chequing −30.00 CAD matches')
+    await expect.poll(() => page.locator(`${LEDGER} li`, { hasText: 'Opening' }).count()).toBe(0)
+    await expect
+      .poll(() => toastIn(page).innerText())
+      .toContain(
+        copy.spends.check.toastStartRemoved('chequing', '1,264.56 CAD', shownDay('2026-10-01')),
+      )
+  })
+
+  test('a start that cost something in another currency is refused under Account', async () => {
+    const home = aHome()
+    const euros = anAccount({ path: 'assets:euros', kind: 'bank', currency: 'EUR' })
+    const food = anAccount({ path: 'expenses:food', kind: 'category' })
+    const opening = anAccount({ path: 'equity:opening', kind: 'opening' })
+    const conversion = anAccount({ path: 'equity:conversion', kind: 'conversion' })
+    writeInto(home, [
+      euros,
+      food,
+      opening,
+      conversion,
+      {
+        type: 'transaction' as const,
+        id: randomUUID(),
+        date: '2026-10-01',
+        description: 'Opening',
+        postings: [
+          { accountId: euros.id, amount: '500.00', currency: 'EUR' },
+          { accountId: conversion.id, amount: '-500.00', currency: 'EUR' },
+          { accountId: conversion.id, amount: '730.00', currency: 'CAD' },
+          { accountId: opening.id, amount: '-730.00', currency: 'CAD' },
+        ],
+        ruleId: null,
+        deletedAt: null,
+        origin: MANUAL,
+      },
+      aSpendIn('EUR', euros.id, food.id, '50.00', { date: '2026-10-31', description: 'Lunch' }),
+      aBalanceCheck(euros.id, { currency: 'EUR' }),
+    ])
+    const { page } = await launch(home)
+    await expect.poll(async () => folded((await bands(page)).join('\n'))).toContain('euros')
+    const form = await openCheck(page, 'euros')
+    await form.getByRole('button', { name: copy.spends.check.meet }).click()
+    await expect
+      .poll(() => form.locator('#check-account-error').innerText())
+      .toBe(copy.errors.codes.START_COSTED)
+    expect(await form.count()).toBe(1)
+    expect(folded((await bands(page)).join('\n'))).toContain('off')
   })
 })

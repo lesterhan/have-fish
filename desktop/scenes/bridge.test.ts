@@ -310,6 +310,7 @@ describe('writes', () => {
     'spend.remove',
     'balanceCheck.write',
     'balanceCheck.remove',
+    'balanceCheck.meet',
     'account.add',
     'account.start',
     'account.cost',

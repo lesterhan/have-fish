@@ -1,6 +1,6 @@
 <script lang="ts">
   // The form that opens under the Ledger's header to check a balance against a statement, or to
-  // change or remove a check it wrote.
+  // change or remove a check it wrote, or make the start meet a failing one.
   import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { ListedAccount, ListedCheck } from '../../../shared/commands'
@@ -10,7 +10,7 @@
   import Field from '../../parts/Field.svelte'
   import Button from '../../parts/Button.svelte'
   import { showToast } from '../../parts/toast'
-  import { checkFieldOf, checkInputOf, checkToastOf, type Opener } from './checkForm'
+  import { checkFieldOf, checkInputOf, checkToastOf, meetToastOf, type Opener } from './checkForm'
 
   type Props = {
     /** The accounts to check, by name: the store's. */
@@ -102,6 +102,26 @@
     close()
   }
 
+  async function meet() {
+    const check = opened?.check
+    if (saving || !check) return
+    saving = true
+    const answer = await window.haveFish.invoke('balanceCheck.meet', {
+      id: check.id,
+      amount: check.amount,
+      held: check.held,
+    })
+    saving = false
+    if (!answer.ok) {
+      refuseWith(checkFieldOf(answer), spendWordsFor(answer))
+      return
+    }
+    forgetTyping()
+    if (answer.value.met !== null) showToast(meetToastOf(answer.value.met, todayIn()))
+    close()
+    onchecked(check.date)
+  }
+
   function close() {
     const from = opened?.from ?? 'action'
     opened = null
@@ -191,6 +211,7 @@
     <div class="buttons">
       <Button type="submit" variant="primary" aria-disabled={saving}>{copy.spends.check.save}</Button>
       {#if opened.check}<Button onclick={remove} aria-disabled={saving}>{copy.spends.check.remove}</Button>{/if}
+      {#if opened.check && opened.check.off !== null}<Button onclick={meet} aria-disabled={saving}>{copy.spends.check.meet}</Button>{/if}
       <Button onclick={close}>{copy.spends.check.cancel}</Button>
     </div>
   </form>
