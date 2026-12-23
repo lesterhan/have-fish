@@ -16,6 +16,8 @@ import { copy } from '../../../copy'
 import type { ListedAccount, ListedImport, WireFailure } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
 
+export { chooseWord, MAX_WORDS, pickStatus, sortStatus, wordsOf } from './words'
+
 export type Role =
   | 'date'
   | 'amount'
