@@ -10,14 +10,13 @@
   import {
     assign,
     byHand,
-    chooseWord,
     columnsOf,
     type Draft,
-    pickStatus,
+    intoAccount,
+    pickMoveTo,
     type Role,
-    sortStatus,
-    wordsOf,
   } from './importing'
+  import { chooseWord, pickStatus, sortStatus, wordsOf } from './words'
 
   type Props = {
     accounts: readonly ListedAccount[]
@@ -36,13 +35,17 @@
 
   const names = $derived(columnsOf(table.header))
   const words = $derived(mapping.direction === undefined ? [] : wordsOf(table, mapping.direction))
+  const others = $derived(accounts.filter((one) => one.id !== account?.id))
 
   function valueOf(role: Role): string {
     return mapping[role] ?? ''
   }
 
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {
-    onaccount(event.currentTarget.value)
+    const id = event.currentTarget.value
+    onaccount(id)
+    const next = intoAccount(mapping, id)
+    if (next !== mapping) onmapping(next)
   }
 
   function picked(field: Column, event: Event & { currentTarget: HTMLSelectElement }) {
@@ -57,8 +60,12 @@
     onmapping(byHand(mapping, event.currentTarget.checked, account))
   }
 
-  function word(side: 'out' | 'in', chosen: string) {
+  function word(side: 'out' | 'in' | 'move', chosen: string) {
     onmapping(chooseWord(mapping, side, chosen, words))
+  }
+
+  function moved(event: Event & { currentTarget: HTMLSelectElement }) {
+    onmapping(pickMoveTo(mapping, accounts, event.currentTarget.value))
   }
 
   function sorted(word: string, went: boolean) {
@@ -134,7 +141,34 @@
       </Field>
     </div>
   {:else}
-    <Direction {words} outWord={mapping.outWord} inWord={mapping.inWord} onword={word} />
+    <Direction
+      {words}
+      outWord={mapping.outWord}
+      inWord={mapping.inWord}
+      moveWord={mapping.moveWord}
+      onword={word}
+    />
+  {/if}
+
+  {#if mapping.moveWord !== undefined}
+    <div class="column wide">
+      <Field id="import-move-to" label={copy.imports.move.label}>
+        {#snippet children(describedby)}
+          <select
+            id="import-move-to"
+            name="move-to"
+            aria-describedby={describedby}
+            value={mapping.moveTo?.account ?? ''}
+            onchange={moved}
+          >
+            <option value="" disabled>{copy.imports.account.choose}</option>
+            {#each others as other (other.id)}
+              <option value={other.id}>{other.name}</option>
+            {/each}
+          </select>
+        {/snippet}
+      </Field>
+    </div>
   {/if}
 
   {#if mapping.status !== undefined}

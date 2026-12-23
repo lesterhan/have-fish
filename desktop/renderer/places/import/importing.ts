@@ -47,6 +47,10 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   direction?: string
   outWord?: string
   inWord?: string | null
+  /** The in or out column's word for a move. */
+  moveWord?: string
+  /** The account a move goes to, and its currency. */
+  moveTo?: { account: string; currency: string }
   status?: string
   /** The status column's words to sort, in the order met; none past MAX_WORDS. */
   sorts?: readonly StatusSort[]
@@ -142,6 +146,8 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
       delete next.direction
       delete next.outWord
       delete next.inWord
+      delete next.moveWord
+      delete next.moveTo
       return next
     }
     if (role === 'status') {
@@ -183,6 +189,8 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
     delete next.direction
     delete next.outWord
     delete next.inWord
+    delete next.moveWord
+    delete next.moveTo
   }
   if (role !== 'status' && next.status === column) {
     delete next.status
@@ -191,6 +199,8 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   if (role === 'direction' && next.direction !== undefined && next.direction !== column) {
     delete next.outWord
     delete next.inWord
+    delete next.moveWord
+    delete next.moveTo
   }
   if (role === 'status' && next.status !== undefined && next.status !== column) delete next.sorts
   return { ...next, [role]: column }
@@ -198,10 +208,43 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
 
 /** How the amounts read, or null while the in or out column still wants a word. */
 function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['amount'] | null {
-  const { direction, outWord, inWord } = draft
+  const { direction, outWord, inWord, moveWord, moveTo } = draft
   if (direction === undefined) return { kind: liability ? 'liability' : 'signed', column }
   if (outWord === undefined || inWord === undefined) return null
-  return { kind: 'direction', column, direction, outWord, inWord }
+  if (moveWord === undefined) return { kind: 'direction', column, direction, outWord, inWord }
+  if (moveTo === undefined) return null
+  return {
+    kind: 'direction',
+    column,
+    direction,
+    outWord,
+    inWord,
+    move: { word: moveWord, account: moveTo.account },
+  }
+}
+
+/** The draft with a move going to that account; unchanged for an id not listed. */
+export function pickMoveTo(draft: Draft, accounts: readonly ListedAccount[], id: string): Draft {
+  const account = accounts.find((one) => one.id === id)
+  if (account === undefined || account.currency === null) return draft
+  return { ...draft, moveTo: { account: id, currency: account.currency } }
+}
+
+/** The draft, its other account forgotten once that account isn't listed. */
+export function listedMoveTo(draft: Draft, accounts: readonly ListedAccount[]): Draft {
+  const account = draft.moveTo?.account
+  if (account === undefined || accounts.some((one) => one.id === account)) return draft
+  const next = { ...draft }
+  delete next.moveTo
+  return next
+}
+
+/** The draft once Into is that account: a move can't go to it, so its other is forgotten. */
+export function intoAccount(draft: Draft, id: string): Draft {
+  if (draft.moveTo?.account !== id) return draft
+  const next = { ...draft }
+  delete next.moveTo
+  return next
 }
 
 /** The status words that went through, or null while one is unsorted. */
@@ -252,57 +295,6 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
     ...(paid === undefined ? {} : { paid }),
     ...(fee === undefined ? {} : { fee }),
   }
-}
-
-/** The most different words a column can offer before it is too many to sort. */
-export const MAX_WORDS = 12
-
-export function wordsOf(table: CsvTable, column: string, limit = MAX_WORDS): string[] {
-  const at = table.header.indexOf(column)
-  if (at === -1) return []
-  const words = new Map<string, string>()
-  for (const row of table.rows) {
-    const trimmed = (row.cells[at] ?? '').trim()
-    if (trimmed === '') continue
-    const key = trimmed.toLowerCase()
-    if (words.has(key)) continue
-    if (words.size >= limit) break
-    words.set(key, trimmed)
-  }
-  return [...words.values()]
-}
-
-export function pickStatus(draft: Draft, table: CsvTable, column: string): Draft {
-  const next = assign(draft, 'status', column)
-  const words = wordsOf(table, column, MAX_WORDS + 1)
-  if (words.length > MAX_WORDS) return next
-  return { ...next, sorts: words.map((word) => ({ word, went: null })) }
-}
-
-export function sortStatus(draft: Draft, word: string, went: boolean): Draft {
-  if (draft.sorts === undefined) return draft
-  return {
-    ...draft,
-    sorts: draft.sorts.map((one) => (one.word === word ? { ...one, went } : one)),
-  }
-}
-
-export function chooseWord(
-  draft: Draft,
-  side: 'out' | 'in',
-  word: string,
-  words: readonly string[],
-): Draft {
-  const mine = side === 'out' ? 'outWord' : 'inWord'
-  const theirs = side === 'out' ? 'inWord' : 'outWord'
-  const next: Draft = { ...draft, [mine]: word }
-  if (words.length === 1 && side === 'out') return { ...next, inWord: null }
-  if (words.length === 2) {
-    const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
-    if (otherWord !== undefined) return { ...next, [theirs]: otherWord }
-  }
-  if (next[theirs]?.toLowerCase() === word.toLowerCase()) delete next[theirs]
-  return next
 }
 
 export function inLineOrder(

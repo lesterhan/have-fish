@@ -12,6 +12,7 @@
     asLiability,
     type Draft,
     importable,
+    listedMoveTo,
     openFile,
     type Opened,
     refusalWords,
@@ -49,11 +50,12 @@
   const pickedId = $derived(picked?.id ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
+  const draft = $derived(listedMoveTo(mapping, accounts))
 
   const known = knownQuery(window.haveFish)
   $effect(() => known.start())
 
-  const preview = $derived(previewOf(opened, mapping, liability, held))
+  const preview = $derived(previewOf(opened, draft, liability, held))
 
   const asking = $derived(
     preview !== null && preview.result.ok && pickedId !== null
@@ -128,7 +130,7 @@
       {accounts}
       account={picked}
       table={opened.table}
-      {mapping}
+      mapping={draft}
       {liability}
       onaccount={changeAccount}
       onmapping={(next) => (mapping = next)}

@@ -21,6 +21,7 @@ const mapping = z.strictObject({
       direction: column,
       outWord: word,
       inWord: word.nullable(),
+      move: z.strictObject({ word, account: z.uuid() }).exactOptional(),
     }),
   ]),
   description: column,
@@ -55,6 +56,8 @@ export type ImportWritten = {
   neither: number
   /** Fees written beside their rows; left out when none was. */
   fees?: number
+  /** Of the rows written, the moves; left out when none was. */
+  moves?: number
 }
 
 /** One import: its file, account, days and state, and how many of its rows are left to sort. */

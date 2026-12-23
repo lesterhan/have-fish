@@ -55,7 +55,7 @@ export function previewOf(
     held,
     bytes: opened.bytes,
     mapping: done,
-    result: readStatement(opened.table, done, held),
+    result: readStatement(opened.table, done, held, draft.moveTo?.currency),
     stop: mixed === null ? null : copy.imports.mixed.stop(mixed.column, mixed.codes, held),
   }
 }

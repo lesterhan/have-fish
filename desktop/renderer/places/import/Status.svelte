@@ -2,7 +2,8 @@
   // The status column's words, each sorted as went through or not; or why it can't be.
   import { copy } from '../../../copy'
   import Field from '../../parts/Field.svelte'
-  import { MAX_WORDS, type StatusSort } from './importing'
+  import type { StatusSort } from './importing'
+  import { MAX_WORDS } from './words'
 
   type Props = {
     column: string

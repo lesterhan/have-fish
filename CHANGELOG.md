@@ -22,6 +22,7 @@
 - Leave out payments a file's status column says never went through, sorting its words myself.
 - Import a purchase paid in another currency as a spend in that currency, with what it cost.
 - See each fee my bank charged as a spend of its own, beside what I bought.
+- Import a move out of one of my accounts into another of mine in another currency, with its fee.
 
 ## [2.0.0] - 2026-12-22
 
