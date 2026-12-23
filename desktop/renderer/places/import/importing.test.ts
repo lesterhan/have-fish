@@ -368,6 +368,12 @@ describe('chooseWord', () => {
     })
   })
 
+  test('leaves the out word unset when the only word is picked for money in', () => {
+    const next = chooseWord({ direction: 'Type' }, 'in', 'OUT', ['OUT'])
+    expect(next).toEqual({ direction: 'Type', inWord: 'OUT' })
+    expect(next).not.toHaveProperty('outWord')
+  })
+
   test('makes the other word money in when there are two', () => {
     expect(chooseWord({ direction: 'Type' }, 'out', 'OUT', ['OUT', 'IN'])).toEqual({
       direction: 'Type',

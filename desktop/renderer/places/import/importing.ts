@@ -120,28 +120,23 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   return { ...next, [role]: column }
 }
 
+/** How the amounts read, or null while the in or out column still wants a word. */
+function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['amount'] | null {
+  const { direction, outWord, inWord } = draft
+  if (direction === undefined) return { kind: liability ? 'liability' : 'signed', column }
+  if (outWord === undefined || inWord === undefined) return null
+  return { kind: 'direction', column, direction, outWord, inWord }
+}
+
 export function complete(draft: Draft, liability: boolean): Mapping | null {
   if (draft.date === undefined || draft.amount === undefined || draft.description === undefined) {
     return null
   }
-  if (draft.direction !== undefined) {
-    if (draft.outWord === undefined || draft.inWord === undefined) return null
-    return {
-      date: draft.date,
-      amount: {
-        kind: 'direction',
-        column: draft.amount,
-        direction: draft.direction,
-        outWord: draft.outWord,
-        inWord: draft.inWord,
-      },
-      description: draft.description,
-      currency: draft.currency ?? null,
-    }
-  }
+  const amount = layoutOf(draft, draft.amount, liability)
+  if (amount === null) return null
   return {
     date: draft.date,
-    amount: { kind: liability ? 'liability' : 'signed', column: draft.amount },
+    amount,
     description: draft.description,
     currency: draft.currency ?? null,
   }
@@ -174,13 +169,12 @@ export function chooseWord(
   const mine = side === 'out' ? 'outWord' : 'inWord'
   const theirs = side === 'out' ? 'inWord' : 'outWord'
   const next: Draft = { ...draft, [mine]: word }
-  if (words.length === 1) return { ...next, [theirs]: null }
+  if (words.length === 1 && side === 'out') return { ...next, inWord: null }
   if (words.length === 2) {
-    const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase()) ?? word
-    return { ...next, [theirs]: otherWord }
+    const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
+    if (otherWord !== undefined) return { ...next, [theirs]: otherWord }
   }
-  const held = next[theirs]
-  if (held?.toLowerCase() === word.toLowerCase()) delete next[theirs]
+  if (next[theirs]?.toLowerCase() === word.toLowerCase()) delete next[theirs]
   return next
 }
 

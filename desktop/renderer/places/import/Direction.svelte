@@ -10,24 +10,23 @@
     onword: (side: 'out' | 'in', word: string) => void
   }
   let { words, outWord, inWord, onword }: Props = $props()
-
-  const chose =
-    (side: 'out' | 'in') =>
-    (event: Event & { currentTarget: HTMLSelectElement }) =>
-      onword(side, event.currentTarget.value)
 </script>
 
 {#snippet rest()}{copy.imports.direction.rest(inWord ?? '')}{/snippet}
 
 {#snippet choices(
+  side: 'out' | 'in',
   describedby: string | undefined,
-  id: string,
-  name: string,
   value: string,
   options: readonly string[],
-  onchange: (event: Event & { currentTarget: HTMLSelectElement }) => void,
 )}
-  <select {id} {name} aria-describedby={describedby} {value} {onchange}>
+  <select
+    id="import-{side}"
+    name="{side}-word"
+    aria-describedby={describedby}
+    {value}
+    onchange={(event) => onword(side, event.currentTarget.value)}
+  >
     <option value="" disabled>{copy.imports.direction.choose}</option>
     {#each options as option (option)}
       <option value={option}>{option}</option>
@@ -44,7 +43,7 @@
       : undefined}
   >
     {#snippet children(describedby)}
-      {@render choices(describedby, 'import-out', 'out-word', outWord ?? '', words, chose('out'))}
+      {@render choices('out', describedby, outWord ?? '', words)}
     {/snippet}
   </Field>
 </div>
@@ -54,12 +53,10 @@
     <Field id="import-in" label={copy.imports.direction.in}>
       {#snippet children(describedby)}
         {@render choices(
+          'in',
           describedby,
-          'import-in',
-          'in-word',
           inWord ?? '',
           words.filter((word) => word !== outWord),
-          chose('in'),
         )}
       {/snippet}
     </Field>
