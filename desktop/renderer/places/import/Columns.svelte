@@ -7,17 +7,8 @@
   import Direction from './Direction.svelte'
   import Status from './Status.svelte'
   import { COLUMNS, type Column } from './fields'
-  import {
-    assign,
-    byHand,
-    chooseWord,
-    columnsOf,
-    type Draft,
-    pickStatus,
-    type Role,
-    sortStatus,
-    wordsOf,
-  } from './importing'
+  import { assign, byHand, columnsOf, type Draft, type Role } from './importing'
+  import { chooseWord, pickStatus, sortStatus, wordsOf } from './words'
 
   type Props = {
     accounts: readonly ListedAccount[]
