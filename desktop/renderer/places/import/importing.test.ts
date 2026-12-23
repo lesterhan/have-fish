@@ -18,9 +18,11 @@ import {
   loadWords,
   openedLine,
   openFile,
+  pickStatus,
   problemWords,
   refusalWords,
   sides,
+  sortStatus,
   stillOpen,
   wordsOf,
 } from './importing'
@@ -49,6 +51,11 @@ const DRAFT: Draft = {
   amount: 'Amount',
   description: 'Description',
 }
+
+const tableOf = (words: string[], column: string): CsvTable => ({
+  header: [column],
+  rows: words.map((word, i) => ({ line: i + 2, cells: [word] })),
+})
 
 describe('openFile', () => {
   test('refuses a file whose name is not a CSV, and reads one whose name is, in any case', () => {
@@ -188,6 +195,30 @@ describe('assign', () => {
       ),
     ).toEqual({ ...DRAFT, liability: false })
   })
+
+  test('sets a status column beside the other roles', () => {
+    expect(assign(DRAFT, 'status', 'Status')).toEqual({ ...DRAFT, status: 'Status' })
+  })
+
+  test('clears the status and its sorts when status is set to None', () => {
+    expect(
+      assign(
+        { ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] },
+        'status',
+        null,
+      ),
+    ).toEqual(DRAFT)
+  })
+
+  test('clears the status and its sorts when another role takes its column', () => {
+    expect(
+      assign(
+        { ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] },
+        'description',
+        'Status',
+      ),
+    ).toEqual({ date: 'Date', amount: 'Amount', description: 'Status' })
+  })
 })
 
 describe('stillOpen', () => {
@@ -300,6 +331,82 @@ describe('complete', () => {
     })
     expect(mapping).not.toHaveProperty('keepNone')
   })
+
+  test('is null while a status word is unsorted', () => {
+    expect(
+      complete(
+        {
+          ...DRAFT,
+          status: 'Status',
+          sorts: [
+            { word: 'DONE', went: true },
+            { word: 'HELD', went: null },
+          ],
+        },
+        false,
+      ),
+    ).toBeNull()
+  })
+
+  test('builds the status words that went through into the mapping', () => {
+    expect(
+      complete(
+        {
+          ...DRAFT,
+          status: 'Status',
+          sorts: [
+            { word: 'DONE', went: true },
+            { word: 'HELD', went: false },
+          ],
+        },
+        false,
+      ),
+    ).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+      status: { column: 'Status', through: ['DONE'] },
+    })
+  })
+
+  test('leaves status out of the mapping when no status column is picked', () => {
+    const mapping = complete(DRAFT, false)
+    expect(mapping).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+    })
+    expect(mapping).not.toBeNull()
+    if (mapping !== null) expect('status' in mapping).toBe(false)
+  })
+
+  test('is null when a status column was picked with no word to sort', () => {
+    expect(complete({ ...DRAFT, status: 'Status' }, false)).toBeNull()
+  })
+
+  test('builds an empty through list when every status word is out', () => {
+    expect(
+      complete(
+        {
+          ...DRAFT,
+          status: 'Status',
+          sorts: [
+            { word: 'DONE', went: false },
+            { word: 'HELD', went: false },
+          ],
+        },
+        false,
+      ),
+    ).toEqual({
+      date: 'Date',
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+      status: { column: 'Status', through: [] },
+    })
+  })
 })
 
 describe('asLiability', () => {
@@ -363,18 +470,77 @@ describe('sides', () => {
 })
 
 describe('wordsOf', () => {
-  const tableOf = (words: string[]): CsvTable => ({
-    header: ['Type'],
-    rows: words.map((word, i) => ({ line: i + 2, cells: [word] })),
-  })
-
   test('lists each word once as first written in order met, blanks skipped', () => {
-    expect(wordsOf(tableOf(['OUT', 'IN', 'out', '', 'IN']), 'Type')).toEqual(['OUT', 'IN'])
+    expect(wordsOf(tableOf(['OUT', 'IN', 'out', '', 'IN'], 'Type'), 'Type')).toEqual([
+      'OUT',
+      'IN',
+    ])
   })
 
   test('offers at most the first twelve different words', () => {
     const words = Array.from({ length: 15 }, (_, i) => `W${i + 1}`)
-    expect(wordsOf(tableOf(words), 'Type')).toEqual(words.slice(0, 12))
+    expect(wordsOf(tableOf(words, 'Type'), 'Type')).toEqual(words.slice(0, 12))
+  })
+
+  test('takes a limit for the words it offers', () => {
+    const words = Array.from({ length: 15 }, (_, i) => `W${i + 1}`)
+    expect(wordsOf(tableOf(words, 'Type'), 'Type', 13)).toEqual(words.slice(0, 13))
+  })
+})
+
+describe('pickStatus and sortStatus', () => {
+  test('sets status with each word as first written, at null', () => {
+    expect(
+      pickStatus(DRAFT, tableOf(['DONE', 'HELD', 'done', ''], 'Status'), 'Status'),
+    ).toEqual({
+      ...DRAFT,
+      status: 'Status',
+      sorts: [
+        { word: 'DONE', went: null },
+        { word: 'HELD', went: null },
+      ],
+    })
+  })
+
+  test('sets status with no sorts key when the column holds more than twelve words', () => {
+    const words = Array.from({ length: 13 }, (_, i) => `W${i + 1}`)
+    const picked = pickStatus(DRAFT, tableOf(words, 'Status'), 'Status')
+    expect(picked).toEqual({ ...DRAFT, status: 'Status' })
+    expect(picked).not.toHaveProperty('sorts')
+  })
+
+  test('starts the new column’s words at null when status moves', () => {
+    const moved = pickStatus(
+      { ...DRAFT, status: 'Status', sorts: [{ word: 'DONE', went: true }] },
+      tableOf(['A', 'B'], 'Note'),
+      'Note',
+    )
+    expect(moved).toEqual({
+      ...DRAFT,
+      status: 'Note',
+      sorts: [
+        { word: 'A', went: null },
+        { word: 'B', went: null },
+      ],
+    })
+  })
+
+  test('sorts one word and leaves the rest as they were', () => {
+    const draft: Draft = {
+      ...DRAFT,
+      status: 'Status',
+      sorts: [
+        { word: 'DONE', went: null },
+        { word: 'HELD', went: null },
+      ],
+    }
+    expect(sortStatus(draft, 'HELD', false)).toEqual({
+      ...draft,
+      sorts: [
+        { word: 'DONE', went: null },
+        { word: 'HELD', went: false },
+      ],
+    })
   })
 })
 
@@ -451,6 +617,7 @@ describe('inLineOrder', () => {
     date: '2026-07-15',
     description: 'Swap',
     word: 'NEUTRAL',
+    why: 'direction',
   }
 
   test('puts a neither row back in its place by line', () => {
