@@ -15,7 +15,12 @@ import { perConnection } from '../../db/prepared'
 import { getDocument } from '../../ledger/store'
 import { applyKeeping, record } from '../../undo/steps'
 
-const OWN_PATHS = new Set([UNSORTED.path, UNSORTED_INCOME.path, CONVERSION.path, FEES.path])
+const OWN_PATHS: ReadonlySet<string> = new Set([
+  UNSORTED.path,
+  UNSORTED_INCOME.path,
+  CONVERSION.path,
+  FEES.path,
+])
 
 type GroupKey = { hash: string; createdAt: number; deviceId: string }
 
