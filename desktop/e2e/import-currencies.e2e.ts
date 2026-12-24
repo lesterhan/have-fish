@@ -176,15 +176,23 @@ describe('Import, each currency into its own account', () => {
     const selectBox = await boxOf(page, '#import-to-cad')
     expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(selectBox.y)
 
-    const cad = await boxOf(page, '#import-to-cad')
-    const eur = await boxOf(page, '#import-to-eur')
-    const account = await boxOf(page, '#import-account')
-    const date = await boxOf(page, '#import-date')
-    expect(Math.abs(cad.y - eur.y)).toBeLessThanOrEqual(1)
-    const gap = eur.x - (cad.x + cad.width)
-    const above = date.x - (account.x + account.width)
-    expect(gap).toBeGreaterThan(0)
-    expect(Math.abs(gap - above)).toBeLessThanOrEqual(1)
+    // Read in one go: the pickers can still be sliding into place, all together.
+    const laidOut = () =>
+      page.evaluate(() => {
+        const box = (id: string) => {
+          const element = document.getElementById(id)
+          if (element === null) throw new Error(`expected ${id}`)
+          return element.getBoundingClientRect()
+        }
+        const cad = box('import-to-cad')
+        const eur = box('import-to-eur')
+        const gap = eur.left - cad.right
+        const above = box('import-date').left - box('import-account').right
+        return { apart: gap > 0, topsOff: Math.abs(cad.y - eur.y), gapOff: Math.abs(gap - above) }
+      })
+    await expect.poll(async () => (await laidOut()).apart).toBe(true)
+    await expect.poll(async () => (await laidOut()).topsOff).toBeLessThanOrEqual(1)
+    await expect.poll(async () => (await laidOut()).gapOff).toBeLessThanOrEqual(1)
   })
 
   test('shows a picked currency’s row as written and names its account', async () => {

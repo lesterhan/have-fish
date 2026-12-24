@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Which account the rows of each other currency go to, one line a currency.
+  // Which account the rows of each other currency go to, a picker a currency, side by side.
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Field from '../../parts/Field.svelte'
