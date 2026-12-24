@@ -8,13 +8,8 @@ import { uuidFrom } from './random'
 
 const hashOf = (file: string) => createHash('sha256').update(file).digest('hex')
 
-/** The id and creation time `statement.csv`'s import and its rows share. */
-export function statementImport(options: BookOptions, at: (date: string, hour: number) => number) {
-  return {
-    id: uuidFrom(`${options.seed}:import:statement.csv`),
-    createdAt: at('2026-12-17', 9),
-  }
-}
+/** The import id a row imported before imports were documents holds after its migration. */
+export const NIL_IMPORT_ID = '00000000-0000-0000-0000-000000000000'
 
 /** Adds the release book's bank formats, imports, checks and the rows they brought. */
 export function addBankDocs(
@@ -125,10 +120,10 @@ export function addBankDocs(
     origin: { source: 'manual', createdAt: at('2026-12-12', 9), deviceId: options.deviceId },
   }
 
-  const statement = statementImport(options, at)
+  const statementCreatedAt = at('2026-12-17', 9)
   const statementDoc: ImportDoc = {
     type: 'import',
-    id: statement.id,
+    id: uuidFrom(`${options.seed}:import:statement.csv`),
     file: 'statement.csv',
     hash: hashOf('statement.csv'),
     accountId: chequing.id,
@@ -141,7 +136,7 @@ export function addBankDocs(
     deletedAt: null,
     origin: {
       source: 'manual',
-      createdAt: statement.createdAt,
+      createdAt: statementCreatedAt,
       deviceId: options.deviceId,
     },
   }
@@ -225,6 +220,25 @@ export function addBankDocs(
   )
 
   book.add(
+    '2026-12-12',
+    'CAFÉ ÉPICERIE',
+    [
+      ['expenses:food', 2_500, 'CAD'],
+      ['assets:bank:chequing', -2_500, 'CAD'],
+    ],
+    {
+      origin: {
+        source: 'import',
+        createdAt: statementCreatedAt,
+        deviceId: options.deviceId,
+        file: 'statement.csv',
+        line: 37,
+        text: 'CAFÉ ÉPICERIE',
+        importId: statementDoc.id,
+      },
+    },
+  )
+  book.add(
     '2026-12-11',
     'MARCHÉ CENTRAL',
     [
@@ -239,7 +253,7 @@ export function addBankDocs(
         file: 'old-statement.csv',
         line: 5,
         text: 'MARCHÉ CENTRAL',
-        importId: '00000000-0000-0000-0000-000000000000',
+        importId: NIL_IMPORT_ID,
       },
     },
   )
@@ -279,12 +293,12 @@ export function addBankDocs(
     {
       origin: {
         source: 'import',
-        createdAt: statement.createdAt,
+        createdAt: statementCreatedAt,
         deviceId: options.deviceId,
         file: 'statement.csv',
         line: 38,
         text: 'TRANSFER TO WISE',
-        importId: statement.id,
+        importId: statementDoc.id,
       },
     },
   )

@@ -9,7 +9,7 @@ import { queued } from '../../main/ledger/outbox'
 import { noonOf } from '../../scenes/fixture'
 import { Book, type BookOptions, dayMs } from './book'
 import { uuidFrom } from './random'
-import { addBankDocs, statementImport } from './release-bank'
+import { addBankDocs } from './release-bank'
 import { open, sandbox, write } from './sandbox'
 
 export const RELEASE_TODAY = '2026-12-20'
@@ -61,26 +61,6 @@ export function releaseBook(options: BookOptions): Book {
     ruleId: uuidFrom(`${options.seed}:rule:groceries`),
   }
   groceries.final = groceries.doc
-  const statement = statementImport(options, at)
-  book.add(
-    '2026-12-12',
-    'CAFÉ ÉPICERIE',
-    [
-      ['expenses:food', 2_500, 'CAD'],
-      ['assets:bank:chequing', -2_500, 'CAD'],
-    ],
-    {
-      origin: {
-        source: 'import',
-        createdAt: statement.createdAt,
-        deviceId: options.deviceId,
-        file: 'statement.csv',
-        line: 37,
-        text: 'CAFÉ ÉPICERIE',
-        importId: statement.id,
-      },
-    },
-  )
 
   const mistyped = book.add('2026-12-13', 'Mistyped then fixed', [
     ['expenses:food', 999, 'CAD'],

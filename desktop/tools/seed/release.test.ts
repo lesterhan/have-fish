@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ACCOUNT_KINDS } from '@have-fish/core/account-kind'
 import { fitsCurrency } from '@have-fish/core/currencies'
-import { DOCUMENT_TYPES, DocumentSchema, type LedgerDocument } from '@have-fish/core/documents'
+import { DOCUMENT_TYPES, DocumentSchema } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { z } from 'zod'
 import { noonOf } from '../../scenes/fixture'
 import { keepRelease, RELEASE_TODAY, releaseBook } from './release'
+import { NIL_IMPORT_ID } from './release-bank'
 
 /** Runs keepRelease into a fresh temp folder and reads its two files back. */
 function keptInto() {
@@ -30,7 +31,7 @@ const transactionsOf = (envelopes: Versioned[]) =>
 /** The marks a setting cannot hold, and why, as marksIn names them. */
 const UNHELD: Record<string, string> = {
   'setting.deletedAt set': 'one setting per name, and (home) pins the book’s live',
-  'setting.origin system': 'no command writes a setting as system',
+  'setting.origin system': 'one setting per name, and home.choose makes it manual and keeps it',
 }
 
 type SchemaNode =
@@ -44,7 +45,40 @@ type SchemaNode =
       properties?: Record<string, SchemaNode>
       required?: string[]
       items?: SchemaNode | SchemaNode[]
+      [keyword: string]: unknown
     }
+
+/** The keywords the walk reads: those DocumentSchema's JSON Schema holds today. */
+const READ = new Set([
+  'type',
+  'const',
+  'enum',
+  'oneOf',
+  'anyOf',
+  'properties',
+  'required',
+  'items',
+  'additionalProperties',
+  'format',
+  'pattern',
+  'minLength',
+  'minimum',
+  'maximum',
+  'maxItems',
+])
+
+/** `node` as the walk reads it; throws, naming `path` and the keyword, on what it can't read. */
+function readable(node: SchemaNode, path: string, root = false): Exclude<SchemaNode, boolean> {
+  if (typeof node === 'boolean') throw new Error(`${path} is ${node}, which the walk does not read`)
+  for (const keyword of Object.keys(node)) {
+    const read =
+      (READ.has(keyword) || (root && keyword === '$schema')) &&
+      (keyword !== 'additionalProperties' || node.additionalProperties === false) &&
+      (keyword !== 'items' || !Array.isArray(node.items))
+    if (!read) throw new Error(`${path} holds ${keyword}, which the walk does not read`)
+  }
+  return node
+}
 
 const objectOf = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -87,24 +121,33 @@ function tagOf(node: SchemaNode): { key: string; value: unknown } | null {
 /**
  * Every mark the document schema has at `path`, and whether a value reaching it holds the mark:
  * union members, null and set nullables, enum values, optional fields present and absent, arrays.
+ * It throws on a keyword it doesn't read, so a new shape fails loudly instead of giving no mark.
  */
-function marksIn(schema: SchemaNode, docs: readonly LedgerDocument[]): Map<string, boolean> {
+function marksIn(schema: SchemaNode, docs: readonly unknown[]): Map<string, boolean> {
   const marks = new Map<string, boolean>()
-  if (typeof schema === 'boolean') return marks
   const mark = (name: string, held: boolean) => {
     marks.set(name, (marks.get(name) ?? false) || held)
   }
-  const walk = (node: SchemaNode, values: readonly unknown[], path: string) => {
-    if (typeof node === 'boolean') return
+  const walk = (at: SchemaNode, values: readonly unknown[], path: string) => {
+    const node = readable(at, path)
     const members = node.oneOf ?? node.anyOf
     if (members !== undefined) {
-      for (const member of members) {
-        if (typeof member === 'boolean') continue
+      const read = members.map((member) => readable(member, path))
+      const untagged = read.filter((member) => tagOf(member) === null && member.type !== 'null')
+      const nameOf = (member: Exclude<SchemaNode, boolean>) => {
+        if (member.type === 'null') return 'null'
+        const tag = tagOf(member)
+        if (tag !== null) return String(tag.value)
+        if (untagged.length === 1) return 'set'
+        const type = String(member.type)
+        const sameType = untagged.filter((one) => String(one.type) === type)
+        return sameType.length === 1 ? type : `${type} ${sameType.indexOf(member)}`
+      }
+      for (const member of read) {
         const tag = tagOf(member)
         const isNull = member.type === 'null'
-        const name = isNull ? 'null' : tag !== null ? String(tag.value) : 'set'
         const reaching = values.filter((value) => holds(member, value))
-        mark(`${path} ${name}`, reaching.length > 0)
+        mark(`${path} ${nameOf(member)}`, reaching.length > 0)
         if (!isNull) {
           const nextPath = tag !== null ? `${path}(${String(tag.value)})` : path
           walk(member, reaching, nextPath)
@@ -136,11 +179,9 @@ function marksIn(schema: SchemaNode, docs: readonly LedgerDocument[]): Map<strin
         `${path} non-empty`,
         values.some((value) => Array.isArray(value) && value.length > 0),
       )
-      if (node.items !== undefined) {
+      if (node.items !== undefined && !Array.isArray(node.items)) {
         const items = values.flatMap((value) => (Array.isArray(value) ? value : []))
-        for (const item of Array.isArray(node.items) ? node.items : [node.items]) {
-          walk(item, items, `${path}[]`)
-        }
+        walk(node.items, items, `${path}[]`)
       }
       return
     }
@@ -161,18 +202,31 @@ function marksIn(schema: SchemaNode, docs: readonly LedgerDocument[]): Map<strin
       }
     }
   }
-  for (const member of schema.oneOf ?? []) {
-    if (typeof member === 'boolean') continue
+  for (const member of readable(schema, 'the schema', true).oneOf ?? []) {
     const tag = tagOf(member)
-    if (tag?.key !== 'type' || typeof tag.value !== 'string') continue
+    if (tag?.key !== 'type' || typeof tag.value !== 'string') {
+      throw new Error('the schema holds a member with no type tag, which the walk does not read')
+    }
     walk(
       member,
-      docs.filter((doc) => doc.type === tag.value),
+      docs.filter((doc) => objectOf(doc) && doc.type === tag.value),
       tag.value,
     )
   }
   return marks
 }
+
+/** A one-member schema shaped as DocumentSchema is, its field x being `x`. */
+const probe = (x: SchemaNode): SchemaNode => ({
+  oneOf: [
+    {
+      type: 'object',
+      properties: { type: { const: 'probe' }, x },
+      required: ['type', 'x'],
+      additionalProperties: false,
+    },
+  ],
+})
 
 describe('keepRelease', () => {
   test('writes exactly ledger.sqlite and envelopes.json, with no wal or shm', () => {
@@ -351,9 +405,8 @@ describe('keepRelease', () => {
     const envelopes = keptInto().envelopes
     const docs = docsOf(envelopes)
     const imports = docs.flatMap((doc) => (doc.type === 'import' ? [doc] : []))
-    const nil = '00000000-0000-0000-0000-000000000000'
     const rows = transactionsOf(envelopes).filter(
-      (doc) => doc.origin.source === 'import' && doc.origin.importId !== nil,
+      (doc) => doc.origin.source === 'import' && doc.origin.importId !== NIL_IMPORT_ID,
     )
 
     expect(rows.length).toBeGreaterThan(0)
@@ -374,14 +427,17 @@ describe('keepRelease', () => {
 
   test('a kept import row may name the nil import', () => {
     const envelopes = keptInto().envelopes
-    const nil = '00000000-0000-0000-0000-000000000000'
     const rows = transactionsOf(envelopes).filter(
       (doc) =>
-        doc.origin.source === 'import' && doc.origin.importId === nil && doc.deletedAt === null,
+        doc.origin.source === 'import' &&
+        doc.origin.importId === NIL_IMPORT_ID &&
+        doc.deletedAt === null,
     )
 
     expect(rows).toHaveLength(1)
-    expect(docsOf(envelopes).some((doc) => doc.type === 'import' && doc.id === nil)).toBe(false)
+    expect(docsOf(envelopes).some((doc) => doc.type === 'import' && doc.id === NIL_IMPORT_ID)).toBe(
+      false,
+    )
   })
 
   test('a kept bank row is joined into a live transfer that carries its own day', () => {
@@ -397,17 +453,19 @@ describe('keepRelease', () => {
       (doc) => doc.id === joined.joinedInto && doc.deletedAt === null,
     )
     expect(target).toBeDefined()
-    expect(
-      target?.postings.some(
-        (posting) => posting.date !== undefined && posting.date !== target.date,
-      ),
-    ).toBe(true)
     if (joined.origin.source !== 'import') throw new Error('joined row is not imported')
     const importId = joined.origin.importId
     const imp = docs.find((doc) => doc.type === 'import' && doc.id === importId)
     expect(imp).toBeDefined()
     if (imp?.type !== 'import') throw new Error('joined row names no kept import')
-    expect(target?.postings.some((posting) => posting.accountId === imp.accountId)).toBe(true)
+    expect(
+      target?.postings.some(
+        (posting) =>
+          posting.date !== undefined &&
+          posting.date !== target.date &&
+          posting.accountId === imp.accountId,
+      ),
+    ).toBe(true)
   })
 
   test("a kept row deleted with its import shares the import's deletedAt", () => {
@@ -427,10 +485,6 @@ describe('keepRelease', () => {
 
     expect(row).toBeDefined()
     if (row?.origin.source !== 'import') throw new Error('no row deleted with its import')
-    const importId = row.origin.importId
-    const imp = imports.find((item) => item.id === importId)
-    expect(imp).toBeDefined()
-    expect(imp?.deletedAt).toBe(row.deletedAt)
   })
 
   test('the kept documents hold every member, value, null, set and optional field of the document schema', () => {
@@ -444,5 +498,40 @@ describe('keepRelease', () => {
     for (const [mark, why] of Object.entries(UNHELD)) {
       expect(marks.get(mark), `${mark}: ${why}`).toBe(false)
     }
+  })
+})
+
+describe('marksIn', () => {
+  test('the schema walk throws on a keyword it does not read', () => {
+    const unread: [SchemaNode, RegExp][] = [
+      [{ type: 'array', items: { $ref: '#/$defs/Posting' } }, /probe\.x\[\] holds \$ref/],
+      [
+        { type: 'object', additionalProperties: { type: 'string' } },
+        /probe\.x holds additionalProperties/,
+      ],
+      [
+        { type: 'array', prefixItems: [{ type: 'string' }], items: false },
+        /probe\.x holds prefixItems/,
+      ],
+      [{ allOf: [{ type: 'string' }, { minLength: 1 }] }, /probe\.x holds allOf/],
+    ]
+
+    for (const [x, message] of unread) {
+      expect(() => marksIn(probe(x), [{ type: 'probe', x: 'a' }])).toThrow(message)
+    }
+  })
+
+  test('the schema walk names each untagged member of a union apart', () => {
+    const either = marksIn(probe({ anyOf: [{ type: 'string' }, { type: 'integer' }] }), [
+      { type: 'probe', x: 'a' },
+    ])
+    const nullable = marksIn(probe({ anyOf: [{ type: 'string' }, { type: 'null' }] }), [
+      { type: 'probe', x: 'a' },
+    ])
+
+    expect(either.get('probe.x string')).toBe(true)
+    expect(either.get('probe.x integer')).toBe(false)
+    expect(nullable.get('probe.x set')).toBe(true)
+    expect(nullable.get('probe.x null')).toBe(false)
   })
 })
