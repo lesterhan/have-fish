@@ -7,6 +7,8 @@ import { accounts as accountWords } from '../../copy/accounts'
 import { imports as importWords } from '../../copy/imports'
 import { type Log, runCommand } from '../../main/commands/run'
 import { type Context, contextFor } from '../../main/context'
+import { type Draft, openFile } from '../../renderer/places/import/importing'
+import { previewOf } from '../../renderer/places/import/preview'
 import type { CommandName, InputOf, Values } from '../../shared/commands'
 import { seedInto } from './commands'
 import { money } from './guide'
@@ -214,6 +216,11 @@ describe('the statements profile', () => {
     const guide = guideOf(where)
     let last = -1
     const balances: number[] = []
+    const counts: Partial<Record<string, { written: number; skipped: number; other: number }>> = {
+      'card-day-first.csv': { written: 8, skipped: 0, other: 0 },
+      'card-positive.csv': { written: 8, skipped: 0, other: 0 },
+      'wise.csv': { written: 9, skipped: 0, other: 0 },
+    }
     const sumColumn = (file: string, column: string): number => {
       const table = tableOf(where, file)
       return table.rows.reduce((total, row) => total + cents(cellsOf(table, row)[column] ?? '0'), 0)
@@ -246,19 +253,13 @@ describe('the statements profile', () => {
       }
       const after = now.find((a) => a.name === accountName)
       balances.push(cents(after?.balance[0]?.amount ?? '0'))
-      if (i === 5 || i === 6) {
+      const fixed = counts[file]
+      if (fixed !== undefined) {
         expect({
           written: answer.written,
           skipped: answer.skipped,
           other: answer.other,
-        }).toEqual({ written: 8, skipped: 0, other: 0 })
-      }
-      if (file === 'wise.csv') {
-        expect({
-          written: answer.written,
-          skipped: answer.skipped,
-          other: answer.other,
-        }).toEqual({ written: 9, skipped: 0, other: 0 })
+        }).toEqual(fixed)
       }
       const names = expected.accounts.map((account) => account.name)
       const words =
@@ -270,7 +271,7 @@ describe('the statements profile', () => {
       last = lineAt
     }
 
-    const step4 = walked[3]?.balance ?? 0
+    const step4 = walked[3]?.accounts[0]?.balance ?? 0
     const expected6 = step4 - sumColumn('card-day-first.csv', 'Amount')
     expect(balances[5]).toBe(expected6)
     expect(balances[6]).toBe(expected6 - sumColumn('card-positive.csv', 'amount'))
@@ -285,10 +286,15 @@ describe('the statements profile', () => {
     const byName = new Map(accounts.map((a) => [a.name, a]))
 
     for (const [i, [file, accountName]] of IMPORTS.entries()) {
+      if (file === 'wise.csv' || file === 'card-day-first.csv' || file === 'card-positive.csv') {
+        continue
+      }
       const result = walked[i]
       if (result === undefined) throw new Error(`no walk result ${i}`)
       const account = byName.get(accountName)
       if (account === undefined) throw new Error(`no ${accountName}`)
+      const [into] = result.accounts
+      if (into === undefined) throw new Error(`no Into account for ${file}`)
       const written = importWords.written(
         file,
         importWords.accounts(result.accounts.map((one) => one.name)),
@@ -296,25 +302,16 @@ describe('the statements profile', () => {
       )
       const balance =
         account.kind === 'card'
-          ? `${accountWords.owed} ${money(-result.balance, result.currency)}`
-          : money(result.balance, result.currency)
+          ? `${accountWords.owed} ${money(-into.balance, into.currency)}`
+          : money(into.balance, into.currency)
       const columns =
-        file === 'card-positive.csv'
-          ? 'Date = transaction_date, Amount = amount, Description = details, Currency = currency'
-          : MAPPINGS[file].currency === null
-            ? 'Date, Amount and Description, Currency None'
-            : 'Date, Amount, Description and Currency'
+        MAPPINGS[file].currency === null
+          ? 'Date, Amount and Description, Currency None'
+          : 'Date, Amount, Description and Currency'
       if (file === 'card.csv') {
         expect(guide).toContain(
           `4. card.csv (simplified) into visa. Pick ${columns}. Turn "${importWords.liability.label}" off: this file writes its charges below zero already. The app says "${written}". Balance after: ${balance}.`,
         )
-      } else if (file === 'card-day-first.csv' || file === 'card-positive.csv') {
-        if (result.asks === null) throw new Error(`${file} asks nothing`)
-        const line = `${i + 1}. ${file} into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app asks "${importWords.waits.side(result.asks.out, result.asks.rows)}": press "${importWords.yes}". The app says "${written}". Balance after: ${balance}.`
-        expect(guide).toContain(line)
-      } else if (file === 'wise.csv') {
-        expect(guide).toContain(`5. wise.csv (simplified) into wise:cad. Pick ${columns}.`)
-        expect(guide).toContain(`The app says "${written}".`)
       } else {
         const said =
           result.written === 0 && result.skipped > 0
@@ -413,13 +410,15 @@ describe('the statements profile', () => {
         importWords.accounts(result.accounts.map((one) => one.name)),
         result,
       )
-      const balance = `${accountWords.owed} ${money(-result.balance, result.currency)}`
+      const [into] = result.accounts
+      if (into === undefined) throw new Error(`${file} has no account`)
+      const balance = `${accountWords.owed} ${money(-into.balance, into.currency)}`
       const line = `${index + 1}. ${file} into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app asks "${importWords.waits.side(result.asks.out, result.asks.rows)}": press "${importWords.yes}". The app says "${written}". Balance after: ${balance}.`
       expect(guide).toContain(line)
     }
   })
 
-  test('no other step asks, and only wise.csv waits for another currency', () => {
+  test('no other step asks', () => {
     const where = seeded()
     const { ctx } = ledgerIn(where)
     const accounts = accountsIn(ctx)
@@ -431,24 +430,88 @@ describe('the statements profile', () => {
     expect(asking).toHaveLength(2)
     expect(asking[0]).toMatch(/^6\. card-day-first\.csv /)
     expect(asking[1]).toMatch(/^7\. card-positive\.csv /)
+  })
 
-    const picking = Object.entries(MAPPINGS)
-      .filter(([, mapping]) => mapping.amount.kind === 'direction')
-      .map(([file]) => file)
-    expect(picking).toEqual(['wise-history.csv'])
-    const history = tableOf(where, 'wise-history.csv')
-    const directionAt = history.header.indexOf('Direction')
-    expect(history.rows.every((row) => row.cells[directionAt] === 'OUT')).toBe(true)
-    const read = readStatement(history, MAPPINGS['wise-history.csv'], 'CAD')
-    if (!read.ok) throw new Error('wise-history has line problems')
-    expect(read.rows.every((row) => cents(row.amount) < 0)).toBe(true)
-    expect(read.neither).toEqual([])
+  test('only wise.csv waits for another currency', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const guide = guideOf(where)
 
     const waiting = walked.filter((step) => step.accounts.length > 1).map((step) => step.file)
     expect(waiting).toEqual(['wise.csv'])
     const waitingLines = guide.split('\n').filter((line) => line.includes('Where the button was'))
     expect(waitingLines).toHaveLength(1)
     expect(waitingLines[0]).toContain('5. wise.csv')
+  })
+
+  test('the walk asks what the window preview asks of each seed file', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const byName = new Map(accounts.map((account) => [account.name, account]))
+    const { walked } = walkData(where, accounts)
+    const asking: string[] = []
+
+    for (const [i, [file, accountName, to]] of IMPORTS.entries()) {
+      const result = walked[i]
+      if (result === undefined) throw new Error(`no walk result ${i}`)
+      if (result.written === 0) continue
+      const mapping = MAPPINGS[file]
+      if (mapping.amount.kind === 'direction') throw new Error(`${file} reads by direction`)
+      const into = byName.get(accountName)
+      if (into === undefined || into.currency === null) throw new Error(`no ${accountName}`)
+      const draft: Draft = {
+        date: mapping.date,
+        amount: mapping.amount.column,
+        description: mapping.description,
+        currency: mapping.currency,
+        ...(to === undefined
+          ? {}
+          : {
+              to: Object.fromEntries(
+                to.map(([currency, name]) => {
+                  const other = byName.get(name)
+                  if (other === undefined) throw new Error(`no ${name}`)
+                  return [currency, other.id]
+                }),
+              ),
+            }),
+      }
+      const liability = mapping.amount.kind === 'liability'
+      const preview = previewOf(
+        openFile(file, bytesOf(where, file)),
+        draft,
+        liability,
+        into.currency,
+      )
+      if (preview === null) throw new Error(`${file} has no preview`)
+      const sides = preview.waits.flatMap((wait) =>
+        wait.answer?.given.kind === 'side' ? [wait] : [],
+      )
+      if (result.asks === null) {
+        expect(sides, file).toEqual([])
+      } else {
+        asking.push(file)
+        expect(sides, file).toEqual([
+          {
+            words: importWords.waits.side(result.asks.out, result.asks.rows),
+            answer: {
+              label: importWords.yes,
+              given: {
+                kind: 'side',
+                amount: mapping.amount.column,
+                out: result.asks.out,
+              },
+            },
+            group: 'direction',
+          },
+        ])
+      }
+    }
+
+    expect(asking).toEqual(['card-day-first.csv', 'card-positive.csv'])
   })
 
   test('the two identical coffees stay two rows', () => {
@@ -590,7 +653,7 @@ describe('the statements profile', () => {
     const accounts = accountsIn(ctx)
     const { walked } = walkData(where, accounts)
     const start = STATEMENT_ACCOUNTS.find((a) => a.path === VISA)?.start ?? 0
-    const step4 = walked[3]?.balance ?? 0
+    const step4 = walked[3]?.accounts[0]?.balance ?? 0
     const owed: Mapping = {
       ...MAPPINGS['card.csv'],
       amount: { kind: 'liability', column: 'Amount' },

@@ -1,5 +1,5 @@
-// What importing a statement's rows into an account will do, counted from the rows themselves:
-// rows written, rows already held, rows in another currency, and the balance after.
+// What importing a statement's rows will do, counted from the rows themselves: each currency's
+// rows into its own account, the accounts as met, and whether the app asks the one-side question.
 
 import { cents } from '@have-fish/core/money'
 import type { StatementRow } from '@have-fish/core/statement'
@@ -32,12 +32,9 @@ export type WalkedAccount = {
 export type WalkAsks = { out: boolean; rows: number }
 
 export type Walked<S extends WalkStep> = S & {
-  currency: string
   written: number
   skipped: number
   other: number
-  /** Into's balance after this step, in the ledger's signed cents. */
-  balance: number
   /** Into, then each other account in the order the rows first meet its currency. */
   accounts: WalkedAccount[]
   asks: WalkAsks | null
@@ -73,8 +70,7 @@ export function walk<S extends WalkStep>(
   return steps.map((step) => {
     const into = named(step.account.name)
     const targets = [into, ...(step.to ?? []).map((account) => named(account.name))]
-    const matched = new Map<string, StatementRow[]>()
-    const met: typeof targets = []
+    const matched = new Map<(typeof targets)[number], StatementRow[]>()
     let other = 0
     for (const row of [...step.rows].sort((a, b) => a.line - b.line)) {
       const target = targets.find((account) => account.currency === row.currency)
@@ -82,18 +78,13 @@ export function walk<S extends WalkStep>(
         other += 1
         continue
       }
-      const rows = matched.get(target.name)
-      if (rows === undefined) {
-        matched.set(target.name, [row])
-        met.push(target)
-      } else {
-        rows.push(row)
-      }
+      const rows = matched.get(target)
+      if (rows === undefined) matched.set(target, [row])
+      else rows.push(row)
     }
     let written = 0
     let skipped = 0
-    for (const target of met) {
-      const rows = matched.get(target.name) ?? []
+    for (const [target, rows] of matched) {
       const ids = rowIds(target.id, rows)
       for (const [i, row] of rows.entries()) {
         const id = ids[i]
@@ -109,7 +100,7 @@ export function walk<S extends WalkStep>(
     }
     const walkedAccounts: WalkedAccount[] = [
       { name: into.name, currency: into.currency, balance: into.balance },
-      ...met
+      ...[...matched.keys()]
         .filter((account) => account.name !== into.name)
         .map((account) => ({
           name: account.name,
@@ -119,11 +110,9 @@ export function walk<S extends WalkStep>(
     ]
     return {
       ...step,
-      currency: into.currency,
       written,
       skipped,
       other,
-      balance: into.balance,
       accounts: walkedAccounts,
       asks: asksOf(step.rows, step.liability === true, written, skipped),
     }

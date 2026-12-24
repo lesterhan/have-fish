@@ -7,7 +7,7 @@ import { money } from './guide'
 import type { StatementAccount, StatementStep } from './statements'
 import type { Walked } from './walk'
 
-export function balanceWords(account: StatementAccount, balance: number): string {
+function balanceWords(account: StatementAccount, balance: number): string {
   return account.kind === 'card'
     ? `${accountWords.owed} ${money(-balance, account.currency)}`
     : money(balance, account.currency)
@@ -72,24 +72,22 @@ export function renderStatementsGuide(
           ? `The preview says "${importWords.preview.someKnown(step.file, step.rows.length, step.skipped)}". The app says "${words}".`
           : `The app says "${words}".`
     parts.push(sentence)
-    if (accountsWalked.length > 1) {
-      const balances = accountsWalked.map((one) => {
-        const statement = accounts.find((account) => account.name === one.name)
-        const balance =
-          statement === undefined
-            ? money(one.balance, one.currency)
-            : balanceWords(statement, one.balance)
-        return `${one.name} ${balance}`
-      })
-      parts.push(`Balances after: ${importWords.accounts(balances)}.`)
-    } else {
-      const statement = accounts.find((account) => account.name === step.account.name)
-      const balance =
-        statement === undefined
-          ? money(step.balance, step.currency)
-          : balanceWords(statement, step.balance)
-      parts.push(`Balance after: ${balance}.`)
-    }
+    const statementAccounts = new Map(
+      [step.account, ...(step.to ?? [])].map((account) => [account.name, account]),
+    )
+    const balances = accountsWalked.map((one) => {
+      const account = statementAccounts.get(one.name)
+      if (account === undefined) throw new Error(`no statement account ${one.name}`)
+      const balance = balanceWords(account, one.balance)
+      return accountsWalked.length > 1 ? `${one.name} ${balance}` : balance
+    })
+    const [first] = balances
+    if (first === undefined) throw new Error(`no balance for ${step.file}`)
+    parts.push(
+      accountsWalked.length > 1
+        ? `Balances after: ${importWords.accounts(balances)}.`
+        : `Balance after: ${first}.`,
+    )
     lines.push(parts.join(' '), '')
   }
   lines.push(

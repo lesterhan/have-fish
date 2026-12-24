@@ -97,6 +97,17 @@ describe('the walk', () => {
 
     expect(results[1]).toMatchObject({ written: 0, skipped: 3, other: 1 })
     expect(results[1]?.accounts).toEqual(results[0]?.accounts)
+    const eurOnly = rows.filter((one) => one.currency === 'EUR')
+    const [eurFirst, both] = walk(
+      [cad, eur],
+      [
+        { file: 'wise.csv', account: eur, rows: eurOnly },
+        { file: 'wise.csv', account: cad, to: [eur], rows },
+      ],
+    )
+
+    expect(eurFirst).toMatchObject({ written: 2, skipped: 0, other: 0 })
+    expect(both).toMatchObject({ written: 1, skipped: 2, other: 1 })
   })
 
   test('a step names accounts in the order its rows first meet their currencies', () => {
@@ -106,7 +117,7 @@ describe('the walk', () => {
     const rows = [row(2, 'CAD', '-1.00'), row(3, 'EUR', '-2.00'), row(4, 'CZK', '-3.00')]
 
     const [result] = walk(
-      [cad, eur, czk],
+      [cad, czk, eur],
       [{ file: 'wise.csv', account: cad, to: [czk, eur], rows }],
     )
 
