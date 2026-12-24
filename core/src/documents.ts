@@ -66,6 +66,8 @@ export const PostingSchema = z.strictObject({
   accountId: z.uuid(),
   amount: z.string(),
   currency: z.string(),
+  /** The day this account's bank says it moved, when not the transaction's day; else left out. */
+  date: z.string().optional(),
 })
 export type PostingDoc = z.infer<typeof PostingSchema>
 
@@ -78,6 +80,8 @@ export const TransactionSchema = z.strictObject({
   /** The rule that filled its category in, or null. Changing the category by hand clears it. */
   ruleId: z.uuid().nullable(),
   deletedAt: utcMs.nullable(),
+  /** On a deleted row only: the transfer this bank row is part of. A tombstone takes it off. */
+  joinedInto: z.uuid().optional(),
   origin: TransactionOriginSchema,
 })
 export type TransactionDoc = z.infer<typeof TransactionSchema>
@@ -318,7 +322,11 @@ export const DOCUMENT_TYPES: { [T in DocumentTypeName]: DocumentType<DocumentOf<
       return result.ok ? { ok: true, value: canonicalize(doc) } : result
     },
     rank: 1,
-    tombstone: (doc, now) => ({ ...doc, postings: [], deletedAt: now }),
+    tombstone: (doc, now) => {
+      const rest = { ...doc, postings: [], deletedAt: now }
+      delete rest.joinedInto
+      return rest
+    },
   },
   rate: {
     check: asWritten(checkRate),

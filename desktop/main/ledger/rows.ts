@@ -1,14 +1,14 @@
 // A document and its rows, both ways. Pure: no database, so the tests need none.
 
-import {
-  type AccountDoc,
-  type AccountOrigin,
-  type BalanceCheckDoc,
-  type ImportDoc,
-  type RateDoc,
-  type SettingDoc,
-  type TransactionDoc,
-  type TransactionOrigin,
+import type {
+  AccountDoc,
+  AccountOrigin,
+  BalanceCheckDoc,
+  ImportDoc,
+  RateDoc,
+  SettingDoc,
+  TransactionDoc,
+  TransactionOrigin,
 } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import { formatVersion, parseVersion, type Version } from '@have-fish/core/version'
@@ -43,6 +43,7 @@ export function transactionRows(v: Versioned<TransactionDoc>): {
     description: v.doc.description,
     ruleId: v.doc.ruleId,
     deletedAt: v.doc.deletedAt,
+    joinedInto: v.doc.joinedInto ?? null,
     version: formatVersion(v.version),
     ...originColumns(v.doc.origin),
   }
@@ -52,6 +53,7 @@ export function transactionRows(v: Versioned<TransactionDoc>): {
     accountId: posting.accountId,
     amountCents: cents(posting.amount),
     currency: posting.currency,
+    date: posting.date ?? null,
   }))
   return { transaction, postings }
 }
@@ -153,6 +155,7 @@ export function transactionOf(
       accountId: p.accountId,
       amount: format(p.amountCents),
       currency: p.currency,
+      ...(p.date === null ? {} : { date: p.date }),
     }))
   return {
     doc: {
@@ -163,6 +166,7 @@ export function transactionOf(
       postings: postingsDoc,
       ruleId: row.ruleId,
       deletedAt: row.deletedAt,
+      ...(row.joinedInto === null ? {} : { joinedInto: row.joinedInto }),
       origin: originOf(row),
     },
     version,

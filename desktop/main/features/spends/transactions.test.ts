@@ -4,10 +4,20 @@ import { contextFor } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { aBalanceCheck } from '../../ledger/balance-checks.fixtures'
-import { aLedgerOf, anAccount, aSpend, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
+import {
+  aLedgerOf,
+  anAccount,
+  aSpend,
+  NOW,
+  ok,
+  recorded,
+  tempLedger,
+  withHome,
+} from '../../ledger/fixtures'
+import { aJoinedPair } from '../../ledger/imports.fixtures'
 import { liveAccountAt } from '../../ledger/store'
 import { addAccount } from '../accounts/accounts'
-import { writeCheck } from './checks'
+import { checksOn, writeCheck } from './checks'
 import { removeSpend, writeSpend } from './spends'
 import {
   daysOfTransactions,
@@ -530,10 +540,10 @@ describe('spends by id', () => {
 })
 
 /** What SQLite does for `sql`, a line per step. */
-const planOf = (ledger: Ledger, sql: string) =>
+const planOf = (ledger: Ledger, sql: string, args: unknown[] = []) =>
   ledger.db
     .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
-    .all()
+    .all(...args)
     .map((row) => row.detail)
 
 /** The 1,200 checks the ten-year tests read: 600 each on chequing and visa, every sixth day. */
@@ -549,6 +559,23 @@ function checksAtTenYears(ledger: Ledger): string {
   )
   ok(applyLocal(ledger, checks, NOW))
   return newest
+}
+
+/** Applies the 600 joined pairs from chequing to visa, every sixth day back from `newest`. */
+function joinedPairsAtTenYears(ledger: Ledger, newest: string): void {
+  const chequing = liveAccountAt(ledger.db, 'assets:chequing')
+  const visa = liveAccountAt(ledger.db, 'liabilities:visa')
+  if (chequing === undefined || visa === undefined) throw new Error('no accounts')
+  const docs = Array.from({ length: 600 }, (_, i) => {
+    const date = addDays(newest, -6 * i)
+    const { impW, W, impC, C } = aJoinedPair(chequing, visa, {
+      amount: '10.00',
+      date,
+      toDay: addDays(date, 3),
+    })
+    return [impW, W, impC, C]
+  }).flat()
+  ok(applyLocal(ledger, docs, NOW))
 }
 
 describe('at ten years', { timeout: 60_000 }, () => {
@@ -639,5 +666,41 @@ describe('at ten years', { timeout: 60_000 }, () => {
     )
     // Measured at about 24 ms warm; the bound is loose so a slow runner doesn't fail it.
     expect(took).toBeLessThan(100)
+  })
+
+  test('the balance checks read dated postings by index', () => {
+    const ledger = aLedgerOf(49_998)
+    const newest = checksAtTenYears(ledger)
+    joinedPairsAtTenYears(ledger, newest)
+    const ran = recorded(() => checksOn(ledger.db, [newest]))
+    const plans = ran.map(({ sql, args }) => planOf(ledger, sql, args))
+    const lines = plans.flat()
+    expect(lines.some((line) => line.startsWith('SCAN t ') || line.startsWith('SCAN p '))).toBe(
+      false,
+    )
+    expect(lines.some((line) => line.includes('postings_dated'))).toBe(true)
+  })
+
+  test('a page with 1,200 checks and 600 joined pairs at ten years reads quickly', () => {
+    const ledger = aLedgerOf(49_998)
+    const newest = checksAtTenYears(ledger)
+    joinedPairsAtTenYears(ledger, newest)
+
+    pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    pageOfTransactions(ledger.db, { from: 25_000, limit: 100 })
+    pageOfTransactions(ledger.db, { from: 49_900, limit: 100 })
+    const started = performance.now()
+    const first = pageOfTransactions(ledger.db, { from: 0, limit: 100 })
+    const middle = pageOfTransactions(ledger.db, { from: 25_000, limit: 100 })
+    const last = pageOfTransactions(ledger.db, { from: 49_900, limit: 100 })
+    const took = performance.now() - started
+    expect(first.total).toBe(50_600)
+    expect(middle.rows.length).toBeGreaterThan(0)
+    expect(last.rows.length).toBeGreaterThan(0)
+    // Measured at review: about 66 ms warm, about 61 ms with main's statement on the same
+    // ledger, and 37 on the neighbour's ledger with no dated postings; the joined pairs move
+    // checks onto the middle page, which costs more than the correction does. The 250 ms bound
+    // is loose so a slow runner doesn't fail it.
+    expect(took).toBeLessThan(250)
   })
 })

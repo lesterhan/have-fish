@@ -66,12 +66,18 @@ export interface FailureDetails {
   COMMAND_UNKNOWN: { name: string }
   /** Main threw while running a command. The error is in main's log, never in the window. */
   UNEXPECTED: undefined
-  /** An edit named a transaction this file doesn't hold. */
+  /** An edit, or a row joined into a transfer, named a transaction this file doesn't hold. */
   TRANSACTION_NOT_FOUND: { id: string }
-  /** An edit named a transaction that has been removed. */
+  /** An edit, or a row joined into a transfer, named a transaction that has been removed. */
   TRANSACTION_DELETED: { id: string }
   /** An edit of a spend's amount on a transaction that isn't one amount between two accounts. */
   TRANSACTION_NOT_SIMPLE: { id: string }
+  /** A live transaction that names a transfer: only a deleted bank row is part of one. */
+  JOINED_NOT_DELETED: { id: string }
+  /** A joined row names a transaction that isn't a transfer through its import's account. */
+  JOINED_NOT_TRANSFER: { id: string }
+  /** A posting's own day on an account that isn't mine: a category, an income source or equity. */
+  POSTING_DATE_NOT_MINE: { accountId: string }
   /** An undo or redo of a step whose document `id` has changed since. */
   CHANGED_SINCE: { id: string }
   /** An account added with no name, or only spaces. */

@@ -77,6 +77,7 @@ describe('transactionRows and accountRows', () => {
         description: 'Groceries',
         ruleId: null,
         deletedAt: null,
+        joinedInto: null,
         version: '2026-10-29T12:00:00.000Z-0000-0123456789abcdef',
         originSource: 'manual',
         originCreatedAt: MADE.createdAt,
@@ -93,6 +94,7 @@ describe('transactionRows and accountRows', () => {
           accountId: CARD,
           amountCents: -1250,
           currency: 'CAD',
+          date: null,
         },
         {
           transactionId: SPEND_ID,
@@ -100,6 +102,7 @@ describe('transactionRows and accountRows', () => {
           accountId: GROCERIES,
           amountCents: 1250,
           currency: 'CAD',
+          date: null,
         },
       ],
     })
