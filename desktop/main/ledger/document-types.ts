@@ -306,9 +306,9 @@ export function wentWithImport(doc: TransactionDoc, imp: ImportDoc | null): bool
 
 /**
  * A row taken out with its import may come back under a new import, and go back on its undo.
- * The origin a row had before isn't stored, so three writes nothing makes would pass: an older
- * import brought back live beside a row it never held, a row going back to another import taken
- * out at the row's own moment before it came back, and one going back with another line or words.
+ * The origin a row had before isn't stored, so writes nothing makes would pass: an older import
+ * brought back live beside a row it never held; a row going back to any import taken out before
+ * its new one was last written; and one going back with another line or words.
  */
 function importedAgain(
   db: Database.Database,
@@ -328,7 +328,8 @@ function importedAgain(
     if (next?.type !== 'import' || next.deletedAt !== null) return false
     return wentWithImport(stored.doc, fromStored?.doc ?? null)
   }
-  // Only a batch that brings the row back writes its import live, so that version is the moment.
+  // The nearest thing stored to the moment the row came back: an edit moves the row's version,
+  // and only Ctrl+Z of this import's removal moves the import's.
   if (fromStored === null || fromStored.doc.deletedAt !== null) return false
   const next = batch.get(from)
   if (next?.type !== 'import' || next.deletedAt === null) return false
