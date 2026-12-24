@@ -19,6 +19,7 @@ import {
 import {
   AUG,
   augWords,
+  cellsAt,
   confirmFile,
   confirmJuly,
   dropFile,
@@ -308,7 +309,7 @@ describe('Import, removing an import', () => {
     await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('wise:cad')
   })
 
-  test('keeps removed rows imported before on a later drop', async () => {
+  test('shows a removed file’s rows as new on a later drop', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await confirmJuly(page)
@@ -319,7 +320,13 @@ describe('Import, removing an import', () => {
     await mapTo(page, 'wise:czk')
 
     await expect
-      .poll(() => page.getByText(copy.imports.preview.nothingNew('july.csv', 2)).count())
+      .poll(() => page.getByText(copy.imports.preview.summary('july.csv', 2)).count())
       .toBe(1)
+    await expect
+      .poll(async () => (await cellsAt(page, 'Coffee'))[1])
+      .not.toContain(copy.imports.preview.known)
+    await expect
+      .poll(async () => (await cellsAt(page, 'Salary'))[1])
+      .not.toContain(copy.imports.preview.known)
   })
 })

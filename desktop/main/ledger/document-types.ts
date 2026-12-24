@@ -68,6 +68,8 @@ export type StoredType<D extends LedgerDocument> = {
   checkEach(db: Database.Database, doc: D): Failure | null
   /** Run once after a local batch, over the items of this type it wrote. */
   checkBatch(db: Database.Database, written: WrittenItem<D>[]): Refusal | null
+  /** A local write may give a stored one another origin: only where this says so. */
+  mayTakeOrigin?(db: Database.Database, stored: D, written: D): boolean
   /** The list an undo or redo of it moves; null for a type no list shows. */
   shows: keyof Moved | null
   /** Its table in the file, whose versions the ledger check reads. */
@@ -156,6 +158,7 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     get: getTransaction,
     checkEach: checkPostedAccounts,
     checkBatch: () => null,
+    mayTakeOrigin: importedAgain,
     shows: 'spends',
     table: getTableName(transactions),
   },
@@ -282,4 +285,21 @@ function getTransaction(db: Database.Database, id: string): Versioned<Transactio
   if (transaction === undefined) return null
   // In any order: `transactionOf` sorts them by position.
   return transactionOf(transaction, s.postingsOf.all({ transactionId: id }))
+}
+
+/** A row deleted in the same moment as its import: taken out with it, not by hand. */
+export function wentWithImport(db: Database.Database, doc: TransactionDoc): boolean {
+  if (doc.deletedAt === null || doc.origin.source !== 'import') return false
+  const imp = getImport(db, doc.origin.importId)
+  return imp !== null && imp.doc.deletedAt === doc.deletedAt
+}
+
+/** A row taken out with its import may come back under a later import, and go back. */
+function importedAgain(
+  db: Database.Database,
+  stored: TransactionDoc,
+  written: TransactionDoc,
+): boolean {
+  if (stored.origin.source !== 'import' || written.origin.source !== 'import') return false
+  return wentWithImport(db, stored) || wentWithImport(db, written)
 }

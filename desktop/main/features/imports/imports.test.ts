@@ -330,15 +330,25 @@ describe('writeImport skips rows the ledger holds', () => {
     expect(spendOf(ledger, coffee.id).deletedAt).not.toBeNull()
   })
 
-  test('skips a row after an undo and leaves it removed', () => {
+  test('writes the rows of an undone import again under a new import', () => {
     const { ledger, ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
+    const first = writeJuly(ctx, czk.id)
+    if (first.id === null) throw new Error('expected an import id')
     ok(undoLast(ctx))
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
-    expect(listTransactions(ledger.db)).toEqual([])
+    expect(second).toEqual({
+      id: expect.any(String),
+      written: 2,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+    })
+    const id = second.id
+    expect(only(ledger, 'Coffee').origin).toMatchObject({ importId: id })
+    expect(only(ledger, 'Salary').origin).toMatchObject({ importId: id })
+    expect(importDoc(ledger, first.id).deletedAt).not.toBeNull()
   })
 
   test('skips the same rows when the file is renamed', () => {
@@ -690,6 +700,42 @@ describe('at ten years', { timeout: 120_000 }, () => {
     expect(lines).toEqual(Array.from({ length: 1500 }, (_, i) => i + 2))
     // About 24 ms warm, bounded about twenty-five times over for a cold or busy runner.
     expect(took).toBeLessThan(600)
+  })
+
+  test('answers an undone year of 3,000 as new, timed warm', () => {
+    const set = setup(aLedgerOf(50_000))
+    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
+    ok(applyLocal(set.ledger, [czk], NOW))
+    const year = yearOf(3000)
+    written(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    ok(undoLast(set.ctx))
+    knownOf(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+
+    const started = performance.now()
+    const lines = knownOf(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const took = performance.now() - started
+
+    expect(lines).toEqual([])
+    // About 54 ms warm, bounded about twenty-five times over for a cold or busy runner.
+    expect(took).toBeLessThan(1400)
+  })
+
+  test('writes an undone year of 3,000 again, timed warm', () => {
+    const set = setup(aLedgerOf(50_000))
+    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
+    ok(applyLocal(set.ledger, [czk], NOW))
+    const year = yearOf(3000)
+    written(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    ok(undoLast(set.ctx))
+    written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+
+    const started = performance.now()
+    const answer = call(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const took = performance.now() - started
+
+    expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
+    // About 312 ms warm, bounded about seven times over for a cold or busy runner.
+    expect(took).toBeLessThan(2200)
   })
 
   test('searches held ids by the transactions primary key and never scans', () => {

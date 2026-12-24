@@ -160,6 +160,14 @@ const checkEach = <T extends DocumentTypeName>(
   doc: DocumentOf<T>,
 ) => STORED_TYPES[type].checkEach(db, doc)
 
+// Generic over the type, so indexing the table by a union type-checks.
+const mayTakeOrigin = <T extends DocumentTypeName>(
+  type: T,
+  db: Database.Database,
+  stored: DocumentOf<T>,
+  written: DocumentOf<T>,
+) => STORED_TYPES[type].mayTakeOrigin?.(db, stored, written) ?? false
+
 /** A type's check over the items of that type in a local batch. */
 function checkBatch<T extends DocumentTypeName>(
   type: T,
@@ -172,7 +180,8 @@ function checkBatch<T extends DocumentTypeName>(
 
 /**
  * The step both ways in share: read the stored version, decide, and put if the incoming wins.
- * `local` is a local write's place in its batch: one may not change a stored origin.
+ * `local` is a local write's place in its batch: one may not change a stored origin, unless
+ * its type's mayTakeOrigin lets it.
  */
 function store(
   db: Database.Database,
@@ -181,7 +190,12 @@ function store(
   local?: { at: number },
 ) {
   const current = getDocument(db, doc.type, doc.id)
-  if (local && current && !isDeepStrictEqual(current.doc.origin, doc.origin)) {
+  if (
+    local &&
+    current &&
+    !isDeepStrictEqual(current.doc.origin, doc.origin) &&
+    !mayTakeOrigin(doc.type, db, current.doc, doc)
+  ) {
     throw new Refused({ at: local.at, code: 'ORIGIN_CHANGED', details: { id: doc.id } })
   }
   const stored = current?.version ?? null

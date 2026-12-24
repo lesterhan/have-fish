@@ -46,12 +46,12 @@ describe('knownLines', () => {
     expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
   })
 
-  test('answers an undone import as held', () => {
+  test('answers the rows of an undone import as new', () => {
     const { ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
     ok(undoLast(ctx))
 
-    expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
+    expect(knownOf(ctx, inputOf(czk.id))).toEqual([])
   })
 
   test('answers the same rows when the file is renamed', () => {

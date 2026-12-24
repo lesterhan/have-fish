@@ -304,23 +304,27 @@ describe('writeImport writes the fee beside each row', () => {
     expect(all(ledger).filter((doc) => doc.description.startsWith('Fee for'))).toEqual([])
   })
 
-  test('keeps an undone fee’s id held so the same file writes no fee', () => {
+  test('writes an undone fee again beside its live purchase', () => {
     const { ledger, ctx, czk } = withCzk()
     writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PAID_ONLY })
     writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })
     ok(undoLast(ctx))
     const input = inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })
 
-    expect(knownOf(ctx, input)).toEqual([2, 3, 4, 5])
+    expect(knownOf(ctx, input)).toEqual([4, 5])
     expect(writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })).toEqual({
-      id: null,
+      id: expect.any(String),
       written: 0,
       skipped: 4,
       other: 0,
       neither: 0,
+      fees: 2,
     })
-    expect(all(ledger)).toHaveLength(4)
-    expect(all(ledger).filter((doc) => doc.description.startsWith('Fee for'))).toEqual([])
+    const fees = all(ledger)
+      .filter((doc) => doc.description.startsWith('Fee for'))
+      .map((doc) => doc.description)
+      .sort()
+    expect(fees).toEqual(['Fee for Bakery', 'Fee for Tram'])
   })
 
   test('writes no fee alone beside a live purchase with a part-of fee', () => {
@@ -344,32 +348,25 @@ describe('writeImport writes the fee beside each row', () => {
     expect(sumOn(ledger, czk.id)).toBe('-90.90')
   })
 
-  test('writes no fee alone beside an undone purchase', () => {
-    const { ledger, ctx, czk } = withCzk()
+  test('writes an undone purchase again with its fee', () => {
+    const { ctx, czk } = withCzk()
     writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PAID_ONLY })
     ok(undoLast(ctx))
 
     expect(knownOf(ctx, inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE }))).toEqual(
-      [2, 3, 4, 5],
+      [],
     )
-    expect(knownOf(ctx, inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART }))).toEqual([
-      2, 3, 4, 5,
-    ])
+    expect(knownOf(ctx, inputOf(czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART }))).toEqual(
+      [],
+    )
     expect(writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: BY_FEE })).toEqual({
-      id: null,
-      written: 0,
-      skipped: 4,
+      id: expect.any(String),
+      written: 4,
+      skipped: 0,
       other: 0,
       neither: 0,
+      fees: 2,
     })
-    expect(writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: FEE, mapping: PART })).toEqual({
-      id: null,
-      written: 0,
-      skipped: 4,
-      other: 0,
-      neither: 0,
-    })
-    expect(all(ledger)).toEqual([])
   })
 
   test('writes no fee alone beside a purchase removed as a spend, and one beside a live one', () => {

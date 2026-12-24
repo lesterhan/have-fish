@@ -1,11 +1,19 @@
 import { MAX_DRIFT_MS } from '@have-fish/core/clock'
-import { type AccountDoc, DOCUMENT_TYPES, type TransactionDoc } from '@have-fish/core/documents'
+import {
+  type AccountDoc,
+  DOCUMENT_TYPES,
+  type DocumentOf,
+  type DocumentTypeName,
+  type LedgerDocument,
+  type TransactionDoc,
+} from '@have-fish/core/documents'
 import { compareVersions } from '@have-fish/core/version'
 import { describe, expect, expectTypeOf, onTestFinished, test } from 'vitest'
 import { loadClock, saveClock } from '../db/clock'
 import type { Ledger } from '../db/ledger'
 import { applyLocal, byRank } from './apply'
-import { anAccount, aSpend, MAKER, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
+import { anAccount, aSpend, MAKER, MANUAL, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
+import { anImport, importedFrom } from './imports.fixtures'
 import { getDocument, putDocument } from './store'
 
 const IMPORT_ID = '00000000-0000-4000-8000-0000000000b1'
@@ -488,6 +496,110 @@ describe('applyLocal, a clock stuck in the future', () => {
     const { ledger, cash, food } = withAccounts()
     saveClock(ledger.db, { wallMs: NOW + MAX_DRIFT_MS, counter: 0 })
     expect(ok(applyLocal(ledger, [aSpend(cash.id, food.id)], NOW)).clockAhead).toBe(false)
+  })
+})
+
+/** Accounts, an import and a row it wrote, with a second import to write it again under. */
+function importedRow() {
+  const { ledger, cash, food } = withAccounts()
+  const imp = anImport()
+  const R = aSpend(cash.id, food.id, '12.50', { origin: importedFrom(imp) })
+  ok(applyLocal(ledger, [imp, R], NOW))
+  const imp2 = anImport()
+  return { ledger, cash, food, imp, R, imp2 }
+}
+
+const tombstoneOfDoc = <T extends DocumentTypeName>(type: T, doc: DocumentOf<T>, at: number) =>
+  DOCUMENT_TYPES[type].tombstone(doc, at)
+
+/** Tombstones what a removal takes: the given documents, in one local batch at `at`. */
+function takeOut(ledger: Ledger, docs: LedgerDocument[], at: number): void {
+  ok(
+    applyLocal(
+      ledger,
+      docs.map((doc) => tombstoneOfDoc(doc.type, doc, at)),
+      at,
+    ),
+  )
+}
+
+describe('applyLocal, a row taken out with its import', () => {
+  test('gives a row taken out with its import a later import as its origin', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+
+    const write = { ...R, origin: importedFrom(imp2) }
+    expect(applyLocal(ledger, [imp2, write], NOW + 2).ok).toBe(true)
+
+    const stored = getDocument(ledger.db, 'transaction', R.id)?.doc
+    expect(stored?.origin).toMatchObject({ source: 'import', importId: imp2.id })
+    expect(stored?.deletedAt).toBeNull()
+  })
+
+  test('refuses another origin on a row taken out by hand, with its place in the batch', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R], NOW + 1)
+    takeOut(ledger, [imp], NOW + 2)
+    const before = getDocument(ledger.db, 'transaction', R.id)
+
+    const write = { ...R, origin: importedFrom(imp2) }
+    expect(applyLocal(ledger, [imp2, write], NOW + 3)).toEqual({
+      ok: false,
+      failure: { at: 1, code: 'ORIGIN_CHANGED', details: { id: R.id } },
+    })
+    expect(getDocument(ledger.db, 'transaction', R.id)).toEqual(before)
+  })
+
+  test('refuses another origin on a row taken out while its import is live', () => {
+    const { ledger, R, imp2 } = importedRow()
+    takeOut(ledger, [R], NOW + 1)
+
+    const write = { ...R, origin: importedFrom(imp2) }
+    expect(applyLocal(ledger, [imp2, write], NOW + 2)).toMatchObject({
+      ok: false,
+      failure: { code: 'ORIGIN_CHANGED' },
+    })
+  })
+
+  test('refuses a manual origin on a row taken out with its import', () => {
+    const { ledger, imp, R } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+
+    expect(applyLocal(ledger, [{ ...R, deletedAt: null, origin: MANUAL }], NOW + 2)).toMatchObject({
+      ok: false,
+      failure: { code: 'ORIGIN_CHANGED' },
+    })
+  })
+
+  test('writes the old tombstone back over a row brought back under a later import', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+    expect(applyLocal(ledger, [imp2, { ...R, origin: importedFrom(imp2) }], NOW + 2).ok).toBe(true)
+
+    expect(applyLocal(ledger, [tombstoneOf(R, NOW + 1)], NOW + 3).ok).toBe(true)
+
+    const stored = getDocument(ledger.db, 'transaction', R.id)?.doc
+    expect(stored?.origin).toMatchObject({ source: 'import', importId: imp.id })
+  })
+
+  test('refuses a tombstone deleted at another moment over a row brought back', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+    expect(applyLocal(ledger, [imp2, { ...R, origin: importedFrom(imp2) }], NOW + 2).ok).toBe(true)
+
+    expect(applyLocal(ledger, [tombstoneOf(R, NOW + 3)], NOW + 3)).toMatchObject({
+      ok: false,
+      failure: { code: 'ORIGIN_CHANGED' },
+    })
+  })
+
+  test('refuses another origin on an import document taken out', () => {
+    const { ledger, imp, R } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+
+    expect(
+      applyLocal(ledger, [{ ...imp, origin: { ...MANUAL, createdAt: NOW + 2 } }], NOW + 2),
+    ).toMatchObject({ ok: false, failure: { code: 'ORIGIN_CHANGED' } })
   })
 })
 

@@ -511,16 +511,16 @@ describe('removeImport', () => {
     expect(listImports(ledger.db).map((line) => line.file)).toEqual(['july.csv'])
   })
 
-  test('keeps rows of a removed file imported before on a later write', () => {
+  test('writes rows of a removed file again on a later write', () => {
     const { ctx, czk } = withCzk()
     const answer = writeJuly(ctx, czk.id)
     if (answer.id === null) throw new Error('expected an import id')
     expect(removal(ctx, { id: answer.id, changed: 0 }).ok).toBe(true)
 
     expect(writeJuly(ctx, czk.id)).toEqual({
-      id: null,
-      written: 0,
-      skipped: 2,
+      id: expect.any(String),
+      written: 2,
+      skipped: 0,
       other: 0,
       neither: 0,
     })
@@ -781,7 +781,7 @@ describe('removeImport takes the whole file', () => {
     expect(rowMoments[0]).toBe(importMoments[0])
   })
 
-  test('keeps moves and fees of a removed file imported before', () => {
+  test('writes moves and fees of a removed file again', () => {
     const set = withThree()
     written(set.ctx, whole(set))
     const czk = listImports(set.ledger.db).find((line) => line.account === 'wise:czk')
@@ -789,16 +789,15 @@ describe('removeImport takes the whole file', () => {
     expect(removal(set.ctx, { id: czk.id, changed: 0 }).ok).toBe(true)
 
     expect(written(set.ctx, whole(set))).toMatchObject({
-      id: null,
-      written: 0,
-      skipped: 9,
+      written: 9,
+      skipped: 0,
       other: 1,
       neither: 2,
+      fees: 6,
+      moves: 5,
     })
-    expect(listImports(set.ledger.db)).toEqual([])
-    expect(sumOn(set.ledger, set.czk.id)).toBe('0.00')
-    expect(sumOn(set.ledger, set.cad.id)).toBe('0.00')
-    expect(sumOn(set.ledger, set.eur.id)).toBe('0.00')
+    expect(listImports(set.ledger.db)).toHaveLength(3)
+    expectWholeBalances(set)
   })
 
   test('removes only the fees a later write added', () => {
@@ -821,7 +820,8 @@ describe('removeImport takes the whole file', () => {
       value: { ids: [cad.id], rows: 2, accounts: ['wise:cad'] },
     })
     expect(all(set.ledger)).toHaveLength(5)
-    expect(written(set.ctx, eachInput(set))).toMatchObject({ id: null })
+    expect(written(set.ctx, eachInput(set))).toMatchObject({ written: 0, skipped: 5, fees: 2 })
+    expect(all(set.ledger).filter((doc) => doc.description === 'Fee for Museum')).toHaveLength(2)
   })
 
   test('leaves fees of a later write when removing the earlier file', () => {

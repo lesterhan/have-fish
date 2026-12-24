@@ -620,7 +620,7 @@ describe('writeImport writes moves between every account picked', () => {
     })
   })
 
-  test('takes the whole file back in one undo and keeps it out on a re-import', () => {
+  test('takes the whole file back in one undo and writes it again on a re-import', () => {
     const set = withThree()
     written(set.ctx, whole(set))
     const ids = listImports(set.ledger.db).map((item) => item.id)
@@ -632,12 +632,15 @@ describe('writeImport writes moves between every account picked', () => {
     expect(sumOn(set.ledger, set.cad.id)).toBe('0.00')
     expect(sumOn(set.ledger, set.eur.id)).toBe('0.00')
     expect(written(set.ctx, whole(set))).toEqual({
-      id: null,
-      written: 0,
-      skipped: 9,
+      id: expect.any(String),
+      written: 9,
+      skipped: 0,
       other: 1,
       neither: 2,
+      fees: 6,
+      moves: 5,
     })
+    expectWholeBalances(set)
   })
 
   test('answers the lines known across the whole file', () => {
