@@ -285,6 +285,36 @@ describe('previewOf in each currency', () => {
     expect(preview?.waits).toEqual([])
   })
 
+  test('counts each move waiting for its currency', () => {
+    const opened = openedOf(
+      [
+        'Date,Amount,Description,Type,Got,Got in',
+        '2026-07-14,250.00,Bakery,OUT,,',
+        '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+        '2026-07-17,100.00,To my euros,NEUTRAL,4.00,EUR',
+        '2026-07-18,50.00,To my jar,NEUTRAL,,',
+      ].join('\n'),
+    )
+    const draft: Draft = {
+      ...DRAFT,
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: 'IN',
+      moveWord: 'NEUTRAL',
+      paid: 'Got',
+      paidIn: 'Got in',
+      to: { CAD: CAD.id },
+    }
+
+    const picked = previewOf(opened, draft, false, 'CZK')
+    expect(picked?.waiting).toEqual(['EUR'])
+    expect(picked?.movesWaiting).toBe(1)
+
+    const empty = previewOf(opened, { ...draft, to: {} }, false, 'CZK')
+    expect(empty?.waiting).toEqual(['CAD', 'EUR'])
+    expect(empty?.movesWaiting).toBe(2)
+  })
+
   test('shows the currencies found and the rows written for those picked', () => {
     const opened = openFile('each.csv', bytesOf(EACH.join('\n')))
     const preview = previewOf(opened, eachDraft(), false, 'CZK')

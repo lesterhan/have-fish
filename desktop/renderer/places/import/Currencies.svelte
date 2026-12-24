@@ -15,11 +15,17 @@
     onmapping: (next: Draft) => void
   }
   let { accounts, currencies, mapping, onmapping }: Props = $props()
+  let list: HTMLDivElement | undefined
+
+  /** Puts the cursor on that currency's select. */
+  export function focus(code: string): void {
+    list?.querySelector<HTMLSelectElement>(`#import-to-${code.toLowerCase()}`)?.focus()
+  }
 </script>
 
 <section class="to" aria-label={copy.imports.to.label}>
   <p class="heading">{copy.imports.to.label}</p>
-  <div class="list">
+  <div class="list" bind:this={list}>
     {#each currencies as code (code)}
       {@const id = `import-to-${code.toLowerCase()}`}
       {@const holding = accounts.filter((one) => one.currency === code)}

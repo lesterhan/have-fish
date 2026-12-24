@@ -46,14 +46,6 @@ describe('currencies', () => {
     })
   })
 
-  test('clears a currency’s pick and drops to when empty', () => {
-    const one = pickTo({ ...DRAFT, to: { CAD: CAD.id, EUR: EUR.id } }, [CZK, CAD, EUR], 'CAD', '')
-    expect(one).toEqual({ ...DRAFT, to: { EUR: EUR.id } })
-    const none = pickTo(one, [CZK, CAD, EUR], 'EUR', '')
-    expect(none).toEqual(DRAFT)
-    expect(none).not.toHaveProperty('to')
-  })
-
   test('leaves the draft as it was for an account holding another currency', () => {
     expect(pickTo(DRAFT, [CZK, CAD], 'EUR', CAD.id)).toBe(DRAFT)
   })

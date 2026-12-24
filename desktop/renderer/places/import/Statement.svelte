@@ -1,7 +1,7 @@
 <script lang="ts">
   // The statement being read: a file dropped, its columns mapped, its rows shown, and a confirm
   // that writes them; while none is being read, what the place shows under the drop target.
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Columns from './Columns.svelte'
@@ -39,6 +39,7 @@
   let mapping = $state<Draft>({})
   let lastWrite = $state<string | null>(null)
   let drop: DropTarget | undefined
+  let currencies: Currencies | undefined = $state()
   let area: HTMLDivElement
 
   const accounts = $derived(importable($ledger.accounts))
@@ -76,7 +77,7 @@
   const nothingNew = $derived(
     preview !== null &&
       preview.result.ok &&
-      stateOf(preview.result.rows, lines).state === 'nothing-new',
+      stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new',
   )
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
@@ -111,6 +112,15 @@
     accountId = id
   }
 
+  /** Keep None, then the cursor on the first currency still waiting for its account. */
+  function keepNone() {
+    mapping = { ...mapping, keepNone: true }
+    void tick().then(() => {
+      const code = preview?.waiting[0]
+      if (code !== undefined) currencies?.focus(code)
+    })
+  }
+
   /** Coming here from another place, or from Ctrl+I: the cursor on the drop target. */
   export function focus() {
     drop?.focus()
@@ -140,6 +150,7 @@
       />
       {#if preview !== null && preview.found.length > 0}
         <Currencies
+          bind:this={currencies}
           {accounts}
           currencies={preview.found}
           mapping={draft}
@@ -154,6 +165,7 @@
         held={preview.held}
         known={lines}
         written={preview.written}
+        movesWaiting={preview.movesWaiting}
         readAs={preview.readAs}
       />
       {#if asking !== null && picked !== null && !nothingNew}
@@ -164,7 +176,7 @@
           {onrefused}
           stop={preview.stop}
           waits={preview.waits}
-          onkeep={() => (mapping = { ...mapping, keepNone: true })}
+          onkeep={keepNone}
         />
       {/if}
     {/if}

@@ -227,6 +227,28 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect.poll(async () => (await cellsAt(page, 'To my euros'))[2]).toBe('')
     await expect.poll(() => page.getByText(copy.imports.waits.accounts(['EUR'])).count()).toBe(1)
     await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(0)
+    await expect
+      .poll(() =>
+        page.getByText(copy.imports.preview.summary('move.csv', 4), { exact: true }).count(),
+      )
+      .toBe(1)
+  })
+
+  test('waits for a move’s currency when every other line was imported before', async () => {
+    const { page } = await launch(aHome())
+    await moveReady(page, ONE_MOVE)
+    await importMove(page, { written: 3, skipped: 0, other: 0, neither: 0, moves: 1 })
+
+    await movePicks(page)
+    await expect
+      .poll(() =>
+        page.getByText(copy.imports.preview.someKnown('move.csv', 4, 3), { exact: true }).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['EUR'])).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => table(page).count()).toBe(1)
   })
 
   test('writes the move and its fee, moving both balances', async () => {

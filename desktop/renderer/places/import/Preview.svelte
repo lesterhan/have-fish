@@ -6,6 +6,7 @@
   import Money from '../../parts/Money.svelte'
   import { inLineOrder, problemWords, sides } from './importing'
   import { summaryOf } from './known'
+  import { movesToNoAccount } from './preview'
 
   type Props = {
     file: string
@@ -16,15 +17,19 @@
     known: ReadonlySet<number> | null
     /** The currencies written into. */
     written: readonly string[]
+    /** How many moves wait for their currency's account. */
+    movesWaiting: number
     /** The currency of the account that read each line, where not Into's. */
     readAs: ReadonlyMap<number, string>
   }
-  let { file, result, held, known, written, readAs }: Props = $props()
+  let { file, result, held, known, written, movesWaiting, readAs }: Props = $props()
 </script>
 
 {#if result.ok}
   <section class="preview">
-    <p class="summary">{summaryOf(file, result.rows, known, result.neither.length)}</p>
+    <p class="summary">
+      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
+    </p>
     <div class="scroll">
       <table aria-label={copy.imports.preview.label}>
         <thead>
@@ -94,9 +99,9 @@
                       {:else if row.why === 'fee'}
                         {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
                       {:else if row.why === 'move'}
-                        {row.word === (readAs.get(row.line) ?? held)
-                          ? copy.imports.preview.moveWithin(row.word)
-                          : copy.imports.preview.moveNone(row.word)}
+                        {movesToNoAccount(row, readAs, held)
+                          ? copy.imports.preview.moveNone(row.word)
+                          : copy.imports.preview.moveWithin(row.word)}
                       {:else}
                         {copy.imports.preview.neither(row.word)}
                       {/if}</span

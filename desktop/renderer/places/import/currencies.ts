@@ -11,18 +11,14 @@ function withTo(draft: Draft, to: Record<string, string>): Draft {
   return next
 }
 
-/** The draft with that currency's rows going to that account; '' for None. */
+/** The draft with that currency's rows going to that account, or the draft as it was for an
+ * account not listed in that currency. */
 export function pickTo(
   draft: Draft,
   accounts: readonly ListedAccount[],
   currency: string,
   id: string,
 ): Draft {
-  if (id === '') {
-    const to = { ...draft.to }
-    delete to[currency]
-    return withTo(draft, to)
-  }
   const account = accounts.find((one) => one.id === id)
   if (account === undefined || account.currency !== currency) return draft
   return { ...draft, to: { ...draft.to, [currency]: id } }

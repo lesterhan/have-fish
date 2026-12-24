@@ -175,6 +175,16 @@ describe('Import, each currency into its own account', () => {
     const labelBox = await boxOf(page, 'label[for=import-to-cad]')
     const selectBox = await boxOf(page, '#import-to-cad')
     expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(selectBox.y)
+
+    const cad = await boxOf(page, '#import-to-cad')
+    const eur = await boxOf(page, '#import-to-eur')
+    const account = await boxOf(page, '#import-account')
+    const date = await boxOf(page, '#import-date')
+    expect(Math.abs(cad.y - eur.y)).toBeLessThanOrEqual(1)
+    const gap = eur.x - (cad.x + cad.width)
+    const above = date.x - (account.x + account.width)
+    expect(gap).toBeGreaterThan(0)
+    expect(Math.abs(gap - above)).toBeLessThanOrEqual(1)
   })
 
   test('shows a picked currency’s row as written and names its account', async () => {

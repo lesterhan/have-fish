@@ -30,10 +30,12 @@ export function linesFor(
   return answer !== null && answer.asked === asking ? answer.lines : null
 }
 
-/** How many rows are known, and how many fresh rows are left, whatever their currency. */
+/** How many rows are known, and how many fresh rows are left, whatever their currency, and
+ * each move waiting for its currency. */
 export function countKnown(
   rows: readonly StatementRow[],
   lines: ReadonlySet<number>,
+  movesWaiting: number,
 ): { known: number; fresh: number } {
   let known = 0
   let fresh = 0
@@ -41,16 +43,17 @@ export function countKnown(
     if (lines.has(row.line)) known += 1
     else fresh += 1
   }
-  return { known, fresh }
+  return { known, fresh: fresh + movesWaiting }
 }
 
 /** Which of the preview's states the rows and main's answer make. */
 export function stateOf(
   rows: readonly StatementRow[],
   lines: ReadonlySet<number> | null,
+  movesWaiting: number,
 ): { state: 'unanswered' | 'none-known' | 'some-known' | 'nothing-new'; known: number } {
   if (lines === null) return { state: 'unanswered', known: 0 }
-  const { known, fresh } = countKnown(rows, lines)
+  const { known, fresh } = countKnown(rows, lines, movesWaiting)
   if (known === 0) return { state: 'none-known', known }
   if (fresh === 0) return { state: 'nothing-new', known }
   return { state: 'some-known', known }
@@ -62,15 +65,18 @@ export function summaryOf(
   rows: readonly StatementRow[],
   lines: ReadonlySet<number> | null,
   neither: number,
+  movesWaiting: number,
 ): string {
-  const { state, known } = stateOf(rows, lines)
+  const { state, known } = stateOf(rows, lines, movesWaiting)
+  const count = rows.length + movesWaiting
   let summary: string
   if (state === 'unanswered' || state === 'none-known') {
-    summary = copy.imports.preview.summary(file, rows.length)
+    summary = copy.imports.preview.summary(file, count)
   } else if (state === 'nothing-new') {
     summary = copy.imports.preview.nothingNew(file, known)
   } else {
-    summary = copy.imports.preview.someKnown(file, rows.length, known)
+    summary = copy.imports.preview.someKnown(file, count, known)
   }
-  return neither > 0 ? copy.imports.preview.withNeither(summary, neither) : summary
+  const leftOut = neither - movesWaiting
+  return leftOut > 0 ? copy.imports.preview.withNeither(summary, leftOut) : summary
 }

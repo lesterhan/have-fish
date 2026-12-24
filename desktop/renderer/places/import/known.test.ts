@@ -62,63 +62,80 @@ const OTHER: InputOf<'import.known'> = {
 
 describe('known rows in the preview', () => {
   test('counts every row not known as fresh, whatever its currency', () => {
-    expect(countKnown(ROWS, new Set([2]))).toEqual({ known: 1, fresh: 2 })
+    expect(countKnown(ROWS, new Set([2]), 0)).toEqual({ known: 1, fresh: 2 })
   })
 
   test('uses the plain summary until main answers', () => {
-    expect(summaryOf('july.csv', ROWS, null, 0)).toBe(copy.imports.preview.summary('july.csv', 3))
+    expect(summaryOf('july.csv', ROWS, null, 0, 0)).toBe(
+      copy.imports.preview.summary('july.csv', 3),
+    )
   })
 
   test('uses the plain summary when no row is known', () => {
-    expect(summaryOf('july.csv', ROWS, new Set(), 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, new Set(), 0, 0)).toBe(
       copy.imports.preview.summary('july.csv', 3),
     )
   })
 
   test('counts the imported rows in the summary', () => {
-    expect(summaryOf('july.csv', ROWS, new Set([2]), 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, new Set([2]), 0, 0)).toBe(
       copy.imports.preview.someKnown('july.csv', 3, 1),
     )
   })
 
   test('says nothing is new when every row is known', () => {
-    expect(summaryOf('july.csv', ROWS, new Set([2, 3, 4]), 0)).toBe(
+    expect(summaryOf('july.csv', ROWS, new Set([2, 3, 4]), 0, 0)).toBe(
       copy.imports.preview.nothingNew('july.csv', 3),
     )
   })
 
   test('adds the left-out rows to the plain summary', () => {
-    expect(summaryOf('july.csv', ROWS, null, 1)).toBe(
+    expect(summaryOf('july.csv', ROWS, null, 1, 0)).toBe(
       copy.imports.preview.withNeither(copy.imports.preview.summary('july.csv', 3), 1),
     )
   })
 
   test('adds the left-out rows to a summary with known rows', () => {
-    expect(summaryOf('july.csv', ROWS, new Set([2]), 1)).toBe(
+    expect(summaryOf('july.csv', ROWS, new Set([2]), 1, 0)).toBe(
       copy.imports.preview.withNeither(copy.imports.preview.someKnown('july.csv', 3, 1), 1),
     )
   })
 
   test('counts left-out rows beside a nothing-new summary', () => {
-    expect(summaryOf('july.csv', ROWS, new Set([2, 3, 4]), 1)).toBe(
+    expect(summaryOf('july.csv', ROWS, new Set([2, 3, 4]), 1, 0)).toBe(
       copy.imports.preview.withNeither(copy.imports.preview.nothingNew('july.csv', 3), 1),
     )
   })
 
+  test('counts a move waiting for its currency as fresh', () => {
+    expect(countKnown(ROWS, new Set([2, 3, 4]), 1)).toEqual({ known: 3, fresh: 1 })
+    expect(stateOf(ROWS, new Set([2, 3, 4]), 1)).toEqual({ state: 'some-known', known: 3 })
+    expect(stateOf(ROWS, new Set([2, 3, 4]), 0)).toEqual({ state: 'nothing-new', known: 3 })
+  })
+
+  test('counts a move waiting for its currency as a row, not as left out', () => {
+    expect(summaryOf('july.csv', ROWS, new Set([2, 3, 4]), 1, 1)).toBe(
+      copy.imports.preview.someKnown('july.csv', 4, 3),
+    )
+    expect(summaryOf('july.csv', ROWS, null, 2, 1)).toBe(
+      copy.imports.preview.withNeither(copy.imports.preview.summary('july.csv', 4), 1),
+    )
+  })
+
   test('says a null answer is unanswered, with no rows known', () => {
-    expect(stateOf(ROWS, null)).toEqual({ state: 'unanswered', known: 0 })
+    expect(stateOf(ROWS, null, 0)).toEqual({ state: 'unanswered', known: 0 })
   })
 
   test('says an empty answer is none known', () => {
-    expect(stateOf(ROWS, new Set())).toEqual({ state: 'none-known', known: 0 })
+    expect(stateOf(ROWS, new Set(), 0)).toEqual({ state: 'none-known', known: 0 })
   })
 
   test('says a partial answer is some known, with its count', () => {
-    expect(stateOf(ROWS, new Set([2]))).toEqual({ state: 'some-known', known: 1 })
+    expect(stateOf(ROWS, new Set([2]), 0)).toEqual({ state: 'some-known', known: 1 })
   })
 
   test('says a file whose only fresh row is in another currency is some known', () => {
-    expect(stateOf(ROWS, new Set([2, 3]))).toEqual({ state: 'some-known', known: 2 })
+    expect(stateOf(ROWS, new Set([2, 3]), 0)).toEqual({ state: 'some-known', known: 2 })
   })
 
   test('draws the very lines of the answer whose asked is this input', () => {
