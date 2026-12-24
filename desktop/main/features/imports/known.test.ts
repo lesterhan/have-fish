@@ -46,12 +46,12 @@ describe('knownLines', () => {
     expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
   })
 
-  test('answers an undone import as held', () => {
+  test('answers the rows of an undone import as new', () => {
     const { ctx, czk } = withCzk()
     writeJuly(ctx, czk.id)
     ok(undoLast(ctx))
 
-    expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
+    expect(knownOf(ctx, inputOf(czk.id))).toEqual([])
   })
 
   test('answers the same rows when the file is renamed', () => {
@@ -114,8 +114,18 @@ describe('knownLines', () => {
       expect(knownOf(ctx, mapped)).toEqual([2])
     })
     const held = ran.filter(({ sql }) => sql.includes('json_each'))
-    expect(held).toHaveLength(1)
-    expect(JSON.parse(held[0]?.args[0] as string)).toHaveLength(1)
+    expect(held).toHaveLength(2)
+    for (const { args } of held) expect(JSON.parse(args[0] as string)).toHaveLength(1)
+  })
+
+  test('reads no document of a held row that is live', () => {
+    const { ctx, czk } = withCzk()
+    writeJuly(ctx, czk.id)
+
+    const ran = recorded(() => {
+      expect(knownOf(ctx, inputOf(czk.id))).toEqual([2, 3])
+    })
+    expect(ran.filter(({ sql }) => /from "transactions" .*"id" = /s.test(sql))).toEqual([])
   })
 
   test('writes nothing and adds no step', () => {

@@ -92,7 +92,11 @@ type Identified = {
   neither: number
 }
 
-function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Outcome<Identified> {
+/** A statement read again in main: each account's rows with their ids and fee ids. */
+export function readAccountStatement(
+  ctx: Context,
+  input: InputOf<'import.write'>,
+): Outcome<Identified> {
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
   const { accounts, other, neither } = read.value
@@ -120,7 +124,7 @@ function readAccountStatement(ctx: Context, input: InputOf<'import.write'>): Out
 /**
  * Reads a statement again in main and writes its new rows into the account of each currency it
  * goes into, with an import document per account and one undo step. A row the ledger already
- * holds is skipped.
+ * holds is skipped, unless it was taken out with its import.
  * A move goes into the account of the currency it reached, under the import of the one it left.
  */
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
@@ -299,22 +303,4 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     ...(totalFees > 0 ? { fees: totalFees } : {}),
     ...(totalMoves > 0 ? { moves: totalMoves } : {}),
   })
-}
-
-/** The lines of a statement's rows in a currency it goes into that the ledger holds already. */
-export function knownLines(ctx: Context, input: InputOf<'import.known'>): Outcome<number[]> {
-  const shared = readAccountStatement(ctx, input)
-  if (!shared.ok) return shared
-  const rows = shared.value.accounts.flatMap((account) => account.rows)
-  const held = heldOf(ctx.ledger.db, rows)
-  return {
-    ok: true,
-    value: rows
-      .filter(
-        ({ row, id, feeId }) =>
-          held.known.has(id) && (feeId === null || !writesFee({ row, id }, feeId, held)),
-      )
-      .map(({ row }) => row.line)
-      .sort((a, b) => a - b),
-  }
 }

@@ -103,7 +103,7 @@ export interface ImportValues {
   'import.list': ListedImport[]
   /** The ids of its live rows left to sort, in the list's order. */
   'import.rows': string[]
-  /** The lines of its rows in a currency it goes into that the ledger holds, live or removed. */
+  /** The lines of its rows in a currency it goes into that writing it would skip. */
   'import.known': number[]
   /** What removing a file's import took. */
   'import.remove': ImportRemoved

@@ -13,7 +13,7 @@ import {
 } from '@have-fish/core/documents'
 import type { Failure } from '@have-fish/core/outcome'
 import { formatVersion, type Version } from '@have-fish/core/version'
-import { readVersioned } from '@have-fish/core/versioned'
+import { readVersioned, type Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
 import { loadClock, saveClock } from '../db/clock'
 import type { Ledger } from '../db/ledger'
@@ -121,6 +121,7 @@ function writeLocal(ledger: Ledger, items: Item[], now: number): Applied {
   let clock = loadClock(db)
   const written: Written[] = []
   const batch: WrittenItem<LedgerDocument>[] = []
+  const batchById = new Map(items.map(({ doc }) => [doc.id, doc]))
 
   for (const { at, doc } of items) {
     const ticked = tick(clock, now, ledger.meta.deviceId)
@@ -129,7 +130,7 @@ function writeLocal(ledger: Ledger, items: Item[], now: number): Applied {
 
     const failure = checkEach(doc.type, db, doc)
     if (failure !== null) throw new Refused(refusal(at, failure))
-    const { decision, stored, previous } = store(db, doc, version, { at })
+    const { decision, stored, previous } = store(db, doc, version, { at, batch: batchById })
     // The clock has seen every version in this file, so a tick beats them all. If it doesn't,
     // the file holds a version the clock never saw: a bug, not an edit to drop quietly.
     if (decision !== 'write') {
@@ -160,6 +161,15 @@ const checkEach = <T extends DocumentTypeName>(
   doc: DocumentOf<T>,
 ) => STORED_TYPES[type].checkEach(db, doc)
 
+// Generic over the type, so indexing the table by a union type-checks.
+const mayTakeOrigin = <T extends DocumentTypeName>(
+  type: T,
+  db: Database.Database,
+  stored: Versioned<DocumentOf<T>>,
+  written: DocumentOf<T>,
+  batch: ReadonlyMap<string, LedgerDocument>,
+) => STORED_TYPES[type].mayTakeOrigin?.(db, stored, written, batch) ?? false
+
 /** A type's check over the items of that type in a local batch. */
 function checkBatch<T extends DocumentTypeName>(
   type: T,
@@ -172,16 +182,22 @@ function checkBatch<T extends DocumentTypeName>(
 
 /**
  * The step both ways in share: read the stored version, decide, and put if the incoming wins.
- * `local` is a local write's place in its batch: one may not change a stored origin.
+ * `local` is a local write's place in its batch and the batch's documents by id: one may not
+ * change a stored origin, unless its type's mayTakeOrigin lets it.
  */
 function store(
   db: Database.Database,
   doc: LedgerDocument,
   version: Version,
-  local?: { at: number },
+  local?: { at: number; batch: ReadonlyMap<string, LedgerDocument> },
 ) {
   const current = getDocument(db, doc.type, doc.id)
-  if (local && current && !isDeepStrictEqual(current.doc.origin, doc.origin)) {
+  if (
+    local &&
+    current &&
+    !isDeepStrictEqual(current.doc.origin, doc.origin) &&
+    !mayTakeOrigin(doc.type, db, current, doc, local.batch)
+  ) {
     throw new Refused({ at: local.at, code: 'ORIGIN_CHANGED', details: { id: doc.id } })
   }
   const stored = current?.version ?? null

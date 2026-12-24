@@ -19,6 +19,7 @@ import {
 import {
   AUG,
   augWords,
+  cellsAt,
   confirmFile,
   confirmJuly,
   dropFile,
@@ -26,15 +27,16 @@ import {
   eachWritten,
   homeWithFood,
   importLines,
+  importOptions,
   importsList,
   JULY,
   mapTo,
   onImport,
   openImport,
+  pressDelete,
   refile,
   region,
   selectedLine,
-  selectImport,
   threeAccounts,
 } from './statement'
 
@@ -42,11 +44,6 @@ const ASKS = copy.imports.remove.ask('', 1, []).replace('1 row', '').trim()
 
 const removeNotice = (page: Page): Locator =>
   region(page).getByRole('alert').filter({ hasText: ASKS })
-
-async function pressDelete(page: Page, file: string, account?: string): Promise<void> {
-  await selectImport(page, file, account)
-  await page.keyboard.press('Delete')
-}
 
 const fileAndAccount = async (page: Page) =>
   (await importLines(page)).map((line) => {
@@ -313,18 +310,29 @@ describe('Import, removing an import', () => {
     await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('wise:cad')
   })
 
-  test('keeps removed rows imported before on a later drop', async () => {
+  test('shows a removed file’s rows as new on a later drop', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await confirmJuly(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
     await pressDelete(page, 'july.csv')
-    await expect.poll(() => importsList(page).count()).toBe(0)
+    await expect.poll(() => importOptions(page).count()).toBe(1)
 
-    await dropFile(page, 'july.csv', JULY)
+    const julyWithTea = `${JULY}\n${AUG.slice(AUG.indexOf('\n') + 1)}`
+    await dropFile(page, 'july.csv', julyWithTea)
     await mapTo(page, 'wise:czk')
 
     await expect
-      .poll(() => page.getByText(copy.imports.preview.nothingNew('july.csv', 2)).count())
+      .poll(() => page.getByText(copy.imports.preview.someKnown('july.csv', 3, 1)).count())
       .toBe(1)
+    await expect
+      .poll(async () => (await cellsAt(page, 'Tea'))[1])
+      .toContain(copy.imports.preview.known)
+    await expect
+      .poll(async () => (await cellsAt(page, 'Coffee'))[1])
+      .not.toContain(copy.imports.preview.known)
+    await expect
+      .poll(async () => (await cellsAt(page, 'Salary'))[1])
+      .not.toContain(copy.imports.preview.known)
   })
 })

@@ -2,7 +2,8 @@
 
 import type { importInputs } from '../../../shared/commands'
 import type { HandlersFor } from '../../commands/handlers'
-import { knownLines, writeImport } from './imports'
+import { writeImport } from './imports'
+import { knownLines } from './known'
 import { listImports, rowIdsLeft } from './listing'
 import { removeImport } from './removal'
 

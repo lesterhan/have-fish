@@ -433,28 +433,31 @@ describe('writeImport writes a move into the other account', () => {
     ).toEqual([])
   })
 
-  test('keeps an undone move and its fee out on a re-import', () => {
+  test('writes an undone move and its fee again on a re-import', () => {
     const { ledger, ctx, czk, cad } = withCad()
-    writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: MOVE,
-      ...movingTo(cad, 'top'),
-    })
-    ok(undoLast(ctx))
     const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: MOVE,
       ...movingTo(cad, 'top'),
     })
+    writeJuly(ctx, czk.id, input)
+    const czkSum = sumOn(ledger, czk.id)
+    const cadSum = sumOn(ledger, cad.id)
+    ok(undoLast(ctx))
 
-    expect(knownOf(ctx, input)).toEqual([2, 3, 4])
-    const again = writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: MOVE,
-      ...movingTo(cad, 'top'),
+    expect(knownOf(ctx, input)).toEqual([])
+    const again = writeJuly(ctx, czk.id, input)
+    expect(again).toEqual({
+      id: expect.any(String),
+      written: 3,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+      fees: 1,
+      moves: 1,
     })
-    expect(again).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
-    expect(all(ledger)).toEqual([])
+    expect(sumOn(ledger, czk.id)).toBe(czkSum)
+    expect(sumOn(ledger, cad.id)).toBe(cadSum)
   })
 
   test('undoes only the fee-only import', () => {
@@ -482,13 +485,20 @@ describe('writeImport writes a move into the other account', () => {
       bytes: MOVE,
       ...movingTo(cad, 'top'),
     })
-    expect(knownOf(ctx, input)).toEqual([2, 3, 4])
+    expect(knownOf(ctx, input)).toEqual([2, 4])
     const again = writeJuly(ctx, czk.id, {
       file: 'move.csv',
       bytes: MOVE,
       ...movingTo(cad, 'top'),
     })
-    expect(again).toEqual({ id: null, written: 0, skipped: 3, other: 0, neither: 0 })
+    expect(again).toEqual({
+      id: expect.any(String),
+      written: 0,
+      skipped: 3,
+      other: 0,
+      neither: 0,
+      fees: 1,
+    })
   })
 
   test('writes a move from the account it left when imported into the account it reached', () => {
