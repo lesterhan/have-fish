@@ -304,7 +304,12 @@ export function wentWithImport(doc: TransactionDoc, imp: ImportDoc | null): bool
   )
 }
 
-/** A row taken out with its import may come back under a new import, and go back on its undo. */
+/**
+ * A row taken out with its import may come back under a new import, and go back on its undo.
+ * Which import a row came from before isn't stored, so two writes nothing makes would pass: an
+ * older import brought back live beside a row it never held, and a row going back to another
+ * import taken out at the row's own moment before the row came back.
+ */
 function importedAgain(
   db: Database.Database,
   stored: Versioned<TransactionDoc>,
