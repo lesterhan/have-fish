@@ -539,8 +539,11 @@ describe('Import, the setup and the rows on screens of their own', () => {
       .toBe(false)
     await goTo(page, 'Import')
     await expect
-      .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.account.label])).count())
-      .toBe(1)
+      .poll(() =>
+        page.getByText(copy.imports.setup.missing([copy.imports.account.label])).isVisible(),
+      )
+      .toBe(true)
+    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
     await expect.poll(() => table(page).count()).toBe(0)
   })
 
