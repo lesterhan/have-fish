@@ -222,7 +222,7 @@ export const bankFormats = sqliteTable('bankFormats', {
   id: text().primaryKey(),
   /** No foreign key: under sync, a format can arrive before its account. */
   accountId: text().notNull(),
-  /** The header row and the two layouts, as JSON text, so a new layout needs no migration. */
+  /** The header row and the layouts, as JSON text, so a new layout needs no migration. */
   header: text().notNull(),
   date: text().notNull(),
   amount: text().notNull(),
@@ -244,6 +244,12 @@ export const bankFormats = sqliteTable('bankFormats', {
   originText: text(),
   /** The import's id when `originSource` is `import`; null in the other tables. */
   originImportId: text(),
+  /** The status, paid and fee layouts as JSON text, or null for none. */
+  status: text(),
+  paid: text(),
+  fee: text(),
+  /** Each other currency's account, as JSON text. */
+  byCurrency: text().notNull().default('[]'),
 })
 
 /**

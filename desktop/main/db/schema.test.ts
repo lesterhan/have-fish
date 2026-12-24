@@ -206,6 +206,10 @@ describe('the ledger tables', () => {
       'originLine INTEGER',
       'originText TEXT',
       'originImportId TEXT',
+      'status TEXT',
+      'paid TEXT',
+      'fee TEXT',
+      'byCurrency TEXT not null',
     ])
     expect(indexes('bankFormats')).toEqual([])
     expect(foreignKeys('bankFormats')).toEqual([])
@@ -484,6 +488,86 @@ describe('0012_rule-id', () => {
 
   test('leaves the body of any other type as it was', () => {
     const db = fileBefore('0012_rule-id', insert)
+    expect(db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(ACCOUNT_ID)).toBe(
+      accountBody,
+    )
+  })
+})
+
+describe('0014_bank-format-reads', () => {
+  const FORMAT_ID = '00000000-0000-4000-8000-0000000000b2'
+  const ACCOUNT_ID = '00000000-0000-4000-8000-000000000002'
+  const VERSION = { wallMs: NOW, counter: 0, deviceId: '0123456789abcdef' }
+  const FORMAT_DOC = {
+    type: 'bankFormat',
+    id: FORMAT_ID,
+    accountId: ACCOUNT_ID,
+    header: ['Date', 'Amount', 'Description'],
+    date: { kind: 'iso', column: 'Date' },
+    amount: { kind: 'signed', column: 'Amount' },
+    description: 'Description',
+    currency: null,
+    deletedAt: null,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const ACCOUNT_DOC = {
+    type: 'account',
+    id: ACCOUNT_ID,
+    path: 'assets:cash',
+    kind: 'cash',
+    currency: null,
+    deletedAt: null,
+    origin: { source: 'manual', createdAt: 0, deviceId: '0123456789abcdef' },
+  } as const
+  const formatBody = JSON.stringify({ doc: FORMAT_DOC, version: VERSION })
+  const accountBody = JSON.stringify({ doc: ACCOUNT_DOC, version: VERSION })
+
+  function insert(db: Database.Database) {
+    db.prepare(
+      `INSERT INTO bankFormats (id, accountId, header, date, amount, description, currency,
+        deletedAt, version, originSource, originCreatedAt, originDeviceId) VALUES
+        (?, ?, ?, ?, ?, ?, NULL, NULL, ?, 'manual', 0, '0123456789abcdef')`,
+    ).run(
+      FORMAT_ID,
+      ACCOUNT_ID,
+      JSON.stringify(FORMAT_DOC.header),
+      JSON.stringify(FORMAT_DOC.date),
+      JSON.stringify(FORMAT_DOC.amount),
+      FORMAT_DOC.description,
+      formatVersion(VERSION),
+    )
+    const insertOutbox = db.prepare(
+      'INSERT INTO outbox (rowId, docType, docId, version, body) VALUES (?, ?, ?, ?, ?)',
+    )
+    insertOutbox.run('row-format', 'bankFormat', FORMAT_ID, 'v', formatBody)
+    insertOutbox.run('row-account', 'account', ACCOUNT_ID, 'v', accountBody)
+  }
+
+  test('reads a bank format a file held with the four new fields empty', () => {
+    const db = fileBefore('0014_bank-format-reads', insert)
+    expect(getDocument(db, 'bankFormat', FORMAT_ID)?.doc).toEqual({
+      ...FORMAT_DOC,
+      status: null,
+      paid: null,
+      fee: null,
+      byCurrency: [],
+    })
+  })
+
+  test('gives each bank format body still queued the four new fields', () => {
+    const db = fileBefore('0014_bank-format-reads', insert)
+    const body = db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(FORMAT_ID)
+    expect(readVersioned(JSON.parse(body as string))).toEqual({
+      ok: true,
+      value: {
+        doc: { ...FORMAT_DOC, status: null, paid: null, fee: null, byCurrency: [] },
+        version: VERSION,
+      },
+    })
+  })
+
+  test('leaves an account body queued at 0013 byte for byte', () => {
+    const db = fileBefore('0014_bank-format-reads', insert)
     expect(db.prepare('SELECT body FROM outbox WHERE docId = ?').pluck().get(ACCOUNT_ID)).toBe(
       accountBody,
     )

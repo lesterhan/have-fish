@@ -39,13 +39,12 @@ import {
 } from './account-checks'
 import type { Refusal } from './apply'
 import { balanceCheckId } from './balance-check-id'
+import { bankFormatOf, bankFormatRows } from './bank-format-rows'
 import { rateId } from './rate-id'
 import {
   accountRows,
   balanceCheckOf,
   balanceCheckRows,
-  bankFormatOf,
-  bankFormatRows,
   importOf,
   importRows,
   rateOf,
@@ -113,11 +112,6 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(imports))
     .onConflictDoUpdate({ target: imports.id, set: excludedRow(imports) })
     .prepare(),
-  putBankFormat: orm
-    .insert(bankFormats)
-    .values(placeholderRow(bankFormats))
-    .onConflictDoUpdate({ target: bankFormats.id, set: excludedRow(bankFormats) })
-    .prepare(),
   transaction: orm
     .select()
     .from(transactions)
@@ -137,11 +131,6 @@ const statements = perConnection((orm) => ({
     .select()
     .from(imports)
     .where(eq(imports.id, sql.placeholder('id')))
-    .prepare(),
-  bankFormat: orm
-    .select()
-    .from(bankFormats)
-    .where(eq(bankFormats.id, sql.placeholder('id')))
     .prepare(),
   postingsOf: orm
     .select()
@@ -193,7 +182,7 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     table: getTableName(imports),
   },
   bankFormat: {
-    put: (db, v) => statements(db).putBankFormat.run(bankFormatRows(v).bankFormat),
+    put: (db, v) => bankFormatStatements(db).putBankFormat.run(bankFormatRows(v).bankFormat),
     get: getBankFormat,
     checkEach: checkFormatAccount,
     checkBatch: () => null,
@@ -209,6 +198,20 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     table: getTableName(balanceChecks),
   },
 }
+
+// Built apart, so a file stopped before its migration never prepares these statements.
+const bankFormatStatements = perConnection((orm) => ({
+  putBankFormat: orm
+    .insert(bankFormats)
+    .values(placeholderRow(bankFormats))
+    .onConflictDoUpdate({ target: bankFormats.id, set: excludedRow(bankFormats) })
+    .prepare(),
+  bankFormat: orm
+    .select()
+    .from(bankFormats)
+    .where(eq(bankFormats.id, sql.placeholder('id')))
+    .prepare(),
+}))
 
 // Built apart, so a file stopped before its migration never prepares these statements.
 const balanceCheckStatements = perConnection((orm) => ({
@@ -240,7 +243,7 @@ function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | nu
 }
 
 function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatDoc> | null {
-  const row = statements(db).bankFormat.get({ id })
+  const row = bankFormatStatements(db).bankFormat.get({ id })
   return row === undefined ? null : bankFormatOf(row)
 }
 

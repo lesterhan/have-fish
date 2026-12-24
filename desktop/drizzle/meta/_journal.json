@@ -99,6 +99,13 @@
       "when": 1797943183271,
       "tag": "0013_balance-checks",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798094739415,
+      "tag": "0014_bank-format-reads",
+      "breakpoints": true
     }
   ]
 }

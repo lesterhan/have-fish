@@ -12,13 +12,12 @@ import {
   setting,
   transaction,
 } from './arbitrary'
+import { bankFormatOf, bankFormatRows } from './bank-format-rows'
 import {
   accountOf,
   accountRows,
   balanceCheckOf,
   balanceCheckRows,
-  bankFormatOf,
-  bankFormatRows,
   importOf,
   importRows,
   rateOf,

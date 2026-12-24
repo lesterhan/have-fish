@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { type BankFormatDoc, DOCUMENT_TYPES, readDocument } from './documents'
-import { A, IMPORTED, MANUAL, SYSTEM, UUID } from './documents.fixtures'
+import { A, C, IMPORTED, MANUAL, SYSTEM, UUID } from './documents.fixtures'
 import { failure } from './outcome'
+
+const B = '697100f4-7ad0-4d4c-bc61-b61abbf3dd6f'
 
 const BANK_FORMAT: BankFormatDoc = {
   type: 'bankFormat',
@@ -12,9 +14,59 @@ const BANK_FORMAT: BankFormatDoc = {
   amount: { kind: 'signed', column: 'Amount' },
   description: 'Description',
   currency: null,
+  status: null,
+  paid: null,
+  fee: null,
+  byCurrency: [],
   deletedAt: null,
   origin: MANUAL,
 }
+
+const FULL_FORMAT: BankFormatDoc = {
+  ...BANK_FORMAT,
+  header: [
+    'Settled on',
+    'Paid out',
+    'Way',
+    'Memo',
+    'Code',
+    'State',
+    'Got',
+    'Got in',
+    'Charge',
+    'Charge in',
+  ],
+  date: { kind: 'iso', column: 'Settled on' },
+  amount: {
+    kind: 'direction',
+    column: 'Paid out',
+    direction: 'Way',
+    outWord: 'SENT',
+    inWord: 'GOT',
+    moveWord: 'SWAP',
+    leftOut: ['HELD'],
+  },
+  description: 'Memo',
+  currency: 'Code',
+  status: { column: 'State', through: ['DONE'], leftOut: ['VOID'] },
+  paid: { amount: 'Got', currency: 'Got in' },
+  fee: { amount: 'Charge', currency: 'Charge in', on: 'part' },
+  byCurrency: [{ currency: 'EUR', accountId: B }],
+}
+
+/** Read by the word in Way: SENT is money out. */
+const BY_WAY = {
+  kind: 'direction' as const,
+  column: 'Amount',
+  direction: 'Way',
+  outWord: 'SENT',
+  inWord: null,
+  moveWord: null,
+  leftOut: [],
+}
+
+/** The header BY_WAY reads, with a State column too. */
+const WAY_HEADER = ['Date', 'Amount', 'Way', 'Description', 'State']
 
 const MALFORMED = (path: string, issue: string) => ({
   ok: false,
@@ -160,5 +212,150 @@ describe('readDocument of a bank format', () => {
       ok: true,
       value: withCurrency,
     })
+  })
+
+  it('reads a format with a direction amount, a status, paid, fee and byCurrency as it came', () => {
+    expect(readDocument(FULL_FORMAT)).toStrictEqual({ ok: true, value: FULL_FORMAT })
+  })
+
+  it('reads a liability amount as it came', () => {
+    const owed = {
+      ...BANK_FORMAT,
+      amount: { kind: 'liability' as const, column: 'Amount' },
+    }
+    expect(readDocument(owed)).toStrictEqual({ ok: true, value: owed })
+  })
+
+  it('refuses a format without byCurrency: no field is optional', () => {
+    const { byCurrency: _byCurrency, ...without } = BANK_FORMAT
+    expect(readDocument(without)).toStrictEqual(MALFORMED('byCurrency', 'invalid_type'))
+  })
+
+  it('refuses an extra key on a status', () => {
+    const extra = {
+      ...FULL_FORMAT,
+      status: { ...FULL_FORMAT.status, sign: 'out' },
+    }
+    expect(readDocument(extra)).toStrictEqual(MALFORMED('status.sign', 'unrecognized_keys'))
+  })
+
+  it('refuses a fee whose on is not top or part', () => {
+    const bad = { ...FULL_FORMAT, fee: { ...FULL_FORMAT.fee, on: 'inside' } }
+    expect(readDocument(bad)).toStrictEqual(MALFORMED('fee.on', 'invalid_value'))
+  })
+
+  it('refuses a blank word in a direction leftOut', () => {
+    const bad = {
+      ...FULL_FORMAT,
+      amount: { ...FULL_FORMAT.amount, leftOut: [''] },
+    }
+    expect(readDocument(bad)).toStrictEqual(MALFORMED('amount.leftOut.0', 'too_small'))
+  })
+
+  it.each([
+    ['status', { status: { column: 'State', through: ['DONE'], leftOut: [] } }, 'State'],
+    ['paid amount', { paid: { amount: 'Got', currency: 'Currency' } }, 'Got'],
+    ['paid currency', { paid: { amount: 'Currency', currency: 'Got in' } }, 'Got in'],
+    ['fee amount', { fee: { amount: 'Charge', currency: null, on: 'top' as const } }, 'Charge'],
+    [
+      'fee currency',
+      { fee: { amount: 'Currency', currency: 'Charge in', on: 'top' as const } },
+      'Charge in',
+    ],
+    ['direction', { amount: BY_WAY }, 'Way'],
+  ])('refuses a new mapped %s column its header lacks', (_role, fields, column) => {
+    expect(readDocument({ ...BANK_FORMAT, ...fields })).toStrictEqual(
+      failure('BANK_FORMAT_COLUMN_MISSING', { column }),
+    )
+  })
+
+  it('refuses a fee column the amount already maps, and a status column the direction maps', () => {
+    const feeRepeats = {
+      ...BANK_FORMAT,
+      fee: { amount: 'Amount', currency: null, on: 'top' as const },
+    }
+    expect(readDocument(feeRepeats)).toStrictEqual(
+      failure('BANK_FORMAT_COLUMN_REPEATED', { column: 'Amount' }),
+    )
+    const statusRepeats = {
+      ...BANK_FORMAT,
+      header: WAY_HEADER,
+      amount: BY_WAY,
+      status: { column: 'Way', through: ['DONE'], leftOut: [] },
+    }
+    expect(readDocument(statusRepeats)).toStrictEqual(
+      failure('BANK_FORMAT_COLUMN_REPEATED', { column: 'Way' }),
+    )
+  })
+
+  it('refuses a word with two roles in one column, ignoring case, but not across columns', () => {
+    const direction = {
+      ...BANK_FORMAT,
+      header: WAY_HEADER,
+      amount: { ...BY_WAY, leftOut: ['sent'] },
+    }
+    expect(readDocument(direction)).toStrictEqual(
+      failure('BANK_FORMAT_WORD_REPEATED', { word: 'sent' }),
+    )
+    const inAgain = { ...direction, amount: { ...BY_WAY, inWord: 'GOT', leftOut: ['got'] } }
+    expect(readDocument(inAgain)).toStrictEqual(
+      failure('BANK_FORMAT_WORD_REPEATED', { word: 'got' }),
+    )
+    const moveAgain = { ...direction, amount: { ...BY_WAY, moveWord: 'Sent' } }
+    expect(readDocument(moveAgain)).toStrictEqual(
+      failure('BANK_FORMAT_WORD_REPEATED', { word: 'Sent' }),
+    )
+    const status = {
+      ...BANK_FORMAT,
+      header: WAY_HEADER,
+      status: { column: 'State', through: ['DONE'], leftOut: ['Done'] },
+    }
+    expect(readDocument(status)).toStrictEqual(
+      failure('BANK_FORMAT_WORD_REPEATED', { word: 'Done' }),
+    )
+    const both = {
+      ...BANK_FORMAT,
+      header: WAY_HEADER,
+      amount: BY_WAY,
+      status: { column: 'State', through: ['sent'], leftOut: [] },
+    }
+    expect(readDocument(both)).toStrictEqual({ ok: true, value: both })
+  })
+
+  it('refuses a byCurrency currency the app does not know', () => {
+    const unknown = { ...FULL_FORMAT, byCurrency: [{ currency: 'XXQ', accountId: B }] }
+    expect(readDocument(unknown)).toStrictEqual(
+      failure('UNSUPPORTED_CURRENCY', { currency: 'XXQ' }),
+    )
+  })
+
+  it('refuses a byCurrency currency or account listed twice, or Into listed in it', () => {
+    const accountTwice = {
+      ...FULL_FORMAT,
+      byCurrency: [
+        { currency: 'EUR', accountId: B },
+        { currency: 'USD', accountId: B },
+      ],
+    }
+    expect(readDocument(accountTwice)).toStrictEqual(
+      failure('BANK_FORMAT_ACCOUNT_REPEATED', { accountId: B }),
+    )
+    const currencyTwice = {
+      ...FULL_FORMAT,
+      byCurrency: [
+        { currency: 'EUR', accountId: B },
+        { currency: 'EUR', accountId: C },
+      ],
+    }
+    expect(readDocument(currencyTwice)).toStrictEqual(
+      failure('BANK_FORMAT_ACCOUNT_REPEATED', { accountId: C }),
+    )
+    const intoListed = {
+      ...FULL_FORMAT,
+      byCurrency: [{ currency: 'EUR', accountId: A }],
+    }
+    expect(readDocument(intoListed)).toStrictEqual(
+      failure('BANK_FORMAT_ACCOUNT_REPEATED', { accountId: A }),
+    )
   })
 })

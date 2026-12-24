@@ -96,6 +96,10 @@ export interface FailureDetails {
   BANK_FORMAT_COLUMN_MISSING: { column: string }
   /** A bank format maps one column to two roles. */
   BANK_FORMAT_COLUMN_REPEATED: { column: string }
+  /** A bank format uses one word for two roles in one column, ignoring case. */
+  BANK_FORMAT_WORD_REPEATED: { word: string }
+  /** A bank format lists a currency or account twice, Into, or a locked Into's own currency. */
+  BANK_FORMAT_ACCOUNT_REPEATED: { accountId: string }
   /** A balance check written here whose id isn't the one its account, day and currency derive. */
   BALANCE_CHECK_ID_MISMATCH: { id: string }
   /** A new check on an account with accounts under it and no postings of its own. */
