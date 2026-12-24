@@ -84,13 +84,7 @@ function aTransfer(
   to: AccountDoc,
   fields: Partial<TransactionDoc> = {},
 ): TransactionDoc {
-  return aSpendIn('CAD', from.id, to.id, '500.00', {
-    postings: [
-      { accountId: from.id, amount: '-500.00', currency: 'CAD' },
-      { accountId: to.id, amount: '500.00', currency: 'CAD' },
-    ],
-    ...fields,
-  })
+  return aSpendIn('CAD', from.id, to.id, '500.00', fields)
 }
 
 describe('joining a bank row into a transfer', () => {

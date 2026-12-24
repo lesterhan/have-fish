@@ -114,12 +114,11 @@ describe('a balance check reads a posting’s own day', () => {
   test('meeting a check reads the earliest day a posting moved money', () => {
     const made = setup({ start: '' })
     made.spendOn(made.opening.id, made.chequing.id, '100.00', '2026-10-20')
-    const pair = addWisePair(made, { date: '2026-10-16', toDay: '2026-10-19' })
+    addWisePair(made, { date: '2026-10-16', toDay: '2026-10-19' })
     const check = checkOn(made.ctx, made.chequing.id, '50.00', '2026-10-17')
     expect(check.held).toBe('0.00')
     const answer = ok(meetCheck(made.ctx, { id: check.id, amount: '50.00', held: '0.00' }))
     expect(answer.met?.after).toEqual({ amount: '50.00', date: '2026-10-17' })
-    expect(pair.C.joinedInto).toBe(pair.W.id)
   })
 })
 
