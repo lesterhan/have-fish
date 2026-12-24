@@ -29,8 +29,15 @@ export const imports = {
   },
   to: {
     label: 'Each currency’s account',
-    row: (currency: string) => `${currency} →`,
-    none: 'None, its rows and moves are left out',
+    row: (currency: string) => `${currency} into`,
+    noAccount: (currency: string) => `No account holds ${currency} yet. Add one with Add account`,
+    picksStay: ', and what you picked here stays',
+  },
+  waits: {
+    accounts: (currencies: readonly string[]) =>
+      currencies.length === 1
+        ? `${currencies[0] ?? ''} needs an account before anything is imported`
+        : `${joinNames(currencies)} need an account before anything is imported`,
   },
   accounts: (names: readonly string[]) => joinNames(names),
   list: {

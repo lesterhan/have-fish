@@ -14,7 +14,7 @@ import {
   shownDay,
   twoFrames,
 } from './app'
-import { confirm, dropFile, mapTo, onImport, region, table } from './statement'
+import { confirm, dropFile, mapTo, onImport, pickColumn, region, table } from './statement'
 
 const MIXED =
   'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
@@ -63,7 +63,7 @@ describe('Import, a file that mixes currencies', () => {
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
   })
 
-  test('lets me import once the mixed column is picked as Currency', async () => {
+  test('clears the stop once the mixed column is picked as Currency, and waits for EUR’s account', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropMixed(page)
@@ -73,7 +73,8 @@ describe('Import, a file that mixes currencies', () => {
       .selectOption({ label: 'Currency' })
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
     await expect.poll(() => keepNone(page).count()).toBe(0)
-    await expect.poll(() => confirm(page).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['EUR'])).count()).toBe(1)
     const tea = table(page).locator('tbody tr').filter({ hasText: 'Tea' })
     await expect
       .poll(async () => (await cellsOf(tea))[0]?.[1])
@@ -120,6 +121,31 @@ describe('Import, a file that mixes currencies', () => {
       .toBe(true)
     await expect.poll(() => currency.count()).toBe(1)
     await expect.poll(() => focusedId(page)).toBe('import-currency')
+  })
+
+  test('puts the cursor on the waiting currency’s picker when Keep None leaves one waiting', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(
+      page,
+      'keep.csv',
+      [
+        'Date,Amount,Currency,Description,Direction,Got,Got in',
+        '2026-07-14,250.00,CZK,Bakery,OUT,,',
+        '2026-07-15,400.00,EUR,Euros to dollars,NEUTRAL,24.00,CAD',
+      ].join('\n'),
+    )
+    await mapTo(page, 'wise:czk')
+    await pickColumn(page, copy.imports.columns.direction, 'Direction')
+    await pickColumn(page, copy.imports.direction.out, 'OUT')
+    await pickColumn(page, copy.imports.columns.paid, 'Got')
+    await pickColumn(page, copy.imports.columns.paidIn, 'Got in')
+    await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
+    await expect.poll(() => page.getByText(STOP).count()).toBe(1)
+    await keepNone(page).click()
+    await expect.poll(() => page.getByText(STOP).count()).toBe(0)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
+    await expect.poll(() => focusedId(page)).toBe('import-to-cad')
   })
 
   test('brings the Import button back with the cursor on it when I press Keep None', async () => {

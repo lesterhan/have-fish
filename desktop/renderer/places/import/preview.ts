@@ -3,7 +3,7 @@
 import { type ByCurrency, readByCurrency } from '@have-fish/core/by-currency'
 import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
-import type { Mapping, StatementRead } from '@have-fish/core/statement'
+import type { Mapping, NeitherRow, StatementRead } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
@@ -34,6 +34,15 @@ export function mixedColumn(
   return null
 }
 
+/** Whether a left-out line is a move to a currency with no account picked. */
+export function movesToNoAccount(
+  row: NeitherRow,
+  readAs: ReadonlyMap<number, string>,
+  held: string,
+): boolean {
+  return row.why === 'move' && row.word !== (readAs.get(row.line) ?? held)
+}
+
 export function previewOf(
   opened: Opened | null,
   draft: Draft,
@@ -49,6 +58,9 @@ export function previewOf(
   found: string[]
   byCurrency: { currency: string; accountId: string }[]
   written: string[]
+  waiting: string[]
+  waits: string[]
+  movesWaiting: number
   readAs: ReadonlyMap<number, string>
 } | null {
   if (opened === null || !('table' in opened)) return null
@@ -76,6 +88,11 @@ export function previewOf(
     const into = readByCurrency(opened.table, done, held, [])
     found = into.ok ? foundIn(into, held) : []
   }
+  const waiting = found.filter((code) => !byCurrency.some((entry) => entry.currency === code))
+  const waits = waiting.length === 0 ? [] : [copy.imports.waits.accounts(waiting)]
+  const movesWaiting = result.ok
+    ? result.neither.filter((row) => movesToNoAccount(row, readAs, held)).length
+    : 0
   return {
     file: opened.file,
     held,
@@ -86,6 +103,9 @@ export function previewOf(
     found,
     byCurrency,
     written: [held, ...byCurrency.map((entry) => entry.currency)],
+    waiting,
+    waits,
+    movesWaiting,
     readAs,
   }
 }

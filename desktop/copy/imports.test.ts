@@ -243,8 +243,17 @@ describe('the words for an import', () => {
 describe('the per-currency list and its words', () => {
   test('pins the list’s words', () => {
     expect(copy.imports.to.label).toBe('Each currency’s account')
-    expect(copy.imports.to.row('CAD')).toBe('CAD →')
-    expect(copy.imports.to.none).toBe('None, its rows and moves are left out')
+    expect(copy.imports.to.row('CAD')).toBe('CAD into')
+    expect(copy.imports.to.noAccount('USD')).toBe(
+      'No account holds USD yet. Add one with Add account',
+    )
+    expect(copy.imports.to.picksStay).toBe(', and what you picked here stays')
+    expect(copy.imports.waits.accounts(['USD'])).toBe(
+      'USD needs an account before anything is imported',
+    )
+    expect(copy.imports.waits.accounts(['EUR', 'USD'])).toBe(
+      'EUR and USD need an account before anything is imported',
+    )
   })
 
   test('joins account names with and', () => {

@@ -11,18 +11,14 @@ function withTo(draft: Draft, to: Record<string, string>): Draft {
   return next
 }
 
-/** The draft with that currency's rows going to that account; '' for None. */
+/** The draft with that currency's rows going to that account, or the draft as it was for an
+ * account not listed in that currency. */
 export function pickTo(
   draft: Draft,
   accounts: readonly ListedAccount[],
   currency: string,
   id: string,
 ): Draft {
-  if (id === '') {
-    const to = { ...draft.to }
-    delete to[currency]
-    return withTo(draft, to)
-  }
   const account = accounts.find((one) => one.id === id)
   if (account === undefined || account.currency !== currency) return draft
   return { ...draft, to: { ...draft.to, [currency]: id } }
@@ -63,7 +59,7 @@ export function namesOf(
   return names
 }
 
-/** The currencies besides held a line is in or a move reaches, as met, when two or more. */
+/** The currencies besides held a line is in or a move reaches, as met. */
 export function foundIn(read: Extract<ByCurrency, { ok: true }>, held: string): string[] {
   const codes: string[] = []
   const add = (code: string): void => {
@@ -82,6 +78,5 @@ export function foundIn(read: Extract<ByCurrency, { ok: true }>, held: string): 
       } else if (code !== undefined) add(code)
     }
   }
-  if (codes.length <= 1) return []
   return codes.filter((code) => code !== held)
 }
