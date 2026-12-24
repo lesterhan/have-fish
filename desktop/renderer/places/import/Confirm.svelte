@@ -6,6 +6,7 @@
   import { wordsFor } from '../../ledger/refusals'
   import Button from '../../parts/Button.svelte'
   import { type Answer, askOf, type Wait } from './preview'
+  import { pickerOf, type PickerName } from './setup'
 
   type Props = {
     /** What to write: the ask Statement sends import.known, byCurrency in it. */
@@ -19,11 +20,25 @@
     onanswer: (given: Answer) => void
     /** The reasons the import waits, in order; empty when none. */
     waits: readonly Wait[]
+    /** The other currencies still waiting for an account. */
+    waiting: readonly string[]
+    onsetup: (id: string) => void
   }
-  let { input, names, ondone, onrefused, stop, onanswer, waits }: Props = $props()
+  let {
+    input,
+    names,
+    ondone,
+    onrefused,
+    stop,
+    onanswer,
+    waits,
+    waiting,
+    onsetup,
+  }: Props = $props()
   let sending = $state(false)
   let importButton: Button | undefined = $state()
   let words: HTMLParagraphElement | undefined = $state()
+  let quiet: HTMLParagraphElement | undefined = $state()
   const ask = $derived(askOf(stop, waits))
   const reasons = $derived(stop === null ? waits : [stop])
 
@@ -51,15 +66,24 @@
     onanswer(given)
     await tick()
     if (ask !== null) words?.focus()
-    else if (reasons.length === 0) importButton?.focus()
+    else if (reasons.length > 0) quiet?.focus()
+    else importButton?.focus()
   }
 </script>
 
-{#snippet answerRow(wait: Wait, id: string, reply: { label: string; given: Answer })}
+{#snippet answerRow(
+  wait: Wait,
+  id: string,
+  reply: { label: string; given: Answer },
+  picker: PickerName,
+)}
   <div class="wait">
     <p id={id} tabindex="-1" bind:this={words}>{wait.words}</p>
     <Button aria-describedby={id} onclick={(event) => void answer(event, reply.given)}>
       {reply.label}
+    </Button>
+    <Button onclick={() => onsetup(picker.id)}>
+      {copy.imports.rows.goTo(picker.label)}
     </Button>
   </div>
 {/snippet}
@@ -68,10 +92,16 @@
   <div class="waits">
     {#each reasons as wait, i (wait.words)}
       {@const reply = wait.answer}
+      {@const picker = pickerOf(wait, waiting)}
       {#if wait === ask && reply !== null}
-        {@render answerRow(wait, stop !== null ? 'import-stop' : `import-wait-${i}`, reply)}
+        {@render answerRow(wait, stop !== null ? 'import-stop' : `import-wait-${i}`, reply, picker)}
       {:else}
-        <p>{wait.words}</p>
+        <div class="wait">
+          <p tabindex="-1" bind:this={quiet}>{wait.words}</p>
+          <Button onclick={() => onsetup(picker.id)}>
+            {copy.imports.rows.goTo(picker.label)}
+          </Button>
+        </div>
       {/if}
     {/each}
   </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The account, the column mapping (one column for one role) and how the amounts read, with the
   // pickers a plain file needs first and the rest in groups that open in place.
+  import { tick } from 'svelte'
   import type { CsvTable } from '@have-fish/core/csv'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
@@ -47,6 +48,7 @@
   const folds: Partial<Record<Group, Fold>> = {}
   let open = $state<Record<Group, boolean>>({ currencies: false, direction: false, status: false })
   let lastTable: CsvTable | undefined
+  let area: HTMLElement | undefined
 
   $effect(() => {
     for (const group of GROUPS) {
@@ -98,6 +100,24 @@
     const feeOn = event.currentTarget.value
     if (feeOn === 'top' || feeOn === 'part') onmapping({ ...mapping, feeOn })
   }
+
+  /** Opens the group holding `id` and puts the cursor on it. */
+  export async function focus(id: string): Promise<void> {
+    const target = area?.querySelector<HTMLElement>(`#${id}`)
+    if (target == null) return
+    const group = GROUPS.find((one) => boxes[one]?.contains(target))
+    if (group !== undefined && !open[group]) {
+      open[group] = true
+      const box = boxes[group]
+      if (box !== undefined) {
+        await tick()
+        while (box.querySelector('[inert]') !== null) {
+          await new Promise((done) => requestAnimationFrame(() => done(null)))
+        }
+      }
+    }
+    target.focus()
+  }
 </script>
 
 {#snippet picker(column: Column)}
@@ -121,7 +141,7 @@
   </div>
 {/snippet}
 
-<section class="columns">
+<section class="columns" bind:this={area}>
   {#if accounts.length === 0}
     <p class="none">{copy.imports.account.none}</p>
   {:else}

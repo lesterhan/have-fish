@@ -38,12 +38,17 @@ import {
   JULY,
   mapTo,
   onImport,
+  opened,
+  openedSelected,
   openImport,
   owedSwitch,
+  pickColumn,
   refile,
   region,
   selectedLine,
   table,
+  toRows,
+  toSetup,
 } from './statement'
 
 const NAV = 'nav[aria-label=Places]'
@@ -105,11 +110,9 @@ const juneDays = () => copy.app.days.span(shownDay('2026-06-01'), shownDay('2026
 const augDays = () => shownDay('2026-08-02')
 
 const CARD = `section[aria-label="${copy.imports.opened.card}"]`
-const opened = (page: Page) => page.locator(`ol[aria-label="${copy.imports.opened.label}"]`)
 const left = (page: Page) => region(page).locator('header p').innerText()
 const openedOut = (page: Page) =>
   spendCells(opened(page).locator('[role=option]')).then((all) => all.map((cell) => cell[1] ?? ''))
-const openedSelected = (page: Page) => selectedLine(opened(page))
 
 /** R on the selected opened row, a path typed, Enter: saves and the row leaves the list. */
 async function refileOpened(page: Page, path: string): Promise<void> {
@@ -317,9 +320,7 @@ describe('Import, a bank statement before it is imported', () => {
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
 
-    await page
-      .getByRole('combobox', { name: copy.imports.columns.currency })
-      .selectOption({ label: copy.imports.columns.noCurrency })
+    await pickColumn(page, copy.imports.columns.currency, copy.imports.columns.noCurrency)
 
     const teaRow = table(page).locator('tbody tr').filter({ hasText: 'Tea' })
     await expect.poll(async () => (await cellsOf(teaRow))[0]?.[1]).toBe('Tea')
@@ -335,14 +336,12 @@ describe('Import, a bank statement before it is imported', () => {
     await mapTo(page, 'wise:czk')
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(1)
 
-    await page
-      .getByRole('combobox', { name: copy.imports.account.label })
-      .selectOption({ label: 'yen' })
+    await pickColumn(page, copy.imports.account.label, 'yen')
 
     await expect
       .poll(() => page.getByText(copy.imports.lines.fits(2, '-1500.50', 'JPY')).count())
       .toBe(1)
-    expect(await table(page).count()).toBe(0)
+    await expect.poll(() => table(page).count()).toBe(0)
   })
 
   test('dropping another CSV resets the columns and keeps the account', async () => {
@@ -522,7 +521,7 @@ describe("Import, writing a statement's rows", () => {
     await onImport(page)
     await previewJuly(page)
     const accountSelect = await page
-      .getByRole('combobox', { name: copy.imports.account.label })
+      .getByRole('combobox', { name: copy.imports.account.label, includeHidden: true })
       .elementHandle()
     if (accountSelect === null) throw new Error('expected the account select')
     const words = copy.imports.written('july.csv', 'wise:czk', {
@@ -561,7 +560,9 @@ describe('Import, a card statement as what I owe', () => {
 
     await previewCard(page, 'visa')
 
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+    await toRows(page)
     const [coffeeCells, paymentCells] = await cellsOf(table(page).locator('tbody tr'))
     if (coffeeCells === undefined || paymentCells === undefined) {
       throw new Error('expected two rows')
@@ -583,7 +584,9 @@ describe('Import, a card statement as what I owe', () => {
 
     await previewCard(page, 'wise:czk')
 
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    await toRows(page)
     const [coffeeCells] = await cellsOf(
       table(page).locator('tbody tr').filter({ hasText: 'Coffee' }),
     )
@@ -599,9 +602,11 @@ describe('Import, a card statement as what I owe', () => {
     await previewCard(page, 'visa')
     const coffee = () => table(page).locator('tbody tr').filter({ hasText: 'Coffee' })
 
+    await toSetup(page)
     await owedSwitch(page).click()
 
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    await toRows(page)
     await expect.poll(async () => (await cellsOf(coffee()))[0]?.[2]).toBe('')
     await expect.poll(async () => (await cellsOf(coffee()))[0]?.[3]).toBe('+12.50 CZK')
   })
@@ -611,14 +616,15 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
+    await toSetup(page)
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
 
-    await page
-      .getByRole('combobox', { name: copy.imports.columns.date })
-      .selectOption({ label: 'Date Processed' })
+    await pickColumn(page, copy.imports.columns.date, 'Date Processed')
 
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    await toRows(page)
     const payment = () => table(page).locator('tbody tr').filter({ hasText: 'Payment' })
     await expect.poll(async () => (await cellsOf(payment()))[0]?.[0]).toBe(shownDay('2024-12-03'))
   })
@@ -628,13 +634,15 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
+    await toSetup(page)
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
-    const account = page.getByRole('combobox', { name: copy.imports.account.label })
 
-    await account.selectOption({ label: 'wise:czk' })
+    await pickColumn(page, copy.imports.account.label, 'wise:czk')
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
-    await account.selectOption({ label: 'visa' })
+    await pickColumn(page, copy.imports.account.label, 'visa')
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
   })
 
@@ -643,6 +651,7 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
+    await toSetup(page)
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
 
@@ -650,6 +659,7 @@ describe('Import, a card statement as what I owe', () => {
     await expect.poll(() => selectedLabel(page, copy.imports.account.label)).toBe('visa')
     await mapTo(page, 'visa')
 
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
   })
 
@@ -658,12 +668,14 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     const words = copy.imports.written('card.csv', 'visa', {
       written: 2,
       skipped: 0,
       other: 0,
     })
+    await toRows(page)
 
     await page.getByRole('button', { name: copy.imports.confirm('visa'), exact: true }).click()
 
@@ -685,6 +697,7 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
+    await toSetup(page)
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
     const words = copy.imports.written('card.csv', 'visa', {
@@ -692,6 +705,7 @@ describe('Import, a card statement as what I owe', () => {
       skipped: 0,
       other: 0,
     })
+    await toRows(page)
 
     await page.getByRole('button', { name: copy.imports.confirm('visa'), exact: true }).click()
 
@@ -1036,6 +1050,7 @@ describe('Import, sorting the rows an import left', () => {
 
     await openImport(page, 'year.csv')
 
+    expect(await openedSelected(page).count()).toBe(1)
     await expect
       .poll(() => opened(page).getByRole('option').first().getAttribute('aria-setsize'))
       .toBe('3000')
@@ -1043,6 +1058,22 @@ describe('Import, sorting the rows an import left', () => {
     await expect
       .poll(() => left(page))
       .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(3000)))
+  })
+
+  test('opens an import with nothing left to sort', async () => {
+    const { page } = await launch(homeWithFood())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await openImport(page, 'aug.csv')
+    await refileOpened(page, 'food')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await openImport(page, 'aug.csv')
+
+    await expect
+      .poll(() => page.getByText(copy.imports.opened.empty, { exact: true }).count())
+      .toBe(1)
+    await expect.poll(() => opened(page).getByRole('option').count()).toBe(0)
   })
 
   test('each opened import shows only its own rows', async () => {

@@ -1,7 +1,7 @@
 // Asking before a file's rows would be read the wrong way: all on one side, or by a word with no
 // meaning, and the cursor each answer moves.
 
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
@@ -18,8 +18,8 @@ import {
 import {
   confirm,
   dropFile,
-  EACH,
   eachReady,
+  IN,
   keepNone,
   mapTo,
   noMoney,
@@ -28,14 +28,12 @@ import {
   owedSwitch,
   pickColumn,
   region,
-  rowAt,
-  rowSelect,
-  table,
   threeAccounts,
+  toRows,
+  toSetup,
   yes,
 } from './statement'
 
-const IN = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,40.00,Gift'
 const BELOW = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,-3.00,Tea'
 const TYPED = 'Date,Amount,Description,Type\n2026-07-14,12.50,Coffee,OUT\n2026-07-15,40.00,Gift,IN'
 const SWAP = `${TYPED}\n2026-07-16,5.00,Swap,NEUTRAL`
@@ -54,22 +52,12 @@ const DOUBLE = [
   '2026-07-17,6.00,Keep,HELD',
   '2026-07-18,7.00,Swap,NEUTRAL',
 ].join('\n')
-const FORTY = [
-  'Date,Amount,Description',
-  ...Array.from(
-    { length: 40 },
-    (_, i) => `2026-07-${String((i % 28) + 1).padStart(2, '0')},${i + 1}.00,Row ${i + 1}`,
-  ),
-].join('\n')
 const WISE = [
   'Finished on,Source fee amount,Source fee currency,Source amount (after fees),Source currency,Target name,Target currency,Direction',
   '2026-07-14,1.20,CAD,40.00,CAD,Bakery,EUR,OUT',
   '2026-07-15,0.80,CAD,25.00,CAD,Ramen,CZK,OUT',
 ].join('\n')
-const WORD_ACCOUNTS = `${EACH}\n2026-07-19,30.00,USD,Souvenirs,NEUTRAL,,,`
-
 const groupLine = (page: Page, name: string) => region(page).locator('summary', { hasText: name })
-const rowsBox = (page: Page) => table(page).locator('..')
 
 /** Drops in.csv, maps it into wise:czk, and waits for the money question. */
 async function inMapped(page: Page): Promise<void> {
@@ -84,56 +72,17 @@ async function withYes(page: Page): Promise<void> {
   await expect.poll(() => confirm(page).count()).toBe(1)
 }
 
-/** Scrolls the target into view, then polls that its box's centre is on it. */
-async function onTop(target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded()
-  await expect
-    .poll(() =>
-      target.evaluate((element) => {
-        const box = element.getBoundingClientRect()
-        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-        return hit !== null && (hit === element || element.contains(hit))
-      }),
-    )
-    .toBe(true)
-}
-
-/** Checks a reason and its button stay inside a 1280 by 800 window, on top at its centre. */
-async function insideWindow(target: Locator): Promise<void> {
-  await expect.poll(() => target.count()).toBe(1)
-  await expect.poll(() => target.isVisible()).toBe(true)
-  await expect
-    .poll(async () => {
-      const box = await target.boundingBox()
-      return box !== null && box.y >= 0 && box.y + box.height <= 800
-    })
-    .toBe(true)
-  await onTop(target)
-}
-
-/** Checks a row is wholly inside the rows' scroll box. */
-async function rowInsideBox(page: Page, description: string): Promise<void> {
-  const row = rowAt(page, description)
-  await expect
-    .poll(async () => {
-      const rowBox = await row.boundingBox()
-      const box = await rowsBox(page).boundingBox()
-      if (rowBox === null || box === null) return false
-      return rowBox.y >= box.y && rowBox.y + rowBox.height <= box.y + box.height
-    })
-    .toBe(true)
-}
-
 describe('Import, asking before rows are read the wrong way', () => {
   test('asks the yes under a file that would be all money in and keeps Money in and out open', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await inMapped(page)
     await expect.poll(() => yes(page).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+    await toSetup(page)
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.columns.direction }).isVisible())
       .toBe(true)
-    await expect.poll(() => confirm(page).count()).toBe(0)
     await groupLine(page, copy.imports.groups.direction).click()
     await twoFrames(page)
     await expect
@@ -175,11 +124,15 @@ describe('Import, asking before rows are read the wrong way', () => {
     await onImport(page)
     await inMapped(page)
     await withYes(page)
+    await toSetup(page)
     await owedSwitch(page).click()
+    await expect.poll(() => focusedId(page)).toBe('import-liability')
+    await toRows(page)
     await expect.poll(() => page.getByText(copy.imports.waits.side(true, 2)).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await expect.poll(() => focusedId(page)).toBe('import-liability')
+    await toSetup(page)
     await owedSwitch(page).click()
+    await toRows(page)
     await expect.poll(() => confirm(page).count()).toBe(1)
     await expect.poll(() => page.getByText(copy.imports.waits.side(true, 2)).count()).toBe(0)
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(0)
@@ -195,15 +148,17 @@ describe('Import, asking before rows are read the wrong way', () => {
       'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,3.00,Tea',
     )
     await mapTo(page, 'wise:czk')
+    await toSetup(page)
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
+    await toRows(page)
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(1)
     await withYes(page)
-    await page
-      .getByRole('combobox', { name: copy.imports.account.label })
-      .selectOption({ label: 'visa' })
-    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+    await pickColumn(page, copy.imports.account.label, 'visa')
     await expect.poll(() => page.getByText(copy.imports.waits.side(true, 2)).count()).toBe(1)
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
+    await toSetup(page)
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+    await toRows(page)
     await yes(page).click()
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
     await confirm(page, ['visa']).click()
@@ -230,10 +185,12 @@ describe('Import, asking before rows are read the wrong way', () => {
     await goTo(page, 'Import')
     await dropFile(page, 'owed.csv', BELOW)
     await mapTo(page, 'visa')
-    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(1)
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
+    await toSetup(page)
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     await owedSwitch(page).click()
+    await toRows(page)
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(0)
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
   })
@@ -293,10 +250,12 @@ describe('Import, asking before rows are read the wrong way', () => {
       .poll(() => page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)).count())
       .toBe(1)
     await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+    await toSetup(page)
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.direction.move }).isVisible())
       .toBe(true)
-    await expect.poll(() => confirm(page).count()).toBe(0)
+    await toRows(page)
     await noMoney(page, 'NEUTRAL', 1).click()
     await expect.poll(() => confirm(page).count()).toBe(1)
     await expect.poll(() => focusedText(page)).toBe(copy.imports.confirm('wise:czk'))
@@ -349,19 +308,6 @@ describe('Import, asking before rows are read the wrong way', () => {
     await expect
       .poll(() => page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)).count())
       .toBe(0)
-  })
-
-  test('puts the cursor on the first waiting currency after the yes', async () => {
-    const { page } = await launch(aHome())
-    await threeAccounts(page)
-    await dropFile(page, 'each.csv', EACH)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await expect.poll(() => page.getByText(copy.imports.waits.side(false, 6)).count()).toBe(1)
-    await yes(page).click()
-    await expect.poll(() => focusedId(page)).toBe('import-to-cad')
-    await expect
-      .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
-      .toBe(1)
   })
 
   test('asks about a Fee in column of several currencies with Currency at None', async () => {
@@ -440,65 +386,6 @@ describe('Import, asking before rows are read the wrong way', () => {
     await expect
       .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
       .toBe(1)
-  })
-
-  test('tabs from the Which rows count line to the rows’ scroll box and then to yes', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'forty.csv', FORTY)
-    await mapTo(page, 'wise:czk')
-    await expect.poll(() => page.getByText(copy.imports.waits.side(false, 40)).count()).toBe(1)
-    await groupLine(page, copy.imports.groups.status).focus()
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toContain('Row 1')
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.yes)
-  })
-
-  test("keeps both rows inside the rows' box with the question and the currencies line", async () => {
-    const first = await launch(aHome())
-    const page = first.page
-    await onImport(page)
-    await inMapped(page)
-    await rowInsideBox(page, 'Coffee')
-    await rowInsideBox(page, 'Gift')
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await openGroups(page)
-    await rowInsideBox(page, 'Coffee')
-    await rowInsideBox(page, 'Gift')
-    const second = await launch(aHome())
-    const other = second.page
-    await threeAccounts(other)
-    await eachReady(other)
-    await other.setViewportSize({ width: 1280, height: 800 })
-    await openGroups(other)
-    await rowInsideBox(other, 'Gift')
-  })
-
-  test('keeps the word question, its button and the accounts line inside 1280 by 800 with every group open', async () => {
-    const { page } = await launch(aHome())
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await threeAccounts(page)
-    await eachReady(page, 'wise:czk', WORD_ACCOUNTS)
-    await pickColumn(page, copy.imports.direction.in, 'IN')
-    await openGroups(page)
-    await insideWindow(page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)))
-    await insideWindow(noMoney(page, 'NEUTRAL', 1))
-    await insideWindow(page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])))
-    await onTop(rowSelect(page, 'CAD'))
-  })
-
-  test('keeps the money question, its button and the accounts line inside 1280 by 800 with every group open', async () => {
-    const { page } = await launch(aHome())
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await threeAccounts(page)
-    await dropFile(page, 'each.csv', EACH)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await openGroups(page)
-    await insideWindow(page.getByText(copy.imports.waits.side(false, 6)))
-    await insideWindow(yes(page))
-    await insideWindow(page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])))
-    await onTop(rowSelect(page, 'CAD'))
   })
 
   test('moves the cursor from Keep None to the Fee in question', async () => {

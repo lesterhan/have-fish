@@ -23,6 +23,13 @@
     readAs: ReadonlyMap<number, string>
   }
   let { file, result, held, known, written, movesWaiting, readAs }: Props = $props()
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let box: HTMLDivElement | undefined
+
+  /** Puts the cursor on the rows' scroll box. */
+  export function focus() {
+    box?.focus()
+  }
 </script>
 
 {#if result.ok}
@@ -30,7 +37,14 @@
     <p class="summary">
       {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
     </p>
-    <div class="scroll">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
+    <div
+      class="scroll"
+      bind:this={box}
+      tabindex="0"
+      role="region"
+      aria-label={copy.imports.preview.label}
+    >
       <table aria-label={copy.imports.preview.label}>
         <thead>
           <tr>
@@ -120,7 +134,14 @@
 {:else}
   <section class="preview">
     <p class="unread-words">{copy.imports.preview.unread(file)}</p>
-    <div class="scroll">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
+    <div
+      class="scroll"
+      bind:this={box}
+      tabindex="0"
+      role="region"
+      aria-label={copy.imports.preview.label}
+    >
       <ul>
         {#each result.lines as problem (problem.line)}
           <li>{problemWords(problem, held)}</li>
@@ -147,6 +168,7 @@
 
   .scroll {
     min-height: 0;
+    max-height: calc(var(--row) * 11);
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);

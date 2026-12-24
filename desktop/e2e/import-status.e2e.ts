@@ -4,7 +4,19 @@ import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { aHome, cellsOf, focusedId, launch, rows, shownDay } from './app'
-import { confirm, dropFile, mapTo, onImport, openGroups, region, table } from './statement'
+import {
+  confirm,
+  dropFile,
+  mapTo,
+  onImport,
+  openGroups,
+  pickColumn,
+  region,
+  seeRows,
+  table,
+  toRows,
+  toSetup,
+} from './statement'
 
 const PAID = [
   'Date,Amount,Description,Status',
@@ -22,14 +34,11 @@ const NOTES = [
 ].join('\n')
 
 async function pickStatus(page: Page, column = 'Status'): Promise<void> {
-  await openGroups(page)
-  await page
-    .getByRole('combobox', { name: copy.imports.columns.status, exact: true })
-    .selectOption({ label: column })
+  await pickColumn(page, copy.imports.columns.status, column)
 }
 
 async function sortWord(page: Page, word: string, label: string): Promise<void> {
-  await page.getByRole('combobox', { name: word, exact: true }).selectOption({ label })
+  await pickColumn(page, word, label)
 }
 
 async function fileReady(page: Page, name = 'paid.csv', text = PAID): Promise<void> {
@@ -68,6 +77,7 @@ describe('Import, a file with a status column', () => {
     await expect
       .poll(() => page.getByRole('combobox', { name: 'DONE', exact: true }).count())
       .toBe(0)
+    await toRows(page)
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(3)
     const cells = await cellsOf(table(page).locator('tbody tr'))
     expect(cells.map((row) => [row[0], row[2], row[3]])).toEqual([
@@ -87,6 +97,11 @@ describe('Import, a file with a status column', () => {
       await expect.poll(() => select.count()).toBe(1)
       await expect.poll(() => shownOption(select)).toBe(copy.imports.status.choose)
     }
+    const missing = copy.imports.setup.missing(
+      ['DONE', 'HELD', 'VOID'].map((word) => copy.imports.setup.word(word)),
+    )
+    await expect.poll(() => page.getByText(missing).count()).toBe(1)
+    await seeRows(page).click()
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })
@@ -100,6 +115,12 @@ describe('Import, a file with a status column', () => {
 
     const held = page.getByRole('combobox', { name: 'HELD', exact: true })
     await expect.poll(() => shownOption(held)).toBe(copy.imports.status.out)
+    await expect
+      .poll(() =>
+        page.getByText(copy.imports.setup.missing([copy.imports.setup.word('VOID')])).count(),
+      )
+      .toBe(1)
+    await seeRows(page).click()
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })
@@ -263,13 +284,14 @@ describe('Import, a file with a status column', () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await sortedReady(page)
-    await page
-      .getByRole('combobox', { name: copy.imports.columns.status, exact: true })
-      .selectOption({ label: copy.imports.columns.noStatus })
+    await toSetup(page)
+    await pickStatus(page, copy.imports.columns.noStatus)
+    await toSetup(page)
 
     await expect
       .poll(() => page.getByRole('combobox', { name: 'DONE', exact: true }).count())
       .toBe(0)
+    await toRows(page)
     await expect
       .poll(async () =>
         (await cellsOf(table(page).locator('tbody tr'))).map((cells) => [cells[2], cells[3]]),
@@ -319,6 +341,9 @@ describe('Import, a file with a status column', () => {
     await pickStatus(page, 'Note')
 
     await expect.poll(() => page.getByText(copy.imports.status.more('Note', 12)).count()).toBe(1)
+    await expect
+      .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.columns.status])).count())
+      .toBe(1)
     await expect.poll(() => page.getByRole('combobox', { name: 'N1', exact: true }).count()).toBe(0)
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
   })

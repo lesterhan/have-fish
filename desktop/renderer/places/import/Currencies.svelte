@@ -66,6 +66,7 @@
   .list {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    align-items: start;
     gap: var(--space-3);
   }
 </style>
