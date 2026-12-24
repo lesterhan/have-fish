@@ -5,6 +5,7 @@
   import type { InputOf } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
   import Button from '../../parts/Button.svelte'
+  import type { Answer, Wait } from './preview'
 
   type Props = {
     /** What to write: the ask Statement sends import.known, byCurrency in it. */
@@ -14,13 +15,15 @@
     ondone: (words: string, bytes: Uint8Array<ArrayBuffer>) => void
     onrefused: (words: string) => void
     stop: string | null
-    onkeep: () => void
-    /** The words of each reason the import waits, in order; empty when none. */
-    waits: readonly string[]
+    /** What a button under the rows answered, for this file alone. */
+    onanswer: (given: Answer) => void
+    /** The reasons the import waits, in order; empty when none. */
+    waits: readonly Wait[]
   }
-  let { input, names, ondone, onrefused, stop, onkeep, waits }: Props = $props()
+  let { input, names, ondone, onrefused, stop, onanswer, waits }: Props = $props()
   let sending = $state(false)
   let importButton: Button | undefined = $state()
+  let waitButton: Button | undefined = $state()
 
   async function write(): Promise<void> {
     if (sending) return
@@ -41,21 +44,42 @@
     )
   }
 
-  async function keep(): Promise<void> {
-    onkeep()
+  async function answer(given: Answer): Promise<void> {
+    onanswer(given)
     await tick()
-    importButton?.focus()
+    const next = waits[0]
+    if (next !== undefined && next.answer !== null) waitButton?.focus()
+    else if (waits.length === 0) importButton?.focus()
   }
 </script>
 
 {#if stop !== null}
   <div class="stop">
     <p id="import-stop">{stop}</p>
-    <Button aria-describedby="import-stop" onclick={keep}>{copy.imports.mixed.keep}</Button>
+    <Button aria-describedby="import-stop" onclick={() => void answer({ kind: 'keepNone' })}>
+      {copy.imports.mixed.keep}
+    </Button>
   </div>
 {:else if waits.length > 0}
   <div class="waits">
-    {#each waits as words (words)}<p>{words}</p>{/each}
+    {#each waits as wait, i (wait.words)}
+      {@const reply = wait.answer}
+      {#if reply === null}
+        <p>{wait.words}</p>
+      {:else}
+        {@const given = reply.given}
+        <div class="wait">
+          <p id={`import-wait-${i}`}>{wait.words}</p>
+          <Button
+            aria-describedby={`import-wait-${i}`}
+            onclick={() => void answer(given)}
+            bind:this={waitButton}
+          >
+            {reply.label}
+          </Button>
+        </div>
+      {/if}
+    {/each}
   </div>
 {:else}
   <Button variant="primary" aria-disabled={sending} onclick={write} bind:this={importButton}>
@@ -64,7 +88,8 @@
 {/if}
 
 <style>
-  .stop {
+  .stop,
+  .wait {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -72,6 +97,7 @@
   }
 
   .stop p,
+  .wait p,
   .waits p {
     margin: 0;
   }

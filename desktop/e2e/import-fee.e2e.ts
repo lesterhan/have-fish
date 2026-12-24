@@ -8,6 +8,7 @@ import {
   cellsAt,
   confirm,
   dropFile,
+  keepNone,
   mapTo,
   onImport,
   openGroups,
@@ -91,6 +92,7 @@ describe('Import, a file with a fee beside each row', () => {
     const { page, press } = await launch(aHome())
     await onImport(page)
     await feeReady(page)
+    await keepNone(page).click()
     await importFee(page, { written: 2, skipped: 0, other: 0, neither: 1, fees: 1 })
     press('ctrl+1')
     const expected = [

@@ -20,6 +20,7 @@ import {
   confirm,
   dropFile,
   mapTo,
+  noMoney,
   onImport,
   pickColumn,
   region,
@@ -303,6 +304,7 @@ describe('Import, a move out of my account into another of mine', () => {
   test('brings a move in on a second import and leaves what was written known', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, ONE_MOVE, false)
+    await noMoney(page, 1).click()
     await importMove(page, { written: 2, skipped: 0, other: 0, neither: 1 }, ['wise:czk'])
 
     await movePicks(page, ONE_MOVE)

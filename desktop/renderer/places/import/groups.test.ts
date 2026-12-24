@@ -71,30 +71,30 @@ describe('the line a group shows', () => {
 
 describe('when a group may not close', () => {
   test('mustOpen holds currencies open while The fee is waits', () => {
-    expect(mustOpen('currencies', { fee: 'Charge' }, false)).toBe(true)
-    expect(mustOpen('currencies', { fee: 'Charge', feeOn: 'top' }, false)).toBe(false)
+    expect(mustOpen('currencies', { fee: 'Charge' }, [])).toBe(true)
+    expect(mustOpen('currencies', { fee: 'Charge', feeOn: 'top' }, [])).toBe(false)
   })
 
   test('mustOpen does not hold currencies open for Paid there alone', () => {
-    expect(mustOpen('currencies', { paid: 'Got' }, false)).toBe(false)
+    expect(mustOpen('currencies', { paid: 'Got' }, [])).toBe(false)
   })
 
-  test('mustOpen opens only currencies while the mixed stop shows', () => {
-    expect(mustOpen('currencies', {}, true)).toBe(true)
-    expect(mustOpen('direction', {}, true)).toBe(false)
-    expect(mustOpen('status', {}, true)).toBe(false)
+  test('mustOpen holds a group named in holds, and not another group', () => {
+    expect(mustOpen('direction', {}, ['direction'])).toBe(true)
+    expect(mustOpen('currencies', {}, ['direction'])).toBe(false)
+    expect(mustOpen('direction', {}, [])).toBe(false)
   })
 
   test('mustOpen holds direction open while In or out waits for a word', () => {
-    expect(mustOpen('direction', { direction: 'Type' }, false)).toBe(true)
-    expect(mustOpen('direction', { direction: 'Type', outWord: 'OUT' }, false)).toBe(true)
-    expect(mustOpen('direction', { direction: 'Type', outWord: 'OUT', inWord: null }, false)).toBe(
+    expect(mustOpen('direction', { direction: 'Type' }, [])).toBe(true)
+    expect(mustOpen('direction', { direction: 'Type', outWord: 'OUT' }, [])).toBe(true)
+    expect(mustOpen('direction', { direction: 'Type', outWord: 'OUT', inWord: null }, [])).toBe(
       false,
     )
   })
 
   test('mustOpen holds status open while a status word waits', () => {
-    expect(mustOpen('status', { status: 'State' }, false)).toBe(true)
+    expect(mustOpen('status', { status: 'State' }, [])).toBe(true)
     expect(
       mustOpen(
         'status',
@@ -105,7 +105,7 @@ describe('when a group may not close', () => {
             { word: 'HELD', went: null },
           ],
         },
-        false,
+        [],
       ),
     ).toBe(true)
     expect(
@@ -118,7 +118,7 @@ describe('when a group may not close', () => {
             { word: 'HELD', went: false },
           ],
         },
-        false,
+        [],
       ),
     ).toBe(false)
   })

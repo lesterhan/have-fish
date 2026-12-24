@@ -17,11 +17,12 @@ export function summaryOf(group: Group, draft: Draft): string {
   return labels.length === 0 ? name : copy.imports.groups.picked(name, labels)
 }
 
-/** Whether the group may not close: an answer in it waits, or the mixed stop shows. */
-export function mustOpen(group: Group, draft: Draft, stopped: boolean): boolean {
+/** Whether the group may not close: a reason holds it open, or an answer in it waits. */
+export function mustOpen(group: Group, draft: Draft, holds: readonly Group[]): boolean {
+  if (holds.includes(group)) return true
   switch (group) {
     case 'currencies':
-      return stopped || feeOf(draft) === null
+      return feeOf(draft) === null
     case 'direction':
       return directionOf(draft) === null
     case 'status':

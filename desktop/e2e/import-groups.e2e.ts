@@ -24,7 +24,8 @@ const CHEQUING = [
   '2026-07-14,-12.50,Coffee,100.00',
   '2026-07-15,40.00,Salary,140.00',
 ].join('\n')
-const CARD = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,-3.00,Tea'
+const CARD =
+  'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,3.00,Tea\n2026-07-16,-40.00,Payment'
 const FEE = 'Date,Amount,Description,Charge\n2026-07-14,-12.50,Coffee,0.50\n2026-07-15,-3.00,Tea,'
 
 const line = (page: Page, name: string) => region(page).locator('summary', { hasText: name })

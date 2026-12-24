@@ -22,8 +22,8 @@
     mapping: Draft
     /** Whether the amounts read as a card's statement writes them. */
     liability: boolean
-    /** Whether the mixed-currency stop shows, so Other currencies and fees opens. */
-    stopped: boolean
+    /** The groups a reason under the rows holds open. */
+    holds: readonly Group[]
     onaccount: (id: string) => void
     /** A new draft: a column picked, the switch flipped or a word chosen. */
     onmapping: (next: Draft) => void
@@ -34,7 +34,7 @@
     table,
     mapping,
     liability,
-    stopped,
+    holds,
     onaccount,
     onmapping,
   }: Props = $props()
@@ -50,7 +50,7 @@
 
   $effect(() => {
     for (const group of GROUPS) {
-      if (mustOpen(group, mapping, stopped)) open[group] = true
+      if (mustOpen(group, mapping, holds)) open[group] = true
     }
   })
 
@@ -174,7 +174,7 @@
         bind:this={folds[group]}
         summary={summaryOf(group, mapping)}
         bind:open={open[group]}
-        held={mustOpen(group, mapping, stopped)}
+        held={mustOpen(group, mapping, holds)}
       >
         <div class="fields">
           {#each inGroup(group) as column (column.role)}

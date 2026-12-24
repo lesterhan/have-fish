@@ -5,7 +5,17 @@ import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { addAccount, aHome, cellsOf, goTo, launch, rows, writeDown } from './app'
-import { confirm, confirmJuly, dropFile, JULY, mapTo, onImport, region, table } from './statement'
+import {
+  confirm,
+  confirmJuly,
+  dropFile,
+  JULY,
+  mapTo,
+  onImport,
+  region,
+  sideYes,
+  table,
+} from './statement'
 
 const JULY_ON =
   'Date,Amount,Description\n2026-07-15,1500,Salary\n2026-07-16,-80.00,Rent\n2026-07-17,-3.00,Tea'
@@ -165,6 +175,8 @@ describe('Import, a statement already imported', () => {
     await confirmJuly(page)
     await dropFile(page, 'salary.csv', SALARY)
     await mapTo(page, 'savings')
+    await expect.poll(() => page.getByText(copy.imports.waits.side(false, 1)).count()).toBe(1)
+    await sideYes(page).click()
     const savingsConfirm = page.getByRole('button', {
       name: copy.imports.confirm('savings'),
       exact: true,

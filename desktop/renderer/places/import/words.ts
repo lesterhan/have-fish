@@ -37,6 +37,22 @@ export function sortStatus(draft: Draft, word: string, went: boolean): Draft {
   }
 }
 
+/** Drops the words the result gives a meaning from the words said to have moved no money. */
+function dropGiven(next: Draft): Draft {
+  if (next.noMoney === undefined) return next
+  const given = [next.outWord, next.inWord, next.moveWord]
+  const kept = next.noMoney.filter(
+    (word) => !given.some((one) => one?.toLowerCase() === word.toLowerCase()),
+  )
+  if (kept.length === next.noMoney.length) return next
+  if (kept.length === 0) {
+    delete next.noMoney
+    return next
+  }
+  next.noMoney = kept
+  return next
+}
+
 export function chooseWord(
   draft: Draft,
   side: 'out' | 'in' | 'move',
@@ -49,14 +65,14 @@ export function chooseWord(
   if (side === 'move') {
     if (word === '') {
       delete next.moveWord
-      return next
+      return dropGiven(next)
     }
     next.moveWord = word
     if (same(next.inWord, word)) {
       if (words.length === 2) next.inWord = null
       else delete next.inWord
     }
-    return next
+    return dropGiven(next)
   }
   if (side === 'out') next.outWord = word
   else next.inWord = word
@@ -65,14 +81,14 @@ export function chooseWord(
   }
   if (words.length === 1 && side === 'out') {
     next.inWord = null
-    return next
+    return dropGiven(next)
   }
   if (words.length === 2) {
     const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
     if (otherWord !== undefined) {
       if (side === 'out') next.inWord = same(next.moveWord, otherWord) ? null : otherWord
       else next.outWord = otherWord
-      return next
+      return dropGiven(next)
     }
   }
   if (side === 'out') {
@@ -80,5 +96,5 @@ export function chooseWord(
   } else if (same(next.outWord, word)) {
     delete next.outWord
   }
-  return next
+  return dropGiven(next)
 }
