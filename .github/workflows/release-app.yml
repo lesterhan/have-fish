@@ -36,7 +36,7 @@ jobs:
 
       - name: Check the release fixtures are kept
         run: |
-          for kept in ledger.sqlite envelopes.json; do
+          for kept in ledger.sqlite envelopes.json statement.csv statement.json; do
             if [ ! -s "releases/${GITHUB_REF_NAME#v}/$kept" ]; then
               echo "::error::releases/${GITHUB_REF_NAME#v}/$kept is missing"
               exit 1

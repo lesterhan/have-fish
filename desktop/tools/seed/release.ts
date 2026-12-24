@@ -10,6 +10,7 @@ import { noonOf } from '../../scenes/fixture'
 import { Book, type BookOptions, dayMs } from './book'
 import { uuidFrom } from './random'
 import { addBankDocs } from './release-bank'
+import { importStatement, releaseStatement } from './release-statement'
 import { open, sandbox, write } from './sandbox'
 
 export const RELEASE_TODAY = '2026-12-20'
@@ -122,7 +123,7 @@ export function releaseBook(options: BookOptions): Book {
   return book
 }
 
-/** Writes into/<version>/ledger.sqlite and envelopes.json from the release book, once. */
+/** Writes into/<version>/ its ledger, envelopes and statement from the release book, once. */
 export function keepRelease(version: string, into: string): void {
   const folder = join(into, version)
   if (existsSync(folder)) throw new Error(`releases/${version} is already kept`)
@@ -138,11 +139,15 @@ export function keepRelease(version: string, into: string): void {
         nowMs,
         deviceId: ledger.meta.deviceId,
       })
+      const statement = releaseStatement(book)
       write(ledger, book)
+      importStatement(ledger, statement, nowMs)
       const envelopes: unknown[] = queued(ledger.db, 1000).map((row) => JSON.parse(row.body))
       mkdirSync(folder, { recursive: true })
       ledger.db.prepare('VACUUM INTO ?').run(join(folder, 'ledger.sqlite'))
       writeFileSync(join(folder, 'envelopes.json'), `${JSON.stringify(envelopes, null, 2)}\n`)
+      writeFileSync(join(folder, 'statement.csv'), statement.text)
+      writeFileSync(join(folder, 'statement.json'), `${JSON.stringify(statement.setup, null, 2)}\n`)
     } finally {
       ledger.close()
     }

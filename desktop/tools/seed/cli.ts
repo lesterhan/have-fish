@@ -186,7 +186,7 @@ function main(argv: string[]) {
   }
   if (tool === 'fixtures') {
     keepRelease(version, join(DESKTOP, 'releases'))
-    return console.log(`Kept releases/${version}/ledger.sqlite and envelopes.json`)
+    return console.log(`Kept releases/${version}/: its ledger, envelopes and statement`)
   }
   if (asksHelp(rest)) return console.log(HELP)
   const args = parse(rest)

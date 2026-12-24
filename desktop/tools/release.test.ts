@@ -66,7 +66,9 @@ describe('the release', () => {
     const tagExit = lines.indexOf('exit 1')
     const setUp = lines.indexOf('- uses: oven-sh/setup-bun@v2')
     const step = lines.indexOf('- name: Check the release fixtures are kept')
-    const forLine = lines.indexOf('for kept in ledger.sqlite envelopes.json; do')
+    const forLine = lines.indexOf(
+      'for kept in ledger.sqlite envelopes.json statement.csv statement.json; do',
+    )
     const ifLine = lines.indexOf(`if [ ! -s "releases/\${GITHUB_REF_NAME#v}/$kept" ]; then`)
     const fixturesExit = lines.indexOf('exit 1', step)
 

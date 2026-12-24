@@ -7,14 +7,17 @@ import { readVersioned, type Versioned } from '@have-fish/core/versioned'
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import { version } from '../../package.json'
 import { keepRelease } from '../../tools/seed/release'
+import { contextFor } from '../context'
+import { call, knownOf } from '../features/imports/statement.fixtures'
 import { STORED_TYPES } from '../ledger/document-types'
 import { ok } from '../ledger/fixtures'
+import { queued } from '../ledger/outbox'
 import { getDocument } from '../ledger/store'
 import { openLedger } from './ledger'
 import { MIGRATIONS } from './migrations'
 
 const RELEASES = join(import.meta.dirname, '..', '..', 'releases')
-const KEPT = ['ledger.sqlite', 'envelopes.json']
+const KEPT = ['ledger.sqlite', 'envelopes.json', 'statement.csv', 'statement.json']
 
 const versions = existsSync(RELEASES)
   ? readdirSync(RELEASES, { withFileTypes: true })
@@ -53,11 +56,23 @@ function openKept(release: Release) {
   )
   onTestFinished(() => ledger.close())
   const envelopes: Versioned[] = JSON.parse(readFileSync(join(dir, 'envelopes.json'), 'utf8'))
-  return { ledger, envelopes }
+  const ctx = contextFor({
+    ledger,
+    announce: () => {},
+    time: { now: () => Date.UTC(2026, 11, 21, 12), timeZone: () => 'UTC' },
+  })
+  const again = {
+    ...JSON.parse(readFileSync(join(dir, 'statement.json'), 'utf8')),
+    bytes: readFileSync(join(dir, 'statement.csv')),
+  }
+  return { ledger, envelopes, ctx, again }
 }
 
+const statementLines = (again: { bytes: Buffer }) =>
+  again.bytes.toString('utf8').trimEnd().split('\n').length
+
 describe('the kept ledgers', () => {
-  test('each folder in desktop/releases holds exactly ledger.sqlite and envelopes.json', () => {
+  test('each folder in desktop/releases holds exactly its ledger, envelopes and statement', () => {
     if (!existsSync(RELEASES)) return
     for (const entry of readdirSync(RELEASES, { withFileTypes: true })) {
       expect(entry.isDirectory(), `releases/${entry.name}`).toBe(true)
@@ -84,6 +99,50 @@ describe('the kept ledgers', () => {
       const before = readFileSync(kept)
       openKept(release)
       expect(before.equals(readFileSync(kept)), `${release.label} ledger.sqlite`).toBe(true)
+    }
+  })
+})
+
+describe('the kept statements', () => {
+  test('each kept statement is known whole by import.known', () => {
+    for (const release of releases) {
+      const { ctx, again } = openKept(release)
+      const expected = Array.from({ length: statementLines(again) - 1 }, (_, i) => i + 2)
+      expect(knownOf(ctx, again), `${release.label} known lines`).toEqual(expected)
+    }
+  })
+
+  test('each kept statement imports again as nothing new', () => {
+    for (const release of releases) {
+      const { ledger, ctx, again } = openKept(release)
+      const rows = statementLines(again) - 1
+      const queuedBefore = queued(ledger.db, 1000)
+      expect(call(ctx, again), `${release.label} write`).toEqual({
+        ok: true,
+        value: { id: null, written: 0, skipped: rows, other: 0, neither: 0 },
+      })
+      expect(queued(ledger.db, 1000), `${release.label} outbox`).toEqual(queuedBefore)
+      expect(ctx.history.nextUndo(), `${release.label} undo`).toBeUndefined()
+    }
+  })
+
+  test('each kept statement read with its fee on top is still known whole and nothing new', () => {
+    for (const release of releases) {
+      const { ledger, ctx, again } = openKept(release)
+      const rows = statementLines(again) - 1
+      const expected = Array.from({ length: rows }, (_, i) => i + 2)
+      const top = {
+        ...again,
+        mapping: { ...again.mapping, fee: { ...again.mapping.fee, on: 'top' } },
+      }
+      expect(knownOf(ctx, top), `${release.label} top known lines`).toEqual(expected)
+      const queuedBefore = queued(ledger.db, 1000)
+      expect(call(ctx, top), `${release.label} top write`).toEqual({
+        ok: true,
+        value: { id: null, written: 0, skipped: rows, other: 0, neither: 0 },
+      })
+      expect(queued(ledger.db, 1000), `${release.label} top outbox`).toEqual(queuedBefore)
+      expect(ctx.history.nextUndo(), `${release.label} top undo`).toBeUndefined()
     }
   })
 })
