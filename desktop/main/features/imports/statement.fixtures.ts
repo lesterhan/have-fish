@@ -9,7 +9,7 @@ import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
+import { aLedgerOf, anAccount, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { queued } from '../../ledger/outbox'
 import { getDocument } from '../../ledger/store'
 import { setup, spendOf } from '../spends/spends.fixtures'
@@ -235,3 +235,36 @@ export const yearOf = (rows: number): Uint8Array => {
 }
 
 export const WARM = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
+
+/** The import's id, which a file that wrote rows always has. */
+export function idOf(answer: ReturnType<typeof writeJuly>): string {
+  if (answer.id === null) throw new Error('expected an import id')
+  return answer.id
+}
+
+export const THREE = bytesOf(
+  'Date,Amount,Description\n2026-07-14,-1.00,One\n2026-07-15,-2.00,Two\n2026-07-16,-3.00,Three',
+)
+
+export const YEAR = bytesOf(
+  [
+    'Date,Amount,Description',
+    ...Array.from({ length: 3000 }, (_, i) => `2026-07-14,-${(i % 900) + 1}.00,Row ${i + 1}`),
+  ].join('\n'),
+)
+
+export function ledgerWith(file: string, bytes: Uint8Array) {
+  const set = setup(aLedgerOf(50_000))
+  const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
+  ok(applyLocal(set.ledger, [czk], NOW))
+  const imported = writeJuly(set.ctx, czk.id, { file, bytes })
+  return { ...set, importId: idOf(imported) }
+}
+
+export function ledgerWithThree() {
+  return ledgerWith('three.csv', THREE)
+}
+
+export function ledgerWithYear() {
+  return ledgerWith('year.csv', YEAR)
+}

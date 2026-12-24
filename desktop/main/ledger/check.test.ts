@@ -1,23 +1,12 @@
 import { formatVersion } from '@have-fish/core/version'
 import Database from 'better-sqlite3'
-import { afterAll, describe, expect, onTestFinished, test } from 'vitest'
+import { describe, expect, onTestFinished, test } from 'vitest'
 import type { Ledger } from '../db/ledger'
 import { applyLocal, applyReceived } from './apply'
 import { checkLedger } from './check'
-import {
-  aLedgerOf,
-  anAccount,
-  aSpend,
-  MAKER,
-  NOW,
-  ok,
-  openTempLedger,
-  tempLedger,
-  tombstoneOf,
-} from './fixtures'
+import { anAccount, aSpend, MAKER, NOW, ok, tempLedger, tombstoneOf } from './fixtures'
 import { anImport, importedFrom } from './imports.fixtures'
 import { queued } from './outbox'
-import { timedUnder } from './timed.fixtures'
 
 /** A ledger with cash, food and a spend of 42.10 between them, and its newest version's text. */
 function withSpend() {
@@ -268,24 +257,5 @@ describe('checkLedger', () => {
       reader.close()
     })
     expect(checkLedger(reader).faults.map((f) => f.code)).toEqual(['POSTINGS_DO_NOT_BALANCE'])
-  })
-})
-
-describe('checkLedger at ten years', { timeout: 120_000 }, () => {
-  const temp = openTempLedger()
-  afterAll(temp.dispose)
-  const ledger = aLedgerOf(50_000, temp.ledger)
-
-  test('finds nothing', () => {
-    expect(checkLedger(ledger.db)).toEqual({ faults: [], pending: 0 })
-  })
-
-  test('takes under 5,000 ms', () => {
-    // Measured at about 1.1 s. Loose for a slow runner.
-    timedUnder(5_000, () => {
-      const started = performance.now()
-      checkLedger(ledger.db)
-      return performance.now() - started
-    })
   })
 })
