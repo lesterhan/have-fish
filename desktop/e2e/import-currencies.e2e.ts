@@ -7,7 +7,6 @@ import {
   accountLines,
   addAccount,
   aHome,
-  boxOf,
   focusedId,
   focusedText,
   goTo,
@@ -172,26 +171,29 @@ describe('Import, each currency into its own account', () => {
     expect(label.fontSize).toBe(intoLabel.fontSize)
     expect(label.color).toBe(intoLabel.color)
 
-    const labelBox = await boxOf(page, 'label[for=import-to-cad]')
-    const selectBox = await boxOf(page, '#import-to-cad')
-    expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(selectBox.y)
-
     // Read in one go: the pickers can still be sliding into place, all together.
     const laidOut = () =>
       page.evaluate(() => {
-        const box = (id: string) => {
-          const element = document.getElementById(id)
-          if (element === null) throw new Error(`expected ${id}`)
+        const box = (selector: string) => {
+          const element = document.querySelector(selector)
+          if (element === null) throw new Error(`expected ${selector}`)
           return element.getBoundingClientRect()
         }
-        const cad = box('import-to-cad')
-        const eur = box('import-to-eur')
+        const label = box('label[for=import-to-cad]')
+        const cad = box('#import-to-cad')
+        const eur = box('#import-to-eur')
         const gap = eur.left - cad.right
-        const above = box('import-date').left - box('import-account').right
-        return { apart: gap > 0, topsOff: Math.abs(cad.y - eur.y), gapOff: Math.abs(gap - above) }
+        const above = box('#import-date').left - box('#import-account').right
+        return {
+          labelOver: label.bottom - cad.top,
+          topsOff: Math.abs(cad.y - eur.y),
+          gap,
+          gapOff: Math.abs(gap - above),
+        }
       })
-    await expect.poll(async () => (await laidOut()).apart).toBe(true)
+    await expect.poll(async () => (await laidOut()).labelOver).toBeLessThanOrEqual(0)
     await expect.poll(async () => (await laidOut()).topsOff).toBeLessThanOrEqual(1)
+    await expect.poll(async () => (await laidOut()).gap).toBeGreaterThan(0)
     await expect.poll(async () => (await laidOut()).gapOff).toBeLessThanOrEqual(1)
   })
 
