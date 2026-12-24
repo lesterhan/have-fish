@@ -2,7 +2,6 @@ import type { AccountDoc, TransactionDoc } from '@have-fish/core/documents'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, test } from 'vitest'
 import { aBalanceCheck } from './balance-checks.fixtures'
-import { aBankFormat } from './bank-formats.fixtures'
 import { aRate, aSetting } from './fixtures'
 import { anImport } from './imports.fixtures'
 import {
@@ -10,8 +9,6 @@ import {
   accountRows,
   balanceCheckOf,
   balanceCheckRows,
-  bankFormatOf,
-  bankFormatRows,
   importOf,
   importRows,
   rateOf,
@@ -305,59 +302,6 @@ describe('importRows and importOf', () => {
   test('an import row that says it was imported is refused, naming the row', () => {
     const { import: row } = importRows({ doc: anImport(), version: VERSION })
     expect(() => importOf({ ...row, originSource: 'import' })).toThrow(`${row.id} is imported`)
-  })
-})
-
-describe('bankFormatRows and bankFormatOf', () => {
-  test('a bank format fills its row and comes back as it went in', () => {
-    const v = {
-      doc: aBankFormat(ACCOUNT_ID, {
-        currency: 'Currency',
-        header: ['Date', 'Amount', 'Description', 'Currency'],
-      }),
-      version: VERSION,
-    }
-    expect(bankFormatRows(v).bankFormat).toMatchObject({
-      header: '["Date","Amount","Description","Currency"]',
-      date: '{"kind":"iso","column":"Date"}',
-      amount: '{"kind":"signed","column":"Amount"}',
-      currency: 'Currency',
-    })
-    expect(bankFormatOf(bankFormatRows(v).bankFormat)).toStrictEqual(v)
-  })
-
-  test('keeps the header in its order, blank name and all', () => {
-    const doc = aBankFormat(ACCOUNT_ID, { header: ['Description', 'Date', '', 'Amount'] })
-    const v = { doc, version: VERSION }
-    expect(bankFormatOf(bankFormatRows(v).bankFormat)).toStrictEqual(v)
-  })
-
-  test.each([
-    ['header', '["Date",1]'],
-    ['date', '{"kind":"dayFirst","column":"Date"}'],
-    ['amount', '{"kind":"debitCredit","column":"Amount"}'],
-    // Not JSON at all: JSON.parse's own error would quote the stored text.
-    ['amount', '{"kind":secret'],
-  ] as const)(
-    'a row whose %s column does not read is refused, naming its id and column',
-    (column, bad) => {
-      const { bankFormat: row } = bankFormatRows({
-        doc: aBankFormat(ACCOUNT_ID),
-        version: VERSION,
-      })
-      const broken = { ...row, [column]: bad }
-      expect(() => bankFormatOf(broken)).toThrow(
-        new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`),
-      )
-    },
-  )
-
-  test('a bank format row that says it was imported is refused, naming the row', () => {
-    const { bankFormat: row } = bankFormatRows({
-      doc: aBankFormat(ACCOUNT_ID),
-      version: VERSION,
-    })
-    expect(() => bankFormatOf({ ...row, originSource: 'import' })).toThrow(`${row.id} is imported`)
   })
 })
 

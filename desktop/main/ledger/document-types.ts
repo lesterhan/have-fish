@@ -39,13 +39,12 @@ import {
 } from './account-checks'
 import type { Refusal } from './apply'
 import { balanceCheckId } from './balance-check-id'
+import { bankFormatOf, bankFormatRows } from './bank-format-rows'
 import { rateId } from './rate-id'
 import {
   accountRows,
   balanceCheckOf,
   balanceCheckRows,
-  bankFormatOf,
-  bankFormatRows,
   importOf,
   importRows,
   rateOf,
