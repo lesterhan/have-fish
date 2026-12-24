@@ -1,4 +1,4 @@
-// The reports feature at ten years: the week shown and the week before, and a traveller’s two weeks.
+// The reports feature at ten years: two weeks of spending, and a traveller’s two weeks.
 
 import { afterAll, describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'

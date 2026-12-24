@@ -1,4 +1,4 @@
-// The reports feature: what each currency cost, where a cost comes from, and a currency’s day rates.
+// The reports feature: what each currency cost, a cost's source, and a currency’s day rates.
 
 import { failure } from '@have-fish/core/outcome'
 import { describe, expect, test } from 'vitest'
