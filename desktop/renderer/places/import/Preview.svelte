@@ -24,7 +24,7 @@
 
 {#if result.ok}
   <section class="preview">
-    <p class="summary">{summaryOf(file, result.rows, written, known, result.neither.length)}</p>
+    <p class="summary">{summaryOf(file, result.rows, known, result.neither.length)}</p>
     <div class="scroll">
       <table aria-label={copy.imports.preview.label}>
         <thead>

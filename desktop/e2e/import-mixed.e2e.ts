@@ -63,7 +63,7 @@ describe('Import, a file that mixes currencies', () => {
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
   })
 
-  test('lets me import once the mixed column is picked as Currency', async () => {
+  test('clears the stop once the mixed column is picked as Currency, and waits for EUR’s account', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropMixed(page)
@@ -73,7 +73,8 @@ describe('Import, a file that mixes currencies', () => {
       .selectOption({ label: 'Currency' })
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
     await expect.poll(() => keepNone(page).count()).toBe(0)
-    await expect.poll(() => confirm(page).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['EUR'])).count()).toBe(1)
     const tea = table(page).locator('tbody tr').filter({ hasText: 'Tea' })
     await expect
       .poll(async () => (await cellsOf(tea))[0]?.[1])

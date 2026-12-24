@@ -140,22 +140,22 @@ describe('currencies', () => {
     ).toEqual([])
   })
 
-  test("shows no list for rows in one currency, even into another currency's account", () => {
+  test('asks for the one other currency of a file whose rows are all in it', () => {
     expect(
       foundOf([
         'Date,Amount,Currency,Description,Charge,Charge in',
         '2026-07-15,-20.00,CAD,Museum,,',
         '2026-07-16,-5.00,CAD,Tram,,',
       ]),
-    ).toEqual([])
+    ).toEqual(['CAD'])
   })
 
-  test('counts Into’s currency for a move left out, not for any other line left out', () => {
+  test('asks for no currency seen only in a line left out by its status, word or fee', () => {
     expect(
       foundOf(
         [
           'Date,Amount,Currency,Description,Charge,Charge in,Status',
-          '2026-07-15,-20.00,CAD,Museum,,,DONE',
+          '2026-07-15,-20.00,CZK,Museum,,,DONE',
           '2026-07-16,-5.00,CAD,Tram,,,FAILED',
         ],
         [],
@@ -166,7 +166,7 @@ describe('currencies', () => {
       foundOf(
         [
           'Date,Amount,Currency,Description,Type,Got,Got in',
-          '2026-07-15,20.00,CAD,Museum,OUT,,',
+          '2026-07-15,20.00,CZK,Museum,OUT,,',
           '2026-07-16,5.00,CAD,Odd,WHAT,,',
         ],
         [],
@@ -176,20 +176,10 @@ describe('currencies', () => {
     expect(
       foundOf([
         'Date,Amount,Currency,Description,Charge,Charge in',
-        '2026-07-15,-20.00,CAD,Museum,,',
+        '2026-07-15,-20.00,CZK,Museum,,',
         '2026-07-16,-5.00,CZK,Tram,1.00,USD',
       ]),
     ).toEqual([])
-    expect(
-      foundOf(
-        [
-          'Date,Amount,Description,Type,Got,Got in',
-          '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
-        ],
-        [],
-        MOVES_M,
-      ),
-    ).toEqual(['CAD'])
   })
 
   test('lists other currencies as first met, once each', () => {

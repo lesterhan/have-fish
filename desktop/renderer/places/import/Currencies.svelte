@@ -2,6 +2,8 @@
   // Which account the rows of each other currency go to, one line a currency.
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
+  import Field from '../../parts/Field.svelte'
+  import Keys from '../../parts/Keys.svelte'
   import { pickTo } from './currencies'
   import type { Draft } from './importing'
 
@@ -17,26 +19,31 @@
 
 <section class="to" aria-label={copy.imports.to.label}>
   <p class="heading">{copy.imports.to.label}</p>
-  <ul>
+  <div class="list">
     {#each currencies as code (code)}
       {@const id = `import-to-${code.toLowerCase()}`}
-      <li>
-        <label for={id}>{copy.imports.to.row(code)}</label>
-        <select
-          {id}
-          name={`to-${code}`}
-          value={mapping.to?.[code] ?? ''}
-          onchange={(event) =>
-            onmapping(pickTo(mapping, accounts, code, event.currentTarget.value))}
-        >
-          <option value="">{copy.imports.to.none}</option>
-          {#each accounts.filter((one) => one.currency === code) as account (account.id)}
-            <option value={account.id}>{account.name}</option>
-          {/each}
-        </select>
-      </li>
+      {@const holding = accounts.filter((one) => one.currency === code)}
+      {#snippet note()}{copy.imports.to.noAccount(code)}{' '}<Keys action="addAccount" />{copy.imports
+          .to.picksStay}{/snippet}
+      <Field id={id} label={copy.imports.to.row(code)} note={holding.length === 0 ? note : undefined}>
+        {#snippet children(describedby)}
+          <select
+            {id}
+            name={`to-${code}`}
+            aria-describedby={describedby}
+            value={mapping.to?.[code] ?? ''}
+            onchange={(event) =>
+              onmapping(pickTo(mapping, accounts, code, event.currentTarget.value))}
+          >
+            <option value="" disabled>{copy.imports.account.choose}</option>
+            {#each holding as account (account.id)}
+              <option value={account.id}>{account.name}</option>
+            {/each}
+          </select>
+        {/snippet}
+      </Field>
     {/each}
-  </ul>
+  </div>
 </section>
 
 <style>
@@ -50,17 +57,9 @@
     color: var(--color-muted);
   }
 
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .list {
     display: grid;
-    gap: var(--space-2);
-  }
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: var(--space-3);
   }
 </style>

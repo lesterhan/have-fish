@@ -108,9 +108,12 @@ export const selectedOption = (page: Page, label: string, option: string) =>
 export const owedSwitch = (page: Page) =>
   page.getByRole('switch', { name: copy.imports.liability.label })
 
-/** The confirm button on this place. */
-export const confirm = (page: Page) =>
-  page.getByRole('button', { name: copy.imports.confirm('wise:czk'), exact: true })
+/** The confirm button on this place, named for the accounts it writes into. */
+export const confirm = (page: Page, names: readonly string[] = ['wise:czk']) =>
+  page.getByRole('button', {
+    name: copy.imports.confirm(copy.imports.accounts(names)),
+    exact: true,
+  })
 
 /** Drop a file, map it into wise:czk, confirm it, and wait for the written words. */
 export async function confirmFile(
@@ -213,7 +216,6 @@ export const EACH = [
   '2026-07-16,1000.00,CZK,Salary,IN,,,',
   '2026-07-17,12.00,EUR,Tram,OUT,,,',
   '2026-07-18,50.00,EUR,Prize,IN,,,',
-  '2026-07-19,30.00,USD,Souvenirs,OUT,,,',
 ].join('\n')
 
 export async function threeAccounts(page: Page): Promise<void> {
@@ -222,8 +224,8 @@ export async function threeAccounts(page: Page): Promise<void> {
   await onImport(page)
 }
 
-export async function eachReady(page: Page, into = 'wise:czk'): Promise<void> {
-  await dropFile(page, 'each.csv', EACH)
+export async function eachReady(page: Page, into = 'wise:czk', text = EACH): Promise<void> {
+  await dropFile(page, 'each.csv', text)
   await mapTo(page, into, { currency: 'Currency' })
   await pickColumn(page, copy.imports.columns.direction, 'Direction')
   await pickColumn(page, copy.imports.direction.out, 'OUT')
@@ -242,9 +244,8 @@ export async function importEach(
   names: readonly string[],
   counts: Parameters<typeof copy.imports.written>[2],
 ): Promise<void> {
-  const button = copy.imports.confirm(copy.imports.accounts(names))
   const words = copy.imports.written('each.csv', copy.imports.accounts(names), counts)
-  await page.getByRole('button', { name: button, exact: true }).click()
+  await confirm(page, names).click()
   await expect
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
     .toBe(1)
@@ -256,7 +257,7 @@ export async function eachWritten(page: Page): Promise<void> {
   await importEach(page, ['wise:czk', 'wise:cad', 'wise:eur'], {
     written: 6,
     skipped: 0,
-    other: 1,
+    other: 0,
     neither: 0,
     fees: 1,
   })

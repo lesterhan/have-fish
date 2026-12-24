@@ -49,6 +49,7 @@ export function previewOf(
   found: string[]
   byCurrency: { currency: string; accountId: string }[]
   written: string[]
+  waits: string[]
   readAs: ReadonlyMap<number, string>
 } | null {
   if (opened === null || !('table' in opened)) return null
@@ -76,6 +77,8 @@ export function previewOf(
     const into = readByCurrency(opened.table, done, held, [])
     found = into.ok ? foundIn(into, held) : []
   }
+  const waiting = found.filter((code) => !byCurrency.some((entry) => entry.currency === code))
+  const waits = waiting.length === 0 ? [] : [copy.imports.waits.accounts(waiting)]
   return {
     file: opened.file,
     held,
@@ -86,6 +89,7 @@ export function previewOf(
     found,
     byCurrency,
     written: [held, ...byCurrency.map((entry) => entry.currency)],
+    waits,
     readAs,
   }
 }

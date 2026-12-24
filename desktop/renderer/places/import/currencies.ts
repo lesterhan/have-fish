@@ -63,7 +63,7 @@ export function namesOf(
   return names
 }
 
-/** The currencies besides held a line is in or a move reaches, as met, when two or more. */
+/** The currencies besides held a line is in or a move reaches, as met. */
 export function foundIn(read: Extract<ByCurrency, { ok: true }>, held: string): string[] {
   const codes: string[] = []
   const add = (code: string): void => {
@@ -82,6 +82,5 @@ export function foundIn(read: Extract<ByCurrency, { ok: true }>, held: string): 
       } else if (code !== undefined) add(code)
     }
   }
-  if (codes.length <= 1) return []
   return codes.filter((code) => code !== held)
 }

@@ -76,7 +76,7 @@
   const nothingNew = $derived(
     preview !== null &&
       preview.result.ok &&
-      stateOf(preview.result.rows, preview.written, lines).state === 'nothing-new',
+      stateOf(preview.result.rows, lines).state === 'nothing-new',
   )
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
@@ -163,6 +163,7 @@
           ondone={wrote}
           {onrefused}
           stop={preview.stop}
+          waits={preview.waits}
           onkeep={() => (mapping = { ...mapping, keepNone: true })}
         />
       {/if}

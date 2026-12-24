@@ -36,6 +36,10 @@ const MOVE = [
   '2026-07-17,100.00,To my euros,NEUTRAL,4.00,EUR,',
 ].join('\n')
 
+const ONE_MOVE = MOVE.split('\n')
+  .filter((line) => !line.includes('To my euros'))
+  .join('\n')
+
 const WITHIN = [
   'Date,Amount,Currency,Description,Direction,Got,Got in',
   '2026-07-14,250.00,CZK,Bakery,OUT,,',
@@ -55,8 +59,6 @@ const WHOLE = [
   '2026-07-06,15.00,CAD,Museum,OUT,10.00,EUR,0.40',
   '2026-07-07,4.00,EUR,Tram,OUT,,,',
   '2026-07-08,30.00,CAD,Gift,IN,,,',
-  '2026-07-09,100.00,CZK,Crowns to US dollars,NEUTRAL,4.00,USD,1.00',
-  '2026-07-10,3.00,USD,Souvenirs,OUT,,,',
   '2026-07-11,50.00,CZK,To my savings,NEUTRAL,,,',
 ].join('\n')
 
@@ -111,9 +113,8 @@ async function importMove(
   names: readonly string[] = ['wise:czk', 'wise:cad'],
   file = 'move.csv',
 ): Promise<void> {
-  const accounts = copy.imports.accounts(names)
-  const words = copy.imports.written(file, accounts, counts)
-  await page.getByRole('button', { name: copy.imports.confirm(accounts), exact: true }).click()
+  const words = copy.imports.written(file, copy.imports.accounts(names), counts)
+  await confirm(page, names).click()
   await expect
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
     .toBe(1)
@@ -122,7 +123,7 @@ async function importMove(
 async function importWhole(page: Page): Promise<void> {
   await importMove(
     page,
-    { written: 9, skipped: 0, other: 1, neither: 2, fees: 6, moves: 5 },
+    { written: 9, skipped: 0, other: 0, neither: 1, fees: 6, moves: 5 },
     ['wise:czk', 'wise:cad', 'wise:eur'],
     'whole.csv',
   )
@@ -156,16 +157,20 @@ describe('Import, a move out of my account into another of mine', () => {
       .toContain(copy.imports.preview.neither('NEUTRAL'))
   })
 
-  test('offers an account for each currency the moves reach, each at None', async () => {
+  test('offers an account for each currency the moves reach, each waiting for one', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
     await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
 
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), copy.imports.to.none).count())
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+      )
       .toBe(1)
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), copy.imports.to.none).count())
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
+      )
       .toBe(1)
     await expect
       .poll(async () =>
@@ -174,7 +179,7 @@ describe('Import, a move out of my account into another of mine', () => {
           .getByRole('option')
           .allTextContents(),
       )
-      .toEqual([copy.imports.to.none, 'wise:cad'])
+      .toEqual([copy.imports.account.choose, 'wise:cad'])
     await expect
       .poll(async () =>
         page
@@ -182,12 +187,15 @@ describe('Import, a move out of my account into another of mine', () => {
           .getByRole('option')
           .allTextContents(),
       )
-      .toEqual([copy.imports.to.none])
+      .toEqual([copy.imports.account.choose])
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(4)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .toContain(copy.imports.preview.moveNone('CAD'))
-    await expect.poll(() => confirm(page).count()).toBe(1)
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
+      .toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
   })
 
   test('shows what left under Out and Arrives as by what reached, muted', async () => {
@@ -209,7 +217,7 @@ describe('Import, a move out of my account into another of mine', () => {
       .toBe(muted)
   })
 
-  test('leaves out a move to a currency with no account picked and says why', async () => {
+  test('waits for an account for a move to a currency with none picked', async () => {
     const { page } = await launch(aHome())
     await moveReady(page)
 
@@ -217,11 +225,13 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(async () => (await cellsAt(page, 'To my euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
     await expect.poll(async () => (await cellsAt(page, 'To my euros'))[2]).toBe('')
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['EUR'])).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(0)
   })
 
   test('writes the move and its fee, moving both balances', async () => {
     const { page } = await launch(aHome())
-    await moveReady(page)
+    await moveReady(page, ONE_MOVE)
     await pickColumn(page, copy.imports.columns.fee, 'Charge')
     await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
 
@@ -231,7 +241,7 @@ describe('Import, a move out of my account into another of mine', () => {
         written: 3,
         skipped: 0,
         other: 0,
-        neither: 1,
+        neither: 0,
         moves: 1,
         fees: 1,
       },
@@ -245,14 +255,14 @@ describe('Import, a move out of my account into another of mine', () => {
 
   test('shows the move and its fee in the Ledger', async () => {
     const { page, press } = await launch(aHome())
-    await moveReady(page)
+    await moveReady(page, ONE_MOVE)
     await pickColumn(page, copy.imports.columns.fee, 'Charge')
     await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
     await importMove(page, {
       written: 3,
       skipped: 0,
       other: 0,
-      neither: 1,
+      neither: 0,
       moves: 1,
       fees: 1,
     })
@@ -270,17 +280,17 @@ describe('Import, a move out of my account into another of mine', () => {
 
   test('brings a move in on a second import and leaves what was written known', async () => {
     const { page } = await launch(aHome())
-    await moveReady(page, MOVE, false)
-    await importMove(page, { written: 2, skipped: 0, other: 0, neither: 2 }, ['wise:czk'])
+    await moveReady(page, ONE_MOVE, false)
+    await importMove(page, { written: 2, skipped: 0, other: 0, neither: 1 }, ['wise:czk'])
 
-    await movePicks(page)
+    await movePicks(page, ONE_MOVE)
     await expect
       .poll(async () => (await cellsAt(page, 'Bakery'))[1])
       .toContain(copy.imports.preview.known)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .not.toContain(copy.imports.preview.known)
-    await importMove(page, { written: 1, skipped: 2, other: 0, neither: 1, moves: 1 })
+    await importMove(page, { written: 1, skipped: 2, other: 0, neither: 0, moves: 1 })
   })
 
   test('says a move within the account’s own currency won’t be written', async () => {
@@ -321,11 +331,13 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(async () => (await cellsAt(page, 'Dollars to euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), copy.imports.to.none).count())
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
+      )
       .toBe(1)
   })
 
-  test('sets a currency back to None when its account’s adding is undone while the import is open', async () => {
+  test('waits for CAD’s account again when its adding is undone while the import is open', async () => {
     const { page, press } = await launch(aHome())
     await addAccount(page, 'wise:czk', 'bank', 'CZK')
     await addAccount(page, 'wise:cad', 'bank', 'CAD')
@@ -339,13 +351,18 @@ describe('Import, a move out of my account into another of mine', () => {
       .toBe(false)
     await goTo(page, 'Import')
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), copy.imports.to.none).count())
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+      )
       .toBe(1)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .toContain(copy.imports.preview.moveNone('CAD'))
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(4)
-    await importMove(page, { written: 2, skipped: 0, other: 0, neither: 2 }, ['wise:czk'])
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
+      .toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
   })
 
   test('reaches A move is, then the first currency’s account, by Tab and picks it by letter', async () => {
@@ -379,9 +396,6 @@ describe('Import, a move out of my account into another of mine', () => {
     await wholeAccounts(page)
     await wholeReady(page)
 
-    await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('USD'), copy.imports.to.none).count())
-      .toBe(1)
     await importWhole(page)
     await goTo(page, 'Accounts')
     await expect

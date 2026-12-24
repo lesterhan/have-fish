@@ -16,7 +16,9 @@ import {
 } from './app'
 import {
   cellsAt,
+  confirm,
   dropFile,
+  EACH,
   eachReady,
   eachWritten,
   importEach,
@@ -32,28 +34,147 @@ function theList(page: Page) {
   return page.getByRole('region', { name: copy.imports.to.label })
 }
 
+const EACH_USD = [EACH, '2026-07-19,30.00,USD,Souvenirs,OUT,,,'].join('\n')
+const CAD_ONLY = EACH.split('\n')
+  .filter((line) => line.startsWith('Date,') || line.includes(',CAD,'))
+  .join('\n')
+const CZK_ONLY = EACH.split('\n')
+  .filter((line) => line.startsWith('Date,') || line.includes(',CZK,'))
+  .join('\n')
+
+/** Three accounts, each.csv with a USD row, CAD and EUR picked: USD waits. */
+async function usdWaiting(page: Page): Promise<void> {
+  await threeAccounts(page)
+  await eachReady(page, 'wise:czk', EACH_USD)
+  await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+  await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
+  await expect
+    .poll(() =>
+      selectedOption(page, copy.imports.to.row('USD'), copy.imports.account.choose).count(),
+    )
+    .toBe(1)
+  await expect
+    .poll(async () => rowSelect(page, 'USD').getByRole('option').allTextContents())
+    .toEqual([copy.imports.account.choose])
+  await expect.poll(() => page.getByText(copy.imports.waits.accounts(['USD'])).count()).toBe(1)
+  await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(0)
+}
+
 describe('Import, each currency into its own account', () => {
-  test('shows the list with each other currency at None', async () => {
+  test('waits for USD’s account, saying so in place of the Import button', async () => {
+    const { page } = await launch(aHome())
+    await usdWaiting(page)
+  })
+
+  test('keeps every pick while I add an account for USD, then imports into all four', async () => {
+    const { page } = await launch(aHome())
+    await usdWaiting(page)
+
+    const note = page.locator('#import-to-usd-note')
+    await expect
+      .poll(async () => {
+        const text = (await note.innerText()).trim()
+        return (
+          text.startsWith(copy.imports.to.noAccount('USD')) &&
+          text.endsWith(copy.imports.to.picksStay)
+        )
+      })
+      .toBe(true)
+    await expect.poll(() => note.locator('kbd').allInnerTexts()).toEqual(['Ctrl', 'Shift', 'N'])
+
+    await addAccount(page, 'wise:usd', 'bank', 'USD')
+    await goTo(page, 'Import')
+    await expect
+      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
+      .toBe(1)
+    await expect
+      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), 'wise:eur').count())
+      .toBe(1)
+    await rowSelect(page, 'USD').selectOption({ label: 'wise:usd' })
+    await expect
+      .poll(() => page.getByText(copy.imports.preview.summary('each.csv', 7)).count())
+      .toBe(1)
+    await importEach(page, ['wise:czk', 'wise:cad', 'wise:eur', 'wise:usd'], {
+      written: 7,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+      fees: 1,
+    })
+  })
+
+  test('asks for an account for the one other currency of a file', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+
+    await dropFile(
+      page,
+      'cad.csv',
+      'Date,Amount,Currency,Description\n2026-07-14,-20.00,CAD,Museum\n2026-07-15,-5.00,CAD,Tram',
+    )
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+
+    await expect.poll(() => theList(page).count()).toBe(1)
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+  })
+
+  test('asks for no account for what a purchase paid in another currency', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+
+    await dropFile(
+      page,
+      'abroad.csv',
+      'Date,Amount,Currency,Description,Got,Got in\n2026-07-14,-20.00,CAD,Museum,15.00,EUR\n2026-07-15,-5.00,CAD,Tram,,',
+    )
+    await mapTo(page, 'wise:cad', { currency: 'Currency' })
+    await pickColumn(page, copy.imports.columns.paid, 'Got')
+    await pickColumn(page, copy.imports.columns.paidIn, 'Got in')
+
+    await expect
+      .poll(async () => (await cellsAt(page, 'Museum'))[1])
+      .toContain(copy.imports.preview.paid)
+    await expect.poll(() => theList(page).count()).toBe(0)
+    await expect.poll(() => confirm(page, ['wise:cad']).count()).toBe(1)
+  })
+
+  test('draws the currency pickers as the pickers above them', async () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
     await eachReady(page)
 
-    await expect.poll(() => theList(page).count()).toBe(1)
-    for (const code of ['CAD', 'EUR', 'USD']) {
-      await expect
-        .poll(() => selectedOption(page, copy.imports.to.row(code), copy.imports.to.none).count())
-        .toBe(1)
-    }
-    await expect.poll(() => rowSelect(page, 'CZK').count()).toBe(0)
-    await expect
-      .poll(async () => rowSelect(page, 'CAD').getByRole('option').allTextContents())
-      .toEqual([copy.imports.to.none, 'wise:cad'])
-    await expect
-      .poll(async () => rowSelect(page, 'USD').getByRole('option').allTextContents())
-      .toEqual([copy.imports.to.none])
-    await expect
-      .poll(async () => (await cellsAt(page, 'Museum'))[1])
-      .toContain(copy.imports.preview.other('CAD', 'CZK'))
+    const styleOf = (selector: string) =>
+      page.locator(selector).evaluate((element) => {
+        const style = getComputedStyle(element)
+        return {
+          padding: style.padding,
+          borderTopWidth: style.borderTopWidth,
+          borderRadius: style.borderRadius,
+          fontSize: style.fontSize,
+          color: style.color,
+        }
+      })
+    const picker = await styleOf('#import-to-cad')
+    const into = await styleOf('#import-account')
+    expect(picker.padding).toBe(into.padding)
+    expect(picker.borderTopWidth).toBe(into.borderTopWidth)
+    expect(picker.borderRadius).toBe(into.borderRadius)
+    expect(picker.fontSize).toBe(into.fontSize)
+
+    const label = await styleOf('label[for=import-to-cad]')
+    const intoLabel = await styleOf('label[for=import-account]')
+    expect(label.fontSize).toBe(intoLabel.fontSize)
+    expect(label.color).toBe(intoLabel.color)
+
+    const labelBox = await boxOf(page, 'label[for=import-to-cad]')
+    const selectBox = await boxOf(page, '#import-to-cad')
+    expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(selectBox.y)
   })
 
   test('shows a picked currency’s row as written and names its account', async () => {
@@ -62,6 +183,7 @@ describe('Import, each currency into its own account', () => {
     await eachReady(page)
 
     await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+    await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
 
     await expect
       .poll(async () => (await cellsAt(page, 'Museum'))[1])
@@ -72,13 +194,7 @@ describe('Import, each currency into its own account', () => {
     await expect.poll(async () => (await cellsAt(page, 'Museum'))[2]).toBe('20.00')
     await expect.poll(async () => (await cellsAt(page, 'Bakery'))[2]).toBe('250.00 CZK')
     await expect.poll(async () => (await cellsAt(page, 'Tram'))[2]).toBe('12.00 EUR')
-    await expect
-      .poll(() =>
-        page
-          .getByRole('button', { name: copy.imports.confirm('wise:czk and wise:cad'), exact: true })
-          .count(),
-      )
-      .toBe(1)
+    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(1)
   })
 
   test('names the account that read a row whose fee is in a third currency', async () => {
@@ -134,16 +250,25 @@ describe('Import, each currency into its own account', () => {
   test('imports a file again without writing its known rows twice', async () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
-    await eachReady(page, 'wise:cad')
+    await eachReady(page, 'wise:cad', CAD_ONLY)
     await importEach(page, ['wise:cad'], {
       written: 2,
       skipped: 0,
-      other: 5,
+      other: 0,
       neither: 0,
       fees: 1,
     })
 
     await eachReady(page)
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
+      .toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
     await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
     await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
     await expect
@@ -158,7 +283,7 @@ describe('Import, each currency into its own account', () => {
     await importEach(page, ['wise:czk', 'wise:cad', 'wise:eur'], {
       written: 4,
       skipped: 2,
-      other: 1,
+      other: 0,
       neither: 0,
     })
 
@@ -171,11 +296,11 @@ describe('Import, each currency into its own account', () => {
   test('keeps the Import button for rows still to write after one account alone', async () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
-    await eachReady(page)
+    await eachReady(page, 'wise:czk', CZK_ONLY)
     await importEach(page, ['wise:czk'], {
       written: 2,
       skipped: 0,
-      other: 5,
+      other: 0,
       neither: 0,
     })
 
@@ -184,18 +309,9 @@ describe('Import, each currency into its own account', () => {
     await rowSelect(page, 'EUR').selectOption({ label: 'wise:eur' })
 
     await expect
-      .poll(() => page.getByText(copy.imports.preview.someKnown('each.csv', 7, 2)).count())
+      .poll(() => page.getByText(copy.imports.preview.someKnown('each.csv', 6, 2)).count())
       .toBe(1)
-    await expect
-      .poll(() =>
-        page
-          .getByRole('button', {
-            name: copy.imports.confirm('wise:czk, wise:cad and wise:eur'),
-            exact: true,
-          })
-          .count(),
-      )
-      .toBe(1)
+    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(1)
   })
 
   test('moves the list when Into changes to another currency', async () => {
@@ -207,7 +323,9 @@ describe('Import, each currency into its own account', () => {
     await pickColumn(page, copy.imports.account.label, 'wise:cad')
     await expect.poll(() => rowSelect(page, 'CAD').count()).toBe(0)
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('CZK'), copy.imports.to.none).count())
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CZK'), copy.imports.account.choose).count(),
+      )
       .toBe(1)
     await expect
       .poll(async () => (await cellsAt(page, 'Bakery'))[1])
@@ -237,27 +355,12 @@ describe('Import, each currency into its own account', () => {
     await goTo(page, 'Import')
 
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), copy.imports.to.none).count())
-      .toBe(1)
-    await expect
       .poll(() =>
-        page
-          .getByRole('button', { name: copy.imports.confirm('wise:czk and wise:cad'), exact: true })
-          .count(),
+        selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
       )
       .toBe(1)
-  })
-
-  test('lays each currency label and select on one line', async () => {
-    const { page } = await launch(aHome())
-    await threeAccounts(page)
-    await eachReady(page)
-
-    const label = await boxOf(page, 'label[for=import-to-cad]')
-    const select = await boxOf(page, '#import-to-cad')
-
-    expect(label.x + label.width).toBeLessThan(select.x)
-    expect(Math.abs(label.y - select.y)).toBeLessThan(label.height)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['EUR'])).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(0)
   })
 
   test('tabs from the last picker to the list and picks an account by letter', async () => {
