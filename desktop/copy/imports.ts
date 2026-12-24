@@ -1,7 +1,12 @@
 // The words on the Import place: a statement dropped, its columns mapped, its rows shown
-// and written.
+// and written, and the imports listed.
 
 import type { ImportWritten } from '../shared/commands'
+
+function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+}
 
 export const imports = {
   title: 'Import',
@@ -22,13 +27,79 @@ export const imports = {
     choose: 'Choose an account',
     none: 'Add an account that holds one currency, in Accounts, to import into it',
   },
+  to: {
+    label: 'Each currency’s account',
+    row: (currency: string) => `${currency} into`,
+    noAccount: (currency: string) => `No account holds ${currency} yet. Add one with Add account`,
+    picksStay: ', and what you picked here stays',
+  },
+  waits: {
+    accounts: (currencies: readonly string[]) =>
+      currencies.length === 1
+        ? `${currencies[0] ?? ''} needs an account before anything is imported`
+        : `${joinNames(currencies)} need an account before anything is imported`,
+  },
+  accounts: (names: readonly string[]) => joinNames(names),
+  list: {
+    label: 'Imports',
+    left: (n: number) => `${n} left to sort`,
+    sorted: 'nothing left to sort',
+    finished: 'finished',
+    noAccount: 'an account not here yet',
+    open: 'Open',
+  },
+  opened: {
+    label: 'Left to sort',
+    card: 'The row picked',
+    empty: 'Nothing left to sort',
+    line: (account: string, left: string) => `${account} · ${left}`,
+  },
   columns: {
     date: 'Date',
     amount: 'Amount',
     description: 'Description',
     currency: 'Currency',
+    direction: 'In or out',
     choose: 'Choose a column',
     noCurrency: 'None, every row is in the account’s currency',
+    paid: 'Paid there',
+    noPaid: 'None, every row paid in the account’s currency',
+    paidIn: 'Paid there in',
+    noPaidIn: 'None, so Paid there isn’t read',
+    noDirection: 'None, each amount has its own sign',
+    status: 'Status',
+    noStatus: 'None, every row is read',
+    fee: 'Fee',
+    noFee: 'None, no fee is read',
+    feeIn: 'Fee in',
+    noFeeIn: 'None, every fee is in the account’s currency',
+  },
+  groups: {
+    currencies: 'Other currencies and fees',
+    direction: 'Money in and out',
+    status: 'Which rows count',
+    picked: (group: string, labels: readonly string[]) => `${group}: ${joinNames(labels)}`,
+  },
+  direction: {
+    out: 'Money out is',
+    in: 'Money in is',
+    choose: 'Choose a word',
+    rest: (word: string) => `${word} is money in`,
+    move: 'A move is',
+    noMove: 'None, no row is a move',
+  },
+  status: {
+    choose: 'Choose',
+    through: 'Went through',
+    out: 'Didn’t go through',
+    more: (column: string, max: number) =>
+      `“${column}” holds more than ${max} words, too many to sort`,
+  },
+  fee: {
+    label: 'The fee is',
+    choose: 'Choose',
+    top: 'On top of the amount',
+    part: 'Part of the amount',
   },
   liability: {
     label: 'Import as what I owe',
@@ -40,9 +111,38 @@ export const imports = {
     in: 'In',
     summary: (file: string, rows: number) =>
       `${file}: ${rows} ${rows === 1 ? 'row' : 'rows'}, nothing saved yet`,
+    known: 'Imported before',
+    paid: 'Paid',
+    arrives: 'Arrives as',
+    fee: 'Fee',
+    someKnown: (file: string, rows: number, known: number) =>
+      `${file}: ${rows} rows, ${known} imported before, nothing saved yet`,
+    nothingNew: (file: string, known: number) =>
+      `${file}: nothing new, ${known === 1 ? '1 row was' : `${known} rows were`} imported before`,
     other: (currency: string, held: string) =>
       `In ${currency}, and this account holds ${held}: it won’t be written`,
+    neither: (word: string) =>
+      word === ''
+        ? 'No word for money out or in: it won’t be written'
+        : `“${word}” is neither money out nor in: it won’t be written`,
+    notThrough: (word: string) =>
+      word === ''
+        ? 'No status: it won’t be written'
+        : `“${word}” didn’t go through: it won’t be written`,
+    moveNone: (currency: string) =>
+      `Moves to ${currency}, and no account is picked for ${currency}: it won’t be written`,
+    moveWithin: (currency: string) =>
+      `Moves to another account in ${currency}, which I can’t pick here: it won’t be written`,
+    feeOther: (currency: string, held: string) =>
+      `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
+    withNeither: (summary: string, neither: number) =>
+      `${summary}. ${neither === 1 ? '1 row left out for what it says' : `${neither} rows left out for what they say`}`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,
+  },
+  mixed: {
+    stop: (column: string, codes: readonly string[], held: string) =>
+      `“${column}” holds ${joinNames(codes)}, and Currency is None, so every row would go in as ${held}`,
+    keep: 'Keep None',
   },
   lines: {
     date: (line: number, text: string) =>
@@ -50,22 +150,50 @@ export const imports = {
     amount: (line: number, text: string) => `Line ${line}: “${text}” isn’t an amount I can read`,
     fits: (line: number, text: string, currency: string) =>
       `Line ${line}: ${currency} has no cents, and “${text}” has some`,
+    currency: (line: number, text: string) =>
+      `Line ${line}: “${text}” isn’t a currency code I know`,
+    fee: (line: number, text: string) =>
+      `Line ${line}: the fee “${text}” isn’t less than the amount it is part of`,
   },
   confirm: (account: string) => `Import into ${account}`,
+  feeFor: (description: string) => `Fee for ${description}`,
   written: (
     file: string,
     account: string,
-    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other'>,
+    counts: Pick<ImportWritten, 'written' | 'skipped' | 'other' | 'fees' | 'moves'> & {
+      neither?: number
+    },
   ): string => {
-    const { written, skipped, other } = counts
+    const { written, skipped, other, neither, fees, moves } = counts
     const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
+    const moveWords = (n: number) => (n === 1 ? '1 move' : `${n} moves`)
+    const feeWords = (n: number) => (n === 1 ? '1 fee' : `${n} fees`)
+    const moveCount = moves ?? 0
+    const feeCount = fees ?? 0
     const was = (n: number) => (n === 1 ? 'was' : 'were')
-    const head =
-      written === 0
-        ? `${file}: nothing new written into ${account}`
-        : `${file}: ${rows(written)} written into ${account}, ${written} left to sort`
+    const writtenAs =
+      written === 0 ? (feeCount > 0 ? feeWords(feeCount) : 'nothing new') : rows(written)
+    const withParts = [
+      ...(moveCount > 0 ? [moveWords(moveCount)] : []),
+      ...(feeCount > 0 ? [feeWords(feeCount)] : []),
+    ]
+    const withClause = written > 0 && withParts.length > 0 ? ` with ${withParts.join(' and ')}` : ''
+    const sortClause = written > 0 ? `, ${written - moveCount} left to sort` : ''
+    const head = `${file}: ${writtenAs} written into ${account}${withClause}${sortClause}`
     const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''
-    return `${head}${wasThere}${leftOut}`
+    const neitherLeft =
+      neither !== undefined && neither > 0
+        ? `. ${rows(neither)} ${was(neither)} left out for what ${neither === 1 ? 'it says' : 'they say'}`
+        : ''
+    return `${head}${wasThere}${leftOut}${neitherLeft}`
+  },
+  remove: {
+    action: 'Remove import',
+    ask: (file: string, n: number, accounts: readonly string[]) =>
+      `${n === 1 ? '1 row' : `${n} rows`} you sorted or renamed will go with ${file}${accounts.length > 1 ? `, from ${joinNames(accounts)}` : ''}`,
+    confirm: (n: number) => (n === 1 ? 'Remove it too' : 'Remove them too'),
+    done: (file: string, n: number, accounts: readonly string[]) =>
+      `Removed ${file}: ${n === 1 ? '1 row' : `${n} rows`} from ${joinNames(accounts)}`,
   },
 }

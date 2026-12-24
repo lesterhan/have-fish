@@ -200,7 +200,7 @@
       view(place).refused(wordsFor(moved))
       return
     }
-    const shown = shownBy(moved.value, place)
+    const shown = shownBy(moved.value, place, views.import.sorting())
     if (shown !== null) await reveal(shown.place, shown.id, true)
   }
 

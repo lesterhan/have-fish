@@ -20,7 +20,14 @@ import { validatePostings } from './postings'
 import { readRate } from './rates'
 
 export function canonicalize(doc: TransactionDoc): TransactionDoc {
-  const canonicalPostings = doc.postings.map((p) => ({ ...p, amount: format(cents(p.amount)) }))
+  const canonicalPostings = doc.postings.map((p) => {
+    const { date, ...rest } = p
+    return {
+      ...rest,
+      amount: format(cents(p.amount)),
+      ...(date !== undefined && date !== doc.date ? { date } : {}),
+    }
+  })
   return { ...doc, postings: canonicalPostings }
 }
 
@@ -31,12 +38,17 @@ export function canonicalizeBalanceCheck(doc: BalanceCheckDoc): BalanceCheckDoc 
 /*
  * A transaction must:
  * - have a valid date
+ * - name a transfer only if deleted
  * - have no postings, if deletedAt is set
  * - if not deleted, must have a set of valid postings
+ * - give a posting its own day only as a valid date
  */
 export function checkTransaction(doc: TransactionDoc): Outcome<void> {
   if (!isCalendarDate(doc.date)) {
     return failure('DATE_INVALID', { date: doc.date })
+  }
+  if (doc.deletedAt === null && doc.joinedInto !== undefined) {
+    return failure('JOINED_NOT_DELETED', { id: doc.id })
   }
 
   if (doc.deletedAt !== null) {
@@ -46,6 +58,11 @@ export function checkTransaction(doc: TransactionDoc): Outcome<void> {
   } else {
     const postingsCheck = validatePostings(doc.postings)
     if (!postingsCheck.ok) return postingsCheck
+    for (const posting of doc.postings) {
+      if (posting.date !== undefined && !isCalendarDate(posting.date)) {
+        return failure('DATE_INVALID', { date: posting.date })
+      }
+    }
   }
   return { ok: true, value: undefined }
 }
@@ -159,6 +176,9 @@ export function checkImport(doc: ImportDoc): Outcome<void> {
  * - name each header column once, blank ones aside
  * - map only columns its header names, as written
  * - map each column to one role
+ * - give a layout's words one role each, ignoring case
+ * - list supported currencies, each once
+ * - name each account once, never Into itself
  */
 export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
   const seen = new Set<string>()
@@ -167,8 +187,17 @@ export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
     if (seen.has(name)) return failure('BANK_FORMAT_HEADER_REPEATED', { name })
     seen.add(name)
   }
-  const columns = [doc.date.column, doc.amount.column, doc.description]
+  const amount = doc.amount
+  const columns = [doc.date.column, amount.column]
+  if (amount.kind === 'direction') columns.push(amount.direction)
+  columns.push(doc.description)
   if (doc.currency !== null) columns.push(doc.currency)
+  if (doc.status !== null) columns.push(doc.status.column)
+  if (doc.paid !== null) columns.push(doc.paid.amount, doc.paid.currency)
+  if (doc.fee !== null) {
+    columns.push(doc.fee.amount)
+    if (doc.fee.currency !== null) columns.push(doc.fee.currency)
+  }
   const mapped = new Set<string>()
   for (const column of columns) {
     if (!doc.header.includes(column)) {
@@ -176,6 +205,42 @@ export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
     }
     if (mapped.has(column)) return failure('BANK_FORMAT_COLUMN_REPEATED', { column })
     mapped.add(column)
+  }
+  const repeatedWord = (words: readonly string[]): string | null => {
+    const spoken = new Set<string>()
+    for (const word of words) {
+      const key = word.toLowerCase()
+      if (spoken.has(key)) return word
+      spoken.add(key)
+    }
+    return null
+  }
+  if (amount.kind === 'direction') {
+    const word = repeatedWord([
+      amount.outWord,
+      ...(amount.inWord === null ? [] : [amount.inWord]),
+      ...(amount.moveWord === null ? [] : [amount.moveWord]),
+      ...amount.leftOut,
+    ])
+    if (word !== null) return failure('BANK_FORMAT_WORD_REPEATED', { word })
+  }
+  if (doc.status !== null) {
+    const word = repeatedWord([...doc.status.through, ...doc.status.leftOut])
+    if (word !== null) return failure('BANK_FORMAT_WORD_REPEATED', { word })
+  }
+  const currencies = new Set<string>()
+  const accounts = new Set<string>()
+  for (const entry of doc.byCurrency) {
+    if (!isValidCurrency(entry.currency)) {
+      return failure('UNSUPPORTED_CURRENCY', { currency: entry.currency })
+    }
+    const repeated =
+      currencies.has(entry.currency) ||
+      accounts.has(entry.accountId) ||
+      entry.accountId === doc.accountId
+    if (repeated) return failure('BANK_FORMAT_ACCOUNT_REPEATED', { accountId: entry.accountId })
+    currencies.add(entry.currency)
+    accounts.add(entry.accountId)
   }
   return { ok: true, value: undefined }
 }

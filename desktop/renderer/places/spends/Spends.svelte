@@ -134,9 +134,9 @@
     void move('cameHere')
   }
 
-  /** Ctrl+K or the File menu: opens the balance check form. */
-  export function checkBalance() {
-    top?.checkBalance()
+  /** Ctrl+K or the File menu: the form afresh; Ctrl+B ('selected'), the selected row's check. */
+  export function checkBalance(way: 'new' | 'selected' = 'new') {
+    top?.checkBalance(way === 'new' ? undefined : selectedId)
   }
 
   /** `id` selected as the list is: after an undo or redo (`stepped`), or from elsewhere, lit. */
@@ -274,8 +274,9 @@
     {refusal}
     {unloaded}
     {composing}
-    {accounts}
+    {ledger}
     {forgetTyping}
+    onshow={(id) => (selectedId = id)}
     onnew={() => void newSpend()}
     onclear={() => (refusal = null)}
     onback={() => focus()}

@@ -1,24 +1,35 @@
 <script lang="ts">
   // The rows read through the mapping, or every line that can't be read and why.
-  import type { LineProblem, StatementRow } from '@have-fish/core/statement'
+  import type { StatementRead } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
-  import { problemWords, sides } from './importing'
+  import { inLineOrder, problemWords, sides } from './importing'
+  import { summaryOf } from './known'
+  import { movesToNoAccount } from './preview'
 
-  type Result = { ok: true; rows: StatementRow[] } | { ok: false; lines: LineProblem[] }
   type Props = {
     file: string
-    result: Result
+    result: StatementRead
     /** The account's currency, for a row in another one and a whole-currency refusal. */
     held: string
+    /** The lines main says are in the ledger already; null until it answers. */
+    known: ReadonlySet<number> | null
+    /** The currencies written into. */
+    written: readonly string[]
+    /** How many moves wait for their currency's account. */
+    movesWaiting: number
+    /** The currency of the account that read each line, where not Into's. */
+    readAs: ReadonlyMap<number, string>
   }
-  let { file, result, held }: Props = $props()
+  let { file, result, held, known, written, movesWaiting, readAs }: Props = $props()
 </script>
 
 {#if result.ok}
   <section class="preview">
-    <p class="summary">{copy.imports.preview.summary(file, result.rows.length)}</p>
+    <p class="summary">
+      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
+    </p>
     <div class="scroll">
       <table aria-label={copy.imports.preview.label}>
         <thead>
@@ -30,29 +41,77 @@
           </tr>
         </thead>
         <tbody>
-          {#each result.rows as row (row.line)}
-            {@const side = sides(row.amount)}
-            <tr>
-              <td><Day date={row.date} /></td>
-              <td>
-                <div class="bank">
-                  <span>{row.description}</span>
-                  {#if row.currency !== held}
-                    <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+          {#each inLineOrder(result.rows, result.neither) as row (row.line)}
+            {#if 'amount' in row}
+              {@const side = sides(row.amount)}
+              {@const knownRow = known?.has(row.line) ?? false}
+              <tr class:known={knownRow}>
+                <td><Day date={row.date} /></td>
+                <td>
+                  <div class="bank">
+                    <span>{row.description}</span>
+                    {#if knownRow}
+                      <span class="known">{copy.imports.preview.known}</span>
+                    {/if}
+                    {#if row.paid !== undefined}
+                      <span class="paid"
+                        >{copy.imports.preview.paid} <Money of={row.paid} code /></span
+                      >
+                    {/if}
+                    {#if row.move !== undefined}
+                      <span class="move"
+                        >{copy.imports.preview.arrives} <Money of={row.move} code /></span
+                      >
+                    {/if}
+                    {#if row.fee !== undefined}
+                      <span class="fee"
+                        >{copy.imports.preview.fee} <Money
+                          of={{ amount: row.fee.amount, currency: row.currency }}
+                          code
+                        /></span
+                      >
+                    {/if}
+                    {#if !written.includes(row.currency)}
+                      <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+                    {/if}
+                  </div>
+                </td>
+                <td class="amount">
+                  {#if side.out !== null}
+                    <Money of={{ amount: side.out, currency: row.currency }} way="out" column />
                   {/if}
-                </div>
-              </td>
-              <td class="amount">
-                {#if side.out !== null}
-                  <Money of={{ amount: side.out, currency: row.currency }} way="out" column />
-                {/if}
-              </td>
-              <td class="amount">
-                {#if side.in !== null}
-                  <Money of={{ amount: side.in, currency: row.currency }} way="in" column />
-                {/if}
-              </td>
-            </tr>
+                </td>
+                <td class="amount">
+                  {#if side.in !== null}
+                    <Money of={{ amount: side.in, currency: row.currency }} way="in" column />
+                  {/if}
+                </td>
+              </tr>
+            {:else}
+              <tr>
+                <td>{#if row.date !== ''}<Day date={row.date} />{/if}</td>
+                <td>
+                  <div class="bank">
+                    <span>{row.description}</span>
+                    <span class="other"
+                      >{#if row.why === 'status'}
+                        {copy.imports.preview.notThrough(row.word)}
+                      {:else if row.why === 'fee'}
+                        {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
+                      {:else if row.why === 'move'}
+                        {movesToNoAccount(row, readAs, held)
+                          ? copy.imports.preview.moveNone(row.word)
+                          : copy.imports.preview.moveWithin(row.word)}
+                      {:else}
+                        {copy.imports.preview.neither(row.word)}
+                      {/if}</span
+                    >
+                  </div>
+                </td>
+                <td class="amount"></td>
+                <td class="amount"></td>
+              </tr>
+            {/if}
           {/each}
         </tbody>
       </table>
@@ -127,9 +186,19 @@
     font-family: var(--font-code);
   }
 
-  .other {
+  .other,
+  span.known,
+  .paid,
+  .fee,
+  .move {
     font-family: var(--font);
     font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+
+  /* Money gives an In amount its own colour, so a known row mutes that too. */
+  tr.known,
+  tr.known :global(.money) {
     color: var(--color-muted);
   }
 

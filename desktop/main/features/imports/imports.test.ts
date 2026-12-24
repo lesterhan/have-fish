@@ -1,94 +1,48 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
+import type { TransactionDoc } from '@have-fish/core/documents'
 import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
-import type { ImportWritten } from '../../../shared/commands'
-import { MAX_STATEMENT_BYTES, type Wire } from '../../../shared/commands'
-import { type Log, runCommand } from '../../commands/run'
+import { MAX_STATEMENT_BYTES } from '../../../shared/commands'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { aLedgerOf, anAccount, NOW, ok, recorded } from '../../ledger/fixtures'
-import { queued } from '../../ledger/outbox'
-import { getDocument, heldIds } from '../../ledger/store'
+import { heldIds } from '../../ledger/store'
+import { timedUnder } from '../../ledger/timed.fixtures'
 import { nextSteps, redoLast, undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, count, LATE, setup, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { rowIds } from './imports'
+import {
+  all,
+  bytesOf,
+  call,
+  importDoc,
+  inputOf,
+  JULY,
+  JULY_AND_RENT,
+  JULY_TEXT,
+  knownOf,
+  M,
+  only,
+  refused,
+  WARM,
+  withCzk,
+  writeJuly,
+  written,
+  yearOf,
+} from './statement.fixtures'
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
-const JULY_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
-const JULY = bytesOf(JULY_TEXT)
-const B = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
 const ONE_NEW = bytesOf('Date,Amount,Description\n2026-07-16,-8000,Rent')
-const M: Mapping = {
-  date: 'Date',
-  amount: { kind: 'signed', column: 'Amount' },
-  description: 'Description',
-  currency: null,
-}
 const OWED_M: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
 const CARD = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,-40.00,Payment'
-const log: Log = { info: () => {}, error: () => {} }
-
-type FileInput = { file: string; bytes: Uint8Array; accountId: string; mapping: Mapping }
-
-const inputOf = (accountId: string, fields: Partial<FileInput> = {}): FileInput => ({
-  file: 'july.csv',
-  bytes: JULY,
-  accountId,
-  mapping: M,
-  ...fields,
-})
-
-function withCzk() {
-  const set = setup()
-  const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
-  ok(applyLocal(set.ledger, [czk], NOW))
-  return { ...set, czk }
-}
 
 function withVisa() {
   const set = withCzk()
   const visa = anAccount({ path: 'liabilities:visa', kind: 'card', currency: 'CZK' })
   ok(applyLocal(set.ledger, [visa], NOW))
   return { ...set, visa }
-}
-
-function call(ctx: Context, input: unknown): Wire<ImportWritten> {
-  const answer = runCommand(ctx, 'import.write', input, log)
-  if (answer instanceof Promise) throw new Error('import.write answers at once')
-  return answer
-}
-
-function written(ctx: Context, input: unknown): ImportWritten {
-  const answer = call(ctx, input)
-  if (!answer.ok) throw new Error(`import.write refused: ${JSON.stringify(answer)}`)
-  return answer.value
-}
-
-function writeJuly(ctx: Context, accountId: string, fields: Partial<FileInput> = {}) {
-  return written(ctx, inputOf(accountId, fields))
-}
-
-function refused(ctx: Context, input: unknown, code: string): Wire<ImportWritten> {
-  const before = queued(ctx.ledger.db, 10)
-  const answer = call(ctx, input)
-  expect(answer).toMatchObject({ ok: false, error: code })
-  expect(queued(ctx.ledger.db, 10)).toEqual(before)
-  return answer
-}
-
-function importDoc(ledger: Ledger, id: string | null): ImportDoc {
-  if (id === null) throw new Error('expected an import id')
-  const stored = getDocument(ledger.db, 'import', id)
-  if (stored === null) throw new Error('expected an import document')
-  return stored.doc
-}
-
-function all(ledger: Ledger): TransactionDoc[] {
-  return listTransactions(ledger.db).map((row) => spendOf(ledger, row.id))
 }
 
 function allDocs(ledger: Ledger): TransactionDoc[] {
@@ -99,17 +53,9 @@ function allDocs(ledger: Ledger): TransactionDoc[] {
   return ids.map((id) => spendOf(ledger, id))
 }
 
-function only(ledger: Ledger, description: string): TransactionDoc {
-  const found = all(ledger).filter((doc) => doc.description === description)
-  expect(found).toHaveLength(1)
-  const doc = found[0]
-  if (doc === undefined) throw new Error('expected one transaction')
-  return doc
-}
-
 function writeAB(ctx: Context, accountId: string) {
   const a = writeJuly(ctx, accountId, { file: 'a.csv' })
-  const b = written(ctx, inputOf(accountId, { file: 'b.csv', bytes: B }))
+  const b = written(ctx, inputOf(accountId, { file: 'b.csv', bytes: JULY_AND_RENT }))
   return { a, b }
 }
 
@@ -333,7 +279,13 @@ describe('writeImport skips rows the ledger holds', () => {
       { accountId: income.id, amount: '-1500.00', currency: 'CZK' },
     ])
     expect(listTransactions(ledger.db).find((row) => row.id === salary.id)?.from).toBe('salary')
-    expect(writeJuly(ctx, czk.id)).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(writeJuly(ctx, czk.id)).toEqual({
+      id: null,
+      written: 0,
+      skipped: 2,
+      other: 0,
+      neither: 0,
+    })
     expect(count(ledger, 'transactions')).toBe(2)
   })
 
@@ -361,7 +313,7 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(count(ledger, 'imports')).toBe(1)
     expect(count(ledger, 'transactions')).toBe(2)
     expect(ctx.history.nextUndo()).toBe(step)
@@ -375,19 +327,29 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(spendOf(ledger, coffee.id).deletedAt).not.toBeNull()
   })
 
-  test('skips a row after an undo and leaves it removed', () => {
+  test('writes the rows of an undone import again under a new import', () => {
     const { ledger, ctx, czk } = withCzk()
-    writeJuly(ctx, czk.id)
+    const first = writeJuly(ctx, czk.id)
+    if (first.id === null) throw new Error('expected an import id')
     ok(undoLast(ctx))
 
     const second = writeJuly(ctx, czk.id)
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
-    expect(listTransactions(ledger.db)).toEqual([])
+    expect(second).toEqual({
+      id: expect.any(String),
+      written: 2,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+    })
+    const id = second.id
+    expect(only(ledger, 'Coffee').origin).toMatchObject({ importId: id })
+    expect(only(ledger, 'Salary').origin).toMatchObject({ importId: id })
+    expect(importDoc(ledger, first.id).deletedAt).not.toBeNull()
   })
 
   test('skips the same rows when the file is renamed', () => {
@@ -396,7 +358,7 @@ describe('writeImport skips rows the ledger holds', () => {
 
     const second = writeJuly(ctx, czk.id, { file: 'statement.csv' })
 
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     expect(count(ledger, 'transactions')).toBe(2)
   })
 
@@ -434,7 +396,7 @@ describe('writeImport skips rows the ledger holds', () => {
     const second = written(ctx, inputOf(czk.id, { file: 'twins.csv', bytes: twins }))
 
     expect(first).toMatchObject({ written: 2, skipped: 0 })
-    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0 })
+    expect(second).toEqual({ id: null, written: 0, skipped: 2, other: 0, neither: 0 })
     const coffees = all(ledger).filter((doc) => doc.description === 'Coffee')
     expect(coffees).toHaveLength(2)
     expect(new Set(coffees.map((doc) => doc.id)).size).toBe(2)
@@ -502,7 +464,7 @@ describe('writeImport skips rows the ledger holds', () => {
       inputOf(czk.id, { file: 'other.csv', bytes: other, mapping: { ...M, currency: 'Currency' } }),
     )
 
-    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 2 })
+    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 2, neither: 0 })
     expect(count(ledger, 'transactions')).toBe(0)
     expect(count(ledger, 'imports')).toBe(0)
     expect(ctx.history.nextUndo()).toBeUndefined()
@@ -707,23 +669,77 @@ describe('rowIds', () => {
 })
 
 describe('at ten years', { timeout: 120_000 }, () => {
-  test('writes 3,000 rows into a ledger of 50,000, timed warm', () => {
+  function czkAtTenYears() {
     const set = setup(aLedgerOf(50_000))
     const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
     ok(applyLocal(set.ledger, [czk], NOW))
-    const warm = bytesOf('Date,Amount,Description\n2026-06-30,-1.00,Warm')
-    expect(written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: warm })).written).toBe(1)
-    const lines = ['Date,Amount,Description']
-    for (let n = 1; n <= 3000; n++) lines.push(`2026-07-14,-${n}.00,Row ${n}`)
-    const year = bytesOf(lines.join('\n'))
+    return { ...set, czk }
+  }
+
+  test('writes 3,000 rows into a ledger of 50,000, timed warm', () => {
+    // About 255 ms warm, bounded about seven times over for a cold or busy runner.
+    timedUnder(1800, () => {
+      const { ctx, czk } = czkAtTenYears()
+      expect(written(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM })).written).toBe(1)
+      const year = yearOf(3000)
+
+      const started = performance.now()
+      const answer = call(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+      const took = performance.now() - started
+
+      expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0, other: 0 } })
+      return took
+    })
+  })
+
+  test('answers 1,500 held rows in a year of 3,000, timed warm', () => {
+    const { ctx, czk } = czkAtTenYears()
+    const year = yearOf(3000)
+    const firstHalf = yearOf(1500)
+    written(ctx, inputOf(czk.id, { file: 'first.csv', bytes: firstHalf }))
+    knownOf(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
 
     const started = performance.now()
-    const answer = call(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const lines = knownOf(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
     const took = performance.now() - started
 
-    expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0, other: 0 } })
-    // About 255 ms warm, bounded about seven times over for a cold or busy runner.
-    expect(took).toBeLessThan(1800)
+    expect(lines).toEqual(Array.from({ length: 1500 }, (_, i) => i + 2))
+    // About 24 ms warm, bounded about twenty-five times over for a cold or busy runner.
+    expect(took).toBeLessThan(600)
+  })
+
+  test('answers an undone year of 3,000 as new, timed warm', () => {
+    const { ctx, czk } = czkAtTenYears()
+    const year = yearOf(3000)
+    written(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    ok(undoLast(ctx))
+    knownOf(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+
+    const started = performance.now()
+    const lines = knownOf(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const took = performance.now() - started
+
+    expect(lines).toEqual([])
+    // About 54 ms warm, bounded about twenty-five times over for a cold or busy runner.
+    expect(took).toBeLessThan(1400)
+  })
+
+  test('writes an undone year of 3,000 again, timed warm', () => {
+    // About 312 ms warm, bounded about seven times over for a cold or busy runner.
+    timedUnder(2200, () => {
+      const { ctx, czk } = czkAtTenYears()
+      const year = yearOf(3000)
+      expect(written(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year })).written).toBe(3000)
+      ok(undoLast(ctx))
+      written(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+
+      const started = performance.now()
+      const answer = call(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+      const took = performance.now() - started
+
+      expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
+      return took
+    })
   })
 
   test('searches held ids by the transactions primary key and never scans', () => {

@@ -7,7 +7,6 @@ import {
   type AccountDoc,
   type AccountOrigin,
   type BalanceCheckDoc,
-  type BankFormatDoc,
   IMPORT_STATES,
   type ImportDoc,
   type PostingDoc,
@@ -30,7 +29,7 @@ const MAX_LEG_CENTS = 10 ** 11
 
 const deviceId = fc.stringMatching(/^[0-9a-f]{16}$/)
 
-const version: fc.Arbitrary<Version> = fc.record({
+export const version: fc.Arbitrary<Version> = fc.record({
   wallMs: fc.integer({ min: 0, max: MAX_WALL_MS }),
   counter: fc.integer({ min: 0, max: MAX_COUNTER }),
   deviceId,
@@ -43,6 +42,7 @@ const date = fc
 
 // Whole graphemes, so any text a person can type, but never a lone surrogate.
 const text = fc.string({ unit: 'grapheme', maxLength: 30 })
+export const wordText = text.filter((s) => s.length > 0)
 
 const made = { createdAt: fc.integer({ min: 0, max: MAX_WALL_MS }), deviceId }
 const manual = fc.record({ source: fc.constant('manual'), ...made })
@@ -59,7 +59,7 @@ const imported = fc.record({
 export const transactionOrigin: fc.Arbitrary<TransactionOrigin> = fc.oneof(manual, imported, system)
 export const accountOrigin: fc.Arbitrary<AccountOrigin> = fc.oneof(manual, system)
 
-const deletedAt = fc.integer({ min: 0, max: MAX_WALL_MS })
+export const deletedAt = fc.integer({ min: 0, max: MAX_WALL_MS })
 
 // Everyday amounts as often as huge ones, which pass 2^31 cents.
 const cents = fc.oneof(
@@ -100,27 +100,59 @@ const postings: fc.Arbitrary<PostingDoc[]> = fc
   })
 
 // Keys in the schema's order, so a document compares equal as JSON text too.
-const liveTransaction: fc.Arbitrary<TransactionDoc> = fc.record({
-  type: fc.constant('transaction'),
-  id: fc.uuid(),
-  date,
-  description: text,
-  postings,
-  ruleId: fc.option(fc.uuid(), { nil: null }),
-  deletedAt: fc.constant(null),
-  origin: transactionOrigin,
-})
+const liveTransaction: fc.Arbitrary<TransactionDoc> = date.chain((txDate) =>
+  fc.record({
+    type: fc.constant('transaction'),
+    id: fc.uuid(),
+    date: fc.constant(txDate),
+    description: text,
+    postings: postings.chain((legs) =>
+      fc
+        .array(
+          fc.option(
+            date.filter((d) => d !== txDate),
+            { nil: undefined },
+          ),
+          { minLength: legs.length, maxLength: legs.length },
+        )
+        .map((dates) =>
+          legs.map((leg, i) => {
+            const day = dates[i]
+            return day === undefined ? leg : { ...leg, date: day }
+          }),
+        ),
+    ),
+    ruleId: fc.option(fc.uuid(), { nil: null }),
+    deletedAt: fc.constant(null),
+    origin: transactionOrigin,
+  }),
+)
 
-const tombstone: fc.Arbitrary<TransactionDoc> = fc.record({
-  type: fc.constant('transaction'),
-  id: fc.uuid(),
-  date,
-  description: text,
-  postings: fc.constant([]),
-  ruleId: fc.option(fc.uuid(), { nil: null }),
-  deletedAt,
-  origin: transactionOrigin,
-})
+const tombstone: fc.Arbitrary<TransactionDoc> = fc
+  .record({
+    type: fc.constant('transaction'),
+    id: fc.uuid(),
+    date,
+    description: text,
+    postings: fc.constant([]),
+    ruleId: fc.option(fc.uuid(), { nil: null }),
+    deletedAt,
+    joinedInto: fc.option(fc.uuid(), { nil: undefined }),
+    origin: transactionOrigin,
+  })
+  .map(
+    (d): TransactionDoc => ({
+      type: 'transaction',
+      id: d.id,
+      date: d.date,
+      description: d.description,
+      postings: [],
+      ruleId: d.ruleId,
+      deletedAt: d.deletedAt,
+      ...(d.joinedInto === undefined ? {} : { joinedInto: d.joinedInto }),
+      origin: d.origin,
+    }),
+  )
 
 /** Mostly live transactions, some tombstones. */
 export const transaction: fc.Arbitrary<Versioned<TransactionDoc>> = fc.record({
@@ -228,50 +260,6 @@ const importDoc: fc.Arbitrary<ImportDoc> = fc
 
 export const anyImport: fc.Arbitrary<Versioned<ImportDoc>> = fc.record({
   doc: importDoc,
-  version,
-})
-
-const headerNames = fc.uniqueArray(
-  text.filter((s) => s.length > 0),
-  {
-    minLength: 3,
-    maxLength: 8,
-  },
-)
-
-const bankFormatHeader = fc
-  .tuple(headerNames, fc.boolean())
-  .map(([names, blank]) => (blank ? [...names, ''] : names))
-
-// Three or four distinct named columns: date, amount, description, and maybe currency.
-const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((header) => {
-  const named = header.filter((name) => name !== '')
-  return (
-    fc
-      .shuffledSubarray(named, { minLength: 3, maxLength: Math.min(4, named.length) })
-      // minLength 3 holds the first three; tsc can't see a length on a drawn array.
-      .map((picks) => picks as [string, string, string, string?])
-      .chain(([date, amount, description, currency]) =>
-        fc
-          .record({
-            id: fc.uuid({ version: 4 }),
-            accountId: fc.uuid({ version: 4 }),
-            header: fc.constant(header),
-            date: fc.constant({ kind: 'iso' as const, column: date }),
-            amount: fc.constant({ kind: 'signed' as const, column: amount }),
-            description: fc.constant(description),
-            currency: fc.constant(currency ?? null),
-            deletedAt: fc.option(deletedAt, { nil: null }),
-            origin: accountOrigin,
-          })
-          // Keys in the schema's order, so a document compares equal as JSON text too.
-          .map((d): BankFormatDoc => ({ type: 'bankFormat', ...d })),
-      )
-  )
-})
-
-export const bankFormat: fc.Arbitrary<Versioned<BankFormatDoc>> = fc.record({
-  doc: bankFormatDoc,
   version,
 })
 

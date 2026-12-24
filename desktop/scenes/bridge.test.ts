@@ -176,6 +176,49 @@ describe('the plain reads', () => {
   })
 })
 
+describe('import.list', () => {
+  test('replays import.list as an empty list', async () => {
+    await expect(replayBridge(aFixture()).invoke('import.list', {})).resolves.toEqual({
+      ok: true,
+      value: [],
+    })
+  })
+})
+
+describe('import.rows', () => {
+  test('replays import.rows as an empty list', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('import.rows', {
+        id: '00000000-0000-0000-0000-000000000001',
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: [],
+    })
+  })
+})
+
+describe('import.known', () => {
+  test('replays import.known as an empty list', async () => {
+    await expect(
+      replayBridge(aFixture()).invoke('import.known', {
+        file: 'july.csv',
+        bytes: new Uint8Array(),
+        accountId: '00000000-0000-4000-8000-000000000001',
+        mapping: {
+          date: 'Date',
+          amount: { kind: 'signed', column: 'Amount' },
+          description: 'Description',
+          currency: null,
+        },
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: [],
+    })
+  })
+})
+
 describe('report.spending', () => {
   test('a recorded week answers its report; one not recorded, an empty one', async () => {
     const fixture = aFixture()
@@ -287,6 +330,8 @@ describe('writes', () => {
     'spend.edit',
     'spend.remove',
     'balanceCheck.write',
+    'balanceCheck.remove',
+    'balanceCheck.meet',
     'account.add',
     'account.start',
     'account.cost',
@@ -301,6 +346,7 @@ describe('writes', () => {
     'settings.updates.set',
     'file.backUp',
     'import.write',
+    'import.remove',
   ] as const
 
   test.each(WRITES)('%s is refused as unknown, and the fixture is as it was', async (name) => {

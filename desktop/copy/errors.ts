@@ -45,6 +45,15 @@ const codes: { [C in FailureCode]: string } = {
   PATH_ROOT_MISMATCH: "That account's name doesn't fit its kind.",
   BALANCE_CHECK_PARENT_EMPTY:
     'That account holds nothing of its own, only the accounts under it. Check one of those.',
+  BALANCE_CHECK_NOT_FOUND: "That check isn't in your ledger any more.",
+  BALANCE_CHECK_CHANGED: 'That check has changed since it was shown. Close it and open it again.',
+  START_MISSING: "This account has no starting balance in the check's currency to change.",
+  START_COSTED:
+    'That starting balance cost something in another currency, so change it by hand: remove it, then give it again with what it cost.',
+
+  // An import.
+  IMPORT_NOT_FOUND: "That import isn't in your ledger any more.",
+  IMPORT_ROWS_CHANGED: 'Rows of that import changed since. Look again before removing it.',
 
   // Undo and redo.
   CHANGED_SINCE: "That's been changed since, so it can't be undone.",
@@ -67,13 +76,18 @@ const codes: { [C in FailureCode]: string } = {
   // Only a bug reaches these.
   ACCOUNT_NOT_LOCKED: TRY_AGAIN,
   BALANCE_CHECK_ID_MISMATCH: TRY_AGAIN,
+  BANK_FORMAT_ACCOUNT_REPEATED: TRY_AGAIN,
   BANK_FORMAT_COLUMN_MISSING: TRY_AGAIN,
   BANK_FORMAT_COLUMN_REPEATED: TRY_AGAIN,
   BANK_FORMAT_HEADER_REPEATED: TRY_AGAIN,
+  BANK_FORMAT_WORD_REPEATED: TRY_AGAIN,
   COMMAND_UNKNOWN: TRY_AGAIN,
   HOME_NOT_CHOSEN: TRY_AGAIN,
   INPUT_MALFORMED: TRY_AGAIN,
+  JOINED_NOT_DELETED: TRY_AGAIN,
+  JOINED_NOT_TRANSFER: TRY_AGAIN,
   ORIGIN_CHANGED: TRY_AGAIN,
+  POSTING_DATE_NOT_MINE: TRY_AGAIN,
   RATE_ID_MISMATCH: TRY_AGAIN,
   RATE_NOT_FOUND: TRY_AGAIN,
   RATE_PUBLISHED_MISSING: TRY_AGAIN,

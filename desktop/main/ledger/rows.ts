@@ -1,33 +1,28 @@
 // A document and its rows, both ways. Pure: no database, so the tests need none.
 
-import {
-  type AccountDoc,
-  type AccountOrigin,
-  AmountLayoutSchema,
-  type BalanceCheckDoc,
-  type BankFormatDoc,
-  BankFormatSchema,
-  DateLayoutSchema,
-  type ImportDoc,
-  type RateDoc,
-  type SettingDoc,
-  type TransactionDoc,
-  type TransactionOrigin,
+import type {
+  AccountDoc,
+  AccountOrigin,
+  BalanceCheckDoc,
+  ImportDoc,
+  RateDoc,
+  SettingDoc,
+  TransactionDoc,
+  TransactionOrigin,
 } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import { formatVersion, parseVersion, type Version } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
-import type { z } from 'zod'
 import type {
   accounts,
   balanceChecks,
-  bankFormats,
   imports,
   postings,
   rates,
   settings,
   transactions,
 } from '../db/schema'
+import type { BankFormatRow } from './bank-format-rows'
 
 export type AccountRow = typeof accounts.$inferSelect
 export type TransactionRow = typeof transactions.$inferSelect
@@ -35,7 +30,6 @@ export type PostingRow = typeof postings.$inferSelect
 export type RateRow = typeof rates.$inferSelect
 export type SettingRow = typeof settings.$inferSelect
 export type ImportRow = typeof imports.$inferSelect
-export type BankFormatRow = typeof bankFormats.$inferSelect
 export type BalanceCheckRow = typeof balanceChecks.$inferSelect
 
 /** The rows a transaction is stored as. */
@@ -49,6 +43,7 @@ export function transactionRows(v: Versioned<TransactionDoc>): {
     description: v.doc.description,
     ruleId: v.doc.ruleId,
     deletedAt: v.doc.deletedAt,
+    joinedInto: v.doc.joinedInto ?? null,
     version: formatVersion(v.version),
     ...originColumns(v.doc.origin),
   }
@@ -58,6 +53,7 @@ export function transactionRows(v: Versioned<TransactionDoc>): {
     accountId: posting.accountId,
     amountCents: cents(posting.amount),
     currency: posting.currency,
+    date: posting.date ?? null,
   }))
   return { transaction, postings }
 }
@@ -102,24 +98,6 @@ export function settingRows(v: Versioned<SettingDoc>): { setting: SettingRow } {
       id: v.doc.id,
       name: v.doc.name,
       chosen: v.doc.chosen,
-      deletedAt: v.doc.deletedAt,
-      version: formatVersion(v.version),
-      ...originColumns(v.doc.origin),
-    },
-  }
-}
-
-/** The row a bank format is stored as: its header and layouts as JSON text. */
-export function bankFormatRows(v: Versioned<BankFormatDoc>): { bankFormat: BankFormatRow } {
-  return {
-    bankFormat: {
-      id: v.doc.id,
-      accountId: v.doc.accountId,
-      header: JSON.stringify(v.doc.header),
-      date: JSON.stringify(v.doc.date),
-      amount: JSON.stringify(v.doc.amount),
-      description: v.doc.description,
-      currency: v.doc.currency,
       deletedAt: v.doc.deletedAt,
       version: formatVersion(v.version),
       ...originColumns(v.doc.origin),
@@ -177,6 +155,7 @@ export function transactionOf(
       accountId: p.accountId,
       amount: format(p.amountCents),
       currency: p.currency,
+      ...(p.date === null ? {} : { date: p.date }),
     }))
   return {
     doc: {
@@ -187,6 +166,7 @@ export function transactionOf(
       postings: postingsDoc,
       ruleId: row.ruleId,
       deletedAt: row.deletedAt,
+      ...(row.joinedInto === null ? {} : { joinedInto: row.joinedInto }),
       origin: originOf(row),
     },
     version,
@@ -244,47 +224,6 @@ export function settingOf(row: SettingRow): Versioned<SettingDoc> {
   }
 }
 
-/** The bank format its row holds. */
-export function bankFormatOf(row: BankFormatRow): Versioned<BankFormatDoc> {
-  return {
-    doc: {
-      type: 'bankFormat',
-      id: row.id,
-      accountId: row.accountId,
-      header: readColumn(row, 'header', BankFormatSchema.shape.header),
-      date: readColumn(row, 'date', DateLayoutSchema),
-      amount: readColumn(row, 'amount', AmountLayoutSchema),
-      description: row.description,
-      currency: row.currency,
-      deletedAt: row.deletedAt,
-      origin: accountOriginOf(row),
-    },
-    version: versionOf(row),
-  }
-}
-
-/** One of a format's JSON columns, read by its schema. */
-function readColumn<T>(
-  row: BankFormatRow,
-  column: 'header' | 'date' | 'amount',
-  schema: z.ZodType<T>,
-): T {
-  let value: unknown
-  try {
-    value = JSON.parse(row[column])
-  } catch {
-    throw unreadableColumn(row, column)
-  }
-  const result = schema.safeParse(value)
-  if (!result.success) throw unreadableColumn(row, column)
-  return result.data
-}
-
-/** A column that doesn't parse or fails its schema: names the row and column only. */
-function unreadableColumn(row: BankFormatRow, column: 'header' | 'date' | 'amount'): Error {
-  return new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`)
-}
-
 /** The balance check its row holds. */
 export function balanceCheckOf(row: BalanceCheckRow): Versioned<BalanceCheckDoc> {
   return {
@@ -324,7 +263,7 @@ export function importOf(row: ImportRow): Versioned<ImportDoc> {
   }
 }
 
-function versionOf(row: { id: string; version: string }): Version {
+export function versionOf(row: { id: string; version: string }): Version {
   const version = parseVersion(row.version)
   if (!version.ok)
     throw new Error(`Could not parse version: ${row.id} has ${JSON.stringify(row.version)}`)
@@ -332,7 +271,7 @@ function versionOf(row: { id: string; version: string }): Version {
 }
 
 /** An origin as its columns. The last four are null unless it's an import. */
-function originColumns(origin: TransactionOrigin) {
+export function originColumns(origin: TransactionOrigin) {
   const imported = origin.source === 'import' ? origin : null
   return {
     originSource: origin.source,
@@ -359,7 +298,7 @@ function originOf(row: TransactionRow): TransactionOrigin {
 }
 
 /** The origin of every type but a transaction: nothing imports any of them. */
-function accountOriginOf(
+export function accountOriginOf(
   row: AccountRow | RateRow | SettingRow | ImportRow | BankFormatRow | BalanceCheckRow,
 ): AccountOrigin {
   const source = row.originSource

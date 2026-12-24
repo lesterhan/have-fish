@@ -158,13 +158,19 @@ function renderStatementsGuide(
           ? ` Leave "${importWords.liability.label}" on: this file writes its charges above zero.`
           : ` Turn "${importWords.liability.label}" off: this file writes its charges below zero already.`
         : ''
+    const sentence =
+      step.written === 0 && step.skipped > 0
+        ? `The preview says "${importWords.preview.nothingNew(step.file, step.skipped)}", and there is no button to import.`
+        : step.skipped > 0 && step.written > 0
+          ? `The preview says "${importWords.preview.someKnown(step.file, step.rows.length, step.skipped)}". The app says "${words}".`
+          : `The app says "${words}".`
     lines.push(
-      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}.${switchWords} The app says "${words}". Balance after: ${balance}.`,
+      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}.${switchWords} ${sentence} Balance after: ${balance}.`,
       '',
     )
   }
   lines.push(
-    `${walked.length + 1}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency. Preview only: do not import. Its layout has a direction column and no sign, so every row shows under In.`,
+    `${walked.length + 1}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency, ${importWords.columns.direction} = Direction, ${importWords.direction.out} OUT. Preview only: do not import. Every row now shows under Out; with Fee at None the fee beside it isn't read, so the balance would come out short.`,
     '',
   )
   return `${lines.join('\n')}\n`

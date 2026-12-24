@@ -11,6 +11,24 @@
 - Say where money that came in is from.
 - Import a card's statement as what I owe, and dates written like 28 Nov 2024.
 - Check an account's balance against my statement, and see on the day's band whether my ledger agrees.
+- See my imports, newest first, with how many rows each has left to sort.
+- See a balance check on a day I spent nothing, in its place in the Ledger.
+- Open an import and sort the rows it left, one at a time.
+- Make an account's start meet a failing balance check, moved before its oldest row, and take it back with Ctrl+Z.
+- Change or remove a balance check from its band, and take it back with Ctrl+Z.
+- See which rows of a bank statement were imported before, and confirm only the new rows.
+- Import a file that says in or out in a column of its own, leaving out rows that say neither.
+- Be told when a file holds several currencies and Currency is None, before it is imported.
+- Leave out payments a file's status column says never went through, sorting its words myself.
+- Import a purchase paid in another currency as a spend in that currency, with what it cost.
+- See each fee my bank charged as a spend of its own, beside what I bought.
+- Import a move out of one of my accounts into another of mine in another currency, with its fee.
+- Import one file into an account for each of its currencies, in one step I can undo.
+- Import every move between my currencies in one file at once, into the accounts I pick.
+- Remove an import I didn't mean, every account's part of its file at once; Ctrl+Z puts it back.
+- Import a file again after removing its import, and get back every row I didn't delete myself.
+- Set up an import from the four pickers a plain file needs, with the rest in groups I open when my file needs them.
+- Import a file only once each of its currencies has an account, and see which still need one.
 
 ## [2.0.0] - 2026-12-22
 

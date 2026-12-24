@@ -43,6 +43,8 @@ const TRAITS = {
   'transaction.days': { writes: false, reads: ALL_TYPES },
   'transaction.get': { writes: false, reads: ALL_TYPES },
   'balanceCheck.write': { writes: true, reads: ALL_TYPES },
+  'balanceCheck.remove': { writes: true, reads: ALL_TYPES },
+  'balanceCheck.meet': { writes: true, reads: ALL_TYPES },
 
   'account.add': { writes: true, reads: ALL_TYPES },
   'account.start': { writes: true, reads: ALL_TYPES },
@@ -92,6 +94,10 @@ const TRAITS = {
 
   // A statement's rows, its import and the unsorted accounts they need.
   'import.write': { writes: true, reads: ALL_TYPES },
+  'import.list': { writes: false, reads: ALL_TYPES },
+  'import.rows': { writes: false, reads: ALL_TYPES },
+  'import.known': { writes: false, reads: ALL_TYPES },
+  'import.remove': { writes: true, reads: ALL_TYPES },
 } satisfies TraitsTable
 
 /** Every command's traits, as main and the window read them at run time. */

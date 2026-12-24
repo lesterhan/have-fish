@@ -73,12 +73,23 @@ export function withRoom<L extends Layout>(layout: L, index: number, extra: numb
   }
 }
 
-/** A layout of rows in groups, each under a band: which group a row is in, and if it starts it. */
-export type Grouped = Layout & { groupAt(row: number): number; starts(row: number): boolean }
+/**
+ * A layout of rows in groups, each under a band. A group may have no rows: its band rides on the
+ * row of the next group below it, above that group's own band.
+ */
+export type Grouped = Layout & {
+  groupAt(row: number): number
+  starts(row: number): boolean
+  /** For a row that starts a group, the run of groups it carries: an empty day's to its own. */
+  carried(row: number): { from: number; to: number } | undefined
+  /** The group whose band stays at the top of a view at height `y` of `layout`. */
+  stays(layout: Layout, y: number): number
+}
 
 /**
  * Rows in groups of `sizes`, each group's first row carrying its band above it: a day and its rows.
- * Worked out from the groups, so ten years of days costs an array of days, not of rows.
+ * A group with no rows has its band ride on the next group's first row. Worked out from the
+ * groups, so ten years of days costs an array of days, not of rows.
  */
 export function groupedOf(sizes: readonly number[], row: number, band: number): Grouped {
   const firsts = new Float64Array(sizes.length + 1)
@@ -101,18 +112,39 @@ export function groupedOf(sizes: readonly number[], row: number, band: number): 
   const groupAt = (r: number) => lastAtOrBelow(r, startOf)
   const groupTop = (g: number) => startOf(g) * row + g * band
   const starts = (r: number) => r < count && startOf(groupAt(r)) === r
+  /** The first group starting at row `r`, only asked for a row that starts one. */
+  const firstAt = (r: number) => (r === 0 ? 0 : lastAtOrBelow(r - 1, startOf) + 1)
+  const carried = (r: number) => {
+    if (!starts(r)) return undefined
+    const own = groupAt(r)
+    return { from: firstAt(r), to: own }
+  }
+  const stays = (layout: Layout, y: number) => {
+    const r = layout.indexAt(y)
+    const run = carried(r)
+    if (run === undefined) return groupAt(r)
+    const across = y - layout.top(r)
+    if (across < 0 || across >= (run.to - run.from + 1) * band) return groupAt(r)
+    return run.from + Math.floor(across / band)
+  }
   return {
     count,
     groupAt,
     starts,
-    // The bands above it: its own day's, unless it carries that one itself.
-    top: (r) =>
-      r >= count
-        ? count * row + groups * band
-        : r * row + (groupAt(r) + (starts(r) ? 0 : 1)) * band,
+    carried,
+    stays,
+    // The bands above it: those of the groups before the first it carries, or its own when not
+    // starting one. A row carrying a run has every band of the run in its own height.
+    top: (r) => {
+      if (r >= count) return count * row + groups * band
+      const own = groupAt(r)
+      const from = starts(r) ? firstAt(r) : own + 1
+      return r * row + from * band
+    },
     indexAt(y) {
       if (count === 0) return 0
       const g = lastAtOrBelow(y, groupTop)
+      if (startOf(g) === startOf(g + 1)) return Math.min(startOf(g + 1), count - 1)
       const into = Math.max(Math.floor((y - groupTop(g) - band) / row), 0)
       return Math.min(startOf(g) + into, startOf(g + 1) - 1, count - 1)
     },

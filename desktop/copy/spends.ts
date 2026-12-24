@@ -177,8 +177,17 @@ export const spends = {
     amount: 'It held',
     owes: 'What I owe is below zero: a card owing 30.00 is -30.00.',
     save: 'Check',
+    /** Between Check and Cancel on a check: takes it off its day. */
+    remove: 'Remove',
+    /** On a failing check: makes the account's start meet it. */
+    meet: 'Make the start meet this check',
     cancel: 'Cancel',
     noAccounts: 'Add an account to check first.',
+    /** Said when Ctrl+B finds no check on the selected row's days. */
+    none: 'No balance check on this day.',
+    /** Refused in change mode: a check keeps its currency. */
+    otherCurrency: (currency: string) =>
+      `This check is in ${currency}. Check another currency as a new check.`,
     matches: 'matches',
     ledger: 'ledger says',
     off: 'off',
@@ -186,5 +195,9 @@ export const spends = {
       `${name} matches your statement at the end of ${day}.`,
     toastOff: (name: string, off: string, day: string) =>
       `${name} is ${off} off your statement at the end of ${day}.`,
+    toastMet: (name: string, after: string, afterDay: string, before: string, beforeDay: string) =>
+      `${name}'s start is now ${after} on ${afterDay}, was ${before} on ${beforeDay}.`,
+    toastStartRemoved: (name: string, before: string, beforeDay: string) =>
+      `${name}'s start of ${before} on ${beforeDay} came to zero, so it is removed.`,
   },
 }

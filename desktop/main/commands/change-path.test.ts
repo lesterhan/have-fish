@@ -5,6 +5,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import type { CommandName } from '../../shared/commands'
 import { contextFor } from '../context'
 import { aLedgerOf, NOW, openTempLedger, recorded } from '../ledger/fixtures'
+import { timedUnder } from '../ledger/timed.fixtures'
 import { runCommand } from './run'
 
 /** What the window asks for after each change: `renderer/ledger/ledger.ts`'s load. */
@@ -65,6 +66,13 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
       ['SEARCH accounts USING INDEX accounts_path_key (pathKey=?)', 'USE TEMP B-TREE FOR ORDER BY'],
       // transaction.days: each day's count, along the list's index, whose first column is the day.
       ['SCAN transactions USING COVERING INDEX transactions_listed'],
+      // The empty days it brings: each day with a live check on a live account, the checks read
+      // whole (no index there, as the checks read is), joined to the accounts by their key.
+      [
+        'SCAN c',
+        'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+        'USE TEMP B-TREE FOR DISTINCT',
+      ],
       // transaction.page: a page along the list's index, its total, its postings, and its days'
       // nets. Their sort is of the page's days' rows.
       ['SCAN transactions USING INDEX transactions_listed'],
@@ -77,6 +85,12 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
         'SCAN json_each VIRTUAL TABLE INDEX 1:',
         'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?) LEFT-JOIN',
       ],
+      // The empty days its rows carry: the same check days read whole, by account's key.
+      [
+        'SCAN c',
+        'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+        'USE TEMP B-TREE FOR DISTINCT',
+      ],
       [
         'SEARCH t USING COVERING INDEX transactions_listed (date=?)',
         'LIST SUBQUERY 1',
@@ -87,10 +101,11 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
       ],
       // A day's balance checks: the checks read whole (no index, about 1,200 rows at ten years);
       // each one counts the transactions after its day and the ledger's (read whole, once), then
-      // sums the fewer: its account's balance less what came after, or what came on or before.
+      // sums the fewer: its account's balance less what came after, or what came on or before,
+      // plus what the dated postings' sums read through postings_dated.
       [
         'SCAN c',
-        'LIST SUBQUERY 6',
+        'LIST SUBQUERY 7',
         'SCAN json_each VIRTUAL TABLE INDEX 1:',
         'CREATE BLOOM FILTER',
         'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
@@ -106,6 +121,9 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
         'CORRELATED SCALAR SUBQUERY 5',
         'SEARCH t USING COVERING INDEX transactions_listed (date<?)',
         'SEARCH p USING INDEX postings_account_transaction (accountId=? AND transactionId=?)',
+        'CORRELATED SCALAR SUBQUERY 6',
+        'SEARCH p USING INDEX postings_dated (accountId=? AND currency=? AND date>?)',
+        'SEARCH t USING INDEX sqlite_autoindex_transactions_1 (id=?)',
         'USE TEMP B-TREE FOR ORDER BY',
       ],
       // transaction.get: the kept rows, by id.
@@ -118,8 +136,8 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
   })
 
   test('the whole load is quick', () => {
-    const took = load().reduce((sum, r) => sum + r.ms, 0)
-    // Measured at about 22 ms, and 153 before #608's slowdown was fixed. Loose for a slow runner.
-    expect(took).toBeLessThan(80)
+    // Measured at about 9 ms warm, with no check in its ledger so the two check reads scan an empty
+    // table; loose for a slow runner.
+    timedUnder(80, () => load().reduce((sum, r) => sum + r.ms, 0))
   })
 })

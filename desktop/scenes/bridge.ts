@@ -30,6 +30,9 @@ const ANSWERED = [
   'transaction.get',
   'account.list',
   'path.list',
+  'import.list',
+  'import.rows',
+  'import.known',
   'report.spending',
   'report.costs',
   'report.costRows',
@@ -53,6 +56,8 @@ const REFUSED = [
   'spend.edit',
   'spend.remove',
   'balanceCheck.write',
+  'balanceCheck.remove',
+  'balanceCheck.meet',
   'account.add',
   'account.start',
   'account.cost',
@@ -67,6 +72,7 @@ const REFUSED = [
   'settings.updates.set',
   'file.backUp',
   'import.write',
+  'import.remove',
 ] as const satisfies readonly CommandName[]
 type Refused = (typeof REFUSED)[number]
 
@@ -102,6 +108,9 @@ export function replayBridge(
     'transaction.days': () => ({ ok: true, value: fixture.days }),
     'account.list': () => ({ ok: true, value: fixture.accounts }),
     'path.list': () => ({ ok: true, value: fixture.paths }),
+    'import.list': () => ({ ok: true, value: [] }),
+    'import.rows': () => ({ ok: true, value: [] }),
+    'import.known': () => ({ ok: true, value: [] }),
     'spend.assumedFrom': () => ({ ok: true, value: { id: fixture.assumedFrom } }),
     'report.spending': ({ start }) => ({
       ok: true,

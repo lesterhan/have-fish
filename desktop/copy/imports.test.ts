@@ -20,6 +20,24 @@ describe('the words for an import', () => {
     )
   })
 
+  test('says how many rows were imported before and nothing saved yet', () => {
+    expect(copy.imports.preview.someKnown('july.csv', 3, 1)).toBe(
+      'july.csv: 3 rows, 1 imported before, nothing saved yet',
+    )
+  })
+
+  test('says one row was imported before when nothing new is left', () => {
+    expect(copy.imports.preview.nothingNew('july.csv', 1)).toBe(
+      'july.csv: nothing new, 1 row was imported before',
+    )
+  })
+
+  test('says several rows were imported before when nothing new is left', () => {
+    expect(copy.imports.preview.nothingNew('july.csv', 2)).toBe(
+      'july.csv: nothing new, 2 rows were imported before',
+    )
+  })
+
   test('lists written, skipped and other rows together', () => {
     expect(copy.imports.written('july.csv', 'wise:czk', { written: 1, skipped: 1, other: 1 })).toBe(
       'july.csv: 1 row written into wise:czk, 1 left to sort. 1 row was there already. 1 row in another currency was left out',
@@ -49,8 +67,262 @@ describe('the words for an import', () => {
     expect(copy.imports.confirm('wise:czk')).toBe('Import into wise:czk')
   })
 
+  test('says left to sort with the count', () => {
+    expect(copy.imports.list.left(2)).toBe('2 left to sort')
+    expect(copy.imports.list.left(1)).toBe('1 left to sort')
+  })
+
+  test('writes the account and what is left with a dot', () => {
+    expect(copy.imports.opened.line('wise:czk', '2 left to sort')).toBe('wise:czk · 2 left to sort')
+  })
+
   test('gives the bug-only refusals the try-again words', () => {
     expect(copy.errors.codes.STATEMENT_UNREADABLE).toBe('Something went wrong. Try again.')
     expect(copy.errors.codes.ACCOUNT_NOT_LOCKED).toBe('Something went wrong. Try again.')
+  })
+
+  test('adds the left-out count to a preview summary', () => {
+    expect(copy.imports.preview.withNeither('typed.csv: 2 rows, nothing saved yet', 1)).toBe(
+      'typed.csv: 2 rows, nothing saved yet. 1 row left out for what it says',
+    )
+  })
+
+  test('says two rows are left out for what they say', () => {
+    expect(copy.imports.preview.withNeither('typed.csv: 3 rows, nothing saved yet', 2)).toBe(
+      'typed.csv: 3 rows, nothing saved yet. 2 rows left out for what they say',
+    )
+  })
+
+  test('says why a row whose status didn’t go through or is blank won’t be written', () => {
+    expect(copy.imports.preview.notThrough('HELD')).toBe(
+      '“HELD” didn’t go through: it won’t be written',
+    )
+    expect(copy.imports.preview.notThrough('')).toBe('No status: it won’t be written')
+  })
+
+  test('says a column of too many words can’t be sorted', () => {
+    expect(copy.imports.status.more('Description', 12)).toBe(
+      '“Description” holds more than 12 words, too many to sort',
+    )
+  })
+
+  test('says why a row whose word is neither won’t be written', () => {
+    expect(copy.imports.preview.neither('NEUTRAL')).toBe(
+      '“NEUTRAL” is neither money out nor in: it won’t be written',
+    )
+    expect(copy.imports.preview.neither('')).toBe(
+      'No word for money out or in: it won’t be written',
+    )
+  })
+
+  test('says how many rows were left out for their word', () => {
+    expect(
+      copy.imports.written('typed.csv', 'wise:czk', {
+        written: 2,
+        skipped: 0,
+        other: 0,
+        neither: 1,
+      }),
+    ).toBe(
+      'typed.csv: 2 rows written into wise:czk, 2 left to sort. 1 row was left out for what it says',
+    )
+  })
+
+  test('lists the other-currency and neither counts after the known rows', () => {
+    expect(
+      copy.imports.written('july.csv', 'wise:czk', {
+        written: 0,
+        skipped: 1,
+        other: 1,
+        neither: 2,
+      }),
+    ).toBe(
+      'july.csv: nothing new written into wise:czk. 1 row was there already. 1 row in another currency was left out. 2 rows were left out for what they say',
+    )
+  })
+
+  test('says two mixed-currency codes with and', () => {
+    expect(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK')).toBe(
+      '“Currency” holds CZK and EUR, and Currency is None, so every row would go in as CZK',
+    )
+  })
+
+  test('says three mixed-currency codes with commas and and', () => {
+    expect(copy.imports.mixed.stop('Target currency', ['CAD', 'EUR', 'CZK'], 'CAD')).toBe(
+      '“Target currency” holds CAD, EUR and CZK, and Currency is None, so every row would go in as CAD',
+    )
+  })
+
+  test('pins the words for what a row paid and a bad paid code', () => {
+    expect(copy.imports.columns.paid).toBe('Paid there')
+    expect(copy.imports.columns.noPaid).toBe('None, every row paid in the account’s currency')
+    expect(copy.imports.columns.paidIn).toBe('Paid there in')
+    expect(copy.imports.columns.noPaidIn).toBe('None, so Paid there isn’t read')
+    expect(copy.imports.preview.paid).toBe('Paid')
+    expect(copy.imports.lines.currency(5, 'XYZ')).toBe('Line 5: “XYZ” isn’t a currency code I know')
+  })
+
+  test('pins the fee’s words', () => {
+    expect(copy.imports.columns.fee).toBe('Fee')
+    expect(copy.imports.columns.noFee).toBe('None, no fee is read')
+    expect(copy.imports.columns.feeIn).toBe('Fee in')
+    expect(copy.imports.columns.noFeeIn).toBe('None, every fee is in the account’s currency')
+    expect(copy.imports.fee.label).toBe('The fee is')
+    expect(copy.imports.fee.choose).toBe('Choose')
+    expect(copy.imports.fee.top).toBe('On top of the amount')
+    expect(copy.imports.fee.part).toBe('Part of the amount')
+    expect(copy.imports.preview.fee).toBe('Fee')
+    expect(copy.imports.preview.feeOther('EUR', 'CZK')).toBe(
+      'Its fee is in EUR, and this account holds CZK: it won’t be written',
+    )
+    expect(copy.imports.lines.fee(5, '61.40')).toBe(
+      'Line 5: the fee “61.40” isn’t less than the amount it is part of',
+    )
+    expect(copy.imports.feeFor('Bakery')).toBe('Fee for Bakery')
+  })
+
+  test('says the rows and their fees written and left to sort', () => {
+    expect(
+      copy.imports.written('f.csv', 'wise:czk', { written: 3, skipped: 0, other: 0, fees: 3 }),
+    ).toBe('f.csv: 3 rows written into wise:czk with 3 fees, 3 left to sort')
+  })
+
+  test('says one row with one fee written', () => {
+    expect(
+      copy.imports.written('f.csv', 'wise:czk', { written: 1, skipped: 0, other: 0, fees: 1 }),
+    ).toBe('f.csv: 1 row written into wise:czk with 1 fee, 1 left to sort')
+  })
+
+  test('says one fee written when no purchase was new', () => {
+    expect(
+      copy.imports.written('f.csv', 'wise:czk', { written: 0, skipped: 2, other: 0, fees: 1 }),
+    ).toBe('f.csv: 1 fee written into wise:czk. 2 rows were there already')
+  })
+
+  test('pins the move’s words', () => {
+    expect(copy.imports.direction.move).toBe('A move is')
+    expect(copy.imports.direction.noMove).toBe('None, no row is a move')
+    expect(copy.imports.preview.arrives).toBe('Arrives as')
+    expect(copy.imports.preview.moveNone('USD')).toBe(
+      'Moves to USD, and no account is picked for USD: it won’t be written',
+    )
+    expect(copy.imports.preview.moveWithin('CZK')).toBe(
+      'Moves to another account in CZK, which I can’t pick here: it won’t be written',
+    )
+    expect(copy.imports).not.toHaveProperty('move')
+    expect(copy.imports.preview).not.toHaveProperty('moveOther')
+  })
+
+  test('says the rows with a move and its fee written and left to sort', () => {
+    expect(
+      copy.imports.written('move.csv', 'wise:czk', {
+        written: 3,
+        skipped: 0,
+        other: 0,
+        neither: 1,
+        moves: 1,
+        fees: 1,
+      }),
+    ).toBe(
+      'move.csv: 3 rows written into wise:czk with 1 move and 1 fee, 2 left to sort. 1 row was left out for what it says',
+    )
+  })
+
+  test('says two moves written with none left to sort', () => {
+    expect(
+      copy.imports.written('move.csv', 'wise:czk', {
+        written: 2,
+        skipped: 0,
+        other: 0,
+        moves: 2,
+      }),
+    ).toBe('move.csv: 2 rows written into wise:czk with 2 moves, 0 left to sort')
+  })
+})
+
+describe('the per-currency list and its words', () => {
+  test('pins the list’s words', () => {
+    expect(copy.imports.to.label).toBe('Each currency’s account')
+    expect(copy.imports.to.row('CAD')).toBe('CAD into')
+    expect(copy.imports.to.noAccount('USD')).toBe(
+      'No account holds USD yet. Add one with Add account',
+    )
+    expect(copy.imports.to.picksStay).toBe(', and what you picked here stays')
+    expect(copy.imports.waits.accounts(['USD'])).toBe(
+      'USD needs an account before anything is imported',
+    )
+    expect(copy.imports.waits.accounts(['EUR', 'USD'])).toBe(
+      'EUR and USD need an account before anything is imported',
+    )
+  })
+
+  test('joins account names with and', () => {
+    expect(copy.imports.accounts(['wise:czk'])).toBe('wise:czk')
+    expect(copy.imports.accounts(['wise:czk', 'wise:cad'])).toBe('wise:czk and wise:cad')
+    expect(copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur'])).toBe(
+      'wise:czk, wise:cad and wise:eur',
+    )
+  })
+
+  test('says the rows written into each account', () => {
+    expect(
+      copy.imports.written(
+        'each.csv',
+        copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']),
+        { written: 6, skipped: 0, other: 1, neither: 0, fees: 1 },
+      ),
+    ).toBe(
+      'each.csv: 6 rows written into wise:czk, wise:cad and wise:eur with 1 fee, 6 left to sort. 1 row in another currency was left out',
+    )
+  })
+
+  test('says the whole file written into every account', () => {
+    expect(
+      copy.imports.written(
+        'whole.csv',
+        copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur']),
+        {
+          written: 9,
+          skipped: 0,
+          other: 1,
+          neither: 2,
+          fees: 6,
+          moves: 5,
+        },
+      ),
+    ).toBe(
+      'whole.csv: 9 rows written into wise:czk, wise:cad and wise:eur with 5 moves and 6 fees, 4 left to sort. 1 row in another currency was left out. 2 rows were left out for what they say',
+    )
+  })
+})
+
+describe('the words for removing an import', () => {
+  test('says how many rows sorted or renamed will go', () => {
+    expect(copy.imports.remove.ask('july.csv', 1, ['wise:czk'])).toBe(
+      '1 row you sorted or renamed will go with july.csv',
+    )
+    expect(copy.imports.remove.ask('july.csv', 3, ['wise:czk'])).toBe(
+      '3 rows you sorted or renamed will go with july.csv',
+    )
+  })
+
+  test('names the accounts a sorted removal will go from', () => {
+    expect(copy.imports.remove.ask('each.csv', 1, ['wise:czk', 'wise:cad', 'wise:eur'])).toBe(
+      '1 row you sorted or renamed will go with each.csv, from wise:czk, wise:cad and wise:eur',
+    )
+  })
+
+  test('says what a removal took, and from which accounts', () => {
+    expect(copy.imports.remove.done('each.csv', 7, ['wise:czk', 'wise:cad', 'wise:eur'])).toBe(
+      'Removed each.csv: 7 rows from wise:czk, wise:cad and wise:eur',
+    )
+    expect(copy.imports.remove.done('aug.csv', 1, ['wise:czk', 'wise:eur'])).toBe(
+      'Removed aug.csv: 1 row from wise:czk and wise:eur',
+    )
+  })
+
+  test('asks before removing one row or several', () => {
+    expect(copy.imports.remove.confirm(1)).toBe('Remove it too')
+    expect(copy.imports.remove.confirm(3)).toBe('Remove them too')
   })
 })

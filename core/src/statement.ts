@@ -1,20 +1,44 @@
-// Reading a statement's rows through a column mapping: dates, exact amounts and the currency held.
+// Reading a statement's rows through a column mapping: dates, exact amounts, the currency held,
+// what a row paid in another currency and the fee beside it, and a move into another account of
+// mine.
 
 import { isCalendarDate } from './calendar-date'
 import type { CsvTable } from './csv'
 import { fitsCurrency } from './currencies'
 import { format, parseExact } from './money'
+import { readFee, readPaid } from './paid'
 
-/** Signed as written, or as a card's statement writes it: above zero money out. */
+/** Signed as written, a card's way (above zero money out), or by a word in a column of its own. */
 export type AmountLayout =
   | { kind: 'signed'; column: string }
   | { kind: 'liability'; column: string }
+  | {
+      kind: 'direction'
+      column: string
+      direction: string
+      outWord: string
+      inWord: string | null
+      /** The word for a move into another account of mine. */
+      move?: { word: string }
+    }
+
+/** A status column, and the words in it that mean a payment went through. */
+export type StatusWords = { column: string; through: string[] }
+
+/** Whether a fee is on top of the amount or part of it. */
+export type FeeOn = 'top' | 'part'
 
 export type Mapping = {
   date: string
   amount: AmountLayout
   description: string
   currency: string | null
+  /** Left out: every row is read. Else a row whose status isn't in through is left out. */
+  status?: StatusWords
+  /** The columns of what a row paid in another currency and its code; its amount is the cost. */
+  paid?: { amount: string; currency: string }
+  /** The fee's column and code (null: the account's), and on top of the amount or part of it. */
+  fee?: { amount: string; currency: string | null; on: FeeOn }
 }
 
 export type StatementRow = {
@@ -23,13 +47,37 @@ export type StatementRow = {
   amount: string
   description: string
   currency: string
+  /** What it paid in another currency, above zero; its amount is then what that cost. */
+  paid?: { amount: string; currency: string }
+  /** A move into another account of mine: what reached it, above zero; amount is what left. */
+  move?: { amount: string; currency: string }
+  /** A fee in the account's currency, above zero; amount stays as read, for the id. */
+  fee?: { amount: string; on: FeeOn }
 }
 
 export type LineProblem = {
   line: number
-  why: 'date' | 'amount' | 'fits'
+  why: 'date' | 'amount' | 'fits' | 'currency' | 'fee'
   text: string
+  /** The currency a fits amount has no cents in, when it isn't the account's. */
+  currency?: string
 }
+
+/**
+ * Left out by its word, its fee's currency, or a move into a currency it may not reach: shown,
+ * never written; its day '' if unreadable.
+ */
+export type NeitherRow = {
+  line: number
+  date: string
+  description: string
+  word: string
+  why: 'direction' | 'status' | 'fee' | 'move'
+}
+
+export type StatementRead =
+  | { ok: true; rows: StatementRow[]; neither: NeitherRow[] }
+  | { ok: false; lines: LineProblem[] }
 
 const DATE = /^(\d{4})([-/])(\d{2})\2(\d{2})(?:$|[T ])/
 const NAMED = /^(\d{1,2}) ([A-Za-z]+) (\d{4})$/
@@ -66,7 +114,7 @@ function readDate(text: string): string | null {
   return isCalendarDate(date) ? date : null
 }
 
-function signOf(layout: AmountLayout): 1 | -1 {
+function signOf(layout: Exclude<AmountLayout, { kind: 'direction' }>): 1 | -1 {
   const kind = layout.kind
   switch (kind) {
     case 'signed':
@@ -80,25 +128,93 @@ function signOf(layout: AmountLayout): 1 | -1 {
   }
 }
 
+function moveOf(
+  word: string,
+  reach: readonly string[] | undefined,
+): { word: string; reach: readonly string[] } {
+  if (reach === undefined) throw new RangeError('a move needs the currencies it may reach')
+  return { word: word.toLowerCase(), reach }
+}
+
+/** The rows read through the mapping; a move is read only into a currency of reach. */
 export function readStatement(
   table: CsvTable,
   mapping: Mapping,
   held: string,
-): { ok: true; rows: StatementRow[] } | { ok: false; lines: LineProblem[] } {
+  reach?: readonly string[],
+): StatementRead {
+  const layout = mapping.amount
+  const moving =
+    layout.kind === 'direction' && layout.move !== undefined
+      ? moveOf(layout.move.word, reach)
+      : null
   const columnOf = (name: string): number => {
     const index = table.header.indexOf(name)
     if (index === -1) throw new RangeError('a mapped column is not in the header')
     return index
   }
   const dateAt = columnOf(mapping.date)
-  const amountAt = columnOf(mapping.amount.column)
+  const amountAt = columnOf(layout.column)
   const descriptionAt = columnOf(mapping.description)
   const currencyAt = mapping.currency === null ? null : columnOf(mapping.currency)
+  const status =
+    mapping.status === undefined
+      ? null
+      : {
+          at: columnOf(mapping.status.column),
+          through: mapping.status.through.map((word) => word.toLowerCase()),
+        }
+  const paidAt =
+    mapping.paid === undefined
+      ? null
+      : { amount: columnOf(mapping.paid.amount), code: columnOf(mapping.paid.currency) }
+  const feeAt =
+    mapping.fee === undefined
+      ? null
+      : {
+          amount: columnOf(mapping.fee.amount),
+          code: mapping.fee.currency === null ? null : columnOf(mapping.fee.currency),
+          on: mapping.fee.on,
+        }
+  const directionAt = layout.kind === 'direction' ? columnOf(layout.direction) : null
+  const outWord = layout.kind === 'direction' ? layout.outWord.toLowerCase() : null
+  const inWord =
+    layout.kind === 'direction' && layout.inWord !== null ? layout.inWord.toLowerCase() : null
 
   const rows: StatementRow[] = []
+  const neither: NeitherRow[] = []
   const lines: LineProblem[] = []
   for (const row of table.rows) {
     const rawDate = row.cells[dateAt] ?? ''
+    const description = (row.cells[descriptionAt] ?? '').trim()
+    const leaveOut = (word: string, why: NeitherRow['why']): void => {
+      neither.push({ line: row.line, date: readDate(rawDate) ?? '', description, word, why })
+    }
+    if (status !== null) {
+      const word = (row.cells[status.at] ?? '').trim()
+      if (!status.through.includes(word.toLowerCase())) {
+        leaveOut(word, 'status')
+        continue
+      }
+    }
+    let sign: 1 | -1
+    let rowMove: typeof moving = null
+    if (layout.kind === 'direction') {
+      const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
+      const word = rawWord.trim()
+      const lowered = word.toLowerCase()
+      if (outWord !== null && lowered === outWord) sign = -1
+      else if (inWord !== null && lowered === inWord) sign = 1
+      else if (moving !== null && lowered === moving.word) {
+        sign = -1
+        rowMove = moving
+      } else {
+        leaveOut(word, 'direction')
+        continue
+      }
+    } else {
+      sign = signOf(layout)
+    }
     const date = readDate(rawDate)
     if (date === null) {
       lines.push({ line: row.line, why: 'date', text: rawDate })
@@ -110,6 +226,7 @@ export function readStatement(
       lines.push({ line: row.line, why: 'amount', text: rawAmount })
       continue
     }
+    const cents = (layout.kind === 'direction' ? Math.abs(written) : written) * sign
     const rawCurrency = currencyAt === null ? '' : (row.cells[currencyAt] ?? '')
     const trimmed = rawCurrency.trim()
     const currency = trimmed === '' ? held : trimmed.toUpperCase()
@@ -117,14 +234,61 @@ export function readStatement(
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
-    const cents = written * signOf(mapping.amount)
+    let paid: StatementRow['paid']
+    let move: StatementRow['move']
+    if (rowMove !== null && currency === held) {
+      if (cents === 0) {
+        lines.push({ line: row.line, why: 'amount', text: rawAmount })
+        continue
+      }
+      const read = readPaid(row, paidAt, held)
+      if (read.kind === 'problem') {
+        lines.push(read.problem)
+        continue
+      }
+      const reached =
+        read.kind === 'paid' ? read.paid : { amount: format(Math.abs(cents)), currency: held }
+      if (!rowMove.reach.includes(reached.currency)) {
+        leaveOut(reached.currency, 'move')
+        continue
+      }
+      move = reached
+    } else if (paidAt !== null && currency === held && cents < 0) {
+      const read = readPaid(row, paidAt, held)
+      if (read.kind === 'problem') {
+        lines.push(read.problem)
+        continue
+      }
+      if (read.kind === 'paid') paid = read.paid
+    }
+    let fee: StatementRow['fee']
+    if (feeAt !== null && currency === held && cents < 0) {
+      const read = readFee(row, feeAt, held, cents)
+      if (read.kind === 'problem') {
+        lines.push(read.problem)
+        continue
+      }
+      if (read.kind === 'leaveOut') {
+        leaveOut(read.word, 'fee')
+        continue
+      }
+      if (read.kind === 'fee') {
+        fee = read.fee
+        if (fee.on === 'part' && move !== undefined && move.currency === held) {
+          move = { ...move, amount: format(Math.abs(cents) - read.cents) }
+        }
+      }
+    }
     rows.push({
       line: row.line,
       date,
       amount: format(cents),
-      description: (row.cells[descriptionAt] ?? '').trim(),
+      description,
       currency,
+      ...(paid === undefined ? {} : { paid }),
+      ...(move === undefined ? {} : { move }),
+      ...(fee === undefined ? {} : { fee }),
     })
   }
-  return lines.length > 0 ? { ok: false, lines } : { ok: true, rows }
+  return lines.length > 0 ? { ok: false, lines } : { ok: true, rows, neither }
 }

@@ -1,6 +1,7 @@
 // What a local write must hold of the accounts it names. It holds getAccount too, which its checks
 // read and STORED_TYPES imports, so the two files don't import each other at run time.
 
+import { isAddable } from '@have-fish/core/account-kind'
 import type {
   AccountDoc,
   BalanceCheckDoc,
@@ -61,11 +62,22 @@ function liveAccount(db: Database.Database, accountId: string): Outcome<AccountD
   return { ok: true, value: account.doc }
 }
 
-/** A local bank format points at an account this file holds and has not deleted. */
+/**
+ * A local bank format points at an account this file holds and has not deleted; each currency's
+ * account is live, takes its currency, and isn't for Into's own.
+ */
 export function checkFormatAccount(db: Database.Database, doc: BankFormatDoc): Failure | null {
   if (doc.deletedAt !== null) return null
-  const account = liveAccount(db, doc.accountId)
-  return account.ok ? null : account.failure
+  const into = liveAccount(db, doc.accountId)
+  if (!into.ok) return into.failure
+  for (const entry of doc.byCurrency) {
+    const refusal = accountRefusal(db, entry.accountId, [entry.currency])
+    if (refusal !== null) return refusal
+    if (into.value.currency !== null && entry.currency === into.value.currency) {
+      return { code: 'BANK_FORMAT_ACCOUNT_REPEATED', details: { accountId: entry.accountId } }
+    }
+  }
+  return null
 }
 
 /**
@@ -85,12 +97,22 @@ export function accountRefusal(
   return { code: 'ACCOUNT_CURRENCY_LOCKED', details: { accountId, currency, locked } }
 }
 
-/** A local posting points at an account this file holds, that is live, in a currency it takes. */
+/**
+ * A local posting points at an account this file holds, that is live, in a currency it takes;
+ * one with its own day, at an account of mine.
+ */
 export function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
   for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const currencies = doc.postings.filter((p) => p.accountId === accountId).map((p) => p.currency)
+    const postings = doc.postings.filter((p) => p.accountId === accountId)
+    const currencies = postings.map((p) => p.currency)
     const refusal = accountRefusal(db, accountId, currencies)
     if (refusal !== null) return refusal
+    if (postings.some((p) => p.date !== undefined)) {
+      const account = getAccount(db, accountId)
+      if (account === null || !isAddable(account.doc.kind)) {
+        return { code: 'POSTING_DATE_NOT_MINE', details: { accountId } }
+      }
+    }
   }
   return null
 }

@@ -66,12 +66,18 @@ export interface FailureDetails {
   COMMAND_UNKNOWN: { name: string }
   /** Main threw while running a command. The error is in main's log, never in the window. */
   UNEXPECTED: undefined
-  /** An edit named a transaction this file doesn't hold. */
+  /** An edit, or a row joined into a transfer, named a transaction this file doesn't hold. */
   TRANSACTION_NOT_FOUND: { id: string }
-  /** An edit named a transaction that has been removed. */
+  /** An edit, or a row joined into a transfer, named a transaction that has been removed. */
   TRANSACTION_DELETED: { id: string }
   /** An edit of a spend's amount on a transaction that isn't one amount between two accounts. */
   TRANSACTION_NOT_SIMPLE: { id: string }
+  /** A live transaction that names a transfer: only a deleted bank row is part of one. */
+  JOINED_NOT_DELETED: { id: string }
+  /** A joined row names a transaction that isn't a transfer through its import's account. */
+  JOINED_NOT_TRANSFER: { id: string }
+  /** A posting's own day on an account that isn't mine: a category, an income source or equity. */
+  POSTING_DATE_NOT_MINE: { accountId: string }
   /** An undo or redo of a step whose document `id` has changed since. */
   CHANGED_SINCE: { id: string }
   /** An account added with no name, or only spaces. */
@@ -82,6 +88,10 @@ export interface FailureDetails {
   ACCOUNT_ALREADY_STARTED: { accountId: string }
   /** A cost with none to say: no start, no home currency, a start in the home one, or costed. */
   START_NOT_COSTABLE: { accountId: string }
+  /** No starting balance in that currency on the account, to make meet a check. */
+  START_MISSING: { accountId: string; currency: string }
+  /** A start that cost something in another currency: only a person changes what it cost. */
+  START_COSTED: { accountId: string }
   /** Money moved from an account to itself. */
   TRANSFER_TO_ITSELF: { accountId: string }
   /** Money from an income source going anywhere but an account of mine. */
@@ -92,12 +102,24 @@ export interface FailureDetails {
   BANK_FORMAT_COLUMN_MISSING: { column: string }
   /** A bank format maps one column to two roles. */
   BANK_FORMAT_COLUMN_REPEATED: { column: string }
+  /** A bank format uses one word for two roles in one column, ignoring case. */
+  BANK_FORMAT_WORD_REPEATED: { word: string }
+  /** A bank format lists a currency or account twice, Into, or a locked Into's own currency. */
+  BANK_FORMAT_ACCOUNT_REPEATED: { accountId: string }
   /** A balance check written here whose id isn't the one its account, day and currency derive. */
   BALANCE_CHECK_ID_MISMATCH: { id: string }
   /** A new check on an account with accounts under it and no postings of its own. */
   BALANCE_CHECK_PARENT_EMPTY: { accountId: string }
+  /** A balance check to remove that isn't there, or is removed already. */
+  BALANCE_CHECK_NOT_FOUND: { id: string }
+  /** A check whose amount or held figure changed after the window showed it. */
+  BALANCE_CHECK_CHANGED: { id: string }
   /** A statement file that can't be read, or a mapped column its header lacks. */
   STATEMENT_UNREADABLE: { file: string }
+  /** A removal named an import this ledger doesn't hold, or one already removed. */
+  IMPORT_NOT_FOUND: { id: string }
+  /** A removal said another count of its file's rows sorted or renamed since than there are. */
+  IMPORT_ROWS_CHANGED: { changed: number; accounts: string[] }
 }
 
 export type FailureCode = keyof FailureDetails

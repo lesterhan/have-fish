@@ -16,8 +16,9 @@ import type {
   Money,
   Values,
 } from '../../../shared/commands'
+import { present } from '../../../shared/present'
 import { perConnection } from '../../db/prepared'
-import { checksOn } from './checks'
+import { checkDaysBetween, checksOn } from './checks'
 
 type Head = {
   id: string
@@ -99,23 +100,72 @@ export function pageOfTransactions(
   { from, limit }: InputOf<'transaction.page'>,
 ): Values['transaction.page'] {
   const s = statements(db)
-  const heads = s.page.all({ from, limit })
-  return { total: s.total.get() ?? 0, from, rows: listed(db, heads), nets: netsOf(db, heads) }
+  const above = from > 0 ? 1 : 0
+  // Row from - 1 comes in the same read, so the empty days above this page are known.
+  const page = s.page.all({
+    from: from - above,
+    limit: limit === -1 ? -1 : limit + above,
+  })
+  const upper = above === 1 ? (page[0]?.date ?? null) : null
+  const heads = page.slice(above)
+  return {
+    total: s.total.get() ?? 0,
+    from,
+    rows: listed(db, heads),
+    nets: netsOf(db, heads, upper),
+  }
 }
 
-/** Every day of the list, newest first, and how many rows each has. */
-export const daysOfTransactions = (db: Database.Database): ListedDay[] => statements(db).days.all()
+/** Every day of the list, newest first, and how many rows each has. A day may have 0 rows. */
+export function daysOfTransactions(db: Database.Database): ListedDay[] {
+  const days = statements(db).days.all()
+  if (days.length === 0) return []
+  const oldest = present(days.at(-1), 'days.at(-1)').date
+  const quiet = checkDaysBetween(db, oldest, null).map((date) => ({ date, count: 0 }))
+  return mergedBy(days, quiet, (d) => d.date)
+}
 
-/** The net of each day these rows are on, and its balance checks, newest first. */
-function netsOf(db: Database.Database, heads: readonly Head[]): DayNet[] {
-  const dates = [...new Set(heads.map((h) => h.date))]
-  if (dates.length === 0) return []
-  const byDay = new Map<string, DayNet>(dates.map((d) => [d, { date: d, net: [], checks: [] }]))
-  for (const { date, currency, cents } of statements(db).nets.all(JSON.stringify(dates))) {
+/**
+ * The net of each day these rows are on and each empty day they carry, with its balance checks,
+ * newest first.
+ */
+function netsOf(db: Database.Database, heads: readonly Head[], upper: string | null): DayNet[] {
+  if (heads.length === 0) return []
+  const dayOf = (date: string): DayNet => ({ date, net: [], checks: [] })
+  const headDays = [...new Set(heads.map((h) => h.date))]
+  const oldest = present(heads.at(-1), 'heads.at(-1)').date
+  const quiet = checkDaysBetween(db, oldest, upper).map(dayOf)
+  const days = mergedBy(headDays.map(dayOf), quiet, (d) => d.date)
+  const dates = days.map((d) => d.date)
+  const byDay = new Map(days.map((d) => [d.date, d]))
+  for (const { date, currency, cents } of statements(db).nets.all(JSON.stringify(headDays))) {
     if (cents !== 0) byDay.get(date)?.net.push({ amount: format(cents), currency })
   }
   for (const check of checksOn(db, dates)) byDay.get(check.date)?.checks.push(check)
-  return [...byDay.values()]
+  return days
+}
+
+/** `a` and `b`, both newest first by date, merged by date without sorting; a tie keeps `a`. */
+function mergedBy<T>(a: readonly T[], b: readonly T[], dateOf: (item: T) => string): T[] {
+  const out: T[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length || j < b.length) {
+    const x = a[i]
+    const y = b[j]
+    if (y === undefined || (x !== undefined && dateOf(x) > dateOf(y))) {
+      out.push(present(x, 'a[i]'))
+      i++
+    } else if (x === undefined || dateOf(y) > dateOf(x)) {
+      out.push(y)
+      j++
+    } else {
+      out.push(x)
+      i++
+      j++
+    }
+  }
+  return out
 }
 
 /** Where the transaction sits in the list, counting from 0; null when it isn't live. */

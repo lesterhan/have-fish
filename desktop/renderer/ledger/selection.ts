@@ -2,9 +2,14 @@
 
 type Listed = { id: string }
 
-/** The same spend while it's listed; otherwise the newest, or none in an empty list. */
-export function kept(list: readonly Listed[], selected: string | null): string | null {
+/** The same spend while it's listed; else `instead` while it is; otherwise the newest, or none. */
+export function kept(
+  list: readonly Listed[],
+  selected: string | null,
+  instead: string | null = null,
+): string | null {
   if (list.some((t) => t.id === selected)) return selected
+  if (instead !== null && list.some((t) => t.id === instead)) return instead
   return list[0]?.id ?? null
 }
 

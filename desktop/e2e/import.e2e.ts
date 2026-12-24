@@ -1,26 +1,53 @@
 // Importing a bank statement: the preview read through the mapping before anything is saved,
-// and the rows written into the account once I confirm.
+// the rows written into the account once I confirm, and the imports listed.
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
+import { anAccount } from '../main/ledger/fixtures'
+import { anImport } from '../main/ledger/imports.fixtures'
 import {
   addAccount,
   aHome,
   cellsOf,
+  focusedLabel,
   focusedText,
   goTo,
   keptHome,
   launch,
+  openChip,
   rows,
   shownDay,
+  spendCells,
+  writeInto,
 } from './app'
+import {
+  AUG,
+  augWords,
+  confirm,
+  confirmFile,
+  confirmJuly,
+  dropFile,
+  dropTarget,
+  homeWithFood,
+  importLines,
+  importOptions,
+  importsList,
+  JULY,
+  mapTo,
+  onImport,
+  openImport,
+  owedSwitch,
+  refile,
+  region,
+  selectedLine,
+  table,
+} from './statement'
 
 const NAV = 'nav[aria-label=Places]'
 const COMMA = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee'
-const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 const STATEMENT =
   'Date,Date Processed,Description,Amount\n28 Nov 2024,28 Nov 2024,Coffee,12.50\n02 Dec 2024,03 Dec 2024,Payment,-40.00'
 const OTHER =
@@ -31,57 +58,7 @@ const YEAR = [
   ...Array.from({ length: 3000 }, (_, i) => yearRow(i + 1)),
 ].join('\n')
 
-const region = (page: Page) => page.getByRole('region', { name: copy.imports.title })
-const dropTarget = (page: Page) => region(page).getByRole('button').first()
-const table = (page: Page) => page.getByRole('table', { name: copy.imports.preview.label })
 const current = (page: Page) => page.locator(`${NAV} [aria-current=page]`).innerText()
-
-/**
- * Dispatch dragover then drop on the drop target with one file, as a person drops it. With
- * `button`, one evaluate clicks it just before the drop so both run in one page task.
- */
-async function dropFile(page: Page, name: string, text: string, button?: Locator): Promise<void> {
-  const pressed = button === undefined ? null : await button.elementHandle()
-  try {
-    await dropTarget(page).evaluate(
-      (element, dropped) => {
-        if (dropped.pressed !== null) (dropped.pressed as HTMLElement).click()
-        const data = new DataTransfer()
-        data.items.add(new File([dropped.text], dropped.name, { type: 'text/csv' }))
-        const accepted = element.dispatchEvent(
-          new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }),
-        )
-        if (accepted) throw new Error('dragover was not prevented')
-        element.dispatchEvent(
-          new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }),
-        )
-      },
-      { name, text, pressed },
-    )
-  } finally {
-    await pressed?.dispose()
-  }
-}
-
-/** Pick the account and each column by its label, then wait for the mapping to be applied. */
-async function mapTo(
-  page: Page,
-  account: string,
-  columns: { date?: string; amount?: string; description?: string; currency?: string } = {},
-): Promise<void> {
-  const choose = (label: string, value: string) =>
-    page.getByRole('combobox', { name: label }).selectOption({ label: value })
-  await expect
-    .poll(() => page.getByRole('combobox', { name: copy.imports.account.label }).count())
-    .toBe(1)
-  await choose(copy.imports.account.label, account)
-  await choose(copy.imports.columns.date, columns.date ?? 'Date')
-  await choose(copy.imports.columns.amount, columns.amount ?? 'Amount')
-  await choose(copy.imports.columns.description, columns.description ?? 'Description')
-  if (columns.currency !== undefined) {
-    await choose(copy.imports.columns.currency, columns.currency)
-  }
-}
 
 const selectedLabel = async (page: Page, label: string): Promise<string> =>
   (
@@ -89,12 +66,6 @@ const selectedLabel = async (page: Page, label: string): Promise<string> =>
       .getByRole('combobox', { name: label })
       .evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? '')
   ).trim()
-
-/** With wise:czk ready, on the Import place. */
-async function onImport(page: Page): Promise<void> {
-  await addAccount(page, 'wise:czk', 'bank', 'CZK')
-  await goTo(page, 'Import')
-}
 
 /** Drop July's statement and map it into wise:czk, waiting for its rows. */
 async function previewJuly(page: Page): Promise<void> {
@@ -121,25 +92,43 @@ async function previewYear(page: Page): Promise<void> {
     .toBe(1)
 }
 
-/** The confirm button on this place. */
-const confirm = (page: Page) =>
-  page.getByRole('button', { name: copy.imports.confirm('wise:czk'), exact: true })
+const THREE =
+  'Date,Amount,Description\n2026-08-01,-3.00,Milk\n2026-08-02,-4.00,Bread\n2026-08-03,-5.00,Tea'
+const threeWords = copy.imports.written('three.csv', 'wise:czk', {
+  written: 3,
+  skipped: 0,
+  other: 0,
+})
 
-/** The switch that reads the amounts as a card's statement writes them. */
-const owedSwitch = (page: Page) => page.getByRole('switch', { name: copy.imports.liability.label })
+const julyDays = () => copy.app.days.span(shownDay('2026-07-14'), shownDay('2026-07-15'))
+const juneDays = () => copy.app.days.span(shownDay('2026-06-01'), shownDay('2026-06-30'))
+const augDays = () => shownDay('2026-08-02')
 
-/** Preview July into wise:czk, confirm it, and wait for the written words. */
-async function confirmJuly(page: Page): Promise<void> {
-  await previewJuly(page)
-  await confirm(page).click()
-  const words = copy.imports.written('july.csv', 'wise:czk', {
-    written: 2,
-    skipped: 0,
-    other: 0,
-  })
-  await expect
-    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-    .toBe(1)
+const CARD = `section[aria-label="${copy.imports.opened.card}"]`
+const opened = (page: Page) => page.locator(`ol[aria-label="${copy.imports.opened.label}"]`)
+const left = (page: Page) => region(page).locator('header p').innerText()
+const openedOut = (page: Page) =>
+  spendCells(opened(page).locator('[role=option]')).then((all) => all.map((cell) => cell[1] ?? ''))
+const openedSelected = (page: Page) => selectedLine(opened(page))
+
+/** R on the selected opened row, a path typed, Enter: saves and the row leaves the list. */
+async function refileOpened(page: Page, path: string): Promise<void> {
+  await page.keyboard.press('r')
+  await expect.poll(() => opened(page).locator('input[name=to]').isVisible()).toBe(true)
+  await page.keyboard.type(path)
+  await page.keyboard.press('Enter')
+}
+
+/** Imports three.csv into wise:czk on the Import place. */
+async function threeReady(page: Page): Promise<void> {
+  await onImport(page)
+  await confirmFile(page, 'three.csv', THREE, threeWords)
+}
+
+/** Imports three.csv and opens it from the Imports list. */
+async function openThree(page: Page): Promise<void> {
+  await threeReady(page)
+  await openImport(page, 'three.csv')
 }
 
 describe('Import, a bank statement before it is imported', () => {
@@ -177,7 +166,6 @@ describe('Import, a bank statement before it is imported', () => {
       copy.imports.columns.date,
       copy.imports.columns.amount,
       copy.imports.columns.description,
-      copy.imports.columns.currency,
     ]) {
       await expect.poll(() => page.getByRole('combobox', { name: label }).count()).toBe(1)
     }
@@ -194,7 +182,6 @@ describe('Import, a bank statement before it is imported', () => {
       copy.imports.columns.date,
       copy.imports.columns.amount,
       copy.imports.columns.description,
-      copy.imports.columns.currency,
     ]) {
       await expect.poll(() => page.getByRole('combobox', { name: label }).count()).toBe(1)
     }
@@ -438,47 +425,6 @@ describe("Import, writing a statement's rows", () => {
         `${shownDay('2026-07-15')} | Salary | +1,500.00 CZK`,
         `${shownDay('2026-07-14')} | Coffee | 12.50 CZK`,
       ])
-  })
-
-  test('says nothing new when July is imported again', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await confirmJuly(page)
-    await previewJuly(page)
-    const words = copy.imports.written('july.csv', 'wise:czk', {
-      written: 0,
-      skipped: 2,
-      other: 0,
-    })
-
-    await confirm(page).click()
-
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-    await goTo(page, 'Ledger')
-    await expect.poll(() => rows(page)).toHaveLength(2)
-  })
-
-  test('writes only the CZK row and leaves the EUR row out', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'other.csv', OTHER)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
-    const words = copy.imports.written('other.csv', 'wise:czk', {
-      written: 1,
-      skipped: 0,
-      other: 1,
-    })
-
-    await confirm(page).click()
-
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-    await goTo(page, 'Ledger')
-    await expect.poll(() => rows(page)).toEqual([`${shownDay('2026-07-14')} | Coffee | 10.00 CZK`])
   })
 
   test('undoes the import in one step from the drop target', async () => {
@@ -760,5 +706,357 @@ describe('Import, a card statement as what I owe', () => {
         `${shownDay('2024-12-02')} | Payment | 40.00 CZK`,
         `${shownDay('2024-11-28')} | Coffee | +12.50 CZK`,
       ])
+  })
+})
+
+describe('Import, the list of imports', () => {
+  test('lists each import newest first with its account, days and rows left', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
+      ])
+  })
+
+  test('lists a finished import after an open one', async () => {
+    const home = aHome()
+    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
+    const june = anImport({
+      file: 'june.csv',
+      accountId: czk.id,
+      state: 'finished',
+      from: '2026-06-01',
+      to: '2026-06-30',
+    })
+    writeInto(home, [czk, june])
+    const { page } = await launch(home)
+    await goTo(page, 'Import')
+    await confirmJuly(page)
+
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
+        `june.csv | wise:czk | ${juneDays()} | ${copy.imports.list.finished}`,
+      ])
+  })
+
+  test('counts a row down after refiling Coffee in the Ledger', async () => {
+    const { page } = await launch(homeWithFood())
+    await onImport(page)
+    await confirmJuly(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await goTo(page, 'Ledger')
+    await refile(page, 'Coffee')
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(1)}`,
+      ])
+  })
+
+  test('keeps the rows left after a restart', async () => {
+    const home = homeWithFood()
+    const first = await launch(home)
+    await onImport(first.page)
+    await confirmJuly(first.page)
+    await confirmFile(first.page, 'aug.csv', AUG, augWords)
+    await goTo(first.page, 'Ledger')
+    await refile(first.page, 'Coffee')
+    await first.quit()
+
+    const again = await launch(home)
+    await goTo(again.page, 'Import')
+    await expect
+      .poll(() => importLines(again.page))
+      .toEqual([
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(1)}`,
+      ])
+  })
+
+  test('hides the list while a statement is read and shows it again after confirming', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+
+    await dropFile(page, 'july.csv', JULY)
+    await expect
+      .poll(() => page.getByRole('combobox', { name: copy.imports.columns.date }).count())
+      .toBe(1)
+    expect(await importsList(page).count()).toBe(0)
+
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => confirm(page).count()).toBe(1)
+    await confirm(page).click()
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([
+        `july.csv | wise:czk | ${julyDays()} | ${copy.imports.list.left(2)}`,
+        `aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`,
+      ])
+  })
+
+  test('draws no list of imports on a fresh ledger', async () => {
+    const { page } = await launch(aHome())
+    await goTo(page, 'Import')
+
+    await expect.poll(() => importsList(page).count()).toBe(0)
+  })
+
+  test('keeps the list under the drop target when a dropped file is refused', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+
+    await dropFile(page, 'notes.txt', 'not a statement')
+    const refused = copy.imports.drop.notCsv('notes.txt')
+    await expect
+      .poll(() => region(page).getByRole('button', { name: refused, exact: true }).count())
+      .toBe(1)
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([`aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.left(1)}`])
+  })
+
+  test('says nothing left to sort when a one-row import is refiled', async () => {
+    const { page } = await launch(homeWithFood())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await goTo(page, 'Ledger')
+    await refile(page, 'Tea')
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(() => importLines(page))
+      .toEqual([`aug.csv | wise:czk | ${augDays()} | ${copy.imports.list.sorted}`])
+  })
+
+  test('says no account is here yet when its import names a missing one', async () => {
+    const home = aHome()
+    writeInto(home, [anImport({ file: 'aug.csv' })])
+    const { page } = await launch(home)
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(async () => (await cellsOf(importOptions(page)))[0]?.[1])
+      .toBe(copy.imports.list.noAccount)
+  })
+})
+
+describe('Import, sorting the rows an import left', () => {
+  test('opens an import and shows its rows left to sort', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+
+    await openImport(page, 'july.csv')
+
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(2)))
+    await expect.poll(() => openedOut(page)).toEqual(['Salary', 'Coffee'])
+    await expect.poll(() => focusedText(page)).toContain('Salary')
+    await expect.poll(() => focusedText(page)).not.toContain('july.csv')
+  })
+
+  test('refiling a row with R selects the row below', async () => {
+    const { page } = await launch(homeWithFood())
+    await openThree(page)
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => openedSelected(page).innerText()).toContain('Bread')
+
+    await refileOpened(page, 'food')
+
+    await expect.poll(() => openedOut(page)).toEqual(['Tea', 'Milk'])
+    await expect.poll(() => openedSelected(page).innerText()).toContain('Milk')
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(2)))
+  })
+
+  test('undoing a refile in an opened import selects the row again', async () => {
+    const { page } = await launch(homeWithFood())
+    await openThree(page)
+    await page.keyboard.press('ArrowDown')
+    await refileOpened(page, 'food')
+    await expect.poll(() => openedOut(page)).toEqual(['Tea', 'Milk'])
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => current(page)).toMatch(/^Import/)
+    await expect.poll(() => openedOut(page)).toEqual(['Tea', 'Bread', 'Milk'])
+    await expect.poll(() => openedSelected(page).innerText()).toContain('Bread')
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(3)))
+  })
+
+  test('Esc goes back to the list with the import selected', async () => {
+    const { page } = await launch(homeWithFood())
+    await threeReady(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await openImport(page, 'three.csv')
+    await refileOpened(page, 'food')
+    await expect.poll(() => openedOut(page)).toEqual(['Bread', 'Milk'])
+
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.imports.list.label)
+    await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('three.csv')
+    await expect
+      .poll(() => selectedLine(importsList(page)).innerText())
+      .toContain(copy.imports.list.left(2))
+    await expect.poll(() => dropTarget(page).innerText()).toContain(augWords)
+  })
+
+  test('undoing the opened import goes back to the list with another selected', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => current(page)).toMatch(/^Import/)
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.imports.list.label)
+    await expect.poll(() => selectedLine(importsList(page)).innerText()).toContain('aug.csv')
+  })
+
+  test('undoing the last import leaves the drop target holding the cursor', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Control+z')
+
+    await expect.poll(() => current(page)).toMatch(/^Import/)
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await expect.poll(() => focusedLabel(page)).toBe('BUTTON')
+    await expect
+      .poll(() => focusedText(page))
+      .toContain(copy.imports.written('july.csv', 'wise:czk', { written: 2, skipped: 0, other: 0 }))
+  })
+
+  test('says nothing is left to sort when the last row leaves', async () => {
+    const { page } = await launch(homeWithFood())
+    await onImport(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+    await openImport(page, 'aug.csv')
+
+    await refileOpened(page, 'food')
+
+    await expect.poll(() => openedOut(page)).toEqual([])
+    await expect
+      .poll(() => region(page).getByText(copy.imports.opened.empty, { exact: true }).count())
+      .toBe(1)
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.sorted))
+  })
+
+  test('Delete in an opened import removes the selected spend, not the import', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Delete')
+
+    await expect.poll(() => openedOut(page)).toEqual(['Coffee'])
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(1)))
+  })
+
+  test('Enter on an income row opens its card', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.locator(CARD).count()).toBe(1)
+    await expect.poll(() => page.locator(CARD).innerText()).toContain('Salary')
+  })
+
+  test('picking a source from the card’s From chip leaves the list', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await openImport(page, 'july.csv')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => page.locator(CARD).count()).toBe(1)
+
+    await openChip(page, 'from', CARD)
+    await page.keyboard.type('salary')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => openedOut(page)).toEqual(['Coffee'])
+    await expect.poll(() => openedSelected(page).innerText()).toContain('Coffee')
+    await expect.poll(() => focusedText(page)).toContain('Coffee')
+    await expect.poll(() => focusedText(page)).not.toContain('july.csv')
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(1)))
+  })
+
+  test('opens a year import and shows its 3,000 rows', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await previewYear(page)
+    const words = copy.imports.written('year.csv', 'wise:czk', {
+      written: 3000,
+      skipped: 0,
+      other: 0,
+    })
+    await confirm(page).click()
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count(), {
+        timeout: 15_000,
+      })
+      .toBe(1)
+
+    await openImport(page, 'year.csv')
+
+    await expect
+      .poll(() => opened(page).getByRole('option').first().getAttribute('aria-setsize'))
+      .toBe('3000')
+    await expect.poll(() => page.getByRole('alert').count()).toBe(0)
+    await expect
+      .poll(() => left(page))
+      .toBe(copy.imports.opened.line('wise:czk', copy.imports.list.left(3000)))
+  })
+
+  test('each opened import shows only its own rows', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await confirmFile(page, 'aug.csv', AUG, augWords)
+
+    await openImport(page, 'aug.csv')
+    await expect.poll(() => openedOut(page)).toEqual(['Tea'])
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => opened(page).count()).toBe(0)
+    await openImport(page, 'july.csv')
+    await expect.poll(() => openedOut(page)).toEqual(['Salary', 'Coffee'])
   })
 })

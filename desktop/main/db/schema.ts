@@ -107,6 +107,8 @@ export const transactions = sqliteTable(
     originText: text(),
     /** The import's id when `originSource` is `import`; null in the other tables. */
     originImportId: text(),
+    /** The document's `joinedInto`, or null: the transfer a deleted row is part of. */
+    joinedInto: text(),
   },
   (t) => [
     index('transactions_date').on(t.date),
@@ -115,6 +117,8 @@ export const transactions = sqliteTable(
     index('transactions_listed')
       .on(t.date, t.originCreatedAt, t.version, t.id, t.deletedAt)
       .where(sql`${t.deletedAt} IS NULL`),
+    // A transfer's joined rows, found from it: only rows that name one are in the index.
+    index('transactions_joined_into').on(t.joinedInto).where(sql`${t.joinedInto} IS NOT NULL`),
   ],
 )
 
@@ -222,7 +226,7 @@ export const bankFormats = sqliteTable('bankFormats', {
   id: text().primaryKey(),
   /** No foreign key: under sync, a format can arrive before its account. */
   accountId: text().notNull(),
-  /** The header row and the two layouts, as JSON text, so a new layout needs no migration. */
+  /** The header row and the layouts, as JSON text, so a new layout needs no migration. */
   header: text().notNull(),
   date: text().notNull(),
   amount: text().notNull(),
@@ -244,6 +248,12 @@ export const bankFormats = sqliteTable('bankFormats', {
   originText: text(),
   /** The import's id when `originSource` is `import`; null in the other tables. */
   originImportId: text(),
+  /** The status, paid and fee layouts as JSON text, or null for none. */
+  status: text(),
+  paid: text(),
+  fee: text(),
+  /** Each other currency's account, as JSON text. */
+  byCurrency: text().notNull().default('[]'),
 })
 
 /**
@@ -289,6 +299,8 @@ export const postings = sqliteTable(
     accountId: text().notNull(),
     amountCents: integer().notNull(),
     currency: text().notNull(),
+    /** The posting's own day, `YYYY-MM-DD`, or null on its transaction's day. */
+    date: text(),
   },
   (t) => [
     primaryKey({ columns: [t.transactionId, t.position] }),
@@ -297,6 +309,8 @@ export const postings = sqliteTable(
     // An account's transactions in order: counts how many it's in with no sort, and finds
     // the starting balances from `equity:opening`.
     index('postings_account_transaction').on(t.accountId, t.transactionId),
+    // Postings with a day of their own, by account and currency: what a balance check corrects.
+    index('postings_dated').on(t.accountId, t.currency, t.date).where(sql`${t.date} IS NOT NULL`),
     // SQLite stores any value in any column, and a text amount would sum as a float.
     check('postings_amount_cents_integer', sql`typeof(${t.amountCents}) = 'integer'`),
   ],

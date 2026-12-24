@@ -1,154 +1,190 @@
 <script lang="ts">
-  // The Import place: a bank statement dropped, its columns mapped, its rows shown, and a
-  // confirm that writes them.
-  import { readStatement } from '@have-fish/core/statement'
+  // The Import place: the statement being read, the imports written, and one opened to sort.
+  import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
+  import { query } from '../../ledger/query'
+  import type { SpendActions } from '../../ledger/spendActions'
+  import HeldSpends from '../../ledger/HeldSpends.svelte'
   import Header from '../../parts/Header.svelte'
   import Notice from '../../parts/Notice.svelte'
-  import Columns from './Columns.svelte'
-  import Confirm from './Confirm.svelte'
-  import DropTarget from './DropTarget.svelte'
-  import {
-    asLiability,
-    assign,
-    byHand,
-    complete,
-    type Draft,
-    importable,
-    openFile,
-    type Opened,
-    refusalWords,
-    type Role,
-    stillOpen,
-  } from './importing'
-  import Preview from './Preview.svelte'
+  import ImportList from './ImportList.svelte'
+  import RemoveImport from './RemoveImport.svelte'
+  import Statement from './Statement.svelte'
+  import { loadWords, openedLine } from './importing'
+  import { rowsLeft } from './rows'
 
   type Props = {
     hidden: boolean
     /** Every list this place shows, shared with the others. */
     ledger: LedgerStore
+    /** What a spend can do, shared with the others. */
+    actions: SpendActions
   }
-  let { hidden, ledger }: Props = $props()
+  let { hidden, ledger, actions }: Props = $props()
 
-  let opened = $state<Opened | null>(null)
-  let accountId = $state<string | null>(null)
-  let mapping = $state<Draft>({})
   let error = $state<string | null>(null)
-  let lastWrite = $state<string | null>(null)
-  let drop: DropTarget | undefined
+  /** The load failure I put away; a different one shows again. */
+  let dismissed = $state<string | null>(null)
+  /** The import opened to sort, by id; null on the list. */
+  let openedId = $state<string | null>(null)
+  let held: HeldSpends | undefined = $state()
+  let statement: Statement | undefined
+  let picker: ImportList | undefined
+  let remover: RemoveImport | undefined
 
-  const accounts = $derived(importable($ledger.accounts))
-  const picked = $derived(
-    accounts.find((account) => account.id === accountId) ??
-      (accounts.length === 1 ? accounts[0] : undefined) ??
-      null,
+  const listed = query(window.haveFish, ['import.list'], (ask) => ask('import.list', {}))
+  listed.set({})
+  $effect(() => listed.start())
+  $effect(() => listed.show(!hidden))
+
+  const rows = query(window.haveFish, ['import.rows', 'transaction.get'], rowsLeft)
+  $effect(() => rows.start())
+  $effect(() => rows.show(!hidden && openedId !== null))
+
+  const opened = $derived(
+    openedId === null ? null : ($listed.value?.find((item) => item.id === openedId) ?? null),
   )
-  const held = $derived(picked?.currency ?? null)
-  const liability = $derived(asLiability(mapping, picked))
-  const refusal = $derived(opened === null ? null : refusalWords(opened))
-
-  const preview = $derived.by(() => {
-    if (opened === null || !('table' in opened)) return null
-    if (held === null) return null
-    const done = complete(mapping, liability)
-    if (done === null) return null
-    return {
-      file: opened.file,
-      held,
-      bytes: opened.bytes,
-      mapping: done,
-      result: readStatement(opened.table, done, held),
-    }
+  // An import that leaves the list (undone) goes back to the list, as Esc does.
+  $effect(() => {
+    if (!hidden && openedId !== null && opened === null) backToList()
   })
 
-  function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
-    opened = openFile(name, bytes)
-    mapping = {}
-    lastWrite = null
-  }
+  const line = $derived(opened === null ? '' : openedLine(opened))
+  const shown = $derived($rows.value?.id === openedId ? $rows.value.rows : [])
 
-  function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
-    lastWrite = words
-    if (!stillOpen(opened, bytes)) return
-    opened = null
-    mapping = {}
-    drop?.focus()
-  }
-
-  function changeAccount(id: string) {
-    accountId = id
-  }
-
-  function changeColumn(role: Role, column: string) {
-    mapping = assign(mapping, role, column)
-  }
-
-  function changeLiability(on: boolean) {
-    mapping = byHand(mapping, on, picked)
-  }
-
-  function noCurrency() {
-    mapping = assign(mapping, 'currency', null)
-  }
+  /** Why the lists or the rows couldn't load, until they next do. */
+  const unloaded = $derived(loadWords($listed.failure, $rows.failure, openedId !== null))
+  /** A refusal stays until I put it away, as does a load failure. */
+  const notice = $derived(error ?? (unloaded !== dismissed ? unloaded : null))
 
   function dismiss() {
-    error = null
+    if (error !== null) error = null
+    else dismissed = unloaded
   }
 
-  /** Coming here from another place, or from Ctrl+I: the cursor on the drop target. */
+  /** Back to the list, its Imports list or the drop target taking the cursor. */
+  function backToList() {
+    openedId = null
+    void tick().then(() => {
+      if (($listed.value?.length ?? 0) > 0) picker?.focus()
+      else statement?.focus()
+    })
+  }
+
+  /** Opens an import: its rows ask, then the list takes the cursor. */
+  async function open(id: string) {
+    openedId = id
+    rows.set(id)
+    await tick()
+    held?.focus()
+  }
+
+  /** Esc that nothing inside took: back to the list of imports, the import still selected. */
+  function escape(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.key !== 'Escape' || openedId === null) return
+    event.preventDefault()
+    backToList()
+  }
+
+  /** After a write: the ledger's lists, the rows and the list of imports, as they are now. */
+  async function saved() {
+    await ledger.caughtUp()
+    await Promise.all([rows.caughtUp(), listed.caughtUp()])
+  }
+
+  /** After a removal or its ask put away: the list as it is now, and the cursor back on it. */
+  async function settled(removed: string[] | null) {
+    if (removed !== null) picker?.removed(removed)
+    await listed.caughtUp()
+    if (opened !== null) held?.focus()
+    else backToList()
+  }
+
+  /** Coming here from another place, or from Ctrl+I: the rows when open, else the drop target. */
   export function focus() {
-    drop?.focus()
+    if (openedId !== null) held?.focus()
+    else statement?.focus()
   }
 
-  /** Nothing here to select: an undo never shows Import. */
-  export function show(_id: string): Promise<void> {
-    return Promise.resolve()
+  /** After an undo or redo: the rows as they are now, with the spend that came back selected. */
+  export async function show(id: string): Promise<void> {
+    if (openedId === null) return
+    await rows.caughtUp()
+    if (openedId !== null) held?.select(id)
   }
 
   /** An undo or redo refused while this place is showing. */
   export function refused(words: string) {
     error = words
   }
+
+  /** Remove from the menu: the opened import's selected spend, gone. */
+  export async function remove() {
+    if (openedId !== null) await held?.remove()
+  }
+
+  /** R from the menu: the opened import's selected row's To, as a path picker. */
+  export function refile() {
+    if (openedId !== null) held?.refile()
+  }
+
+  /** P from the menu: the opened import's open spend's postings, shown or hidden. */
+  export function postings() {
+    if (openedId !== null) held?.postings()
+  }
+
+  /** Whether an import is open to sort; an undo stays here only then. */
+  export function sorting(): boolean {
+    return openedId !== null
+  }
 </script>
 
 <main class="import" {hidden}>
   <section class="place" aria-label={copy.imports.title}>
     <div class="top">
-      <Header title={copy.imports.title} />
-      {#if error}<Notice words={error} ondismiss={dismiss} />{/if}
-    </div>
-    <DropTarget
-      bind:this={drop}
-      words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
-      refused={refusal !== null}
-      onfile={takeFile}
-    />
-    {#if opened !== null && 'table' in opened}
-      <Columns
-        {accounts}
-        accountId={picked?.id ?? null}
-        header={opened.table.header}
-        {mapping}
-        {liability}
-        onaccount={changeAccount}
-        onassign={changeColumn}
-        onnone={noCurrency}
-        onliability={changeLiability}
+      <Header title={opened?.file ?? copy.imports.title} {line} />
+      {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
+      <RemoveImport
+        bind:this={remover}
+        {opened}
+        onrefused={refused}
+        ondone={(removed) => void settled(removed)}
       />
-      {#if preview !== null}
-        <Preview file={preview.file} result={preview.result} held={preview.held} />
-        {#if preview.result.ok && picked !== null}
-          <Confirm
-            file={preview.file}
-            bytes={preview.bytes}
-            account={picked}
-            mapping={preview.mapping}
-            ondone={wrote}
-            onrefused={refused}
+    </div>
+    <div class="reading" hidden={openedId !== null}>
+      <Statement
+        bind:this={statement}
+        {ledger}
+        onrefused={refused}
+        hidden={hidden || openedId !== null}
+      >
+        {#snippet idle()}
+          <ImportList
+            bind:this={picker}
+            imports={$listed.value ?? []}
+            onopen={(id) => void open(id)}
+            onremove={(item) => void remover?.ask(item)}
           />
-        {/if}
-      {/if}
+        {/snippet}
+      </Statement>
+    </div>
+    {#if openedId !== null}
+      <!-- svelte-ignore a11y_no_static_element_interactions (Esc closes the import) -->
+      <div class="spends" onkeydown={escape}>
+        <HeldSpends
+          bind:this={held}
+          {shown}
+          {ledger}
+          {actions}
+          reading={undefined}
+          words={{ list: copy.imports.opened.label, card: copy.imports.opened.card, empty: copy.imports.opened.empty }}
+          idPrefix="import-row"
+          cardPrefix="import-pane"
+          onSaved={saved}
+          onrefused={refused}
+        />
+      </div>
     {/if}
   </section>
 </main>
@@ -167,14 +203,38 @@
   .place {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'top'
+      'list';
     align-content: start;
     gap: var(--space-4);
   }
 
   .top {
+    grid-area: top;
     display: grid;
     gap: var(--space-3);
+  }
+
+  .reading {
+    grid-area: list;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .reading[hidden] {
+    display: none;
+  }
+
+  .spends {
+    grid-area: list;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'list' '.';
+    min-height: 0;
   }
 
   /* NARROW in narrow.ts. */

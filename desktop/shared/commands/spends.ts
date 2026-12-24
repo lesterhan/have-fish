@@ -40,6 +40,9 @@ const edit = z.strictObject({
   date: date.optional(),
 })
 
+/** The most ids one transaction.get takes: more are asked a page at a time. */
+export const MAX_IDS = 1000
+
 export const spendInputs = {
   /** Money in, out, or between my accounts: which, `from` and `to` say. */
   'spend.write': z.strictObject({
@@ -71,7 +74,7 @@ export const spendInputs = {
   /** Every day of the list and its count: where its day bands fall. */
   'transaction.days': z.strictObject({}),
   /** The live ones of these, in the list's order. */
-  'transaction.get': z.strictObject({ ids: z.array(z.uuid()).max(1000) }),
+  'transaction.get': z.strictObject({ ids: z.array(z.uuid()).max(MAX_IDS) }),
   /** What a statement says an account held at the end of a day, written as a balance check. */
   'balanceCheck.write': z.strictObject({
     accountId: z.uuid(),
@@ -80,6 +83,13 @@ export const spendInputs = {
     /** As typed, in the ledger's sign, with its code after it, or none for the account's own. */
     amount: typed(64),
   }),
+  /** A balance check taken off its day: its tombstone. */
+  'balanceCheck.remove': z.strictObject({ id: z.uuid() }),
+  /**
+   * A check's start made to meet it, given the figures the window showed it with: refused if
+   * either changed.
+   */
+  'balanceCheck.meet': z.strictObject({ id: z.uuid(), amount: typed(64), held: typed(64) }),
 }
 
 /**
@@ -153,6 +163,8 @@ export type ListedDay = { date: string; count: number }
 /** A balance check on a day, and whether the ledger agrees: worked out each time it is read. */
 export type ListedCheck = {
   id: string
+  /** Its account's id: what a change writes the check on again. */
+  accountId: string
   date: string
   /** Its account's whole path, root and all, for its tag. */
   path: string
@@ -163,6 +175,20 @@ export type ListedCheck = {
   held: string
   /** How far apart the two are, above zero; null when they agree. */
   off: string | null
+}
+
+/**
+ * A start before and after it was moved to meet a check. Amounts are in the ledger's sign, as a
+ * check's are.
+ */
+export type MetStart = {
+  /** The check's account's whole path, root and all. */
+  path: string
+  currency: string
+  /** The start as it was. */
+  before: { amount: string; date: string }
+  /** As it is now; null when it came to zero and was removed. */
+  after: { amount: string; date: string } | null
 }
 
 /**
@@ -187,6 +213,9 @@ export interface SpendValues {
   'transaction.position': { at: number | null }
   'transaction.get': ListedTransaction[]
   'balanceCheck.write': ListedCheck
+  'balanceCheck.remove': { id: string }
+  /** Null when the check passed already: nothing was written. */
+  'balanceCheck.meet': { met: MetStart | null }
 }
 
 /** What an undo step of a spend or a balance check is called. */
@@ -195,3 +224,5 @@ export type SpendStep =
   | { action: 'edit'; description: string }
   | { action: 'remove'; description: string }
   | { action: 'checkBalance'; name: string; date: string }
+  | { action: 'removeCheck'; name: string; date: string }
+  | { action: 'meetCheck'; name: string; date: string }

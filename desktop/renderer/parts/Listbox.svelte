@@ -55,8 +55,8 @@
     /** The list itself took the cursor (a click, Tab): a place may step something back. */
     onfocus?: (() => void) | undefined
     /**
-     * How many rows each group has, in order: a day's. Each group's first row carries `band`
-     * above it. Ignored unless they add up to the list's rows.
+     * How many rows each group has, in order: a day's. A group's first row carries `band` above
+     * it, and any empty groups just before it; ignored unless they add up to the list's rows.
      */
     groups?: readonly number[] | undefined
     /** The band of group `g`. */
@@ -145,7 +145,7 @@
   /** What the band that stays at the top covers. */
   const covered = $derived(grouped ? bandHeight : 0)
   /** The group of the row at the top of the view, whose band stays there. */
-  const topGroup = $derived(grouped && count > 0 ? grouped.groupAt(offsets.indexAt(scrollTop)) : -1)
+  const topGroup = $derived(grouped && count > 0 ? grouped.stays(offsets, scrollTop) : -1)
   /** Where each id is: built once per change to the list, so a key press is a lookup. */
   const positions = $derived(items && new Map(items.map((item, i) => [idOf(item), i])))
   const shown = $derived(windowOf(offsets, scrollTop, viewport))
@@ -301,11 +301,10 @@
     {onclick}
   >
     {#each drawn as { index, item } (item === undefined ? `#${index}` : idOf(item))}
-      {@const starts = grouped?.starts(index) ?? false}
+      {@const groups = grouped?.carried(index)}
       {@const height = rows.top(index + 1) - rows.top(index)}
-      {@const group = starts && grouped ? grouped.groupAt(index) : undefined}
       {#if item === undefined}
-        <Row id={undefined} busy setsize={count} posinset={index + 1} {height} {band} {group} />
+        <Row id={undefined} busy setsize={count} posinset={index + 1} {height} {band} {groups} />
       {:else}
         {@const id = idOf(item)}
         {@const off = disabled?.(item) ?? false}
@@ -322,7 +321,7 @@
           {columns}
           {height}
           {band}
-          {group}
+          {groups}
           room={index === openAt ? room : 0}
           hint={id === active && index !== openAt ? hint : undefined}
         >

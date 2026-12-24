@@ -15,28 +15,42 @@ import {
 
 describe('shownBy', () => {
   test('a step that moved spends shows the first in the ledger', () => {
-    expect(shownBy({ spends: ['a', 'b'], accounts: [] }, 'accounts')).toEqual({
+    expect(shownBy({ spends: ['a', 'b'], accounts: [] }, 'accounts', false)).toEqual({
       place: 'ledger',
       id: 'a',
     })
   })
 
   test('in Reports, a spend shows where it is', () => {
-    expect(shownBy({ spends: ['a'], accounts: [] }, 'reports')).toEqual({
+    expect(shownBy({ spends: ['a'], accounts: [] }, 'reports', false)).toEqual({
       place: 'reports',
       id: 'a',
     })
   })
 
+  test('in Import while sorting, a spend shows where it is', () => {
+    expect(shownBy({ spends: ['a'], accounts: [] }, 'import', true)).toEqual({
+      place: 'import',
+      id: 'a',
+    })
+  })
+
+  test('in Import with no import open, a spend shows in the Ledger', () => {
+    expect(shownBy({ spends: ['a'], accounts: [] }, 'import', false)).toEqual({
+      place: 'ledger',
+      id: 'a',
+    })
+  })
+
   test('one that moved an account shows it in Accounts, from anywhere', () => {
-    expect(shownBy({ spends: [], accounts: ['c'] }, 'reports')).toEqual({
+    expect(shownBy({ spends: [], accounts: ['c'] }, 'reports', false)).toEqual({
       place: 'accounts',
       id: 'c',
     })
   })
 
   test('nothing moved, nothing to show', () => {
-    expect(shownBy({ spends: [], accounts: [] }, 'ledger')).toBeNull()
+    expect(shownBy({ spends: [], accounts: [] }, 'ledger', false)).toBeNull()
   })
 })
 
@@ -53,8 +67,8 @@ describe('SHOW', () => {
 })
 
 describe('listsSpends', () => {
-  test('spends are listed in the Ledger and Reports, not in Accounts', () => {
-    expect(PLACES.filter(listsSpends)).toEqual(['ledger', 'reports'])
+  test('lists spends in the Ledger, Reports and Import', () => {
+    expect(PLACES.filter(listsSpends)).toEqual(['ledger', 'reports', 'import'])
   })
 })
 
@@ -90,12 +104,12 @@ describe('placeHandlers', () => {
     flipAmounts: vi.fn(),
     checkBalance: vi.fn(),
   })
-  /** Each place App can ask, every method a spy, Fix guessed rates included on both. */
-  const listing = () => ({ ledger: spending(), reports: spending() })
+  /** Each place App can ask, every method a spy, Fix guessed rates included on all three. */
+  const listing = () => ({ ledger: spending(), reports: spending(), import: spending() })
   const listActions = ['remove', 'postings', 'refile'] as const
   /** Every action placeHandlers carries out for a place's list, Fix guessed rates last. */
   const handled = [...listActions, 'fixGuesses'] as const
-  const listPlaces = ['ledger', 'reports'] as const
+  const listPlaces = ['ledger', 'reports', 'import'] as const
   /** placeHandlers with a go spy that resolves, for the calls the go has no part in. */
   const handlersAt = (here: () => Place, v: Parameters<typeof placeHandlers>[1]) =>
     placeHandlers(
@@ -136,28 +150,31 @@ describe('placeHandlers', () => {
       stop()
       expect(heard).toHaveBeenCalledOnce()
       expect(heard).toHaveBeenCalledWith(copy.app.toast.nothingToFix)
-      for (const view of [v.ledger, v.reports]) expect(view.fixGuesses).not.toHaveBeenCalled()
+      for (const view of [v.ledger, v.reports, v.import]) {
+        expect(view.fixGuesses).not.toHaveBeenCalled()
+      }
     },
   )
 
   test.each(listActions.flatMap((action) => listPlaces.map((place) => [action, place] as const)))(
-    '%s in %s reaches that place and not the other',
+    '%s in %s reaches that place’s view and no other’s',
     (action, place) => {
       const v = listing()
       handlersAt(() => place, v)[action]()
-      const other = place === 'ledger' ? 'reports' : 'ledger'
       expect(v[place][action]).toHaveBeenCalledOnce()
-      expect(v[other][action]).not.toHaveBeenCalled()
+      for (const other of listPlaces) {
+        if (other !== place) expect(v[other][action]).not.toHaveBeenCalled()
+      }
     },
   )
 
-  test.each(['accounts', 'import', 'settings'] as const)(
+  test.each(['accounts', 'settings'] as const)(
     'Remove, Show postings and Refile in %s do nothing',
     (place) => {
       const v = listing()
       const handlers = handlersAt(() => place, v)
       for (const action of listActions) handlers[action]()
-      for (const view of [v.ledger, v.reports]) {
+      for (const view of [v.ledger, v.reports, v.import]) {
         for (const action of listActions) expect(view[action]).not.toHaveBeenCalled()
       }
     },
@@ -192,6 +209,24 @@ describe('placeHandlers', () => {
     expect(v.ledger.checkBalance).toHaveBeenCalledOnce()
     expect(v.reports.checkBalance).not.toHaveBeenCalled()
     expect(order).toEqual(['go:ledger', 'checkBalance'])
+  })
+
+  test('Change a balance check opens the selected row’s check in the Ledger', () => {
+    const v = listing()
+    const go = vi.fn(async () => {})
+    placeHandlers(() => 'ledger', v, go).changeCheck()
+    expect(v.ledger.checkBalance).toHaveBeenCalledOnce()
+    expect(v.ledger.checkBalance).toHaveBeenCalledWith('selected')
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  test('Change a balance check elsewhere does nothing', () => {
+    const v = listing()
+    const go = vi.fn(async () => {})
+    placeHandlers(() => 'reports', v, go).changeCheck()
+    expect(v.ledger.checkBalance).not.toHaveBeenCalled()
+    expect(v.reports.checkBalance).not.toHaveBeenCalled()
+    expect(go).not.toHaveBeenCalled()
   })
 
   test.each(handled)(

@@ -10,6 +10,8 @@ const undo: Words = {
   edit: ({ description }) => (description ? `Undo edit ${description}` : 'Undo edit a spend'),
   remove: ({ description }) => (description ? `Undo remove ${description}` : 'Undo remove a spend'),
   checkBalance: ({ name, date }) => `Undo check of ${name} for ${date}`,
+  removeCheck: ({ name, date }) => `Undo remove check of ${name} for ${date}`,
+  meetCheck: ({ name, date }) => `Undo start of ${name} to meet the check of ${date}`,
   addAccount: ({ name }) => `Undo add account ${name}`,
   start: ({ name }) => `Undo starting balance of ${name}`,
   cost: ({ name }) => `Undo cost of ${name}`,
@@ -19,6 +21,7 @@ const undo: Words = {
   removeRate: ({ currency, date }) => `Undo remove ${currency} rate for ${date}`,
   chooseHome: () => 'Undo home currency',
   importFile: ({ file }) => `Undo import ${file}`,
+  removeImport: ({ file }) => `Undo remove import ${file}`,
 }
 
 const redo: Words = {
@@ -26,6 +29,8 @@ const redo: Words = {
   edit: ({ description }) => (description ? `Redo edit ${description}` : 'Redo edit a spend'),
   remove: ({ description }) => (description ? `Redo remove ${description}` : 'Redo remove a spend'),
   checkBalance: ({ name, date }) => `Redo check of ${name} for ${date}`,
+  removeCheck: ({ name, date }) => `Redo remove check of ${name} for ${date}`,
+  meetCheck: ({ name, date }) => `Redo start of ${name} to meet the check of ${date}`,
   addAccount: ({ name }) => `Redo add account ${name}`,
   start: ({ name }) => `Redo starting balance of ${name}`,
   cost: ({ name }) => `Redo cost of ${name}`,
@@ -35,6 +40,7 @@ const redo: Words = {
   removeRate: ({ currency, date }) => `Redo remove ${currency} rate for ${date}`,
   chooseHome: () => 'Redo home currency',
   importFile: ({ file }) => `Redo import ${file}`,
+  removeImport: ({ file }) => `Redo remove import ${file}`,
 }
 
 /** What Undo or Redo says it would do with `name`: the menu's words, and the palette's. */
@@ -49,6 +55,10 @@ function said(way: 'undo' | 'redo', name: StepName): string {
       return words.remove(name)
     case 'checkBalance':
       return words.checkBalance(name)
+    case 'removeCheck':
+      return words.removeCheck(name)
+    case 'meetCheck':
+      return words.meetCheck(name)
     case 'addAccount':
       return words.addAccount(name)
     case 'start':
@@ -67,6 +77,8 @@ function said(way: 'undo' | 'redo', name: StepName): string {
       return words.chooseHome(name)
     case 'importFile':
       return words.importFile(name)
+    case 'removeImport':
+      return words.removeImport(name)
   }
 }
 

@@ -2,7 +2,7 @@ import type { FailureCode, FailureDetails } from '@have-fish/core/outcome'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { ListedCheck, WireFailure } from '../../../shared/commands'
-import { checkFieldOf, checkInputOf, checkToastOf } from './checkForm'
+import { checkFieldOf, checkInputOf, checkToastOf, meetToastOf } from './checkForm'
 
 const refused = <C extends FailureCode>(error: C, detail: FailureDetails[C]) =>
   ({ ok: false, error, detail }) as WireFailure
@@ -30,6 +30,7 @@ describe('which field shows a refusal', () => {
       ),
     ).toBe('account')
     expect(checkFieldOf(refused('BALANCE_CHECK_PARENT_EMPTY', { accountId: 'a' }))).toBe('account')
+    expect(checkFieldOf(refused('BALANCE_CHECK_NOT_FOUND', { id: 'c' }))).toBe('account')
   })
 
   test('a malformed input reads its path onto the form', () => {
@@ -72,11 +73,40 @@ describe('what Check sends', () => {
       words: copy.spends.check.noAccounts,
     })
   })
+
+  test('a change with no code adds the check’s code', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '2026-10-31', amount: '1,200' }, '2026-12-22', 'EUR'),
+    ).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: '2026-10-31', amount: '1,200 EUR' },
+    })
+  })
+
+  test('a change typed with the same code sends it as typed', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '2026-10-31', amount: '1,200 eur' }, '2026-12-22', 'EUR'),
+    ).toEqual({
+      ok: true,
+      input: { accountId: 'a', date: '2026-10-31', amount: '1,200 eur' },
+    })
+  })
+
+  test('a change typed with another code is refused under Amount', () => {
+    expect(
+      checkInputOf({ accountId: 'a', day: '2026-10-31', amount: '1,200 usd' }, '2026-12-22', 'EUR'),
+    ).toEqual({
+      ok: false,
+      field: 'amount',
+      words: copy.spends.check.otherCurrency('EUR'),
+    })
+  })
 })
 
 describe('what the toast says', () => {
   const matched: ListedCheck = {
     id: 'c',
+    accountId: 'a',
     date: '2026-10-31',
     path: 'assets:chequing',
     amount: '1234.56',
@@ -95,5 +125,49 @@ describe('what the toast says', () => {
     expect(checkToastOf({ ...matched, off: '30.00' }, '2026-12-22')).toBe(
       'chequing is 30.00 CAD off your statement at the end of Sat 31 Oct.',
     )
+  })
+})
+
+describe('what a met start’s toast says', () => {
+  test('says where the start is now and where it was', () => {
+    expect(
+      meetToastOf(
+        {
+          path: 'assets:chequing',
+          currency: 'CAD',
+          before: { amount: '1234.56', date: '2026-10-31' },
+          after: { amount: '1434.56', date: '2026-08-13' },
+        },
+        '2026-12-22',
+      ),
+    ).toBe("chequing's start is now 1,434.56 CAD on Thu 13 Aug, was 1,234.56 CAD on Sat 31 Oct.")
+  })
+
+  test('shows what a card owed with money’s minus sign', () => {
+    expect(
+      meetToastOf(
+        {
+          path: 'liabilities:visa',
+          currency: 'CAD',
+          before: { amount: '-500.00', date: '2026-10-31' },
+          after: { amount: '-380.00', date: '2026-08-13' },
+        },
+        '2026-12-22',
+      ),
+    ).toBe("visa's start is now −380.00 CAD on Thu 13 Aug, was −500.00 CAD on Sat 31 Oct.")
+  })
+
+  test('says a start that came to zero is removed', () => {
+    expect(
+      meetToastOf(
+        {
+          path: 'assets:chequing',
+          currency: 'CAD',
+          before: { amount: '1264.56', date: '2026-10-01' },
+          after: null,
+        },
+        '2026-12-22',
+      ),
+    ).toBe("chequing's start of 1,264.56 CAD on Thu 1 Oct came to zero, so it is removed.")
   })
 })
