@@ -50,6 +50,7 @@ export function getTransaction(
   const s = statements(db)
   const row = s.transaction.get({ id })
   if (row === undefined) return null
+  // In any order: `transactionOf` sorts them by position.
   return transactionOf(row, s.postingsOf.all({ transactionId: id }))
 }
 
@@ -92,9 +93,7 @@ export function checkJoined(
       return { at, code: 'TRANSACTION_NOT_FOUND', details: { id: target } }
     }
     if (found.doc.deletedAt !== null) {
-      const deletedHere = written.some(
-        ({ doc: item }) => item.id === target && item.deletedAt !== null,
-      )
+      const deletedHere = written.some(({ doc: item }) => item.id === target)
       if (deletedHere || found.doc.deletedAt <= joinedAt) {
         return { at, code: 'TRANSACTION_DELETED', details: { id: target } }
       }
