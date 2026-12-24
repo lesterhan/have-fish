@@ -3,6 +3,7 @@ import { runCommand } from '../../commands/run'
 import { applyLocal } from '../../ledger/apply'
 import { aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
+import { timedUnder } from '../../ledger/timed.fixtures'
 import { undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, setup } from '../spends/spends.fixtures'
@@ -385,11 +386,13 @@ describe('at ten years', { timeout: 120_000 }, () => {
 
   test('a year of 3,000 unsorted rows answers its ids at ten years', () => {
     const { ledger, importId } = ledgerWithYear()
-    const { value: ids, took } = warm(() => rowIdsLeft(ledger.db, importId))
 
     // Bounded as listImports is: a cold or busy runner slows both sides.
-    expect(ids).toHaveLength(3000)
-    expect(took).toBeLessThan(100)
+    timedUnder(100, () => {
+      const { value: ids, took } = warm(() => rowIdsLeft(ledger.db, importId))
+      expect(ids).toHaveLength(3000)
+      return took
+    })
   })
 
   test('searches the rows by the unsorted indexes and sorts only the import’s rows', () => {

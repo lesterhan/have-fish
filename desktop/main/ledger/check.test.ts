@@ -17,6 +17,7 @@ import {
 } from './fixtures'
 import { anImport, importedFrom } from './imports.fixtures'
 import { queued } from './outbox'
+import { timedUnder } from './timed.fixtures'
 
 /** A ledger with cash, food and a spend of 42.10 between them, and its newest version's text. */
 function withSpend() {
@@ -280,9 +281,11 @@ describe('checkLedger at ten years', { timeout: 120_000 }, () => {
   })
 
   test('takes under 5,000 ms', () => {
-    const started = performance.now()
-    checkLedger(ledger.db)
     // Measured at about 1.1 s. Loose for a slow runner.
-    expect(performance.now() - started).toBeLessThan(5_000)
+    timedUnder(5_000, () => {
+      const started = performance.now()
+      checkLedger(ledger.db)
+      return performance.now() - started
+    })
   })
 })

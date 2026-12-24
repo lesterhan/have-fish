@@ -5,6 +5,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import type { CommandName } from '../../shared/commands'
 import { contextFor } from '../context'
 import { aLedgerOf, NOW, openTempLedger, recorded } from '../ledger/fixtures'
+import { timedUnder } from '../ledger/timed.fixtures'
 import { runCommand } from './run'
 
 /** What the window asks for after each change: `renderer/ledger/ledger.ts`'s load. */
@@ -135,9 +136,8 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
   })
 
   test('the whole load is quick', () => {
-    const took = load().reduce((sum, r) => sum + r.ms, 0)
     // Measured at about 9 ms warm, with no check in its ledger so the two check reads scan an empty
     // table; loose for a slow runner.
-    expect(took).toBeLessThan(80)
+    timedUnder(80, () => load().reduce((sum, r) => sum + r.ms, 0))
   })
 })
