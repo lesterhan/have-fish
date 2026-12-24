@@ -6,11 +6,11 @@
   import type { LedgerStore } from '../../ledger/ledger'
   import Columns from './Columns.svelte'
   import Confirm from './Confirm.svelte'
+  import { askingOf, confirmingOf, holdsOf, nothingNewOf } from './confirming'
   import { listedTo, namesOf } from './currencies'
   import Currencies from './Currencies.svelte'
   import DropTarget from './DropTarget.svelte'
-  import type { Group } from './fields'
-  import { knownQuery, linesFor, stateOf } from './known'
+  import { knownQuery, linesFor } from './known'
   import {
     asLiability,
     type Draft,
@@ -60,37 +60,15 @@
 
   const preview = $derived(previewOf(opened, draft, liability, held))
 
-  const asking = $derived.by(() => {
-    if (preview === null || !preview.result.ok || pickedId === null) return null
-    return {
-      file: preview.file,
-      bytes: preview.bytes,
-      accountId: pickedId,
-      mapping: preview.mapping,
-      ...(preview.byCurrency.length === 0 ? {} : { byCurrency: preview.byCurrency }),
-    }
-  })
+  const asking = $derived(askingOf(preview, pickedId))
   $effect(() => {
     if (asking !== null) known.set(asking)
   })
   $effect(() => known.show(!hidden && asking !== null))
   const lines = $derived(linesFor($known.value, asking))
-  const nothingNew = $derived(
-    preview !== null &&
-      preview.result.ok &&
-      stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new',
-  )
-  const confirming = $derived(
-    asking !== null && picked !== null && !nothingNew ? { asking, picked } : null,
-  )
-  const holds = $derived.by((): readonly Group[] => {
-    if (preview === null || confirming === null) return []
-    if (lines === null) return []
-    if (preview.stop !== null) {
-      return preview.stop.group === null ? [] : [preview.stop.group]
-    }
-    return preview.waits.flatMap((wait) => (wait.group === null ? [] : [wait.group]))
-  })
+  const nothingNew = $derived(nothingNewOf(preview, lines))
+  const confirming = $derived(confirmingOf(asking, picked, nothingNew))
+  const holds = $derived(holdsOf(preview, confirming, lines))
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     opened = openFile(name, bytes)
