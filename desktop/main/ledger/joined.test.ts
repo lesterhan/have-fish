@@ -415,6 +415,26 @@ describe('joining a bank row into a transfer', () => {
     expect(getDocument(ledger.db, 'import', impC.id)).toBeNull()
   })
 
+  test('refuses a row joined into a transfer the same batch deletes later', () => {
+    const { ledger, wise, chequing } = withBanks()
+    const { impW, W, impC, C } = aJoinedPair(wise.id, chequing.id, {
+      toDay: '2026-10-19',
+    })
+    ok(applyLocal(ledger, [impW, W], NOW))
+    const Cnext = { ...C, deletedAt: NOW + 1 }
+    expect(applyLocal(ledger, [impC, Cnext, tombstoneOf(W, NOW + 2)], NOW + 2)).toEqual({
+      ok: false,
+      failure: {
+        at: 1,
+        code: 'TRANSACTION_DELETED',
+        details: { id: W.id },
+      },
+    })
+    expect(getDocument(ledger.db, 'transaction', W.id)?.doc.deletedAt).toBeNull()
+    expect(getDocument(ledger.db, 'transaction', C.id)).toBeNull()
+    expect(getDocument(ledger.db, 'import', impC.id)).toBeNull()
+  })
+
   test('accepts a joined row from another device without checking its target', () => {
     const { ledger, chequing } = withBanks()
     const impC = anImport({ accountId: chequing.id })

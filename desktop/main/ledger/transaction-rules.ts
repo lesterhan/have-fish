@@ -75,7 +75,8 @@ export function livesIn(db: Database.Database, doc: TransactionDoc): boolean {
 
 /**
  * After the whole batch, each written row that names a transfer is checked against the store.
- * A target deleted after the row joined it is left as it was: only an undo puts such a row back.
+ * A target this batch deletes, or one deleted at or before the row joined it, is refused; only
+ * a target an earlier write deleted after the join passes: an undo putting the row back.
  */
 export function checkJoined(
   db: Database.Database,
@@ -91,7 +92,10 @@ export function checkJoined(
       return { at, code: 'TRANSACTION_NOT_FOUND', details: { id: target } }
     }
     if (found.doc.deletedAt !== null) {
-      if (found.doc.deletedAt <= joinedAt) {
+      const deletedHere = written.some(
+        ({ doc: item }) => item.id === target && item.deletedAt !== null,
+      )
+      if (deletedHere || found.doc.deletedAt <= joinedAt) {
         return { at, code: 'TRANSACTION_DELETED', details: { id: target } }
       }
       continue
