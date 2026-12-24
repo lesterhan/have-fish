@@ -100,10 +100,11 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
       ],
       // A day's balance checks: the checks read whole (no index, about 1,200 rows at ten years);
       // each one counts the transactions after its day and the ledger's (read whole, once), then
-      // sums the fewer: its account's balance less what came after, or what came on or before.
+      // sums the fewer: its account's balance less what came after, or what came on or before,
+      // plus what the dated postings' sums read through postings_dated.
       [
         'SCAN c',
-        'LIST SUBQUERY 6',
+        'LIST SUBQUERY 7',
         'SCAN json_each VIRTUAL TABLE INDEX 1:',
         'CREATE BLOOM FILTER',
         'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
@@ -119,6 +120,9 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
         'CORRELATED SCALAR SUBQUERY 5',
         'SEARCH t USING COVERING INDEX transactions_listed (date<?)',
         'SEARCH p USING INDEX postings_account_transaction (accountId=? AND transactionId=?)',
+        'CORRELATED SCALAR SUBQUERY 6',
+        'SEARCH p USING INDEX postings_dated (accountId=? AND currency=? AND date>?)',
+        'SEARCH t USING INDEX sqlite_autoindex_transactions_1 (id=?)',
         'USE TEMP B-TREE FOR ORDER BY',
       ],
       // transaction.get: the kept rows, by id.
