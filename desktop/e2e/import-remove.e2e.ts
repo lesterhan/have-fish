@@ -31,10 +31,10 @@ import {
   mapTo,
   onImport,
   openImport,
+  pressDelete,
   refile,
   region,
   selectedLine,
-  selectImport,
   threeAccounts,
 } from './statement'
 
@@ -42,11 +42,6 @@ const ASKS = copy.imports.remove.ask('', 1, []).replace('1 row', '').trim()
 
 const removeNotice = (page: Page): Locator =>
   region(page).getByRole('alert').filter({ hasText: ASKS })
-
-async function pressDelete(page: Page, file: string, account?: string): Promise<void> {
-  await selectImport(page, file, account)
-  await page.keyboard.press('Delete')
-}
 
 const fileAndAccount = async (page: Page) =>
   (await importLines(page)).map((line) => {

@@ -185,6 +185,11 @@ export async function selectImport(page: Page, file: string, account?: string): 
   }
 }
 
+export async function pressDelete(page: Page, file: string, account?: string): Promise<void> {
+  await selectImport(page, file, account)
+  await page.keyboard.press('Delete')
+}
+
 /** Selects the option named for `file` with the arrows, and opens it. */
 export async function openImport(page: Page, file: string): Promise<void> {
   await selectImport(page, file)
