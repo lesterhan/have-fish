@@ -1,23 +1,25 @@
 import { describe, expect, test } from 'vitest'
 import { runCommand } from '../../commands/run'
 import { applyLocal } from '../../ledger/apply'
-import { aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
+import { type aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
-import { timedUnder } from '../../ledger/timed.fixtures'
 import { undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, setup } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { listImports, rowIdsLeft } from './listing'
-import { bytesOf, log, only, withCzk, writeJuly } from './statement.fixtures'
+import {
+  bytesOf,
+  idOf,
+  ledgerWithThree,
+  ledgerWithYear,
+  log,
+  only,
+  withCzk,
+  writeJuly,
+} from './statement.fixtures'
 
 const NIL = '00000000-0000-0000-0000-000000000000'
-
-/** The import's id, which a file that wrote rows always has. */
-function idOf(answer: ReturnType<typeof writeJuly>): string {
-  if (answer.id === null) throw new Error('expected an import id')
-  return answer.id
-}
 
 describe('listImports', () => {
   test('lists a written import with its account, days, state and count left', () => {
@@ -308,32 +310,6 @@ describe('import.rows', () => {
 })
 
 describe('at ten years', { timeout: 120_000 }, () => {
-  const THREE = bytesOf(
-    'Date,Amount,Description\n2026-07-14,-1.00,One\n2026-07-15,-2.00,Two\n2026-07-16,-3.00,Three',
-  )
-  const YEAR = bytesOf(
-    [
-      'Date,Amount,Description',
-      ...Array.from({ length: 3000 }, (_, i) => `2026-07-14,-${(i % 900) + 1}.00,Row ${i + 1}`),
-    ].join('\n'),
-  )
-
-  function ledgerWith(file: string, bytes: Uint8Array) {
-    const set = setup(aLedgerOf(50_000))
-    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
-    ok(applyLocal(set.ledger, [czk], NOW))
-    const imported = writeJuly(set.ctx, czk.id, { file, bytes })
-    return { ...set, importId: idOf(imported) }
-  }
-
-  function ledgerWithThree() {
-    return ledgerWith('three.csv', THREE)
-  }
-
-  function ledgerWithYear() {
-    return ledgerWith('year.csv', YEAR)
-  }
-
   function planOf(ledger: ReturnType<typeof aLedgerOf>, during: () => void): string[][] {
     return recorded(during).map(({ sql, args }) =>
       ledger.db
@@ -342,23 +318,6 @@ describe('at ten years', { timeout: 120_000 }, () => {
         .map((row) => row.detail),
     )
   }
-
-  function warm<T>(run: () => T): { value: T; took: number } {
-    run()
-    const started = performance.now()
-    const value = run()
-    return { value, took: performance.now() - started }
-  }
-
-  test('lists a three-row import quickly on a fifty-thousand-spend ledger', () => {
-    const { ledger } = ledgerWithThree()
-    expect(listImports(ledger.db)[0]?.left).toBe(3)
-
-    // About 0.02 ms warm; bounded at 100 ms, seven times that rounded up to the next 100 ms,
-    // for a cold or busy runner.
-    const { took } = warm(() => listImports(ledger.db))
-    expect(took).toBeLessThan(100)
-  })
 
   test('counts rows from the two unsorted accounts by index', () => {
     const { ledger } = ledgerWithThree()
@@ -382,17 +341,6 @@ describe('at ten years', { timeout: 120_000 }, () => {
       counts?.some((line) => line.startsWith('SEARCH t USING') && line.includes('(id=?)')),
     ).toBe(true)
     expect(counts?.some((line) => line.startsWith('SCAN'))).toBe(false)
-  })
-
-  test('a year of 3,000 unsorted rows answers its ids at ten years', () => {
-    const { ledger, importId } = ledgerWithYear()
-
-    // Bounded as listImports is: a cold or busy runner slows both sides.
-    timedUnder(100, () => {
-      const { value: ids, took } = warm(() => rowIdsLeft(ledger.db, importId))
-      expect(ids).toHaveLength(3000)
-      return took
-    })
   })
 
   test('searches the rows by the unsorted indexes and sorts only the import’s rows', () => {

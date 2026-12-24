@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { filesIn } from '../../tools/lengths'
 import { timedUnder } from './timed.fixtures'
 
 function scripted(times: number[]) {
@@ -84,5 +87,17 @@ describe('timedUnder', () => {
 
     expect(() => timedUnder(1800, once, 1)).toThrow('took 2000.0 ms against a bound of 1800 ms')
     expect(attempts).toEqual([0])
+  })
+})
+
+describe('where timed tests live', () => {
+  test('every desktop file that calls timedUnder is a ten-years test file', () => {
+    const root = join(import.meta.dirname, '../../..')
+    const elsewhere = filesIn(root, ['desktop'])
+      .filter((file) => file !== 'desktop/main/ledger/timed.fixtures.ts')
+      .filter((file) => file !== 'desktop/main/ledger/timed.fixtures.test.ts')
+      .filter((file) => readFileSync(join(root, file), 'utf8').includes('timedUnder('))
+      .filter((file) => !file.endsWith('.ten-years.test.ts'))
+    expect(elsewhere).toEqual([])
   })
 })
