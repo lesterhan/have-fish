@@ -1,5 +1,5 @@
 // The ten-year tests run after the rest, one at a time, so a busy runner doesn't slow them all
-// at once (see #<PR>).
+// at once (see #836).
 import { defaultExclude, defineConfig } from 'vitest/config'
 
 const TIMED = '**/*.ten-years.test.ts'
