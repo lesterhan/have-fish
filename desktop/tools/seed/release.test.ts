@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ACCOUNT_KINDS } from '@have-fish/core/account-kind'
 import { fitsCurrency } from '@have-fish/core/currencies'
-import { DOCUMENT_TYPES } from '@have-fish/core/documents'
+import { DOCUMENT_TYPES, DocumentSchema, type LedgerDocument } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, onTestFinished, test } from 'vitest'
+import { z } from 'zod'
 import { noonOf } from '../../scenes/fixture'
 import { keepRelease, RELEASE_TODAY, releaseBook } from './release'
 
@@ -25,6 +26,153 @@ function keptInto() {
 const docsOf = (envelopes: Versioned[]) => envelopes.map((envelope) => envelope.doc)
 const transactionsOf = (envelopes: Versioned[]) =>
   docsOf(envelopes).flatMap((doc) => (doc.type === 'transaction' ? [doc] : []))
+
+/** The marks a setting cannot hold, and why, as marksIn names them. */
+const UNHELD: Record<string, string> = {
+  'setting.deletedAt set': 'one setting per name, and (home) pins the book’s live',
+  'setting.origin system': 'no command writes a setting as system',
+}
+
+type SchemaNode =
+  | boolean
+  | {
+      type?: string | string[]
+      const?: unknown
+      enum?: unknown[]
+      oneOf?: SchemaNode[]
+      anyOf?: SchemaNode[]
+      properties?: Record<string, SchemaNode>
+      required?: string[]
+      items?: SchemaNode | SchemaNode[]
+    }
+
+const objectOf = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Whether `value` takes `node`'s type, const or enum: enough to pick the member it reached. */
+function holds(node: SchemaNode, value: unknown): boolean {
+  if (typeof node === 'boolean') return node
+  if (node.const !== undefined) return value === node.const
+  if (node.enum !== undefined) return node.enum.includes(value)
+  if (node.anyOf !== undefined) return node.anyOf.some((one) => holds(one, value))
+  if (node.oneOf !== undefined) return node.oneOf.some((one) => holds(one, value))
+  const types = node.type === undefined ? [] : Array.isArray(node.type) ? node.type : [node.type]
+  const typed = types.some((type) => {
+    if (type === 'null') return value === null
+    if (type === 'array') return Array.isArray(value)
+    if (type === 'object') return objectOf(value)
+    if (type === 'integer') return typeof value === 'number' && Number.isInteger(value)
+    if (type === 'number') return typeof value === 'number'
+    return typeof value === type
+  })
+  if (types.length > 0 && !typed) return false
+  if (objectOf(value) && node.properties !== undefined) {
+    for (const [key, prop] of Object.entries(node.properties)) {
+      if (typeof prop !== 'boolean' && prop.const !== undefined && value[key] !== prop.const)
+        return false
+    }
+  }
+  return true
+}
+
+/** The const property that tags a union member, if it has one. */
+function tagOf(node: SchemaNode): { key: string; value: unknown } | null {
+  if (typeof node === 'boolean' || node.properties === undefined) return null
+  for (const [key, prop] of Object.entries(node.properties)) {
+    if (typeof prop !== 'boolean' && prop.const !== undefined) return { key, value: prop.const }
+  }
+  return null
+}
+
+/**
+ * Every mark the document schema has at `path`, and whether a value reaching it holds the mark:
+ * union members, null and set nullables, enum values, optional fields present and absent, arrays.
+ */
+function marksIn(schema: SchemaNode, docs: readonly LedgerDocument[]): Map<string, boolean> {
+  const marks = new Map<string, boolean>()
+  if (typeof schema === 'boolean') return marks
+  const mark = (name: string, held: boolean) => {
+    marks.set(name, (marks.get(name) ?? false) || held)
+  }
+  const walk = (node: SchemaNode, values: readonly unknown[], path: string) => {
+    if (typeof node === 'boolean') return
+    const members = node.oneOf ?? node.anyOf
+    if (members !== undefined) {
+      for (const member of members) {
+        if (typeof member === 'boolean') continue
+        const tag = tagOf(member)
+        const isNull = member.type === 'null'
+        const name = isNull ? 'null' : tag !== null ? String(tag.value) : 'set'
+        const reaching = values.filter((value) => holds(member, value))
+        mark(`${path} ${name}`, reaching.length > 0)
+        if (!isNull) {
+          const nextPath = tag !== null ? `${path}(${String(tag.value)})` : path
+          walk(member, reaching, nextPath)
+        }
+      }
+      return
+    }
+    if (Array.isArray(node.type) && node.type.includes('null')) {
+      mark(
+        `${path} null`,
+        values.some((value) => value === null),
+      )
+      mark(
+        `${path} set`,
+        values.some((value) => value !== null),
+      )
+      return
+    }
+    if (node.enum !== undefined) {
+      for (const value of node.enum) {
+        mark(
+          `${path} ${String(value)}`,
+          values.some((one) => one === value),
+        )
+      }
+    }
+    if (node.type === 'array') {
+      mark(
+        `${path} non-empty`,
+        values.some((value) => Array.isArray(value) && value.length > 0),
+      )
+      if (node.items !== undefined) {
+        const items = values.flatMap((value) => (Array.isArray(value) ? value : []))
+        for (const item of Array.isArray(node.items) ? node.items : [node.items]) {
+          walk(item, items, `${path}[]`)
+        }
+      }
+      return
+    }
+    if (node.type === 'object' && node.properties !== undefined) {
+      const required = new Set(node.required ?? [])
+      for (const [key, child] of Object.entries(node.properties)) {
+        const childPath = `${path}.${key}`
+        if (!required.has(key)) {
+          const present = values.some((value) => objectOf(value) && value[key] !== undefined)
+          const absent = values.some((value) => !objectOf(value) || value[key] === undefined)
+          mark(`${childPath} present`, present)
+          mark(`${childPath} absent`, absent)
+        }
+        const childValues = values.flatMap((value) =>
+          objectOf(value) && value[key] !== undefined ? [value[key]] : [],
+        )
+        walk(child, childValues, childPath)
+      }
+    }
+  }
+  for (const member of schema.oneOf ?? []) {
+    if (typeof member === 'boolean') continue
+    const tag = tagOf(member)
+    if (tag?.key !== 'type' || typeof tag.value !== 'string') continue
+    walk(
+      member,
+      docs.filter((doc) => doc.type === tag.value),
+      tag.value,
+    )
+  }
+  return marks
+}
 
 describe('keepRelease', () => {
   test('writes exactly ledger.sqlite and envelopes.json, with no wal or shm', () => {
@@ -64,7 +212,9 @@ describe('keepRelease', () => {
     expect(new Set(transactions.map((doc) => doc.origin.source))).toEqual(
       new Set(['manual', 'import', 'system']),
     )
-    const imported = transactions.find((doc) => doc.origin.source === 'import')
+    const imported = transactions.find(
+      (doc) => doc.origin.source === 'import' && doc.description === 'CAFÉ ÉPICERIE',
+    )
     expect(imported).toBeDefined()
     if (imported?.origin.source !== 'import') throw new Error('no import origin kept')
     expect(imported.origin.file).toBe('statement.csv')
@@ -190,9 +340,109 @@ describe('keepRelease', () => {
       ...book.accounts.values(),
       ...book.rates,
       ...book.entries.map((entry) => entry.final),
+      ...book.others,
       book.home,
     ]
 
     expect(envelopes.length).toBe(documents.length)
+  })
+
+  test('each kept import row names a kept import, and a live one moves its account', () => {
+    const envelopes = keptInto().envelopes
+    const docs = docsOf(envelopes)
+    const imports = docs.flatMap((doc) => (doc.type === 'import' ? [doc] : []))
+    const nil = '00000000-0000-0000-0000-000000000000'
+    const rows = transactionsOf(envelopes).filter(
+      (doc) => doc.origin.source === 'import' && doc.origin.importId !== nil,
+    )
+
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      if (row.origin.source !== 'import') throw new Error(`${row.description} is not imported`)
+      const importId = row.origin.importId
+      const imp = imports.find((doc) => doc.id === importId)
+      expect(imp, row.description).toBeDefined()
+      expect(imp?.origin.createdAt, row.description).toBe(row.origin.createdAt)
+      if (row.deletedAt === null) {
+        expect(
+          row.postings.some((posting) => posting.accountId === imp?.accountId),
+          row.description,
+        ).toBe(true)
+      }
+    }
+  })
+
+  test('a kept import row may name the nil import', () => {
+    const envelopes = keptInto().envelopes
+    const nil = '00000000-0000-0000-0000-000000000000'
+    const rows = transactionsOf(envelopes).filter(
+      (doc) =>
+        doc.origin.source === 'import' && doc.origin.importId === nil && doc.deletedAt === null,
+    )
+
+    expect(rows).toHaveLength(1)
+    expect(docsOf(envelopes).some((doc) => doc.type === 'import' && doc.id === nil)).toBe(false)
+  })
+
+  test('a kept bank row is joined into a live transfer that carries its own day', () => {
+    const envelopes = keptInto().envelopes
+    const docs = docsOf(envelopes)
+    const joined = transactionsOf(envelopes).find((doc) => doc.joinedInto !== undefined)
+
+    expect(joined).toBeDefined()
+    if (joined?.joinedInto === undefined) throw new Error('no joined row kept')
+    expect(joined.postings).toEqual([])
+    expect(joined.deletedAt).toEqual(expect.any(Number))
+    const target = transactionsOf(envelopes).find(
+      (doc) => doc.id === joined.joinedInto && doc.deletedAt === null,
+    )
+    expect(target).toBeDefined()
+    expect(
+      target?.postings.some(
+        (posting) => posting.date !== undefined && posting.date !== target.date,
+      ),
+    ).toBe(true)
+    if (joined.origin.source !== 'import') throw new Error('joined row is not imported')
+    const importId = joined.origin.importId
+    const imp = docs.find((doc) => doc.type === 'import' && doc.id === importId)
+    expect(imp).toBeDefined()
+    if (imp?.type !== 'import') throw new Error('joined row names no kept import')
+    expect(target?.postings.some((posting) => posting.accountId === imp.accountId)).toBe(true)
+  })
+
+  test("a kept row deleted with its import shares the import's deletedAt", () => {
+    const envelopes = keptInto().envelopes
+    const docs = docsOf(envelopes)
+    const imports = docs.flatMap((doc) => (doc.type === 'import' ? [doc] : []))
+    const rows = transactionsOf(envelopes).filter(
+      (doc) =>
+        doc.deletedAt !== null && doc.joinedInto === undefined && doc.origin.source === 'import',
+    )
+    const row = rows.find((doc) => {
+      if (doc.origin.source !== 'import') return false
+      const importId = doc.origin.importId
+      const imp = imports.find((item) => item.id === importId)
+      return imp !== undefined && imp.deletedAt !== null && imp.deletedAt === doc.deletedAt
+    })
+
+    expect(row).toBeDefined()
+    if (row?.origin.source !== 'import') throw new Error('no row deleted with its import')
+    const importId = row.origin.importId
+    const imp = imports.find((item) => item.id === importId)
+    expect(imp).toBeDefined()
+    expect(imp?.deletedAt).toBe(row.deletedAt)
+  })
+
+  test('the kept documents hold every member, value, null, set and optional field of the document schema', () => {
+    const docs = docsOf(keptInto().envelopes)
+    const marks = marksIn(z.toJSONSchema(DocumentSchema), docs)
+    const missing = [...marks]
+      .filter(([mark, held]) => !held && !(mark in UNHELD))
+      .map(([mark]) => mark)
+
+    expect(missing).toEqual([])
+    for (const [mark, why] of Object.entries(UNHELD)) {
+      expect(marks.get(mark), `${mark}: ${why}`).toBe(false)
+    }
   })
 })
