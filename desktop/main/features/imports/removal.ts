@@ -110,7 +110,6 @@ function rowsJoinedInto(
   db: Context['ledger']['db'],
   ids: readonly string[],
   fileJoinedIds: ReadonlySet<string>,
-  purpose: 'broughtBack' | 'kept',
 ): JoinedRow[] {
   const rows: JoinedRow[] = []
   for (const id of statements(db).joinedTo.all(JSON.stringify(ids))) {
@@ -118,11 +117,7 @@ function rowsJoinedInto(
     const row = getDocument(db, 'transaction', id)?.doc
     const targetId = row?.joinedInto
     if (row === undefined || targetId === undefined) {
-      throw new RangeError(
-        purpose === 'broughtBack'
-          ? 'a row joined into a live row of the file'
-          : 'a row joined into a live target',
-      )
+      throw new RangeError('a row joined into a live transfer')
     }
     rows.push({ row, targetId })
   }
@@ -144,7 +139,6 @@ function joinedDocs(
     db,
     liveRows.map((doc) => doc.id),
     fileJoinedIds,
-    'broughtBack',
   )) {
     const joinedAt = row.deletedAt
     if (joinedAt === null) throw new RangeError('a live row naming a transfer')
@@ -192,12 +186,7 @@ function joinedDocs(
 
   if (liveTargets.size === 0) return [...broughtBack, ...joinedTombstones]
   const keptByTarget = new Map<string, Set<string>>()
-  for (const { row, targetId } of rowsJoinedInto(
-    db,
-    [...liveTargets.keys()],
-    fileJoinedIds,
-    'kept',
-  )) {
+  for (const { row, targetId } of rowsJoinedInto(db, [...liveTargets.keys()], fileJoinedIds)) {
     if (row.origin.source !== 'import') continue
     const imp = getDocument(db, 'import', row.origin.importId)?.doc ?? null
     if (imp === null || imp.deletedAt !== null) continue

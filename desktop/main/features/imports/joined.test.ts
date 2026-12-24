@@ -69,22 +69,14 @@ function typedSet() {
   ok(applyLocal(made.ledger, [W, impC, C], NOW))
   const impO = anImport({ accountId: made.wise.id, hash: OTHER_HASH })
   const C2: TransactionDoc = {
-    type: 'transaction',
+    ...C,
     id: SECOND_ID,
     date: '2026-10-16',
-    description: 'GROCER',
-    postings: [],
-    ruleId: null,
     deletedAt: NOW + 30_000,
-    joinedInto: W.id,
     origin: importedFrom(impO, 14),
   }
   ok(applyLocal(made.ledger, [impO, C2], NOW + 30_000))
-  const storedW = getDocument(made.ledger.db, 'transaction', W.id)?.doc
-  if (storedW === undefined) throw new Error('applied typed W')
-  const storedC2 = getDocument(made.ledger.db, 'transaction', C2.id)
-  if (storedC2 === null) throw new Error('applied typed C2')
-  return { ...made, impC, impO, W: storedW, C, C2: storedC2.doc }
+  return { ...made, impC, impO, W, C, C2 }
 }
 
 function heldOn(made: BaseSet) {
@@ -144,16 +136,10 @@ function holds(made: BaseSet, ids: readonly string[]) {
 }
 
 function joinSecondHidden(made: ReturnType<typeof joinedSet>, options: { imp?: ImportDoc } = {}) {
-  if (options.imp === undefined) {
-    if (made.C.origin.source !== 'import') throw new Error('import-origin')
-    const origin = { ...made.C.origin, line: 32 }
-    const C2: TransactionDoc = { ...made.C, id: SECOND_ID, deletedAt: NOW + 30_000, origin }
-    ok(applyLocal(made.ledger, [C2], NOW + 30_000))
-  } else {
-    const origin = importedFrom(options.imp, 32)
-    const C2: TransactionDoc = { ...made.C, id: SECOND_ID, deletedAt: NOW + 30_000, origin }
-    ok(applyLocal(made.ledger, [options.imp, C2], NOW + 30_000))
-  }
+  const { imp } = options
+  const origin = importedFrom(imp ?? made.impC, 32)
+  const C2: TransactionDoc = { ...made.C, id: SECOND_ID, deletedAt: NOW + 30_000, origin }
+  ok(applyLocal(made.ledger, imp === undefined ? [C2] : [imp, C2], NOW + 30_000))
   const stored = getDocument(made.ledger.db, 'transaction', SECOND_ID)
   if (stored === null) throw new Error('applied second row')
   return stored
@@ -955,19 +941,23 @@ describe('removing an import of a joined transfer', () => {
       chequing: ['1264.56', '1264.56'],
       wise: ['-500.00', '-500.00'],
     })
+  })
 
-    const own = typedSet()
-    own.clock.at = NOW + 60_000
-    ok(removeImport(own.ctx, { id: own.impO.id, changed: 0 }))
-    const ownW = getDocument(own.ledger.db, 'transaction', own.W.id)?.doc
-    if (ownW === undefined) throw new Error('missing own W')
-    expect(ownW.postings.find((posting) => posting.accountId === own.chequing.id)).toMatchObject({
-      date: '2026-10-19',
-    })
-    expect(ownW.postings.find((posting) => posting.accountId === own.wise.id)).not.toHaveProperty(
-      'date',
+  test("removing the Wise row's file of a typed transfer first keeps chequing's day", () => {
+    const made = typedSet()
+    made.clock.at = NOW + 60_000
+    ok(removeImport(made.ctx, { id: made.impO.id, changed: 0 }))
+    const typedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    if (typedW === undefined) throw new Error('missing W')
+    expect(typedW.postings.find((posting) => posting.accountId === made.chequing.id)).toMatchObject(
+      {
+        date: '2026-10-19',
+      },
     )
-    expect(heldOn(own)).toEqual({
+    expect(
+      typedW.postings.find((posting) => posting.accountId === made.wise.id),
+    ).not.toHaveProperty('date')
+    expect(heldOn(made)).toEqual({
       chequing: ['1264.56', '1764.56'],
       wise: ['0.00', '0.00'],
     })
