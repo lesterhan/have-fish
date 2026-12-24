@@ -1,6 +1,6 @@
 // Removing an import: every import document its file wrote at once, and their live rows, as one
 // undo step, once the rows sorted or renamed since are counted. A joined transfer stays whole:
-// the row of the file that stays is the transfer, on that row's own day.
+// the files still in hold it, each posting on the day one of their rows gives it.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
@@ -20,6 +20,7 @@ import { outcomeOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
 import { getDocument } from '../../ledger/store'
+import { wentWithImport } from '../../ledger/transaction-rules'
 import { applyKeeping, record } from '../../undo/steps'
 
 const OWN_PATHS: ReadonlySet<string> = new Set([
@@ -92,15 +93,108 @@ function accountNames(
   return names
 }
 
-/** The postings with `date` taken off those on `accountId`, or off every posting when null. */
-function undated(postings: readonly PostingDoc[], accountId: string | null): PostingDoc[] {
+/** The postings with `date` taken off those whose account isn't in `keeps`. */
+function undated(postings: readonly PostingDoc[], keeps: ReadonlySet<string>): PostingDoc[] {
   return postings.map((posting) => {
-    if (posting.date === undefined || (accountId !== null && posting.accountId !== accountId)) {
-      return posting
-    }
+    if (posting.date === undefined || keeps.has(posting.accountId)) return posting
     const { date, ...rest } = posting
     return rest
   })
+}
+
+/** What the joined rows of a removal leave: the row brought back, tombstones and live targets. */
+function joinedDocs(
+  db: Context['ledger']['db'],
+  liveRows: readonly TransactionDoc[],
+  joinedRows: readonly TransactionDoc[],
+  importDocs: readonly ImportDoc[],
+  now: number,
+): TransactionDoc[] {
+  const liveRowIds = new Set(liveRows.map((doc) => doc.id))
+  const fileJoinedIds = new Set(joinedRows.map((doc) => doc.id))
+  const fileImportIds = new Set(importDocs.map((doc) => doc.id))
+
+  const chosen = new Map<string, { doc: TransactionDoc; joinedAt: number }>()
+  for (const id of statements(db).joinedTo.all(JSON.stringify(liveRows.map((doc) => doc.id)))) {
+    if (fileJoinedIds.has(id)) continue
+    const found = getDocument(db, 'transaction', id)
+    if (found === null) throw new RangeError('a joined row in the file')
+    const doc = found.doc
+    const targetId = doc.joinedInto
+    if (targetId === undefined) throw new RangeError('a joined row without its transfer')
+    const joinedAt = doc.deletedAt
+    if (joinedAt === null) throw new RangeError('a live row naming a transfer')
+    const seen = chosen.get(targetId)
+    if (
+      seen === undefined ||
+      joinedAt < seen.joinedAt ||
+      (joinedAt === seen.joinedAt && doc.id < seen.doc.id)
+    ) {
+      chosen.set(targetId, { doc, joinedAt })
+    }
+  }
+
+  const broughtBack = liveRows.flatMap((live) => {
+    const stored = chosen.get(live.id)
+    if (stored === undefined) return []
+    const { joinedInto, ...row } = stored.doc
+    return [{ ...row, postings: undated(live.postings, new Set<string>()), deletedAt: null }]
+  })
+
+  const joinedTombstones: TransactionDoc[] = []
+  const liveTargets = new Map<string, TransactionDoc>()
+  for (const doc of joinedRows) {
+    const targetId = doc.joinedInto
+    if (targetId === undefined) throw new RangeError('a joined row without its transfer')
+    const found = getDocument(db, 'transaction', targetId)
+    if (found === null) throw new RangeError('a joined row without its transfer')
+    const target = found.doc
+    const amongLiveRows = liveRowIds.has(targetId)
+    let state: 'live' | 'amongLiveRows' | 'wentWithImport' | 'handDeleted'
+    if (target.deletedAt === null) {
+      state = amongLiveRows ? 'amongLiveRows' : 'live'
+    } else if (
+      target.origin.source === 'import' &&
+      wentWithImport(target, getDocument(db, 'import', target.origin.importId)?.doc ?? null)
+    ) {
+      state = 'wentWithImport'
+    } else {
+      state = 'handDeleted'
+    }
+    if (state === 'handDeleted') continue
+    joinedTombstones.push(DOCUMENT_TYPES.transaction.tombstone(doc, now))
+    if (state === 'live') liveTargets.set(targetId, target)
+  }
+
+  if (liveTargets.size === 0) return [...broughtBack, ...joinedTombstones]
+  const keptByTarget = new Map<string, Set<string>>()
+  for (const id of statements(db).joinedTo.all(JSON.stringify([...liveTargets.keys()]))) {
+    if (fileJoinedIds.has(id)) continue
+    const found = getDocument(db, 'transaction', id)
+    if (found === null) throw new RangeError('a joined row in the file')
+    const row = found.doc
+    const targetId = row.joinedInto
+    if (targetId === undefined) throw new RangeError('a joined row without its transfer')
+    if (row.origin.source !== 'import') continue
+    const impId = row.origin.importId
+    if (fileImportIds.has(impId)) continue
+    const imp = getDocument(db, 'import', impId)?.doc ?? null
+    if (imp === null || imp.deletedAt !== null) continue
+    const kept = keptByTarget.get(targetId) ?? new Set<string>()
+    kept.add(imp.accountId)
+    keptByTarget.set(targetId, kept)
+  }
+
+  const targets: TransactionDoc[] = []
+  for (const [targetId, target] of liveTargets) {
+    const keeps = keptByTarget.get(targetId) ?? new Set<string>()
+    const lost = target.postings.some(
+      (posting) => posting.date !== undefined && !keeps.has(posting.accountId),
+    )
+    if (!lost) continue
+    targets.push({ ...target, postings: undated(target.postings, keeps) })
+  }
+  return [...broughtBack, ...joinedTombstones, ...targets]
 }
 
 /** Every import its file wrote at once, its live rows and its joined rows, in one undo step. */
@@ -154,71 +248,15 @@ export function removeImport(
 
   const now = ctx.now()
   const rowsOldest = [...liveRows].sort((a, b) => compareVersions(a.version, b.version))
-  const liveRowIds = new Set(liveRows.map(({ doc }) => doc.id))
-  const fileJoinedIds = new Set(joinedRows.map(({ doc }) => doc.id))
-  const importedById = new Map(importDocs.map(({ doc }) => [doc.id, doc]))
-
-  const chosen = new Map<string, TransactionDoc>()
-  const joinedToDocs = statementsFor.joinedTo
-    .all(JSON.stringify(liveRows.map(({ doc }) => doc.id)))
-    .flatMap((id) => {
-      if (fileJoinedIds.has(id)) return []
-      const found = getDocument(db, 'transaction', id)?.doc
-      return found === undefined ? [] : [found]
-    })
-  for (const doc of joinedToDocs) {
-    const targetId = doc.joinedInto
-    if (targetId === undefined) continue
-    const seen = chosen.get(targetId)
-    if (seen === undefined) {
-      chosen.set(targetId, doc)
-      continue
-    }
-    const joinedAt = doc.deletedAt ?? 0
-    const seenAt = seen.deletedAt ?? 0
-    if (joinedAt < seenAt || (joinedAt === seenAt && doc.id < seen.id)) chosen.set(targetId, doc)
-  }
-
-  const broughtBack = liveRows.flatMap(({ doc: live }) => {
-    const stored = chosen.get(live.id)
-    if (stored === undefined) return []
-    const row = { ...stored }
-    delete row.joinedInto
-    return [
-      {
-        ...row,
-        postings: undated(live.postings, null),
-        deletedAt: null,
-      },
-    ]
-  })
-
-  const joinedTombstones: TransactionDoc[] = []
-  const targets = new Map<string, TransactionDoc>()
-  for (const { doc } of joinedRows) {
-    const targetId = doc.joinedInto
-    if (targetId === undefined) continue
-    const found = getDocument(db, 'transaction', targetId)
-    const target = found?.doc ?? null
-    const amongLiveRows = liveRowIds.has(targetId)
-    if ((target === null || target.deletedAt !== null) && !amongLiveRows) continue
-    joinedTombstones.push(DOCUMENT_TYPES.transaction.tombstone(doc, now))
-    if (target === null || target.deletedAt !== null || amongLiveRows) continue
-    if (targets.has(targetId) || doc.origin.source !== 'import') continue
-    const imp = importedById.get(doc.origin.importId)
-    if (imp === undefined) continue
-    const lost = target.postings.some(
-      (posting) => posting.date !== undefined && posting.accountId === imp.accountId,
-    )
-    if (!lost) continue
-    targets.set(targetId, { ...target, postings: undated(target.postings, imp.accountId) })
-  }
-
   const docs = [
     ...rowsOldest.map(({ doc }) => DOCUMENT_TYPES.transaction.tombstone(doc, now)),
-    ...broughtBack,
-    ...joinedTombstones,
-    ...targets.values(),
+    ...joinedDocs(
+      db,
+      liveRows.map(({ doc }) => doc),
+      joinedRows.map(({ doc }) => doc),
+      importDocs.map(({ doc }) => doc),
+      now,
+    ),
     ...oldestFirst.map(({ doc }) => DOCUMENT_TYPES.import.tombstone(doc, now)),
   ]
   const { applied, changes } = applyKeeping(ctx, docs, now, docs)
