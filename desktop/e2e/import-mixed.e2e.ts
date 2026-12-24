@@ -3,7 +3,17 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, cellsOf, focusedId, focusedText, goTo, launch, rows, shownDay } from './app'
+import {
+  aHome,
+  cellsOf,
+  focusedId,
+  focusedText,
+  goTo,
+  launch,
+  rows,
+  shownDay,
+  twoFrames,
+} from './app'
 import { confirm, dropFile, mapTo, onImport, region, table } from './statement'
 
 const MIXED =
@@ -79,6 +89,14 @@ describe('Import, a file that mixes currencies', () => {
     await currency.focus()
     await currency.selectOption({ label: 'Currency' })
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
+    await twoFrames(page)
+    await expect
+      .poll(() =>
+        page
+          .locator('summary', { hasText: copy.imports.groups.currencies })
+          .evaluate((element) => (element.parentElement as HTMLDetailsElement).open),
+      )
+      .toBe(true)
     await expect.poll(() => currency.count()).toBe(1)
     await expect.poll(() => focusedId(page)).toBe('import-currency')
   })

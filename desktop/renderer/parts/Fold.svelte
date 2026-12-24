@@ -29,7 +29,15 @@
   }
 </script>
 
-<details bind:this={details} bind:open ontoggle={(e) => ontoggle?.(e.currentTarget.open)}>
+<details
+  bind:this={details}
+  open={open}
+  ontoggle={(e) => {
+    const next = e.currentTarget.open
+    open = next
+    ontoggle?.(next)
+  }}
+>
   <summary bind:this={line}>{summary}<Icon name="chevron-down" /></summary>
   <div class="opened"><Well>{@render children()}</Well></div>
 </details>

@@ -3,7 +3,7 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { addAccount, aHome, focusedId, focusedText, goTo, launch } from './app'
+import { addAccount, aHome, focusedId, focusedText, goTo, launch, twoFrames } from './app'
 import {
   cellsAt,
   dropFile,
@@ -31,6 +31,9 @@ const line = (page: Page, name: string) => region(page).locator('summary', { has
 
 const lineText = async (page: Page, name: string): Promise<string> =>
   (await line(page, name).textContent())?.trim() ?? ''
+
+const isOpen = (page: Page, name: string) =>
+  line(page, name).evaluate((element) => (element.parentElement as HTMLDetailsElement).open)
 
 async function toggleLine(page: Page, name: string): Promise<void> {
   await line(page, name).focus()
@@ -135,6 +138,8 @@ describe('Import, the pickers in groups', () => {
 
     await line(page, copy.imports.groups.currencies).focus()
     await page.keyboard.press('Enter')
+    await twoFrames(page)
+    await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(true)
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.fee.label, exact: true }).count())
       .toBe(1)
@@ -183,6 +188,8 @@ describe('Import, the pickers in groups', () => {
     await page.keyboard.press('Shift+Tab')
     await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.currencies)
     await page.keyboard.press('Enter')
+    await twoFrames(page)
+    await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(false)
     await expect
       .poll(() =>
         page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }).count(),
