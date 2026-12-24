@@ -45,6 +45,12 @@ export async function dropFile(
   }
 }
 
+/** Opens each closed group in the Import place by pressing its line. */
+export async function openGroups(page: Page): Promise<void> {
+  const closed = region(page).locator('details:not([open]) > summary')
+  while ((await closed.count()) > 0) await closed.first().click()
+}
+
 /** Pick the account and each column by its label, then wait for the mapping to be applied. */
 export async function mapTo(
   page: Page,
@@ -56,6 +62,7 @@ export async function mapTo(
   await expect
     .poll(() => page.getByRole('combobox', { name: copy.imports.account.label }).count())
     .toBe(1)
+  if (columns.currency !== undefined) await openGroups(page)
   await choose(copy.imports.account.label, account)
   await choose(copy.imports.columns.date, columns.date ?? 'Date')
   await choose(copy.imports.columns.amount, columns.amount ?? 'Amount')
@@ -73,6 +80,7 @@ export async function onImport(page: Page): Promise<void> {
 
 /** Pick a column by the picker's exact label. */
 export async function pickColumn(page: Page, label: string, column: string): Promise<void> {
+  await openGroups(page)
   await page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: column })
 }
 

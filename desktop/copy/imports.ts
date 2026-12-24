@@ -67,6 +67,12 @@ export const imports = {
     feeIn: 'Fee in',
     noFeeIn: 'None, every fee is in the account’s currency',
   },
+  groups: {
+    currencies: 'Other currencies and fees',
+    direction: 'Money in and out',
+    status: 'Which rows count',
+    picked: (group: string, labels: readonly string[]) => `${group}: ${joinNames(labels)}`,
+  },
   direction: {
     out: 'Money out is',
     in: 'Money in is',

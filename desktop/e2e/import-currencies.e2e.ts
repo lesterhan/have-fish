@@ -3,7 +3,17 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { accountLines, addAccount, aHome, boxOf, focusedId, goTo, launch, rows } from './app'
+import {
+  accountLines,
+  addAccount,
+  aHome,
+  boxOf,
+  focusedId,
+  focusedText,
+  goTo,
+  launch,
+  rows,
+} from './app'
 import {
   cellsAt,
   dropFile,
@@ -255,7 +265,11 @@ describe('Import, each currency into its own account', () => {
     await threeAccounts(page)
     await eachReady(page)
 
-    await page.getByRole('combobox', { name: copy.imports.fee.label, exact: true }).focus()
+    await page.getByRole('combobox', { name: copy.imports.direction.move, exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.status)
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedId(page)).toBe('import-status')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-to-cad')
     await page.keyboard.press('w')

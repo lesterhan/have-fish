@@ -3,13 +3,14 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, focusedId, launch, rows, shownDay } from './app'
+import { aHome, focusedId, focusedText, launch, rows, shownDay } from './app'
 import {
   cellsAt,
   confirm,
   dropFile,
   mapTo,
   onImport,
+  openGroups,
   pickColumn,
   region,
   selectedOption,
@@ -129,11 +130,12 @@ describe('Import, a file with a fee beside each row', () => {
     await importFee(page, { written: 0, skipped: 2, other: 0, neither: 0, fees: 1 })
   })
 
-  test('starts the fee pickers at None and tabs from Description through them to Currency', async () => {
+  test('starts the fee pickers at None and tabs from Paid there in through them to the next group', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'fee.csv', FEE)
     await mapTo(page, 'wise:czk')
+    await openGroups(page)
 
     await expect
       .poll(() =>
@@ -145,14 +147,12 @@ describe('Import, a file with a fee beside each row', () => {
         selectedOption(page, copy.imports.columns.feeIn, copy.imports.columns.noFeeIn).count(),
       )
       .toBe(1)
-    await page
-      .getByRole('combobox', { name: copy.imports.columns.description, exact: true })
-      .focus()
+    await page.getByRole('combobox', { name: copy.imports.columns.paidIn, exact: true }).focus()
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-fee')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-fee-in')
     await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
   })
 })

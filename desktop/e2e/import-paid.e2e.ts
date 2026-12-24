@@ -11,6 +11,7 @@ import {
   dropFile,
   mapTo,
   onImport,
+  openGroups,
   pickColumn,
   region,
   rowAt,
@@ -135,11 +136,12 @@ describe('Import, a file that says what each row paid in another currency', () =
     await expect.poll(() => convertedLine(page)).toMatch(/^with 250\.00 CZK converted at /)
   })
 
-  test('starts both paid pickers at None and tabs from Amount through them to Description', async () => {
+  test('starts both paid pickers at None and tabs from Currency through them to Fee', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'paid.csv', PAID)
     await mapTo(page, 'wise:czk')
+    await openGroups(page)
 
     await expect
       .poll(() =>
@@ -151,12 +153,12 @@ describe('Import, a file that says what each row paid in another currency', () =
         selectedOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
       )
       .toBe(1)
-    await page.getByRole('combobox', { name: copy.imports.columns.amount, exact: true }).focus()
+    await page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }).focus()
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-paid')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-paid-in')
     await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-description')
+    await expect.poll(() => focusedId(page)).toBe('import-fee')
   })
 })

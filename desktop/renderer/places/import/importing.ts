@@ -203,24 +203,36 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   return { ...next, [role]: column }
 }
 
+/** Whether In or out is picked and one of its words, Money out is or Money in is, is unanswered. */
+export function wantsWord(draft: Draft): boolean {
+  return (
+    draft.direction !== undefined && (draft.outWord === undefined || draft.inWord === undefined)
+  )
+}
+
 /** How the amounts read, or null while the in or out column still wants a word. */
 function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['amount'] | null {
   const { direction, outWord, inWord, moveWord } = draft
   if (direction === undefined) return { kind: liability ? 'liability' : 'signed', column }
-  if (outWord === undefined || inWord === undefined) return null
-  if (moveWord === undefined) return { kind: 'direction', column, direction, outWord, inWord }
+  if (wantsWord(draft)) return null
+  // wantsWord checked the two words, so both are set here.
+  const out = outWord as string
+  const into = inWord as string | null
+  if (moveWord === undefined) {
+    return { kind: 'direction', column, direction, outWord: out, inWord: into }
+  }
   return {
     kind: 'direction',
     column,
     direction,
-    outWord,
-    inWord,
+    outWord: out,
+    inWord: into,
     move: { word: moveWord },
   }
 }
 
 /** The status words that went through, or null while one is unsorted. */
-function statusOf(draft: Draft): StatusWords | undefined | null {
+export function statusOf(draft: Draft): StatusWords | undefined | null {
   if (draft.status === undefined) return undefined
   if (draft.sorts === undefined) return null
   if (draft.sorts.some((sort) => sort.went === null)) return null
@@ -238,7 +250,7 @@ function paidOf(draft: Draft): Mapping['paid'] {
 }
 
 /** The fee to read, or null while its answer is not picked. */
-function feeOf(draft: Draft): Mapping['fee'] | null {
+export function feeOf(draft: Draft): Mapping['fee'] | null {
   if (draft.fee === undefined) return undefined
   if (draft.feeOn === undefined) return null
   return { amount: draft.fee, currency: draft.feeIn ?? null, on: draft.feeOn }

@@ -3,7 +3,7 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, cellsOf, focusedText, goTo, launch, rows, shownDay } from './app'
+import { aHome, cellsOf, focusedId, focusedText, goTo, launch, rows, shownDay } from './app'
 import { confirm, dropFile, mapTo, onImport, region, table } from './statement'
 
 const MIXED =
@@ -68,6 +68,19 @@ describe('Import, a file that mixes currencies', () => {
     await expect
       .poll(async () => (await cellsOf(tea))[0]?.[1])
       .toContain(copy.imports.preview.other('EUR', 'CZK'))
+  })
+
+  test('keeps Other currencies and fees open with the cursor on Currency once it is picked', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropMixed(page)
+    await expect.poll(() => page.getByText(STOP).count()).toBe(1)
+    const currency = page.getByRole('combobox', { name: copy.imports.columns.currency })
+    await currency.focus()
+    await currency.selectOption({ label: 'Currency' })
+    await expect.poll(() => page.getByText(STOP).count()).toBe(0)
+    await expect.poll(() => currency.count()).toBe(1)
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
   })
 
   test('brings the Import button back with the cursor on it when I press Keep None', async () => {

@@ -166,7 +166,6 @@ describe('Import, a bank statement before it is imported', () => {
       copy.imports.columns.date,
       copy.imports.columns.amount,
       copy.imports.columns.description,
-      copy.imports.columns.currency,
     ]) {
       await expect.poll(() => page.getByRole('combobox', { name: label }).count()).toBe(1)
     }
@@ -183,7 +182,6 @@ describe('Import, a bank statement before it is imported', () => {
       copy.imports.columns.date,
       copy.imports.columns.amount,
       copy.imports.columns.description,
-      copy.imports.columns.currency,
     ]) {
       await expect.poll(() => page.getByRole('combobox', { name: label }).count()).toBe(1)
     }

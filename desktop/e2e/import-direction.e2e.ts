@@ -3,8 +3,17 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { addAccount, aHome, cellsOf, focusedId, launch, rows, shownDay } from './app'
-import { confirm, dropFile, mapTo, onImport, owedSwitch, region, table } from './statement'
+import { addAccount, aHome, cellsOf, focusedId, focusedText, launch, rows, shownDay } from './app'
+import {
+  confirm,
+  dropFile,
+  mapTo,
+  onImport,
+  openGroups,
+  owedSwitch,
+  region,
+  table,
+} from './statement'
 
 const TYPED = 'Date,Amount,Description,Type\n2026-07-14,12.50,Coffee,OUT\n2026-07-15,40.00,Gift,IN'
 const SWAP = `${TYPED}\n2026-07-16,5.00,Swap,NEUTRAL`
@@ -17,6 +26,7 @@ async function pickDirection(
 ): Promise<void> {
   const choose = (label: string, value: string) =>
     page.getByRole('combobox', { name: label }).selectOption({ label: value })
+  await openGroups(page)
   await choose(copy.imports.columns.direction, column)
   await choose(copy.imports.direction.out, out)
   if (into !== undefined) await choose(copy.imports.direction.in, into)
@@ -78,8 +88,11 @@ describe('Import, a file that says in or out in its own column', () => {
     await onImport(page)
     await dropFile(page, 'typed.csv', TYPED)
     await mapTo(page, 'wise:czk')
+    await openGroups(page)
 
-    await page.getByRole('combobox', { name: copy.imports.columns.currency }).focus()
+    await page.getByRole('combobox', { name: copy.imports.columns.feeIn, exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-direction')
     await page.keyboard.press('t')
@@ -96,8 +109,6 @@ describe('Import, a file that says in or out in its own column', () => {
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.direction.out }).count())
       .toBe(1)
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-status')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-out')
     await page.keyboard.press('o')
