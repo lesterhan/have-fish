@@ -8,6 +8,7 @@ import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
 import { aLedgerOf, anAccount, NOW, ok, recorded } from '../../ledger/fixtures'
 import { heldIds } from '../../ledger/store'
+import { timedUnder } from '../../ledger/timed.fixtures'
 import { nextSteps, redoLast, undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, count, LATE, setup, spendOf } from '../spends/spends.fixtures'
@@ -668,33 +669,38 @@ describe('rowIds', () => {
 })
 
 describe('at ten years', { timeout: 120_000 }, () => {
-  test('writes 3,000 rows into a ledger of 50,000, timed warm', () => {
+  function czkAtTenYears() {
     const set = setup(aLedgerOf(50_000))
     const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
     ok(applyLocal(set.ledger, [czk], NOW))
-    expect(written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM })).written).toBe(1)
-    const year = yearOf(3000)
+    return { ...set, czk }
+  }
 
-    const started = performance.now()
-    const answer = call(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-    const took = performance.now() - started
-
-    expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0, other: 0 } })
+  test('writes 3,000 rows into a ledger of 50,000, timed warm', () => {
     // About 255 ms warm, bounded about seven times over for a cold or busy runner.
-    expect(took).toBeLessThan(1800)
+    timedUnder(1800, () => {
+      const { ctx, czk } = czkAtTenYears()
+      expect(written(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM })).written).toBe(1)
+      const year = yearOf(3000)
+
+      const started = performance.now()
+      const answer = call(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+      const elapsed = performance.now() - started
+
+      expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0, other: 0 } })
+      return elapsed
+    })
   })
 
   test('answers 1,500 held rows in a year of 3,000, timed warm', () => {
-    const set = setup(aLedgerOf(50_000))
-    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
-    ok(applyLocal(set.ledger, [czk], NOW))
+    const { ctx, czk } = czkAtTenYears()
     const year = yearOf(3000)
     const firstHalf = yearOf(1500)
-    written(set.ctx, inputOf(czk.id, { file: 'first.csv', bytes: firstHalf }))
-    knownOf(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+    written(ctx, inputOf(czk.id, { file: 'first.csv', bytes: firstHalf }))
+    knownOf(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
 
     const started = performance.now()
-    const lines = knownOf(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const lines = knownOf(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
     const took = performance.now() - started
 
     expect(lines).toEqual(Array.from({ length: 1500 }, (_, i) => i + 2))
@@ -703,16 +709,14 @@ describe('at ten years', { timeout: 120_000 }, () => {
   })
 
   test('answers an undone year of 3,000 as new, timed warm', () => {
-    const set = setup(aLedgerOf(50_000))
-    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
-    ok(applyLocal(set.ledger, [czk], NOW))
+    const { ctx, czk } = czkAtTenYears()
     const year = yearOf(3000)
-    written(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-    ok(undoLast(set.ctx))
-    knownOf(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+    written(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    ok(undoLast(ctx))
+    knownOf(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
 
     const started = performance.now()
-    const lines = knownOf(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const lines = knownOf(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
     const took = performance.now() - started
 
     expect(lines).toEqual([])
@@ -721,21 +725,21 @@ describe('at ten years', { timeout: 120_000 }, () => {
   })
 
   test('writes an undone year of 3,000 again, timed warm', () => {
-    const set = setup(aLedgerOf(50_000))
-    const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
-    ok(applyLocal(set.ledger, [czk], NOW))
-    const year = yearOf(3000)
-    written(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-    ok(undoLast(set.ctx))
-    written(set.ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
-
-    const started = performance.now()
-    const answer = call(set.ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-    const took = performance.now() - started
-
-    expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
     // About 312 ms warm, bounded about seven times over for a cold or busy runner.
-    expect(took).toBeLessThan(2200)
+    timedUnder(2200, () => {
+      const { ctx, czk } = czkAtTenYears()
+      const year = yearOf(3000)
+      written(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+      ok(undoLast(ctx))
+      written(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+
+      const started = performance.now()
+      const answer = call(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+      const elapsed = performance.now() - started
+
+      expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
+      return elapsed
+    })
   })
 
   test('searches held ids by the transactions primary key and never scans', () => {

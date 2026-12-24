@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'
 import { aLedgerOf, anAccount, NOW, ok, recorded } from '../../ledger/fixtures'
+import { timedUnder } from '../../ledger/timed.fixtures'
 import { editSpend } from '../spends/spends'
 import { setup, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
@@ -36,25 +37,31 @@ function withYear() {
 
 describe('at ten years', { timeout: 120_000 }, () => {
   test('removes a year of rows from a ledger of fifty thousand, timed warm', () => {
-    const { set, id } = withYear()
+    const first = withYear()
 
-    const refusedStart = performance.now()
-    const refused = removal(set.ctx, { id, changed: 0 })
-    const refusedTook = performance.now() - refusedStart
-    expect(refused).toMatchObject({
-      ok: false,
-      error: 'IMPORT_ROWS_CHANGED',
-      detail: { changed: 10 },
-    })
-    const started = performance.now()
-    const answer = removal(set.ctx, { id, changed: 10 })
-    const took = performance.now() - started
-
-    expect(answer.ok).toBe(true)
     // About 39 ms warm refused; bounded at 300 ms, seven times that rounded up to 100 ms.
-    expect(refusedTook).toBeLessThan(300)
+    timedUnder(300, () => {
+      const { set, id } = first
+      const started = performance.now()
+      const refused = removal(set.ctx, { id, changed: 0 })
+      const elapsed = performance.now() - started
+      expect(refused).toMatchObject({
+        ok: false,
+        error: 'IMPORT_ROWS_CHANGED',
+        detail: { changed: 10 },
+      })
+      return elapsed
+    })
+
     // About 248 ms warm removed; bounded at 1,800 ms, seven times that rounded up, as the write.
-    expect(took).toBeLessThan(1800)
+    timedUnder(1800, (attempt) => {
+      const { set, id } = attempt === 0 ? first : withYear()
+      const started = performance.now()
+      const answer = removal(set.ctx, { id, changed: 10 })
+      const elapsed = performance.now() - started
+      expect(answer.ok).toBe(true)
+      return elapsed
+    })
   })
 
   test('keeps the undo step under a size bound', () => {
