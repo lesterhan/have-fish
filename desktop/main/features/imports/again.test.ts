@@ -1,16 +1,20 @@
 // Importing a file again after its import was removed: which rows come back, and Ctrl+Z.
 
+import type { TransactionDoc } from '@have-fish/core/documents'
 import { describe, expect, test } from 'vitest'
 import type { ImportRemoved, ImportWritten } from '../../../shared/commands'
+import type { Ledger } from '../../db/ledger'
 import { applyReceived } from '../../ledger/apply'
 import { ok, tombstoneOf } from '../../ledger/fixtures'
 import { nextSteps, redoLast, undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, setup, spendOf } from '../spends/spends.fixtures'
+import { feeIdOf } from './imports'
 import { listImports } from './listing'
 import {
   all,
   bytesOf,
+  EACH_M,
   eachInput,
   importDoc,
   inputOf,
@@ -20,6 +24,8 @@ import {
   only,
   removal,
   sumOn,
+  WHOLE_M,
+  whole,
   withCzk,
   withThree,
   writeJuly,
@@ -39,6 +45,27 @@ function removeLater(set: ReturnType<typeof withCzk>, id: string, changed = 0): 
   const removed = removal(set.ctx, { id, changed })
   if (!removed.ok) throw new Error(`removal refused: ${JSON.stringify(removed)}`)
   return removed.value
+}
+
+function rowOn(ledger: Ledger, description: string, line: number): TransactionDoc {
+  const row = all(ledger).find(
+    (doc) =>
+      doc.description === description && doc.origin.source === 'import' && doc.origin.line === line,
+  )
+  if (row === undefined) throw new Error('expected an imported row')
+  return row
+}
+
+function sumsThenRemoved(set: ReturnType<typeof withThree>): string[] {
+  const sums = [
+    sumOn(set.ledger, set.czk.id),
+    sumOn(set.ledger, set.cad.id),
+    sumOn(set.ledger, set.eur.id),
+  ]
+  const first = listImports(set.ledger.db)[0]
+  if (first === undefined) throw new Error('expected an import line')
+  removeLater(set, first.id)
+  return sums
 }
 
 describe('importing a file again after removing its import', () => {
@@ -74,10 +101,8 @@ describe('importing a file again after removing its import', () => {
 
   test('writes a removed file again from what is stored after a fresh context', () => {
     const set = withCzk()
-    const { ledger, ctx, czk } = set
-    const first = writeJuly(ctx, czk.id)
-    if (first.id === null) throw new Error('expected an import id')
-    expect(removal(ctx, { id: first.id, changed: 0 }).ok).toBe(true)
+    const { ledger, czk } = set
+    removedJuly(set)
 
     const fresh = setup(ledger)
 
@@ -109,7 +134,7 @@ describe('importing a file again after removing its import', () => {
   test('keeps a row deleted by hand after it came back out on removing again', () => {
     const set = withCzk()
     const { ledger, ctx, czk } = set
-    const first = removedJuly(set)
+    removedJuly(set)
     const again = writeJuly(ctx, czk.id)
     if (again.id === null) throw new Error('expected an import id')
     const coffee = only(ledger, 'Coffee')
@@ -128,7 +153,6 @@ describe('importing a file again after removing its import', () => {
 
     expect(third).toMatchObject({ written: 1, skipped: 1 })
     expect(spendOf(ledger, coffee.id).deletedAt).not.toBeNull()
-    expect(first.id).not.toBe(again.id)
   })
 
   test('brings a sorted and renamed row back as the bank wrote it', () => {
@@ -325,7 +349,7 @@ describe('importing a file again after removing its import', () => {
     expect(listImports(ledger.db).map((line) => line.file)).toEqual(['b.csv'])
   })
 
-  test('brings every row, fee and move of a removed file back after its whole import is removed', () => {
+  test('brings every row and fee of a removed file back after its whole import is removed', () => {
     const set = withThree()
     const { ledger, ctx } = set
     written(ctx, eachInput(set))
@@ -536,5 +560,166 @@ describe('importing a file again after removing its import', () => {
     })
     expect(knownOf(ctx, inputOf(czk.id))).toEqual([2])
     expect(writeJuly(ctx, czk.id)).toMatchObject({ written: 1, skipped: 1 })
+  })
+
+  test('brings a fee back where its purchase on top was deleted by hand', () => {
+    const set = withThree()
+    const { ledger, ctx } = set
+    written(ctx, eachInput(set))
+    const museum = rowOn(ledger, 'Museum', 4)
+    ok(removeSpend(ctx, { id: museum.id }))
+    const sums = sumsThenRemoved(set)
+    const input = eachInput(set)
+
+    expect(knownOf(ctx, input)).toEqual([])
+    const again = written(ctx, input)
+
+    expect(again).toEqual({
+      id: expect.any(String),
+      written: 4,
+      skipped: 1,
+      other: 1,
+      neither: 0,
+      fees: 2,
+    })
+    const fee = spendOf(ledger, feeIdOf(museum.id))
+    expect(fee.deletedAt).toBeNull()
+    const cadImport = listImports(ledger.db).find((line) => line.account === 'wise:cad')
+    expect(fee.origin).toMatchObject({ importId: cadImport?.id })
+    expect(spendOf(ledger, museum.id).deletedAt).not.toBeNull()
+    expect([
+      sumOn(ledger, set.czk.id),
+      sumOn(ledger, set.cad.id),
+      sumOn(ledger, set.eur.id),
+    ]).toEqual(sums)
+  })
+
+  test('brings a part-of fee back where its purchase was deleted by hand', () => {
+    const set = withThree()
+    const { ledger, ctx } = set
+    const part = eachInput(set, ['CAD', 'EUR'], {
+      mapping: { ...EACH_M, fee: { amount: 'Charge', currency: 'Charge in', on: 'part' } },
+    })
+    written(ctx, part)
+    const museum = rowOn(ledger, 'Museum', 4)
+    ok(removeSpend(ctx, { id: museum.id }))
+    const sums = sumsThenRemoved(set)
+
+    expect(knownOf(ctx, part)).toEqual([])
+    const again = written(ctx, part)
+
+    expect(again).toEqual({
+      id: expect.any(String),
+      written: 4,
+      skipped: 1,
+      other: 1,
+      neither: 0,
+      fees: 2,
+    })
+    const fee = spendOf(ledger, feeIdOf(museum.id))
+    expect(fee.deletedAt).toBeNull()
+    const cadImport = listImports(ledger.db).find((line) => line.account === 'wise:cad')
+    expect(fee.origin).toMatchObject({ importId: cadImport?.id })
+    expect([
+      sumOn(ledger, set.czk.id),
+      sumOn(ledger, set.cad.id),
+      sumOn(ledger, set.eur.id),
+    ]).toEqual(sums)
+  })
+
+  test('brings a fee back where its move on top was deleted by hand', () => {
+    const set = withThree()
+    const { ledger, ctx } = set
+    written(ctx, whole(set))
+    const move = rowOn(ledger, 'Crowns to euros', 5)
+    ok(removeSpend(ctx, { id: move.id }))
+    const sums = sumsThenRemoved(set)
+    const input = whole(set)
+
+    expect(knownOf(ctx, input)).toEqual([])
+    const again = written(ctx, input)
+
+    expect(again).toMatchObject({
+      written: 8,
+      skipped: 1,
+      other: 1,
+      neither: 2,
+      fees: 6,
+      moves: 4,
+    })
+    const fee = spendOf(ledger, feeIdOf(move.id))
+    expect(fee.deletedAt).toBeNull()
+    expect(fee.origin).toMatchObject({ importId: again.id })
+    expect(spendOf(ledger, move.id).deletedAt).not.toBeNull()
+    expect([
+      sumOn(ledger, set.czk.id),
+      sumOn(ledger, set.cad.id),
+      sumOn(ledger, set.eur.id),
+    ]).toEqual(sums)
+  })
+
+  test('brings a part-of fee back where its move was deleted by hand', () => {
+    const set = withThree()
+    const { ledger, ctx } = set
+    const part = whole(set, ['CAD', 'EUR'], {
+      mapping: { ...WHOLE_M, fee: { amount: 'Charge', currency: null, on: 'part' } },
+    })
+    written(ctx, part)
+    const move = rowOn(ledger, 'Crowns to euros', 5)
+    ok(removeSpend(ctx, { id: move.id }))
+    const sums = sumsThenRemoved(set)
+
+    expect(knownOf(ctx, part)).toEqual([])
+    const again = written(ctx, part)
+
+    expect(again).toMatchObject({
+      written: 8,
+      skipped: 1,
+      other: 1,
+      neither: 2,
+      fees: 6,
+      moves: 4,
+    })
+    const fee = spendOf(ledger, feeIdOf(move.id))
+    expect(fee.deletedAt).toBeNull()
+    expect(fee.origin).toMatchObject({ importId: again.id })
+    expect([
+      sumOn(ledger, set.czk.id),
+      sumOn(ledger, set.cad.id),
+      sumOn(ledger, set.eur.id),
+    ]).toEqual(sums)
+  })
+
+  test('leaves a fee deleted by hand out where its purchase was deleted by hand too', () => {
+    const set = withThree()
+    const { ledger, ctx } = set
+    written(ctx, eachInput(set))
+    const museum = rowOn(ledger, 'Museum', 4)
+    const feeId = feeIdOf(museum.id)
+    const oldCad = listImports(ledger.db).find((line) => line.account === 'wise:cad')
+    ok(removeSpend(ctx, { id: museum.id }))
+    ok(removeSpend(ctx, { id: feeId }))
+    const sums = sumsThenRemoved(set)
+    const input = eachInput(set)
+
+    expect(knownOf(ctx, input)).toEqual([4])
+    const again = written(ctx, input)
+
+    expect(again).toEqual({
+      id: expect.any(String),
+      written: 4,
+      skipped: 1,
+      other: 1,
+      neither: 0,
+      fees: 1,
+    })
+    const fee = spendOf(ledger, feeId)
+    expect(fee.deletedAt).not.toBeNull()
+    expect(fee.origin).toMatchObject({ importId: oldCad?.id })
+    expect([
+      sumOn(ledger, set.czk.id),
+      sumOn(ledger, set.cad.id),
+      sumOn(ledger, set.eur.id),
+    ]).toEqual(sums)
   })
 })

@@ -13,6 +13,7 @@ import type {
   TransactionDoc,
 } from '@have-fish/core/documents'
 import type { Failure } from '@have-fish/core/outcome'
+import { compareVersions } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
 import { eq, getTableName, sql } from 'drizzle-orm'
@@ -69,7 +70,12 @@ export type StoredType<D extends LedgerDocument> = {
   /** Run once after a local batch, over the items of this type it wrote. */
   checkBatch(db: Database.Database, written: WrittenItem<D>[]): Refusal | null
   /** A local write may give a stored one another origin: only where this says so. */
-  mayTakeOrigin?(db: Database.Database, stored: D, written: D): boolean
+  mayTakeOrigin?(
+    db: Database.Database,
+    stored: Versioned<D>,
+    written: D,
+    batch: ReadonlyMap<string, LedgerDocument>,
+  ): boolean
   /** The list an undo or redo of it moves; null for a type no list shows. */
   shows: keyof Moved | null
   /** Its table in the file, whose versions the ledger check reads. */
@@ -288,18 +294,44 @@ function getTransaction(db: Database.Database, id: string): Versioned<Transactio
 }
 
 /** A row deleted in the same moment as its import: taken out with it, not by hand. */
-export function wentWithImport(db: Database.Database, doc: TransactionDoc): boolean {
-  if (doc.deletedAt === null || doc.origin.source !== 'import') return false
-  const imp = getImport(db, doc.origin.importId)
-  return imp !== null && imp.doc.deletedAt === doc.deletedAt
+export function wentWithImport(doc: TransactionDoc, imp: ImportDoc | null): boolean {
+  return (
+    doc.deletedAt !== null &&
+    doc.origin.source === 'import' &&
+    imp !== null &&
+    imp.id === doc.origin.importId &&
+    imp.deletedAt === doc.deletedAt
+  )
 }
 
-/** A row taken out with its import may come back under a later import, and go back. */
+/** A row taken out with its import may come back under a new import, and go back on its undo. */
 function importedAgain(
   db: Database.Database,
-  stored: TransactionDoc,
+  stored: Versioned<TransactionDoc>,
   written: TransactionDoc,
+  batch: ReadonlyMap<string, LedgerDocument>,
 ): boolean {
-  if (stored.origin.source !== 'import' || written.origin.source !== 'import') return false
-  return wentWithImport(db, stored) || wentWithImport(db, written)
+  if (stored.doc.origin.source !== 'import' || written.origin.source !== 'import') return false
+  const imports = new Map<string, Versioned<ImportDoc> | null>()
+  const storedImport = (id: string): Versioned<ImportDoc> | null => {
+    const known = imports.get(id)
+    if (known !== undefined) return known
+    // Imports are stored after rows, so the store still holds this one as before the batch.
+    const imp = getImport(db, id)
+    imports.set(id, imp)
+    return imp
+  }
+  if (stored.doc.deletedAt !== null) {
+    if (written.deletedAt !== null) return false
+    const next = batch.get(written.origin.importId)
+    if (next === undefined || next.type !== 'import' || next.deletedAt !== null) return false
+    const nextStored = storedImport(written.origin.importId)
+    if (nextStored !== null && nextStored.doc.deletedAt === null) return false
+    return wentWithImport(stored.doc, storedImport(stored.doc.origin.importId)?.doc ?? null)
+  }
+  const next = batch.get(stored.doc.origin.importId)
+  if (next === undefined || next.type !== 'import' || next.deletedAt === null) return false
+  const imp = storedImport(written.origin.importId)
+  if (imp === null || !wentWithImport(written, imp.doc)) return false
+  return compareVersions(imp.version, stored.version) < 0
 }

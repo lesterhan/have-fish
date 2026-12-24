@@ -114,8 +114,8 @@ describe('knownLines', () => {
       expect(knownOf(ctx, mapped)).toEqual([2])
     })
     const held = ran.filter(({ sql }) => sql.includes('json_each'))
-    expect(held).toHaveLength(1)
-    expect(JSON.parse(held[0]?.args[0] as string)).toHaveLength(1)
+    expect(held).toHaveLength(2)
+    for (const { args } of held) expect(JSON.parse(args[0] as string)).toHaveLength(1)
   })
 
   test('writes nothing and adds no step', () => {
