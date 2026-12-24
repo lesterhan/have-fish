@@ -21,6 +21,7 @@ const utcMs = z.int().min(0).max(MAX_WALL_MS)
 
 /** Text SQLite stores as written: half of a surrogate pair would come back as `�`. */
 const text = z.stringFormat('well_formed', (s) => s.isWellFormed())
+const word = text.min(1)
 
 // Who made the document and when. Set once: an edit carries it through unchanged.
 const made = {
@@ -132,13 +133,34 @@ export const SettingSchema = z.strictObject({
 })
 export type SettingDoc = z.infer<typeof SettingSchema>
 
-/** One signed column, below zero money out; a new layout is a new member. */
+/**
+ * Signed, a card's way (above zero money out), or by a word in a column; a new one is a new member.
+ */
 export const AmountLayoutSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('signed'), column: text.min(1) }),
+  z.strictObject({ kind: z.literal('liability'), column: text.min(1) }),
+  z.strictObject({
+    kind: z.literal('direction'),
+    column: text.min(1),
+    direction: text.min(1),
+    outWord: word,
+    inWord: word.nullable(),
+    moveWord: word.nullable(),
+    leftOut: z.array(word).max(255),
+  }),
 ])
 export type AmountLayout = z.infer<typeof AmountLayoutSchema>
 
-/** One column of YYYY-MM-DD dates; a new date layout is a new member. */
+/** A status column: the words that went through, and those met that didn't. */
+export const StatusLayoutSchema = z.strictObject({
+  column: text.min(1),
+  through: z.array(word).max(255),
+  leftOut: z.array(word).max(255),
+})
+
+/**
+ * One column of dates, year first or the month by name; day first numbers would be a new member.
+ */
 export const DateLayoutSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('iso'), column: text.min(1) }),
 ])
@@ -157,6 +179,20 @@ export const BankFormatSchema = z.strictObject({
   description: text.min(1),
   /** The currency's column, as its header writes it, or null for none. */
   currency: text.min(1).nullable(),
+  /** The status column's words that went through, and those met that didn't, or null. */
+  status: StatusLayoutSchema.nullable(),
+  /** The columns of what a row paid in another currency and that currency's code, or null. */
+  paid: z.strictObject({ amount: text.min(1), currency: text.min(1) }).nullable(),
+  /** The fee's column, its currency's column or null for the account's, and on top or part. */
+  fee: z
+    .strictObject({
+      amount: text.min(1),
+      currency: text.min(1).nullable(),
+      on: z.enum(['top', 'part']),
+    })
+    .nullable(),
+  /** Each other currency's account: a currency code and an account id; empty for none. */
+  byCurrency: z.array(z.strictObject({ currency: text, accountId: z.uuid() })).max(50),
   /** UTC ms; set means a tombstone. */
   deletedAt: utcMs.nullable(),
   /** Typed here or set by the app: nothing imports a bank format. */
