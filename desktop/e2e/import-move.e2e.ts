@@ -3,7 +3,17 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { accountLines, addAccount, aHome, focusedId, goTo, launch, rows, shownDay } from './app'
+import {
+  accountLines,
+  addAccount,
+  aHome,
+  focusedId,
+  focusedText,
+  goTo,
+  launch,
+  rows,
+  shownDay,
+} from './app'
 import { paintOf } from './rates'
 import {
   cellsAt,
@@ -349,6 +359,10 @@ describe('Import, a move out of my account into another of mine', () => {
       .getByRole('combobox', { name: copy.imports.direction.move, exact: true })
       .selectOption({ label: 'NEUTRAL' })
     await page.getByRole('combobox', { name: copy.imports.direction.move, exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.status)
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedId(page)).toBe('import-status')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-to-cad')
     await page.keyboard.press('w')

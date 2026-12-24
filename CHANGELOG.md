@@ -27,6 +27,7 @@
 - Import every move between my currencies in one file at once, into the accounts I pick.
 - Remove an import I didn't mean, every account's part of its file at once; Ctrl+Z puts it back.
 - Import a file again after removing its import, and get back every row I didn't delete myself.
+- Set up an import from the four pickers a plain file needs, with the rest in groups I open when my file needs them.
 
 ## [2.0.0] - 2026-12-22
 

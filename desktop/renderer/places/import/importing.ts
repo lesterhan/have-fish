@@ -203,24 +203,32 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   return { ...next, [role]: column }
 }
 
+/** In or out's column and words: undefined while None, null while one of its words waits. */
+export function directionOf(
+  draft: Draft,
+): { direction: string; outWord: string; inWord: string | null } | undefined | null {
+  if (draft.direction === undefined) return undefined
+  if (draft.outWord === undefined || draft.inWord === undefined) return null
+  return { direction: draft.direction, outWord: draft.outWord, inWord: draft.inWord }
+}
+
 /** How the amounts read, or null while the in or out column still wants a word. */
 function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['amount'] | null {
-  const { direction, outWord, inWord, moveWord } = draft
+  const direction = directionOf(draft)
   if (direction === undefined) return { kind: liability ? 'liability' : 'signed', column }
-  if (outWord === undefined || inWord === undefined) return null
-  if (moveWord === undefined) return { kind: 'direction', column, direction, outWord, inWord }
+  if (direction === null) return null
+  const { moveWord } = draft
+  if (moveWord === undefined) return { kind: 'direction', column, ...direction }
   return {
     kind: 'direction',
     column,
-    direction,
-    outWord,
-    inWord,
+    ...direction,
     move: { word: moveWord },
   }
 }
 
 /** The status words that went through, or null while one is unsorted. */
-function statusOf(draft: Draft): StatusWords | undefined | null {
+export function statusOf(draft: Draft): StatusWords | undefined | null {
   if (draft.status === undefined) return undefined
   if (draft.sorts === undefined) return null
   if (draft.sorts.some((sort) => sort.went === null)) return null
@@ -238,7 +246,7 @@ function paidOf(draft: Draft): Mapping['paid'] {
 }
 
 /** The fee to read, or null while its answer is not picked. */
-function feeOf(draft: Draft): Mapping['fee'] | null {
+export function feeOf(draft: Draft): Mapping['fee'] | null {
   if (draft.fee === undefined) return undefined
   if (draft.feeOn === undefined) return null
   return { amount: draft.fee, currency: draft.feeIn ?? null, on: draft.feeOn }

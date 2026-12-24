@@ -4,7 +4,7 @@ import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { aHome, cellsOf, focusedId, launch, rows, shownDay } from './app'
-import { confirm, dropFile, mapTo, onImport, region, table } from './statement'
+import { confirm, dropFile, mapTo, onImport, openGroups, region, table } from './statement'
 
 const PAID = [
   'Date,Amount,Description,Status',
@@ -22,6 +22,7 @@ const NOTES = [
 ].join('\n')
 
 async function pickStatus(page: Page, column = 'Status'): Promise<void> {
+  await openGroups(page)
   await page
     .getByRole('combobox', { name: copy.imports.columns.status, exact: true })
     .selectOption({ label: column })
@@ -60,6 +61,7 @@ describe('Import, a file with a status column', () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await fileReady(page)
+    await openGroups(page)
 
     const status = page.getByRole('combobox', { name: copy.imports.columns.status, exact: true })
     await expect.poll(() => shownOption(status)).toBe(copy.imports.columns.noStatus)
@@ -282,14 +284,12 @@ describe('Import, a file with a status column', () => {
       .toBe(1)
   })
 
-  test('reaches the status word selects by Tab after the switch and picks by letter', async () => {
+  test('reaches the status word selects by Tab from Status and picks by letter', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await statusReady(page)
 
     await page.getByRole('combobox', { name: copy.imports.columns.status, exact: true }).focus()
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-liability')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-status-0')
     await page.keyboard.press('w')

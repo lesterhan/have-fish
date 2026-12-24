@@ -134,6 +134,7 @@
         table={opened.table}
         mapping={draft}
         {liability}
+        stopped={preview !== null && preview.stop !== null}
         onaccount={changeAccount}
         onmapping={(next) => (mapping = next)}
       />
