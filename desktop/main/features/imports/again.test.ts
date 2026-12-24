@@ -15,11 +15,13 @@ import {
   all,
   bytesOf,
   EACH_M,
+  EACH_TEXT,
   eachInput,
   importDoc,
   inputOf,
   JULY_AND_RENT,
   knownOf,
+  linesOf,
   M,
   only,
   removal,
@@ -370,7 +372,7 @@ describe('importing a file again after removing its import', () => {
       id: expect.any(String),
       written: 5,
       skipped: 0,
-      other: 1,
+      other: 0,
       neither: 0,
       fees: 2,
     })
@@ -416,7 +418,7 @@ describe('importing a file again after removing its import', () => {
   test('writes a removed file again beside rows that were new to the ledger', () => {
     const set = withThree()
     const { ledger, ctx } = set
-    written(ctx, eachInput(set, []))
+    written(ctx, eachInput(set, [], { bytes: linesOf(EACH_TEXT, [3]) }))
     const czk = lineOn(ledger, 'wise:czk')
     expect(removal(ctx, { id: czk.id, changed: 0 }).ok).toBe(true)
 
@@ -426,7 +428,7 @@ describe('importing a file again after removing its import', () => {
       id: expect.any(String),
       written: 5,
       skipped: 0,
-      other: 1,
+      other: 0,
       neither: 0,
       fees: 2,
     })
@@ -582,7 +584,7 @@ describe('importing a file again after removing its import', () => {
       id: expect.any(String),
       written: 4,
       skipped: 1,
-      other: 1,
+      other: 0,
       neither: 0,
       fees: 2,
     })
@@ -611,7 +613,7 @@ describe('importing a file again after removing its import', () => {
       id: expect.any(String),
       written: 4,
       skipped: 1,
-      other: 1,
+      other: 0,
       neither: 0,
       fees: 2,
     })
@@ -636,8 +638,8 @@ describe('importing a file again after removing its import', () => {
     expect(again).toMatchObject({
       written: 8,
       skipped: 1,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 6,
       moves: 4,
     })
@@ -665,8 +667,8 @@ describe('importing a file again after removing its import', () => {
     expect(again).toMatchObject({
       written: 8,
       skipped: 1,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 6,
       moves: 4,
     })
@@ -695,7 +697,7 @@ describe('importing a file again after removing its import', () => {
       id: expect.any(String),
       written: 4,
       skipped: 1,
-      other: 1,
+      other: 0,
       neither: 0,
       fees: 1,
     })

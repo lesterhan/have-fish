@@ -13,6 +13,7 @@ import {
   inputOf,
   JULY_AND_RENT,
   knownOf,
+  linesOf,
   log,
   M,
   NEUTRAL_TEXT,
@@ -100,15 +101,14 @@ describe('knownLines', () => {
 
   test('asks only about rows in the account currency', () => {
     const { ctx, czk } = withCzk()
-    const other = bytesOf(
-      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-20,-20.00,Tea,EUR',
-    )
+    const text =
+      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-20,-20.00,Tea,EUR'
     const mapped = inputOf(czk.id, {
       file: 'other.csv',
-      bytes: other,
+      bytes: bytesOf(text),
       mapping: { ...M, currency: 'Currency' },
     })
-    written(ctx, mapped)
+    written(ctx, { ...mapped, bytes: linesOf(text, [2]) })
 
     const ran = recorded(() => {
       expect(knownOf(ctx, mapped)).toEqual([2])

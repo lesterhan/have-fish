@@ -16,6 +16,10 @@ import { setup, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+export function linesOf(text: string, lines: readonly number[]): Uint8Array {
+  const all = text.split('\n')
+  return bytesOf([all[0] ?? '', ...lines.map((line) => all[line - 1] ?? '')].join('\n'))
+}
 export const JULY_TEXT = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 export const JULY = bytesOf(JULY_TEXT)
 export const JULY_AND_RENT = bytesOf(`${JULY_TEXT}\n2026-07-16,-8000,Rent`)
@@ -140,7 +144,6 @@ export const EACH_TEXT = [
   '2026-07-15,-20.00,CAD,Museum,0.50,',
   '2026-07-15,-20.00,CAD,Museum,0.50,',
   '2026-07-17,-12.00,EUR,Tram,,',
-  '2026-07-19,-30.00,USD,Souvenirs,,',
 ].join('\n')
 
 export const EACH_M: Mapping = {
@@ -188,8 +191,6 @@ export const WHOLE_TEXT = [
   '2026-07-06,15.00,CAD,Museum,OUT,10.00,EUR,0.40',
   '2026-07-07,4.00,EUR,Tram,OUT,,,',
   '2026-07-08,30.00,CAD,Gift,IN,,,',
-  '2026-07-09,100.00,CZK,Crowns to US dollars,NEUTRAL,4.00,USD,1.00',
-  '2026-07-10,3.00,USD,Souvenirs,OUT,,,',
   '2026-07-11,50.00,CZK,To my savings,NEUTRAL,,,',
 ].join('\n')
 

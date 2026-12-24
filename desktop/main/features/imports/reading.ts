@@ -19,6 +19,8 @@ export type Reading = {
   accounts: AccountRead[]
   other: number
   neither: number
+  /** Each currency a row is in or a move reaches that no account here holds, sorted. */
+  missing: string[]
 }
 
 function checkedAccount(ctx: Context, id: string, into?: string): Outcome<string> {
@@ -90,6 +92,11 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
   if (!read.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
   const written = new Set([locked, ...entries.map((entry) => entry.currency)])
   const other = read.rows.filter((row) => !written.has(row.currency)).length
+  const currencies = new Set([
+    ...read.rows.map((row) => row.currency),
+    ...read.neither.filter((row) => row.why === 'move').map((row) => row.word),
+  ])
+  const missing = [...currencies].filter((currency) => !written.has(currency)).sort()
   const accounts: AccountRead[] = [
     {
       id: input.accountId,
@@ -104,6 +111,6 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
   ]
   return {
     ok: true,
-    value: { accounts, other, neither: read.neither.length },
+    value: { accounts, other, neither: read.neither.length, missing },
   }
 }

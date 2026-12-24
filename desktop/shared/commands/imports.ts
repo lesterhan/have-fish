@@ -39,7 +39,7 @@ const statement = z
     bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_STATEMENT_BYTES),
     accountId: z.uuid(),
     mapping,
-    /** The account for each other currency's rows; a currency not listed is left out. */
+    /** The account for each other currency; import.write refuses a file that leaves one out. */
     byCurrency: z
       .array(z.strictObject({ currency: typed(3).min(3), accountId: z.uuid() }))
       .max(50)

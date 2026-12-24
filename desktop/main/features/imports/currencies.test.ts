@@ -6,7 +6,7 @@ import { runCommand } from '../../commands/run'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
-import { accountAt } from '../spends/spends.fixtures'
+import { accountAt, count } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { feeIdOf, rowIds } from './imports'
 import { listImports } from './listing'
@@ -20,12 +20,18 @@ import {
   eachInput,
   expectWholeBalances,
   importDoc,
+  inputOf,
   knownOf,
+  linesOf,
   log,
+  M,
   only,
   refused,
   sumOn,
+  TYPED_M,
+  WHOLE_TEXT,
   whole,
+  withCzk,
   withThree,
   written,
 } from './statement.fixtures'
@@ -57,7 +63,7 @@ describe('writeImport writes each currency into its own account', () => {
       id: expect.any(String),
       written: 5,
       skipped: 0,
-      other: 1,
+      other: 0,
       neither: 0,
       fees: 2,
     })
@@ -112,11 +118,19 @@ describe('writeImport writes each currency into its own account', () => {
 
   test('skips rows imported one account at a time, twins included', () => {
     const set = withThree()
-    expect(written(set.ctx, eachInput(set, [], { accountId: set.cad.id }))).toEqual({
+    expect(
+      written(
+        set.ctx,
+        eachInput(set, [], {
+          accountId: set.cad.id,
+          bytes: linesOf(EACH_TEXT, [2, 4, 5]),
+        }),
+      ),
+    ).toEqual({
       id: expect.any(String),
       written: 3,
       skipped: 0,
-      other: 3,
+      other: 0,
       neither: 0,
       fees: 2,
     })
@@ -131,7 +145,7 @@ describe('writeImport writes each currency into its own account', () => {
       id: expect.any(String),
       written: 2,
       skipped: 3,
-      other: 1,
+      other: 0,
       neither: 0,
     })
     expect(only(set.ledger, 'Bakery')).toBeDefined()
@@ -153,11 +167,19 @@ describe('writeImport writes each currency into its own account', () => {
     const set = withThree()
     written(set.ctx, eachInput(set))
 
-    expect(written(set.ctx, eachInput(set, [], { accountId: set.cad.id }))).toEqual({
+    expect(
+      written(
+        set.ctx,
+        eachInput(set, [], {
+          accountId: set.cad.id,
+          bytes: linesOf(EACH_TEXT, [2, 4, 5]),
+        }),
+      ),
+    ).toEqual({
       id: null,
       written: 0,
       skipped: 3,
-      other: 3,
+      other: 0,
       neither: 0,
     })
   })
@@ -170,7 +192,7 @@ describe('writeImport writes each currency into its own account', () => {
       id: null,
       written: 0,
       skipped: 5,
-      other: 1,
+      other: 0,
       neither: 0,
     })
     expect(all(set.ledger)).toHaveLength(7)
@@ -178,17 +200,24 @@ describe('writeImport writes each currency into its own account', () => {
 
   test('keeps a twin’s id when the other is left out for its fee', () => {
     const set = withThree()
-    const bytes = bytesOf(
-      EACH_TEXT.replace(
-        '2026-07-15,-20.00,CAD,Museum,0.50,',
-        '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
-      ),
+    const text = EACH_TEXT.replace(
+      '2026-07-15,-20.00,CAD,Museum,0.50,',
+      '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
     )
-    expect(written(set.ctx, eachInput(set, [], { accountId: set.cad.id, bytes }))).toEqual({
+    const bytes = bytesOf(text)
+    expect(
+      written(
+        set.ctx,
+        eachInput(set, [], {
+          accountId: set.cad.id,
+          bytes: linesOf(text, [2, 4, 5]),
+        }),
+      ),
+    ).toEqual({
       id: expect.any(String),
       written: 2,
       skipped: 0,
-      other: 3,
+      other: 0,
       neither: 1,
       fees: 1,
     })
@@ -198,28 +227,10 @@ describe('writeImport writes each currency into its own account', () => {
       id: expect.any(String),
       written: 2,
       skipped: 2,
-      other: 1,
+      other: 0,
       neither: 1,
     })
     expect(only(set.ledger, 'Museum').id).toBe(museumId)
-  })
-
-  test('writes only the currencies picked and counts the rest', () => {
-    const set = withThree()
-    expect(written(set.ctx, eachInput(set, ['CAD']))).toEqual({
-      id: expect.any(String),
-      written: 4,
-      skipped: 0,
-      other: 2,
-      neither: 0,
-      fees: 2,
-    })
-    expect(listImports(set.ledger.db)).toHaveLength(2)
-    expect(
-      all(set.ledger).some((doc) =>
-        doc.postings.some((posting) => posting.accountId === set.eur.id),
-      ),
-    ).toBe(false)
   })
 
   test('keeps a purchase out of the EUR account when CAD paid', () => {
@@ -280,7 +291,13 @@ describe('writeImport writes each currency into its own account', () => {
 
   test('answers lines known when one account was imported alone', () => {
     const set = withThree()
-    written(set.ctx, eachInput(set, [], { accountId: set.cad.id }))
+    written(
+      set.ctx,
+      eachInput(set, [], {
+        accountId: set.cad.id,
+        bytes: linesOf(EACH_TEXT, [2, 4, 5]),
+      }),
+    )
 
     expect(knownOf(set.ctx, eachInput(set))).toEqual([2, 4, 5])
   })
@@ -409,6 +426,138 @@ describe('writeImport writes each currency into its own account', () => {
   })
 })
 
+describe('writeImport refuses a currency with no account', () => {
+  test('refuses a row in a currency with no account and writes nothing', () => {
+    const set = withThree()
+    const tables = ['accounts', 'transactions', 'imports', 'outbox'] as const
+    const counts = () => tables.map((table) => count(set.ledger, table))
+    const before = counts()
+
+    const answer = refused(set.ctx, eachInput(set, ['CAD']), 'INPUT_MALFORMED')
+
+    expect(answer).toMatchObject({
+      error: 'INPUT_MALFORMED',
+      detail: { path: 'byCurrency', issue: 'EUR' },
+    })
+    expect(counts()).toEqual(before)
+    expect(listImports(set.ledger.db)).toEqual([])
+    expect(all(set.ledger)).toEqual([])
+    expect(set.ctx.history.nextUndo()).toBeUndefined()
+  })
+
+  test('names each currency with no account once, sorted', () => {
+    const set = withCzk()
+    const text = [
+      'Date,Amount,Description,Currency',
+      '2026-07-14,-10.00,Coffee,EUR',
+      '2026-07-15,-20.00,Tea,CAD',
+      '2026-07-16,-5.00,Cake,EUR',
+    ].join('\n')
+    const input = inputOf(set.czk.id, {
+      file: 'currency.csv',
+      bytes: bytesOf(text),
+      mapping: { ...M, currency: 'Currency' },
+    })
+
+    const answer = refused(set.ctx, input, 'INPUT_MALFORMED')
+
+    expect(answer).toMatchObject({
+      error: 'INPUT_MALFORMED',
+      detail: { path: 'byCurrency', issue: 'CAD, EUR' },
+    })
+  })
+
+  test('refuses a row a third-currency fee leaves out while its own currency has no account', () => {
+    const set = withThree()
+    const text = EACH_TEXT.replace(
+      '2026-07-15,-20.00,CAD,Museum,0.50,',
+      '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
+    )
+    const bytes = linesOf(text, [2, 3, 4, 5])
+
+    const answer = refused(set.ctx, eachInput(set, [], { bytes }), 'INPUT_MALFORMED')
+
+    expect(answer).toMatchObject({
+      error: 'INPUT_MALFORMED',
+      detail: { path: 'byCurrency', issue: 'CAD' },
+    })
+  })
+
+  test('needs no account for the currency of a fee it leaves out', () => {
+    const set = withThree()
+    const text = EACH_TEXT.replace(
+      '2026-07-15,-20.00,CAD,Museum,0.50,',
+      '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
+    )
+    const bytes = linesOf(text, [2, 3, 4, 5])
+
+    expect(written(set.ctx, eachInput(set, ['CAD'], { bytes }))).toEqual({
+      id: expect.any(String),
+      written: 3,
+      skipped: 0,
+      other: 0,
+      neither: 1,
+      fees: 1,
+    })
+  })
+
+  test('needs no account for a currency only in rows the status leaves out', () => {
+    const set = withCzk()
+    const text = [
+      'Date,Amount,Description,Currency,Status',
+      '2026-07-14,-10.00,Coffee,CZK,DONE',
+      '2026-07-15,-20.00,Tea,EUR,DECLINED',
+    ].join('\n')
+    const input = inputOf(set.czk.id, {
+      file: 'status.csv',
+      bytes: bytesOf(text),
+      mapping: {
+        ...M,
+        currency: 'Currency',
+        status: { column: 'Status', through: ['DONE'] },
+      },
+    })
+
+    expect(written(set.ctx, input)).toEqual({
+      id: expect.any(String),
+      written: 1,
+      skipped: 0,
+      other: 0,
+      neither: 1,
+    })
+  })
+
+  test('needs no account for a currency only in rows whose word means nothing', () => {
+    const set = withCzk()
+    const text = [
+      'Date,Amount,Description,Type,Currency',
+      '2026-07-14,12.50,Coffee,OUT,CZK',
+      '2026-07-16,5.00,Swap,NEUTRAL,EUR',
+    ].join('\n')
+    const input = inputOf(set.czk.id, {
+      file: 'word.csv',
+      bytes: bytesOf(text),
+      mapping: { ...TYPED_M, currency: 'Currency' },
+    })
+
+    expect(written(set.ctx, input)).toEqual({
+      id: expect.any(String),
+      written: 1,
+      skipped: 0,
+      other: 0,
+      neither: 1,
+    })
+  })
+
+  test('answers import.known while a currency has no account', () => {
+    const set = withThree()
+
+    expect(knownOf(set.ctx, eachInput(set, ['CAD']))).toEqual([])
+    written(set.ctx, eachInput(set))
+    expect(knownOf(set.ctx, eachInput(set, ['CAD']))).toEqual([2, 3, 4, 5])
+  })
+})
+
 describe('writeImport writes moves between every account picked', () => {
   test('writes every currency’s rows, moves and fees at once', () => {
     const set = withThree()
@@ -417,8 +566,8 @@ describe('writeImport writes moves between every account picked', () => {
       id: expect.any(String),
       written: 9,
       skipped: 0,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 6,
       moves: 5,
     })
@@ -548,8 +697,8 @@ describe('writeImport writes moves between every account picked', () => {
       id: null,
       written: 0,
       skipped: 9,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
     })
     expect(all(set.ledger)).toHaveLength(15)
   })
@@ -557,20 +706,28 @@ describe('writeImport writes moves between every account picked', () => {
   test('brings in only the new rows when imported into wise:cad first', () => {
     const set = withThree()
 
-    expect(written(set.ctx, whole(set, [], { accountId: set.cad.id }))).toEqual({
+    expect(
+      written(
+        set.ctx,
+        whole(set, [], {
+          accountId: set.cad.id,
+          bytes: linesOf(WHOLE_TEXT, [8, 10]),
+        }),
+      ),
+    ).toEqual({
       id: expect.any(String),
       written: 2,
       skipped: 0,
-      other: 9,
-      neither: 1,
+      other: 0,
+      neither: 0,
       fees: 1,
     })
     expect(written(set.ctx, whole(set))).toEqual({
       id: expect.any(String),
       written: 7,
       skipped: 2,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 5,
       moves: 5,
     })
@@ -580,12 +737,14 @@ describe('writeImport writes moves between every account picked', () => {
   test('brings in the twins later when EUR was picked first', () => {
     const set = withThree()
 
-    expect(written(set.ctx, whole(set, ['EUR']))).toEqual({
+    expect(
+      written(set.ctx, whole(set, ['EUR'], { bytes: linesOf(WHOLE_TEXT, [2, 5, 7, 9, 11]) })),
+    ).toEqual({
       id: expect.any(String),
       written: 4,
       skipped: 0,
-      other: 4,
-      neither: 4,
+      other: 0,
+      neither: 1,
       fees: 2,
       moves: 2,
     })
@@ -594,8 +753,8 @@ describe('writeImport writes moves between every account picked', () => {
       id: expect.any(String),
       written: 5,
       skipped: 4,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 4,
       moves: 3,
     })
@@ -611,12 +770,20 @@ describe('writeImport writes moves between every account picked', () => {
     const set = withThree()
     written(set.ctx, whole(set))
 
-    expect(written(set.ctx, whole(set, [], { accountId: set.cad.id }))).toEqual({
+    expect(
+      written(
+        set.ctx,
+        whole(set, [], {
+          accountId: set.cad.id,
+          bytes: linesOf(WHOLE_TEXT, [8, 10]),
+        }),
+      ),
+    ).toEqual({
       id: null,
       written: 0,
       skipped: 2,
-      other: 9,
-      neither: 1,
+      other: 0,
+      neither: 0,
     })
   })
 
@@ -635,8 +802,8 @@ describe('writeImport writes moves between every account picked', () => {
       id: expect.any(String),
       written: 9,
       skipped: 0,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 6,
       moves: 5,
     })

@@ -11,13 +11,16 @@ import { listTransactions } from '../spends/transactions'
 import { listImports } from './listing'
 import {
   all,
+  EACH_TEXT,
   eachInput,
   expectWholeBalances,
   importDoc,
+  linesOf,
   M,
   only,
   removal,
   sumOn,
+  WHOLE_TEXT,
   whole,
   withCzk,
   withThree,
@@ -280,8 +283,8 @@ describe('removeImport takes the whole file', () => {
     expect(written(set.ctx, whole(set))).toMatchObject({
       written: 9,
       skipped: 0,
-      other: 1,
-      neither: 2,
+      other: 0,
+      neither: 1,
       fees: 6,
       moves: 5,
     })
@@ -332,7 +335,7 @@ describe('removeImport takes the whole file', () => {
 
   test('removes only the later file when the same file went in two ways', () => {
     const set = withThree()
-    written(set.ctx, eachInput(set, []))
+    written(set.ctx, eachInput(set, [], { bytes: linesOf(EACH_TEXT, [3]) }))
     const firstIds = listImports(set.ledger.db).map((line) => line.id)
     set.clock.at += 60_000
     written(set.ctx, eachInput(set))
@@ -352,7 +355,7 @@ describe('removeImport takes the whole file', () => {
 
   test('removes only the first write when the same file went in two ways', () => {
     const set = withThree()
-    written(set.ctx, eachInput(set, []))
+    written(set.ctx, eachInput(set, [], { bytes: linesOf(EACH_TEXT, [3]) }))
     const first = listImports(set.ledger.db).find((line) => line.account === 'wise:czk')
     if (first === undefined) throw new Error('expected the first czk line')
     set.clock.at += 60_000
@@ -394,7 +397,7 @@ describe('removeImport takes the whole file', () => {
 
   test('names an account reached by a move though it has no line', () => {
     const set = withThree()
-    written(set.ctx, whole(set, ['EUR']))
+    written(set.ctx, whole(set, ['EUR'], { bytes: linesOf(WHOLE_TEXT, [2, 5, 7, 9, 11]) }))
     const firstIds = listImports(set.ledger.db).map((line) => line.id)
     set.clock.at += 60_000
     expect(written(set.ctx, whole(set))).toMatchObject({
