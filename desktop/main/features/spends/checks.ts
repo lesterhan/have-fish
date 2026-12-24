@@ -34,6 +34,7 @@ const statements = perConnection((_orm, db) => ({
   // Each check sums whichever side of its day holds fewer transactions: the account's whole
   // balance, from postings_account_balance alone, less what came after the day; or what came on
   // or before it. At the list's two ends that is a few days; at its middle, half the ledger.
+  // A posting's own day counts where it has one, through postings_dated.
   checks: db.prepare<[string], Row>(
     `SELECT c.id, c.accountId, c.date, a.path, c.amount, c.currency,
       CASE WHEN 2 * (SELECT count(*) FROM transactions WHERE deletedAt IS NULL AND date > c.date)
@@ -48,7 +49,14 @@ const statements = perConnection((_orm, db) => ({
             FROM transactions AS t CROSS JOIN postings AS p
             WHERE t.deletedAt IS NULL AND t.date <= c.date AND p.accountId = c.accountId
               AND p.transactionId = t.id AND p.currency = c.currency)
-      END AS held
+      END
+      + (SELECT coalesce(sum(CASE
+            WHEN p.date <= c.date AND c.date < t.date THEN p.amountCents
+            WHEN t.date <= c.date AND c.date < p.date THEN -p.amountCents
+            ELSE 0 END), 0)
+        FROM postings AS p CROSS JOIN transactions AS t
+        WHERE p.accountId = c.accountId AND p.currency = c.currency AND p.date IS NOT NULL
+          AND t.id = p.transactionId AND t.deletedAt IS NULL) AS held
       FROM balanceChecks AS c CROSS JOIN accounts AS a
       WHERE c.date IN (SELECT value FROM json_each(?)) AND c.deletedAt IS NULL
         AND a.id = c.accountId AND a.deletedAt IS NULL

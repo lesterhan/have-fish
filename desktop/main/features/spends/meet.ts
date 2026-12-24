@@ -16,10 +16,10 @@ import { applyKeeping, record } from '../../undo/steps'
 import { checksOn } from './checks'
 
 const statements = perConnection((_orm, db) => ({
-  /** The earliest day of a live transaction, other than the start, posting to the account. */
+  /** The earliest day a live transaction, other than the start, moved money in the account. */
   oldest: db
     .prepare<{ accountId: string; currency: string; transactionId: string }, string | null>(
-      `SELECT min(t.date)
+      `SELECT min(coalesce(p.date, t.date))
         FROM postings AS p
         JOIN transactions AS t ON t.id = p.transactionId
         WHERE p.accountId = :accountId AND p.currency = :currency

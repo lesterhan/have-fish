@@ -119,8 +119,13 @@ describe('the ledger tables', () => {
       'originText TEXT',
       'originImportId TEXT',
       'ruleId TEXT',
+      'joinedInto TEXT',
     ])
-    expect(indexes('transactions')).toEqual(['transactions_date', 'transactions_listed'])
+    expect(indexes('transactions')).toEqual([
+      'transactions_date',
+      'transactions_listed',
+      'transactions_joined_into',
+    ])
   })
 
   test('rates', () => {
@@ -243,6 +248,7 @@ describe('the ledger tables', () => {
       'accountId TEXT not null',
       'amountCents INTEGER not null',
       'currency TEXT not null',
+      'date TEXT',
     ])
     const key = (db.pragma('table_info(postings)') as { name: string; pk: number }[])
       .filter((c) => c.pk > 0)
@@ -252,6 +258,7 @@ describe('the ledger tables', () => {
     expect(indexes('postings')).toEqual([
       'postings_account_balance',
       'postings_account_transaction',
+      'postings_dated',
     ])
   })
 
@@ -474,6 +481,14 @@ describe('0012_rule-id', () => {
 
   test('reads the transactions a file held as marked by no rule', () => {
     const db = fileBefore('0012_rule-id', insert)
+    const backups = mkdtempSync(join(tmpdir(), 'havefish-migrated-'))
+    onTestFinished(() => rmSync(backups, { recursive: true, force: true }))
+    expect(migrate(db, MIGRATIONS, NOW, backups)).toEqual({
+      ok: true,
+      value: MIGRATIONS.slice(MIGRATIONS.findIndex((m) => m.tag === '0012_rule-id') + 1).map(
+        (m) => m.tag,
+      ),
+    })
     expect(getDocument(db, 'transaction', SPEND_ID)?.doc.ruleId).toBeNull()
   })
 

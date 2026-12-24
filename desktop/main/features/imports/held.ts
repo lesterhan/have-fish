@@ -3,8 +3,8 @@
 import type { ImportDoc } from '@have-fish/core/documents'
 import type { StatementRow } from '@have-fish/core/statement'
 import type { Context } from '../../context'
-import { wentWithImport } from '../../ledger/document-types'
 import { getDocument, heldIds, liveIds } from '../../ledger/store'
+import { wentWithImport } from '../../ledger/transaction-rules'
 
 export type IdentifiedRow = { row: StatementRow; id: string }
 export type IdentifiedRowWithFee = IdentifiedRow & { feeId: string | null }

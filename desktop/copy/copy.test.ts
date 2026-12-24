@@ -18,6 +18,7 @@ const SKIPPED: Record<string, string> = {
   'main/ledger/fixtures.ts': 'test data, imported only by tests',
   'main/ledger/bank-formats.fixtures.ts': 'test data, imported only by tests',
   'main/ledger/arbitrary.ts': 'test data, imported only by tests',
+  'main/ledger/bank-format-arbitrary.ts': 'test data, imported only by tests',
   'main/features/reports/reports.fixtures.ts': 'test data, imported only by tests',
   'main/features/imports/statement.fixtures.ts': 'test data, imported only by tests',
   'renderer/places/import/importing.fixtures.ts': 'test data, imported only by tests',

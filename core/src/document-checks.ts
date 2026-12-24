@@ -20,7 +20,14 @@ import { validatePostings } from './postings'
 import { readRate } from './rates'
 
 export function canonicalize(doc: TransactionDoc): TransactionDoc {
-  const canonicalPostings = doc.postings.map((p) => ({ ...p, amount: format(cents(p.amount)) }))
+  const canonicalPostings = doc.postings.map((p) => {
+    const { date, ...rest } = p
+    return {
+      ...rest,
+      amount: format(cents(p.amount)),
+      ...(date !== undefined && date !== doc.date ? { date } : {}),
+    }
+  })
   return { ...doc, postings: canonicalPostings }
 }
 
@@ -31,12 +38,17 @@ export function canonicalizeBalanceCheck(doc: BalanceCheckDoc): BalanceCheckDoc 
 /*
  * A transaction must:
  * - have a valid date
+ * - name a transfer only if deleted
  * - have no postings, if deletedAt is set
  * - if not deleted, must have a set of valid postings
+ * - give a posting its own day only as a valid date
  */
 export function checkTransaction(doc: TransactionDoc): Outcome<void> {
   if (!isCalendarDate(doc.date)) {
     return failure('DATE_INVALID', { date: doc.date })
+  }
+  if (doc.deletedAt === null && doc.joinedInto !== undefined) {
+    return failure('JOINED_NOT_DELETED', { id: doc.id })
   }
 
   if (doc.deletedAt !== null) {
@@ -46,6 +58,11 @@ export function checkTransaction(doc: TransactionDoc): Outcome<void> {
   } else {
     const postingsCheck = validatePostings(doc.postings)
     if (!postingsCheck.ok) return postingsCheck
+    for (const posting of doc.postings) {
+      if (posting.date !== undefined && !isCalendarDate(posting.date)) {
+        return failure('DATE_INVALID', { date: posting.date })
+      }
+    }
   }
   return { ok: true, value: undefined }
 }
