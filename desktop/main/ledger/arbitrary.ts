@@ -260,11 +260,9 @@ const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((heade
       on: fc.constantFrom('top', 'part'),
       inWord: fc.boolean(),
       moveWord: fc.boolean(),
-      through: fc.boolean(),
-      statusLeftOut: fc.boolean(),
       leftOut: fc.constantFrom(0, 1, 2),
-      throughCount: fc.constantFrom(0, 1, 2),
-      statusLeftOutCount: fc.constantFrom(0, 1, 2),
+      through: fc.constantFrom(0, 1, 2),
+      statusLeftOut: fc.constantFrom(0, 1, 2),
       words: fc.uniqueArray(wordText, {
         minLength: 9,
         maxLength: 9,
@@ -318,11 +316,8 @@ const bankFormatDoc: fc.Arbitrary<BankFormatDoc> = bankFormatHeader.chain((heade
             ? null
             : {
                 column: statusColumn,
-                through: Array.from({ length: base.through ? base.throughCount : 0 }, () => word()),
-                leftOut: Array.from(
-                  { length: base.statusLeftOut ? base.statusLeftOutCount : 0 },
-                  () => word(),
-                ),
+                through: Array.from({ length: base.through }, () => word()),
+                leftOut: Array.from({ length: base.statusLeftOut }, () => word()),
               }
         const byCurrency = currencies
           .map((currency, i) => ({ currency, accountId: accounts[i] ?? '' }))

@@ -161,7 +161,7 @@ export function checkImport(doc: ImportDoc): Outcome<void> {
  * - map each column to one role
  * - give a layout's words one role each, ignoring case
  * - list supported currencies, each once
- * - name each account once, and never Into's own
+ * - name each account once, never Into itself
  */
 export function checkBankFormat(doc: BankFormatDoc): Outcome<void> {
   const seen = new Set<string>()

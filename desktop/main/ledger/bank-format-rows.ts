@@ -5,6 +5,7 @@ import {
   type BankFormatDoc,
   BankFormatSchema,
   DateLayoutSchema,
+  StatusLayoutSchema,
 } from '@have-fish/core/documents'
 import { formatVersion } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
@@ -48,7 +49,7 @@ export function bankFormatOf(row: BankFormatRow): Versioned<BankFormatDoc> {
       amount: readColumn(row, 'amount', AmountLayoutSchema),
       description: row.description,
       currency: row.currency,
-      status: row.status === null ? null : readColumn(row, 'status', BankFormatSchema.shape.status),
+      status: row.status === null ? null : readColumn(row, 'status', StatusLayoutSchema),
       paid: row.paid === null ? null : readColumn(row, 'paid', BankFormatSchema.shape.paid),
       fee: row.fee === null ? null : readColumn(row, 'fee', BankFormatSchema.shape.fee),
       byCurrency: readColumn(row, 'byCurrency', BankFormatSchema.shape.byCurrency),

@@ -54,6 +54,20 @@ const FULL_FORMAT: BankFormatDoc = {
   byCurrency: [{ currency: 'EUR', accountId: B }],
 }
 
+/** Read by the word in Way: SENT is money out. */
+const BY_WAY = {
+  kind: 'direction' as const,
+  column: 'Amount',
+  direction: 'Way',
+  outWord: 'SENT',
+  inWord: null,
+  moveWord: null,
+  leftOut: [],
+}
+
+/** The header BY_WAY reads, with a State column too. */
+const WAY_HEADER = ['Date', 'Amount', 'Way', 'Description', 'State']
+
 const MALFORMED = (path: string, issue: string) => ({
   ok: false,
   failure: { code: 'DOCUMENT_MALFORMED', details: { path, issue } },
@@ -240,23 +254,15 @@ describe('readDocument of a bank format', () => {
 
   it.each([
     ['status', { status: { column: 'State', through: ['DONE'], leftOut: [] } }, 'State'],
+    ['paid amount', { paid: { amount: 'Got', currency: 'Currency' } }, 'Got'],
     ['paid currency', { paid: { amount: 'Currency', currency: 'Got in' } }, 'Got in'],
     ['fee amount', { fee: { amount: 'Charge', currency: null, on: 'top' as const } }, 'Charge'],
     [
-      'direction',
-      {
-        amount: {
-          kind: 'direction' as const,
-          column: 'Amount',
-          direction: 'Way',
-          outWord: 'SENT',
-          inWord: null,
-          moveWord: null,
-          leftOut: [],
-        },
-      },
-      'Way',
+      'fee currency',
+      { fee: { amount: 'Currency', currency: 'Charge in', on: 'top' as const } },
+      'Charge in',
     ],
+    ['direction', { amount: BY_WAY }, 'Way'],
   ])('refuses a new mapped %s column its header lacks', (_role, fields, column) => {
     expect(readDocument({ ...BANK_FORMAT, ...fields })).toStrictEqual(
       failure('BANK_FORMAT_COLUMN_MISSING', { column }),
@@ -273,16 +279,8 @@ describe('readDocument of a bank format', () => {
     )
     const statusRepeats = {
       ...BANK_FORMAT,
-      header: ['Date', 'Amount', 'Way', 'Description'],
-      amount: {
-        kind: 'direction' as const,
-        column: 'Amount',
-        direction: 'Way',
-        outWord: 'SENT',
-        inWord: null,
-        moveWord: null,
-        leftOut: [],
-      },
+      header: WAY_HEADER,
+      amount: BY_WAY,
       status: { column: 'Way', through: ['DONE'], leftOut: [] },
     }
     expect(readDocument(statusRepeats)).toStrictEqual(
@@ -293,23 +291,23 @@ describe('readDocument of a bank format', () => {
   it('refuses a word with two roles in one column, ignoring case, but not across columns', () => {
     const direction = {
       ...BANK_FORMAT,
-      header: ['Date', 'Amount', 'Way', 'Description'],
-      amount: {
-        kind: 'direction' as const,
-        column: 'Amount',
-        direction: 'Way',
-        outWord: 'SENT',
-        inWord: null,
-        moveWord: null,
-        leftOut: ['sent'],
-      },
+      header: WAY_HEADER,
+      amount: { ...BY_WAY, leftOut: ['sent'] },
     }
     expect(readDocument(direction)).toStrictEqual(
       failure('BANK_FORMAT_WORD_REPEATED', { word: 'sent' }),
     )
+    const inAgain = { ...direction, amount: { ...BY_WAY, inWord: 'GOT', leftOut: ['got'] } }
+    expect(readDocument(inAgain)).toStrictEqual(
+      failure('BANK_FORMAT_WORD_REPEATED', { word: 'got' }),
+    )
+    const moveAgain = { ...direction, amount: { ...BY_WAY, moveWord: 'Sent' } }
+    expect(readDocument(moveAgain)).toStrictEqual(
+      failure('BANK_FORMAT_WORD_REPEATED', { word: 'Sent' }),
+    )
     const status = {
       ...BANK_FORMAT,
-      header: ['Date', 'Amount', 'Description', 'State'],
+      header: WAY_HEADER,
       status: { column: 'State', through: ['DONE'], leftOut: ['Done'] },
     }
     expect(readDocument(status)).toStrictEqual(
@@ -317,16 +315,8 @@ describe('readDocument of a bank format', () => {
     )
     const both = {
       ...BANK_FORMAT,
-      header: ['Date', 'Amount', 'Way', 'Description', 'State'],
-      amount: {
-        kind: 'direction' as const,
-        column: 'Amount',
-        direction: 'Way',
-        outWord: 'SENT',
-        inWord: null,
-        moveWord: null,
-        leftOut: [],
-      },
+      header: WAY_HEADER,
+      amount: BY_WAY,
       status: { column: 'State', through: ['sent'], leftOut: [] },
     }
     expect(readDocument(both)).toStrictEqual({ ok: true, value: both })
