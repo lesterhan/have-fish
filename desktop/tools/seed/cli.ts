@@ -5,10 +5,12 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { calendarDateAt, isCalendarDate } from '@have-fish/core/calendar-date'
+import { version } from '../../package.json'
 import { asksHelp, profileNamed, refuseIfOpen, seedInto, seedsFirst, topUp } from './commands'
 import { checkLines, checkSandbox, journalLines, seedJournal } from './journal'
 import { PROFILES } from './profiles'
 import { record } from './record'
+import { keepRelease } from './release'
 import {
   DESKTOP,
   hasLedger,
@@ -35,6 +37,7 @@ const HELP = `Seeded ledgers for trying the app by hand. Each lives in desktop/.
   bun run try journal <file>             open the packaged app on a journal, read afresh
   bun run seed help, bun run try help    this; --help or -h after either does the same
   bun run scenes:record                  the scenes' fixtures, from fresh seeds (starter, year)
+  bun run release:fixtures               this version's kept ledger and envelopes (releases/)
 
 Options:
   --today YYYY-MM-DD   the last day of the ledger (default: today)
@@ -180,6 +183,10 @@ function main(argv: string[]) {
   if (tool === 'record') {
     record(['starter', 'year'], join(DESKTOP, 'scenes', 'fixtures'))
     return console.log('Recorded scenes/fixtures/starter.json and scenes/fixtures/year.json')
+  }
+  if (tool === 'fixtures') {
+    keepRelease(version, join(DESKTOP, 'releases'))
+    return console.log(`Kept releases/${version}/ledger.sqlite and envelopes.json`)
   }
   if (asksHelp(rest)) return console.log(HELP)
   const args = parse(rest)

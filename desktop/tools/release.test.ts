@@ -1,5 +1,6 @@
 // The release's rules that live in config: who publishes, on which tag, with what token, as
-// which latest, and that CI runs these tests when a release workflow changes.
+// which latest, the fixtures each release keeps, and that CI runs these tests when a release
+// workflow changes.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -57,6 +58,28 @@ describe('the release', () => {
     expect(beforeSetUp).toContain(`if [ "\${GITHUB_REF_NAME#v}" != "$version" ]; then`)
     expect(beforeSetUp).toContain('exit 1')
     expect(linesOf(publishJob)).toContain('needs: package')
+  })
+
+  test('the package job finds the release fixtures before anything is built', () => {
+    const { packageJob } = appJobs()
+    const lines = linesOf(packageJob)
+    const tagExit = lines.indexOf('exit 1')
+    const setUp = lines.indexOf('- uses: oven-sh/setup-bun@v2')
+    const step = lines.indexOf('- name: Check the release fixtures are kept')
+    const forLine = lines.indexOf('for kept in ledger.sqlite envelopes.json; do')
+    const ifLine = lines.indexOf(`if [ ! -s "releases/\${GITHUB_REF_NAME#v}/$kept" ]; then`)
+    const fixturesExit = lines.indexOf('exit 1', step)
+
+    expect(tagExit).toBeGreaterThan(-1)
+    expect(setUp).toBeGreaterThan(tagExit)
+    for (const at of [step, forLine, ifLine, fixturesExit]) {
+      expect(at).toBeGreaterThan(tagExit)
+      expect(at).toBeLessThan(setUp)
+    }
+  })
+
+  test('the fixtures script runs the seed tool', () => {
+    expect(scripts['release:fixtures']).toBe('bun tools/seed/run.ts fixtures')
   })
 
   test('a change to a release workflow runs these tests', () => {

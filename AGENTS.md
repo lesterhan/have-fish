@@ -282,17 +282,19 @@ A tag on `main` releases the desktop app (`.github/workflows/release-app.yml`):
 
 ```bash
 # 1. in a PR of its own, set desktop/package.json's "version" to the release's, and turn
-#    CHANGELOG.md's [Unreleased] into "## [X.Y.Z] - date" over a new empty [Unreleased]; merge it
+#    CHANGELOG.md's [Unreleased] into "## [X.Y.Z] - date" over a new empty [Unreleased]; run
+#    `bun run release:fixtures` in desktop/ and commit desktop/releases/X.Y.Z/ in the same PR;
+#    merge it
 # 2. tag main with that version, a v in front, and push the tag
 git checkout main && git pull origin main
 git tag v2.0.0
 git push origin v2.0.0
 ```
 
-The run fails, publishing nothing, when the tag isn't `package.json`'s version or when
-`CHANGELOG.md` has no section for it. A tag with a `-` in it (`v2.1.0-rc.1`) is a pre-release. The
-release holds the AppImage, `latest-linux.yml` and `SHA256SUMS`, under the tag's `CHANGELOG.md`
-section as its notes.
+The run fails, publishing nothing, when the tag isn't `package.json`'s version, when
+`CHANGELOG.md` has no section for it, or when `desktop/releases/X.Y.Z/` is missing a file. A tag
+with a `-` in it (`v2.1.0-rc.1`) is a pre-release. The release holds the AppImage,
+`latest-linux.yml` and `SHA256SUMS`, under the tag's `CHANGELOG.md` section as its notes.
 
 ## The maintainer's conventions
 
