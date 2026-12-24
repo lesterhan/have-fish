@@ -306,9 +306,9 @@ export function wentWithImport(doc: TransactionDoc, imp: ImportDoc | null): bool
 
 /**
  * A row taken out with its import may come back under a new import, and go back on its undo.
- * Which import a row came from before isn't stored, so two writes nothing makes would pass: an
- * older import brought back live beside a row it never held, and a row going back to another
- * import taken out at the row's own moment before the row came back.
+ * The origin a row had before isn't stored, so three writes nothing makes would pass: an older
+ * import brought back live beside a row it never held, a row going back to another import taken
+ * out at the row's own moment before it came back, and one going back with another line or words.
  */
 function importedAgain(
   db: Database.Database,
@@ -317,26 +317,21 @@ function importedAgain(
   batch: ReadonlyMap<string, LedgerDocument>,
 ): boolean {
   if (stored.doc.origin.source !== 'import' || written.origin.source !== 'import') return false
-  const imports = new Map<string, Versioned<ImportDoc> | null>()
-  const storedImport = (id: string): Versioned<ImportDoc> | null => {
-    const known = imports.get(id)
-    if (known !== undefined) return known
-    // Imports are stored after rows, so the store still holds this one as before the batch.
-    const imp = getImport(db, id)
-    imports.set(id, imp)
-    return imp
-  }
+  const from = stored.doc.origin.importId
+  const to = written.origin.importId
+  if (from === to) return false
+  // Imports are stored after rows, so the store still holds both as before the batch.
+  const [fromStored, toStored] = [getImport(db, from), getImport(db, to)]
   if (stored.doc.deletedAt !== null) {
-    if (written.deletedAt !== null) return false
-    const next = batch.get(written.origin.importId)
-    if (next === undefined || next.type !== 'import' || next.deletedAt !== null) return false
-    const nextStored = storedImport(written.origin.importId)
-    if (nextStored !== null && nextStored.doc.deletedAt === null) return false
-    return wentWithImport(stored.doc, storedImport(stored.doc.origin.importId)?.doc ?? null)
+    if (written.deletedAt !== null || toStored?.doc.deletedAt === null) return false
+    const next = batch.get(to)
+    if (next?.type !== 'import' || next.deletedAt !== null) return false
+    return wentWithImport(stored.doc, fromStored?.doc ?? null)
   }
-  const next = batch.get(stored.doc.origin.importId)
-  if (next === undefined || next.type !== 'import' || next.deletedAt === null) return false
-  const imp = storedImport(written.origin.importId)
-  if (imp === null || !wentWithImport(written, imp.doc)) return false
-  return compareVersions(imp.version, stored.version) < 0
+  // Only a batch that brings the row back writes its import live, so that version is the moment.
+  if (fromStored === null || fromStored.doc.deletedAt !== null) return false
+  const next = batch.get(from)
+  if (next?.type !== 'import' || next.deletedAt === null) return false
+  if (toStored === null || !wentWithImport(written, toStored.doc)) return false
+  return compareVersions(toStored.version, fromStored.version) < 0
 }

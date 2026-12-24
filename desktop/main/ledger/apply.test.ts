@@ -702,6 +702,89 @@ describe('applyLocal, a row taken out with its import', () => {
     ).toMatchObject({ ok: false, failure: { code: 'ORIGIN_CHANGED' } })
   })
 
+  test('refuses an old tombstone taken out after the row came back, though edited since', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    const back = { ...R, origin: importedFrom(imp2) }
+    takeOut(ledger, [R, imp], NOW + 1)
+    ok(applyLocal(ledger, [imp2, back], NOW + 2))
+    const imp3 = anImport()
+    ok(applyLocal(ledger, [imp3], NOW + 3))
+    takeOut(ledger, [imp3], NOW + 3)
+    ok(applyLocal(ledger, [{ ...back, description: 'Lunch' }], NOW + 4))
+
+    expect(
+      applyLocal(
+        ledger,
+        [
+          tombstoneOfDoc('import', imp2, NOW + 5),
+          tombstoneOf({ ...R, origin: importedFrom(imp3) }, NOW + 3),
+        ],
+        NOW + 5,
+      ),
+    ).toMatchObject({ ok: false, failure: { code: 'ORIGIN_CHANGED' } })
+  })
+
+  test('refuses the old tombstone when the new import was already taken out', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+    ok(applyLocal(ledger, [imp2, { ...R, origin: importedFrom(imp2) }], NOW + 2))
+    takeOut(ledger, [imp2], NOW + 3)
+
+    expect(
+      applyLocal(
+        ledger,
+        [tombstoneOfDoc('import', imp2, NOW + 4), tombstoneOf(R, NOW + 1)],
+        NOW + 4,
+      ),
+    ).toMatchObject({ ok: false, failure: { code: 'ORIGIN_CHANGED' } })
+  })
+
+  test('refuses the old tombstone when the batch writes the new import live', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+    ok(applyLocal(ledger, [imp2, { ...R, origin: importedFrom(imp2) }], NOW + 2))
+
+    expect(applyLocal(ledger, [imp2, tombstoneOf(R, NOW + 1)], NOW + 3)).toMatchObject({
+      ok: false,
+      failure: { code: 'ORIGIN_CHANGED' },
+    })
+  })
+
+  test('refuses another line on a row brought back under its own import', () => {
+    const { ledger, imp, R } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+
+    const write = { ...R, origin: { ...importedFrom(imp), line: 9 } }
+    expect(applyLocal(ledger, [imp, write], NOW + 2)).toMatchObject({
+      ok: false,
+      failure: { code: 'ORIGIN_CHANGED' },
+    })
+  })
+
+  test('refuses a later origin from a removed import the batch leaves out', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    ok(applyLocal(ledger, [imp2], NOW))
+    takeOut(ledger, [R, imp, imp2], NOW + 1)
+
+    expect(applyLocal(ledger, [{ ...R, origin: importedFrom(imp2) }], NOW + 2)).toMatchObject({
+      ok: false,
+      failure: { code: 'ORIGIN_CHANGED' },
+    })
+  })
+
+  test('refuses a later origin from an import the batch takes out', () => {
+    const { ledger, imp, R, imp2 } = importedRow()
+    takeOut(ledger, [R, imp], NOW + 1)
+
+    expect(
+      applyLocal(
+        ledger,
+        [tombstoneOfDoc('import', imp2, NOW + 2), { ...R, origin: importedFrom(imp2) }],
+        NOW + 2,
+      ),
+    ).toMatchObject({ ok: false, failure: { code: 'ORIGIN_CHANGED' } })
+  })
+
   test('refuses an import origin on a spend I typed that is live', () => {
     const { ledger, cash, food, imp, R } = importedRow()
     const S = aSpend(cash.id, food.id, '3.00')

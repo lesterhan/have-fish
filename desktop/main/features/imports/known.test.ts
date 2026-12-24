@@ -116,6 +116,8 @@ describe('knownLines', () => {
     const held = ran.filter(({ sql }) => sql.includes('json_each'))
     expect(held).toHaveLength(2)
     for (const { args } of held) expect(JSON.parse(args[0] as string)).toHaveLength(1)
+    // The row is live, so it isn't one taken out: its document isn't read.
+    expect(ran.filter(({ sql }) => /from "transactions" .*"id" = /s.test(sql))).toEqual([])
   })
 
   test('writes nothing and adds no step', () => {
