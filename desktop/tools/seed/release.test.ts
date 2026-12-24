@@ -330,7 +330,8 @@ describe('keepRelease', () => {
       currency: 'JPY',
     })
     if (ramen?.origin.source !== 'import') throw new Error('RAMEN STAND is not imported')
-    const imp = imports.find((doc) => doc.id === ramen.origin.importId)
+    const importId = ramen.origin.importId
+    const imp = imports.find((doc) => doc.id === importId)
     expect(imp?.accountId).toBe(yen.id)
     expect(imp?.accountId).not.toBe(wise.id)
   })
@@ -376,7 +377,8 @@ describe('keepRelease', () => {
       currency: 'JPY',
     })
     if (move?.origin.source !== 'import') throw new Error('TO YEN BALANCE is not imported')
-    const imp = imports.find((doc) => doc.id === move.origin.importId)
+    const importId = move.origin.importId
+    const imp = imports.find((doc) => doc.id === importId)
     expect(imp?.accountId).toBe(wise.id)
   })
 
