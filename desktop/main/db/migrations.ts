@@ -120,5 +120,14 @@ export const MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE `bankFormats` ADD `byCurrency` text DEFAULT '[]' NOT NULL;",
       "UPDATE `outbox` SET `body` = json_set(`body`, '$.doc.status', json('null'), '$.doc.paid', json('null'), '$.doc.fee', json('null'), '$.doc.byCurrency', json('[]')) WHERE `docType` = 'bankFormat';"
     ]
+  },
+  {
+    "tag": "0015_joined-transfers",
+    "statements": [
+      "ALTER TABLE `postings` ADD `date` text;",
+      "CREATE INDEX `postings_dated` ON `postings` (`accountId`,`currency`,`date`) WHERE \"postings\".\"date\" IS NOT NULL;",
+      "ALTER TABLE `transactions` ADD `joinedInto` text;",
+      "CREATE INDEX `transactions_joined_into` ON `transactions` (`joinedInto`) WHERE \"transactions\".\"joinedInto\" IS NOT NULL;"
+    ]
   }
 ]
