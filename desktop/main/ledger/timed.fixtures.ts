@@ -1,4 +1,4 @@
-// Test-only: retries a timed piece of work, so a slow runner fails instead of the work.
+// Test-only: retries a timed piece of work, so a test fails when the work is slow, not the runner.
 
 export const TRIES = 3
 

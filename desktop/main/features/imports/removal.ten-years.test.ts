@@ -44,13 +44,13 @@ describe('at ten years', { timeout: 120_000 }, () => {
       const { set, id } = first
       const started = performance.now()
       const refused = removal(set.ctx, { id, changed: 0 })
-      const elapsed = performance.now() - started
+      const took = performance.now() - started
       expect(refused).toMatchObject({
         ok: false,
         error: 'IMPORT_ROWS_CHANGED',
         detail: { changed: 10 },
       })
-      return elapsed
+      return took
     })
 
     // About 248 ms warm removed; bounded at 1,800 ms, seven times that rounded up, as the write.
@@ -58,9 +58,9 @@ describe('at ten years', { timeout: 120_000 }, () => {
       const { set, id } = attempt === 0 ? first : withYear()
       const started = performance.now()
       const answer = removal(set.ctx, { id, changed: 10 })
-      const elapsed = performance.now() - started
+      const took = performance.now() - started
       expect(answer.ok).toBe(true)
-      return elapsed
+      return took
     })
   })
 

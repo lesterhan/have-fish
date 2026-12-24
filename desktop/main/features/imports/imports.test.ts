@@ -685,10 +685,10 @@ describe('at ten years', { timeout: 120_000 }, () => {
 
       const started = performance.now()
       const answer = call(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-      const elapsed = performance.now() - started
+      const took = performance.now() - started
 
       expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0, other: 0 } })
-      return elapsed
+      return took
     })
   })
 
@@ -735,10 +735,10 @@ describe('at ten years', { timeout: 120_000 }, () => {
 
       const started = performance.now()
       const answer = call(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-      const elapsed = performance.now() - started
+      const took = performance.now() - started
 
       expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
-      return elapsed
+      return took
     })
   })
 

@@ -75,6 +75,7 @@ describe('a traveller’s two weeks, at ten years', { timeout: 120_000 }, () => 
     expect(ok(dayRatesIn(ledger.db, { currency, date: today })).rates.length).toBeGreaterThan(0)
 
   test('both weeks after a write take under 2,000 ms', () => {
+    both()
     // Measured on a quiet laptop at about 180 ms after a write. Loose for a slow runner.
     timedUnder(2_000, () => {
       ok(applyLocal(ledger, [aRate()], NOW))
