@@ -88,6 +88,12 @@ describe('a balance check reads a posting’s own day', () => {
     expect(held(made, made.chequing.id, '2026-10-16')).toBe('1264.56')
   })
 
+  test('a balance check counts a dated posting only in its own currency', () => {
+    const made = setup()
+    addWisePair(made, { currency: 'EUR', toDay: '2026-10-19' })
+    expect(held(made, made.chequing.id, '2026-10-17')).toBe('1264.56')
+  })
+
   test('a balance check counts a posting moved before its transaction in the whole-balance branch', () => {
     const made = earlyWhole()
     expect(held(made, made.wise.id, '2026-10-17')).toBe('-500.00')
