@@ -17,7 +17,7 @@ const ROWS = [
   '2026-12-19,1200,Sent,RAMEN STAND,JPY,Done,,,,',
   '2026-12-19,20.00,Sent,BOOK SHOP,CAD,Done,,,0.40,CAD',
   '2026-12-19,100.00,Moved,TO YEN BALANCE,CAD,Done,15000,JPY,,',
-  '2026-12-19,13.80,Sent,MUSEE D ORSAY,CAD,Done,9.00,EUR,,',
+  '2026-12-19,-13.80,Sent,Galerie  He\u0301risson,CAD,Done,9.00,EUR,,',
   '2026-12-19,250.00,Received,FROM A FRIEND,CAD,Done,,,,',
 ]
 const TEXT = [HEADER, ...ROWS].join('\n')

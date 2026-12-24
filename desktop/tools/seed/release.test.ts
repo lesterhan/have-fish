@@ -1,5 +1,6 @@
 // The release fixtures: the book every release keeps, written into a folder once.
 
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +29,8 @@ function keptInto() {
 const docsOf = (envelopes: Versioned[]) => envelopes.map((envelope) => envelope.doc)
 const transactionsOf = (envelopes: Versioned[]) =>
   docsOf(envelopes).flatMap((doc) => (doc.type === 'transaction' ? [doc] : []))
+const importsOf = (envelopes: Versioned[]) =>
+  docsOf(envelopes).flatMap((doc) => (doc.type === 'import' ? [doc] : []))
 const statementTransactionsOf = (envelopes: Versioned[]) =>
   transactionsOf(envelopes).filter(
     (doc) => doc.origin.source === 'import' && doc.origin.file === 'wise-statement.csv',
@@ -38,6 +41,14 @@ const accountByPath = (envelopes: Versioned[], path: string) => {
   const account = found[0]
   if (account?.type !== 'account') throw new Error(`no kept account at ${path}`)
   return account
+}
+const importedRow = (envelopes: Versioned[], description: string) => {
+  const row = statementTransactionsOf(envelopes).find((doc) => doc.description === description)
+  expect(row, description).toBeDefined()
+  if (row?.origin.source !== 'import') throw new Error(`${description} is not imported`)
+  const importId = row.origin.importId
+  const imp = importsOf(envelopes).find((doc) => doc.id === importId)
+  return { row, imp }
 }
 
 /** The marks a setting cannot hold, and why, as marksIn names them. */
@@ -300,6 +311,17 @@ describe('keepRelease', () => {
     expect(setup).not.toHaveProperty('bytes')
   })
 
+  test('statement.csv is the bytes each kept statement import was written from', () => {
+    const { folder, envelopes } = keptInto()
+    const hash = createHash('sha256')
+      .update(readFileSync(join(folder, 'statement.csv')))
+      .digest('hex')
+    const imports = importsOf(envelopes).filter((doc) => doc.file === 'wise-statement.csv')
+
+    expect(imports).toHaveLength(2)
+    for (const imp of imports) expect(imp.hash).toBe(hash)
+  })
+
   test('the two COFFEE CART rows on lines 2 and 3 have different ids', () => {
     const twins = statementTransactionsOf(keptInto().envelopes).filter(
       (doc) => doc.description === 'COFFEE CART',
@@ -316,24 +338,15 @@ describe('keepRelease', () => {
 
   test('RAMEN STAND posts to the yen account under the yen import', () => {
     const { envelopes } = keptInto()
-    const ramen = statementTransactionsOf(envelopes).find(
-      (doc) => doc.description === 'RAMEN STAND',
-    )
-    const wise = accountByPath(envelopes, 'assets:wise')
+    const { row: ramen, imp } = importedRow(envelopes, 'RAMEN STAND')
     const yen = accountByPath(envelopes, 'assets:wise:jpy')
-    const imports = docsOf(envelopes).flatMap((doc) => (doc.type === 'import' ? [doc] : []))
 
-    expect(ramen).toBeDefined()
-    expect(ramen?.postings).toContainEqual({
+    expect(ramen.postings).toContainEqual({
       accountId: yen.id,
       amount: '-1200.00',
       currency: 'JPY',
     })
-    if (ramen?.origin.source !== 'import') throw new Error('RAMEN STAND is not imported')
-    const importId = ramen.origin.importId
-    const imp = imports.find((doc) => doc.id === importId)
     expect(imp?.accountId).toBe(yen.id)
-    expect(imp?.accountId).not.toBe(wise.id)
   })
 
   test('BOOK SHOP has a fee transaction with the fee id on its line', () => {
@@ -358,27 +371,20 @@ describe('keepRelease', () => {
 
   test('TO YEN BALANCE posts from the CAD account to the yen account under Into’s import', () => {
     const { envelopes } = keptInto()
-    const move = statementTransactionsOf(envelopes).find(
-      (doc) => doc.description === 'TO YEN BALANCE',
-    )
+    const { row: move, imp } = importedRow(envelopes, 'TO YEN BALANCE')
     const wise = accountByPath(envelopes, 'assets:wise')
     const yen = accountByPath(envelopes, 'assets:wise:jpy')
-    const imports = docsOf(envelopes).flatMap((doc) => (doc.type === 'import' ? [doc] : []))
 
-    expect(move).toBeDefined()
-    expect(move?.postings).toContainEqual({
+    expect(move.postings).toContainEqual({
       accountId: wise.id,
       amount: '-100.00',
       currency: 'CAD',
     })
-    expect(move?.postings).toContainEqual({
+    expect(move.postings).toContainEqual({
       accountId: yen.id,
       amount: '15000.00',
       currency: 'JPY',
     })
-    if (move?.origin.source !== 'import') throw new Error('TO YEN BALANCE is not imported')
-    const importId = move.origin.importId
-    const imp = imports.find((doc) => doc.id === importId)
     expect(imp?.accountId).toBe(wise.id)
   })
 
@@ -541,6 +547,7 @@ describe('keepRelease', () => {
     const types = new Map<string, number>()
     for (const doc of leftovers) types.set(doc.type, (types.get(doc.type) ?? 0) + 1)
 
+    expect(envelopes).toHaveLength(documents.length + 13)
     expect(leftovers).toHaveLength(13)
     expect(Object.fromEntries(types)).toEqual({ transaction: 8, import: 2, account: 3 })
     expect(leftovers.flatMap((doc) => (doc.type === 'account' ? [doc.path] : [])).sort()).toEqual([

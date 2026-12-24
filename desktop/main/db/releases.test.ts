@@ -68,6 +68,9 @@ function openKept(release: Release) {
   return { ledger, envelopes, ctx, again }
 }
 
+const statementLines = (again: { bytes: Buffer }) =>
+  again.bytes.toString('utf8').trimEnd().split('\n').length
+
 describe('the kept ledgers', () => {
   test('each folder in desktop/releases holds exactly its ledger, envelopes and statement', () => {
     if (!existsSync(RELEASES)) return
@@ -104,8 +107,7 @@ describe('the kept statements', () => {
   test('each kept statement is known whole by import.known', () => {
     for (const release of releases) {
       const { ctx, again } = openKept(release)
-      const lineCount = again.bytes.toString('utf8').trimEnd().split('\n').length
-      const expected = Array.from({ length: lineCount - 1 }, (_, i) => i + 2)
+      const expected = Array.from({ length: statementLines(again) - 1 }, (_, i) => i + 2)
       expect(knownOf(ctx, again), `${release.label} known lines`).toEqual(expected)
     }
   })
@@ -113,13 +115,34 @@ describe('the kept statements', () => {
   test('each kept statement imports again as nothing new', () => {
     for (const release of releases) {
       const { ledger, ctx, again } = openKept(release)
+      const rows = statementLines(again) - 1
       const queuedBefore = queued(ledger.db, 1000)
       expect(call(ctx, again), `${release.label} write`).toEqual({
         ok: true,
-        value: { id: null, written: 0, skipped: 7, other: 0, neither: 0 },
+        value: { id: null, written: 0, skipped: rows, other: 0, neither: 0 },
       })
       expect(queued(ledger.db, 1000), `${release.label} outbox`).toEqual(queuedBefore)
       expect(ctx.history.nextUndo(), `${release.label} undo`).toBeUndefined()
+    }
+  })
+
+  test('each kept statement read with its fee on top is still known whole and nothing new', () => {
+    for (const release of releases) {
+      const { ledger, ctx, again } = openKept(release)
+      const rows = statementLines(again) - 1
+      const expected = Array.from({ length: rows }, (_, i) => i + 2)
+      const top = {
+        ...again,
+        mapping: { ...again.mapping, fee: { ...again.mapping.fee, on: 'top' } },
+      }
+      expect(knownOf(ctx, top), `${release.label} top known lines`).toEqual(expected)
+      const queuedBefore = queued(ledger.db, 1000)
+      expect(call(ctx, top), `${release.label} top write`).toEqual({
+        ok: true,
+        value: { id: null, written: 0, skipped: rows, other: 0, neither: 0 },
+      })
+      expect(queued(ledger.db, 1000), `${release.label} top outbox`).toEqual(queuedBefore)
+      expect(ctx.history.nextUndo(), `${release.label} top undo`).toBeUndefined()
     }
   })
 })
