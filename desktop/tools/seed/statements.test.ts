@@ -1,6 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type CsvRow, type CsvTable, readCsv } from '@have-fish/core/csv'
 import { cents, format } from '@have-fish/core/money'
 import { type Mapping, readStatement, type StatementRow } from '@have-fish/core/statement'
 import { describe, expect, onTestFinished, test } from 'vitest'
@@ -8,103 +7,42 @@ import { accounts as accountWords } from '../../copy/accounts'
 import { imports as importWords } from '../../copy/imports'
 import { type Log, runCommand } from '../../main/commands/run'
 import { type Context, contextFor } from '../../main/context'
+import { type Draft, openFile } from '../../renderer/places/import/importing'
+import { previewOf } from '../../renderer/places/import/preview'
 import type { CommandName, InputOf, Values } from '../../shared/commands'
 import { seedInto } from './commands'
 import { money } from './guide'
 import { VISA, wise } from './moves'
 import { open, type Where } from './sandbox'
 import { aSandbox, at, NOW } from './sandbox.fixtures'
-import { bankMoney, STATEMENT_ACCOUNTS, type Statements, statements } from './statements'
+import { STATEMENT_ACCOUNTS, type Statements, statements } from './statements'
+import { cellsOf, guideOf, inSandbox, MAPPINGS, seeded, tableOf } from './statements.fixtures'
 import { type WalkAccount, type WalkStep, walk } from './walk'
 
 const quiet: Log = { info: () => {}, error: () => {} }
 
-const MAPPINGS = {
-  'chequing-1.csv': {
-    date: 'date',
-    amount: { kind: 'signed', column: 'amount' },
-    description: 'description',
-    currency: 'currency',
-  },
-  'chequing-2.csv': {
-    date: 'date',
-    amount: { kind: 'signed', column: 'amount' },
-    description: 'description',
-    currency: 'currency',
-  },
-  'card.csv': {
-    date: 'Date',
-    amount: { kind: 'signed', column: 'Amount' },
-    description: 'Description',
-    currency: null,
-  },
-  'wise.csv': {
-    date: 'Date',
-    amount: { kind: 'signed', column: 'Amount' },
-    description: 'Description',
-    currency: 'Currency',
-  },
-  'card-day-first.csv': {
-    date: 'Date',
-    amount: { kind: 'liability', column: 'Amount' },
-    description: 'Description',
-    currency: null,
-  },
-  'card-positive.csv': {
-    date: 'transaction_date',
-    amount: { kind: 'liability', column: 'amount' },
-    description: 'details',
-    currency: 'currency',
-  },
-  'wise-history.csv': {
-    date: 'Finished on',
-    amount: {
-      kind: 'direction',
-      column: 'Source amount (after fees)',
-      direction: 'Direction',
-      outWord: 'OUT',
-      inWord: null,
-    },
-    description: 'Target name',
-    currency: 'Source currency',
-  },
-} as const satisfies Record<string, import('@have-fish/core/statement').Mapping>
+type ImportStep = readonly [
+  file: keyof typeof MAPPINGS,
+  account: string,
+  to?: readonly (readonly [currency: string, account: string])[],
+]
 
-const IMPORTS = [
+const IMPORTS: readonly ImportStep[] = [
   ['chequing-1.csv', 'bank:chequing'],
   ['chequing-2.csv', 'bank:chequing'],
   ['chequing-1.csv', 'bank:chequing'],
   ['card.csv', 'visa'],
-  ['wise.csv', 'wise:cad'],
-  ['wise.csv', 'wise:eur'],
-  ['wise.csv', 'wise:czk'],
+  [
+    'wise.csv',
+    'wise:cad',
+    [
+      ['EUR', 'wise:eur'],
+      ['CZK', 'wise:czk'],
+    ],
+  ],
   ['card-day-first.csv', 'visa'],
   ['card-positive.csv', 'visa'],
-] as const
-
-function seeded(): Where {
-  const where = aSandbox('statements')
-  seedInto(where, 'statements', at)
-  return where
-}
-
-function inSandbox(where: Where, name: string): string {
-  return join(where.root, 'statements', name)
-}
-
-function fileText(where: Where, name: string): string {
-  return readFileSync(inSandbox(where, name), 'utf8')
-}
-
-function tableOf(where: Where, name: string): CsvTable {
-  const parsed = readCsv(fileText(where, name))
-  if (!parsed.ok) throw new Error(`${name} unreadable`)
-  return parsed.table
-}
-
-function cellsOf(table: CsvTable, row: CsvRow): Record<string, string> {
-  return Object.fromEntries(table.header.map((h, i) => [h, row.cells[i] ?? '']))
-}
+]
 
 const identityOf = (row: StatementRow) =>
   `${row.date}|${row.description}|${row.amount}|${row.currency}`
@@ -117,18 +55,8 @@ function twinOf(rows: readonly StatementRow[]): StatementRow {
   return twin
 }
 
-function expectQuoted(text: string) {
-  for (const line of text.trimEnd().split('\n')) {
-    expect(line).toMatch(/^"(?:[^"]|"")*"(?:,"(?:[^"]|"")*")*$/)
-  }
-}
-
 function bytesOf(where: Where, name: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(readFileSync(inSandbox(where, name)))
-}
-
-function guideOf(where: Where): string {
-  return readFileSync(join(where.root, 'GUIDE.md'), 'utf8')
 }
 
 function ledgerIn(where: Where): { ctx: Context } {
@@ -167,10 +95,21 @@ function walkData(where: Where, accounts: ReturnType<typeof accountsIn>) {
     currency: account.currency ?? '',
     balance: account.balance[0] === undefined ? 0 : cents(account.balance[0].amount),
   }))
-  const steps: WalkStep[] = IMPORTS.map(([file, accountName]) => {
+  const steps: WalkStep[] = IMPORTS.map(([file, accountName, to]) => {
     const account = byName.get(accountName)
     if (account === undefined || account.currency === null) throw new Error(`no ${accountName}`)
-    return { file, account, rows: statementRows(where, file, account.currency) }
+    const others = (to ?? []).map(([, name]) => {
+      const other = byName.get(name)
+      if (other === undefined || other.currency === null) throw new Error(`no ${name}`)
+      return other
+    })
+    return {
+      file,
+      account,
+      to: others,
+      rows: statementRows(where, file, account.currency),
+      liability: MAPPINGS[file].amount.kind === 'liability',
+    }
   })
   return { steps, walked: walk(walkAccounts, steps) }
 }
@@ -181,14 +120,22 @@ function importStep(
   file: string,
   accountName: string,
   mapping: Mapping = MAPPINGS[file as keyof typeof MAPPINGS],
+  to?: readonly (readonly [currency: string, account: string])[],
 ) {
-  const account = accountsIn(ctx).find((a) => a.name === accountName)
+  const accounts = accountsIn(ctx)
+  const account = accounts.find((a) => a.name === accountName)
   if (account === undefined) throw new Error(`no ${accountName}`)
+  const byCurrency = (to ?? []).map(([currency, name]) => {
+    const other = accounts.find((a) => a.name === name)
+    if (other === undefined) throw new Error(`no ${name}`)
+    return { currency, accountId: other.id }
+  })
   return ask(ctx, 'import.write', {
     file,
     bytes: bytesOf(where, file),
     accountId: account.id,
     mapping,
+    ...(byCurrency.length === 0 ? {} : { byCurrency }),
   })
 }
 
@@ -199,53 +146,6 @@ function statementFiles(where: Where): Map<string, string> {
       .sort()
       .map((name) => [name, readFileSync(join(dir, name), 'utf8')]),
   )
-}
-
-function quotedCells(line: string): { value: string; quoted: boolean }[] {
-  const cells: { value: string; quoted: boolean }[] = []
-  let i = 0
-  while (i <= line.length) {
-    let quoted = false
-    let value = ''
-    if (line[i] === '"') {
-      quoted = true
-      i++
-      while (i < line.length && line[i] !== '"') {
-        value += line[i]
-        i++
-      }
-      i++
-    } else {
-      while (i < line.length && line[i] !== ',') {
-        value += line[i]
-        i++
-      }
-    }
-    cells.push({ value, quoted })
-    if (line[i] === ',') i++
-    else break
-  }
-  return cells
-}
-
-function parseDayFirst(text: string): string {
-  const [day, mon, year] = text.split(' ')
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ]
-  const m = months.indexOf(mon ?? '') + 1
-  return `${year}-${String(m).padStart(2, '0')}-${day}`
 }
 
 describe('the statements profile', () => {
@@ -316,15 +216,20 @@ describe('the statements profile', () => {
     const guide = guideOf(where)
     let last = -1
     const balances: number[] = []
+    const counts: Partial<Record<string, { written: number; skipped: number; other: number }>> = {
+      'card-day-first.csv': { written: 8, skipped: 0, other: 0 },
+      'card-positive.csv': { written: 8, skipped: 0, other: 0 },
+      'wise.csv': { written: 9, skipped: 0, other: 0 },
+    }
     const sumColumn = (file: string, column: string): number => {
       const table = tableOf(where, file)
       return table.rows.reduce((total, row) => total + cents(cellsOf(table, row)[column] ?? '0'), 0)
     }
 
-    for (const [i, [file, accountName]] of IMPORTS.entries()) {
+    for (const [i, [file, accountName, to]] of IMPORTS.entries()) {
       const expected = walked[i]
       if (expected === undefined) throw new Error(`no walk result ${i}`)
-      const answer = importStep(ctx, where, file, accountName)
+      const answer = importStep(ctx, where, file, accountName, MAPPINGS[file], to)
 
       expect({
         file,
@@ -339,31 +244,37 @@ describe('the statements profile', () => {
         skipped: expected.skipped,
         other: expected.other,
       })
-      const after = accountsIn(ctx).find((a) => a.name === accountName)
-      expect(after?.balance).toEqual([
-        { amount: format(expected.balance), currency: expected.currency },
-      ])
+      const now = accountsIn(ctx)
+      for (const account of expected.accounts) {
+        const after = now.find((a) => a.name === account.name)
+        expect(after?.balance, account.name).toEqual([
+          { amount: format(account.balance), currency: account.currency },
+        ])
+      }
+      const after = now.find((a) => a.name === accountName)
       balances.push(cents(after?.balance[0]?.amount ?? '0'))
-      if (i === 7 || i === 8) {
+      const fixed = counts[file]
+      if (fixed !== undefined) {
         expect({
           written: answer.written,
           skipped: answer.skipped,
           other: answer.other,
-        }).toEqual({ written: 8, skipped: 0, other: 0 })
+        }).toEqual(fixed)
       }
+      const names = expected.accounts.map((account) => account.name)
       const words =
         answer.written === 0 && answer.skipped > 0
           ? importWords.preview.nothingNew(file, answer.skipped)
-          : importWords.written(file, accountName, answer)
+          : importWords.written(file, importWords.accounts(names), answer)
       const lineAt = guide.indexOf(words)
       expect(lineAt, `${file} into ${accountName}`).toBeGreaterThan(last)
       last = lineAt
     }
 
-    const step4 = walked[3]?.balance ?? 0
-    const expected8 = step4 - sumColumn('card-day-first.csv', 'Amount')
-    expect(balances[7]).toBe(expected8)
-    expect(balances[8]).toBe(expected8 - sumColumn('card-positive.csv', 'amount'))
+    const step4 = walked[3]?.accounts[0]?.balance ?? 0
+    const expected6 = step4 - sumColumn('card-day-first.csv', 'Amount')
+    expect(balances[5]).toBe(expected6)
+    expect(balances[6]).toBe(expected6 - sumColumn('card-positive.csv', 'amount'))
   })
 
   test("the guide's written lines are the app's words and the balance after", () => {
@@ -375,32 +286,31 @@ describe('the statements profile', () => {
     const byName = new Map(accounts.map((a) => [a.name, a]))
 
     for (const [i, [file, accountName]] of IMPORTS.entries()) {
+      if (file === 'wise.csv' || file === 'card-day-first.csv' || file === 'card-positive.csv') {
+        continue
+      }
       const result = walked[i]
       if (result === undefined) throw new Error(`no walk result ${i}`)
       const account = byName.get(accountName)
       if (account === undefined) throw new Error(`no ${accountName}`)
-      const written = importWords.written(file, accountName, result)
+      const [into] = result.accounts
+      if (into === undefined) throw new Error(`no Into account for ${file}`)
+      const written = importWords.written(
+        file,
+        importWords.accounts(result.accounts.map((one) => one.name)),
+        result,
+      )
       const balance =
         account.kind === 'card'
-          ? `${accountWords.owed} ${money(-result.balance, result.currency)}`
-          : money(result.balance, result.currency)
+          ? `${accountWords.owed} ${money(-into.balance, into.currency)}`
+          : money(into.balance, into.currency)
       const columns =
-        file === 'card-positive.csv'
-          ? 'Date = transaction_date, Amount = amount, Description = details, Currency = currency'
-          : MAPPINGS[file].currency === null
-            ? 'Date, Amount and Description, Currency None'
-            : 'Date, Amount, Description and Currency'
+        MAPPINGS[file].currency === null
+          ? 'Date, Amount and Description, Currency None'
+          : 'Date, Amount, Description and Currency'
       if (file === 'card.csv') {
         expect(guide).toContain(
           `4. card.csv (simplified) into visa. Pick ${columns}. Turn "${importWords.liability.label}" off: this file writes its charges below zero already. The app says "${written}". Balance after: ${balance}.`,
-        )
-      } else if (file === 'card-day-first.csv') {
-        expect(guide).toContain(
-          `8. card-day-first.csv into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app says "${written}". Balance after: ${balance}.`,
-        )
-      } else if (file === 'card-positive.csv') {
-        expect(guide).toContain(
-          `9. card-positive.csv into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app says "${written}". Balance after: ${balance}.`,
         )
       } else {
         const said =
@@ -416,43 +326,192 @@ describe('the statements profile', () => {
     }
   })
 
-  test('the walk counts repeated, new and other-currency rows from the files', () => {
-    const first: StatementRow = {
-      line: 2,
-      date: '2026-03-04',
-      amount: '-12.00',
-      description: 'Cedar Cafe',
-      currency: 'CAD',
-    }
-    const fresh: StatementRow = {
-      line: 3,
-      date: '2026-03-05',
-      amount: '-6.50',
-      description: 'Harbour Books',
-      currency: 'CAD',
-    }
-    const other: StatementRow = {
-      line: 4,
-      date: '2026-03-06',
-      amount: '-7.25',
-      description: 'Cedar Cafe',
-      currency: 'EUR',
-    }
-    const account: WalkAccount = {
-      id: 'account-1',
-      name: 'bank:chequing',
-      currency: 'CAD',
-      balance: 0,
-    }
-    const results = walk(
-      [account],
-      [
-        { file: 'one.csv', account, rows: [first] },
-        { file: 'two.csv', account, rows: [first, fresh, other] },
-      ],
+  test('the wise.csv step says which account each currency takes and what was written', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const guide = guideOf(where)
+    const step = walked[4]
+    if (step === undefined) throw new Error('no wise step')
+    const [into, ...others] = step.accounts
+    if (into === undefined) throw new Error('wise.csv has no Into account')
+    const codes = others.map((account) => account.currency)
+    const picked = others.map(
+      (account) => `${importWords.to.row(account.currency)} ${account.name}`,
     )
+    const written = importWords.written(
+      'wise.csv',
+      importWords.accounts(step.accounts.map((account) => account.name)),
+      step,
+    )
+    const balances = step.accounts.map(
+      (account) => `${account.name} ${money(account.balance, account.currency)}`,
+    )
+    const line = `5. wise.csv (simplified) into ${into.name}. Pick Date, Amount, Description and Currency. Where the button was, the app says "${importWords.waits.accounts(codes)}": pick ${importWords.accounts(picked)}. The app says "${written}". Balances after: ${importWords.accounts(balances)}.`
+    expect(guide).toContain(line)
+  })
 
-    expect(results[1]).toMatchObject({ written: 1, skipped: 1, other: 1 })
+  test('the wise.csv balances are each account start plus its currency rows', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const guideLine =
+      guideOf(where)
+        .split('\n')
+        .find((line) => line.includes('wise.csv (simplified) into wise:cad')) ?? ''
+    const step = walked[4]
+    if (step === undefined) throw new Error('no wise step')
+    const table = tableOf(where, 'wise.csv')
+    const currencyAt = table.header.indexOf('Currency')
+    const amountAt = table.header.indexOf('Amount')
+    const sums = new Map<string, number>()
+    for (const row of table.rows) {
+      const currency = row.cells[currencyAt] ?? ''
+      const amount = cents(row.cells[amountAt] ?? '0')
+      sums.set(currency, (sums.get(currency) ?? 0) + amount)
+    }
+    expect(step.accounts).toHaveLength(3)
+    for (const account of step.accounts) {
+      const start = STATEMENT_ACCOUNTS.find((one) => one.name === account.name)?.start
+      if (start === undefined) throw new Error(`no start for ${account.name}`)
+      const expected = start + (sums.get(account.currency) ?? 0)
+      expect(account.balance, account.name).toBe(expected)
+      expect(guideLine, account.name).toContain(
+        `${account.name} ${money(expected, account.currency)}`,
+      )
+    }
+  })
+
+  test('the card steps say to answer the one-side question in the app words', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const guide = guideOf(where)
+    const visa = accounts.find((account) => account.name === 'visa')
+    if (visa === undefined) throw new Error('no visa account')
+    const steps = [
+      [5, 'card-day-first.csv', 'Date, Amount and Description, Currency None'],
+      [
+        6,
+        'card-positive.csv',
+        'Date = transaction_date, Amount = amount, Description = details, Currency = currency',
+      ],
+    ] as const
+    for (const [index, file, columns] of steps) {
+      const result = walked[index]
+      if (result === undefined) throw new Error(`no walk result ${index}`)
+      if (result.asks === null) throw new Error(`${file} asks nothing`)
+      expect(result.asks).toEqual({ out: true, rows: 8 })
+      const written = importWords.written(
+        file,
+        importWords.accounts(result.accounts.map((one) => one.name)),
+        result,
+      )
+      const [into] = result.accounts
+      if (into === undefined) throw new Error(`${file} has no account`)
+      const balance = `${accountWords.owed} ${money(-into.balance, into.currency)}`
+      const line = `${index + 1}. ${file} into visa. Pick ${columns}. Leave "${importWords.liability.label}" on: this file writes its charges above zero. The app asks "${importWords.waits.side(result.asks.out, result.asks.rows)}": press "${importWords.yes}". The app says "${written}". Balance after: ${balance}.`
+      expect(guide).toContain(line)
+    }
+  })
+
+  test('no other step asks', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const guide = guideOf(where)
+
+    expect(walked.slice(0, 5).map((step) => step.asks)).toEqual([null, null, null, null, null])
+    const asking = guide.split('\n').filter((line) => line.includes('The app asks'))
+    expect(asking).toHaveLength(2)
+    expect(asking[0]).toMatch(/^6\. card-day-first\.csv /)
+    expect(asking[1]).toMatch(/^7\. card-positive\.csv /)
+  })
+
+  test('only wise.csv waits for another currency', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const { walked } = walkData(where, accounts)
+    const guide = guideOf(where)
+
+    const waiting = walked.filter((step) => step.accounts.length > 1).map((step) => step.file)
+    expect(waiting).toEqual(['wise.csv'])
+    const waitingLines = guide.split('\n').filter((line) => line.includes('Where the button was'))
+    expect(waitingLines).toHaveLength(1)
+    expect(waitingLines[0]).toContain('5. wise.csv')
+  })
+
+  test('the walk asks what the window preview asks of each seed file', () => {
+    const where = seeded()
+    const { ctx } = ledgerIn(where)
+    const accounts = accountsIn(ctx)
+    const byName = new Map(accounts.map((account) => [account.name, account]))
+    const { walked } = walkData(where, accounts)
+    const asking: string[] = []
+
+    for (const [i, [file, accountName, to]] of IMPORTS.entries()) {
+      const result = walked[i]
+      if (result === undefined) throw new Error(`no walk result ${i}`)
+      if (result.written === 0) continue
+      const mapping = MAPPINGS[file]
+      if (mapping.amount.kind === 'direction') throw new Error(`${file} reads by direction`)
+      const into = byName.get(accountName)
+      if (into === undefined || into.currency === null) throw new Error(`no ${accountName}`)
+      const draft: Draft = {
+        date: mapping.date,
+        amount: mapping.amount.column,
+        description: mapping.description,
+        currency: mapping.currency,
+        ...(to === undefined
+          ? {}
+          : {
+              to: Object.fromEntries(
+                to.map(([currency, name]) => {
+                  const other = byName.get(name)
+                  if (other === undefined) throw new Error(`no ${name}`)
+                  return [currency, other.id]
+                }),
+              ),
+            }),
+      }
+      const liability = mapping.amount.kind === 'liability'
+      const preview = previewOf(
+        openFile(file, bytesOf(where, file)),
+        draft,
+        liability,
+        into.currency,
+      )
+      if (preview === null) throw new Error(`${file} has no preview`)
+      const sides = preview.waits.flatMap((wait) =>
+        wait.answer?.given.kind === 'side' ? [wait] : [],
+      )
+      if (result.asks === null) {
+        expect(sides, file).toEqual([])
+      } else {
+        asking.push(file)
+        expect(sides, file).toEqual([
+          {
+            words: importWords.waits.side(result.asks.out, result.asks.rows),
+            answer: {
+              label: importWords.yes,
+              given: {
+                kind: 'side',
+                amount: mapping.amount.column,
+                out: result.asks.out,
+              },
+            },
+            group: 'direction',
+          },
+        ])
+      }
+    }
+
+    expect(asking).toEqual(['card-day-first.csv', 'card-positive.csv'])
   })
 
   test('the two identical coffees stay two rows', () => {
@@ -529,26 +588,30 @@ describe('the statements profile', () => {
     expect(guide).not.toContain(words)
   })
 
-  test('wise.csv writes each currency once and leaves the others out', () => {
+  test('wise.csv writes every currency in one import', () => {
     const where = seeded()
     const { ctx } = ledgerIn(where)
     const rows = statementRows(where, 'wise.csv', 'CAD')
-    let totalWritten = 0
-
-    for (const [accountName, currency] of [
+    expect(rows).toHaveLength(9)
+    const answer = importStep(ctx, where, 'wise.csv', 'wise:cad', MAPPINGS['wise.csv'], [
+      ['EUR', 'wise:eur'],
+      ['CZK', 'wise:czk'],
+    ])
+    expect(answer).toMatchObject({ written: rows.length, skipped: 0, other: 0 })
+    const accounts = accountsIn(ctx)
+    for (const [name, currency] of [
       ['wise:cad', 'CAD'],
       ['wise:eur', 'EUR'],
       ['wise:czk', 'CZK'],
     ] as const) {
-      const answer = importStep(ctx, where, 'wise.csv', accountName)
-      expect(answer).toMatchObject({
-        written: rows.filter((r) => r.currency === currency).length,
-        skipped: 0,
-        other: rows.filter((r) => r.currency !== currency).length,
-      })
-      totalWritten += answer.written
+      const statement = STATEMENT_ACCOUNTS.find((one) => one.name === name)
+      if (statement === undefined) throw new Error(`no ${name}`)
+      const sum = rows
+        .filter((row) => row.currency === currency)
+        .reduce((total, row) => total + cents(row.amount), 0)
+      const account = accounts.find((one) => one.name === name)
+      expect(cents(account?.balance[0]?.amount ?? '0'), name).toBe(statement.start + sum)
     }
-    expect(totalWritten).toBe(rows.length)
   })
 
   test('the guide keeps only wise-history as preview only', () => {
@@ -561,7 +624,7 @@ describe('the statements profile', () => {
       }
     }
     expect(guide).toContain(
-      `10. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency, ${importWords.columns.direction} = Direction, ${importWords.direction.out} OUT. Preview only: do not import. Every row now shows under Out; with Fee at None the fee beside it isn't read, so the balance would come out short.`,
+      `8. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency, ${importWords.columns.direction} = Direction, ${importWords.direction.out} OUT. Preview only: do not import. Every row now shows under Out; with Fee at None the fee beside it isn't read, so the balance would come out short.`,
     )
   })
 
@@ -584,220 +647,13 @@ describe('the statements profile', () => {
     expect(line).toContain('under Out')
   })
 
-  test('chequing files quote every cell and write amounts in their style', () => {
-    const where = seeded()
-    const text = fileText(where, 'chequing-1.csv')
-    const lines = text.trimEnd().split('\n')
-
-    expect(lines[0]).toBe('"date","transaction","description","amount","balance","currency"')
-    expectQuoted(text)
-    expect(bankMoney(-2700)).toBe('-27.0')
-    expect(bankMoney(-475)).toBe('-4.75')
-    expect(bankMoney(123450)).toBe('1234.5')
-    const table = tableOf(where, 'chequing-1.csv')
-    const codeAt = table.header.indexOf('transaction')
-    const amountAt = table.header.indexOf('amount')
-    const balanceAt = table.header.indexOf('balance')
-    for (const row of table.rows) {
-      expect(['INT', 'SPEND', 'AFT_OUT', 'AFT_IN']).toContain(row.cells[codeAt])
-      expect(row.cells[amountAt], 'amount style').toMatch(/^-?\d+\.(\d[1-9]|\d)$/)
-      expect(row.cells[balanceAt], 'balance style').toMatch(/^-?\d+\.(\d[1-9]|\d)$/)
-    }
-  })
-
-  test('card-day-first has its layout and newest rows first', () => {
-    const where = seeded()
-    const text = fileText(where, 'card-day-first.csv')
-    expect(text.trimEnd().split('\n')[0]).toBe('Date,Date Processed,Description,Amount')
-    expect(text).not.toContain('"')
-    const table = tableOf(where, 'card-day-first.csv')
-    expect(table.header).toEqual(['Date', 'Date Processed', 'Description', 'Amount'])
-    const dateAt = table.header.indexOf('Date')
-    const processedAt = table.header.indexOf('Date Processed')
-    const amountAt = table.header.indexOf('Amount')
-    let previous = ''
-    for (const row of table.rows) {
-      const date = row.cells[dateAt] ?? ''
-      const processed = row.cells[processedAt] ?? ''
-      expect(date).toMatch(/^\d{2} [A-Z][a-z]{2} \d{4}$/)
-      expect(processed).toMatch(/^\d{2} [A-Z][a-z]{2} \d{4}$/)
-      expect(parseDayFirst(processed) >= parseDayFirst(date)).toBe(true)
-      const iso = parseDayFirst(date)
-      expect(iso <= previous || previous === '').toBe(true)
-      previous = iso
-      expect(cents(row.cells[amountAt] ?? '0')).toBeGreaterThan(0)
-    }
-  })
-
-  test('card-positive quotes every cell and dates its purchases', () => {
-    const where = seeded()
-    const text = fileText(where, 'card-positive.csv')
-    const lines = text.trimEnd().split('\n')
-    expect(lines[0]).toBe('"transaction_date","post_date","type","details","amount","currency"')
-    expectQuoted(text)
-    const table = tableOf(where, 'card-positive.csv')
-    expect(table.header).toEqual([
-      'transaction_date',
-      'post_date',
-      'type',
-      'details',
-      'amount',
-      'currency',
-    ])
-    for (const row of table.rows) {
-      const cells = cellsOf(table, row)
-      expect(cells.type).toBe('Purchase')
-      expect(cells.post_date ?? '').toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      expect(cells.transaction_date ?? '').toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      expect((cells.post_date ?? '') >= (cells.transaction_date ?? '')).toBe(true)
-    }
-  })
-
-  test('card.csv is the simple newest-first layout the guide picks', () => {
-    const where = seeded()
-    const text = fileText(where, 'card.csv')
-    expect(text.trimEnd().split('\n')[0]).toBe('Date,Description,Amount')
-    expect(text).not.toContain('"')
-    for (const line of text.trimEnd().split('\n')) expect(line.split(',')).toHaveLength(3)
-    const table = tableOf(where, 'card.csv')
-    let previous = ''
-    let below = 0
-    let above = 0
-    for (const row of table.rows) {
-      const [date, description, amount] = row.cells
-      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      expect(description ?? '').not.toMatch(/[",]/)
-      expect(amount ?? '').toMatch(/^-?\d+\.\d{2}$/)
-      expect(date && previous === '' ? true : (date ?? '') <= previous).toBe(true)
-      previous = date ?? ''
-      if (cents(amount ?? '0') < 0) below++
-      if (cents(amount ?? '0') > 0) above++
-    }
-    expect(below).toBeGreaterThan(0)
-    expect(above).toBeGreaterThanOrEqual(2)
-    const guide = guideOf(where)
-    expect(guide).toContain('card.csv (simplified)')
-    expect(guide).toContain('Date, Amount and Description, Currency None')
-  })
-
-  test('wise.csv is the simple oldest-first layout with its currency column', () => {
-    const where = seeded()
-    const text = fileText(where, 'wise.csv')
-    expect(text.trimEnd().split('\n')[0]).toBe('Date,Description,Amount,Currency')
-    expect(text).not.toContain('"')
-    for (const line of text.trimEnd().split('\n')) expect(line.split(',')).toHaveLength(4)
-    const table = tableOf(where, 'wise.csv')
-    const currencies = new Set<string>()
-    let previous = ''
-    for (const row of table.rows) {
-      const [date, description, amount, currency] = row.cells
-      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      expect(description ?? '').not.toMatch(/[",]/)
-      expect(amount ?? '').toMatch(/^-?\d+\.\d{2}$/)
-      expect(['CAD', 'EUR', 'CZK']).toContain(currency)
-      currencies.add(currency ?? '')
-      expect((date ?? '') >= previous).toBe(true)
-      previous = date ?? ''
-    }
-    expect([...currencies].sort()).toEqual(['CAD', 'CZK', 'EUR'])
-    const guide = guideOf(where)
-    for (const account of ['wise:cad', 'wise:eur', 'wise:czk']) {
-      const line = guide
-        .split('\n')
-        .find((l) => l.includes('wise.csv (simplified) into ' + account))
-      expect(line, account).toBeDefined()
-      expect(line).toContain('Date, Amount, Description and Currency')
-    }
-  })
-
-  test('wise-history has its twenty-one named columns', () => {
-    const where = seeded()
-    const first = fileText(where, 'wise-history.csv').split('\n')[0]
-    expect(first).toBe(
-      'ID,Status,Direction,"Created on","Finished on","Source fee amount","Source fee currency","Target fee amount","Target fee currency","Source name","Source amount (after fees)","Source currency","Target name","Target amount (after fees)","Target currency","Exchange rate",Reference,Batch,"Created by",Category,Note',
-    )
-  })
-
-  test('wise-history quotes only ids, times, spaces and commas', () => {
-    const where = seeded()
-    const lines = fileText(where, 'wise-history.csv').trimEnd().split('\n')
-    const header = quotedCells(lines[0] ?? '').map((c) => c.value)
-    let sawQuoted = false
-    let sawBare = false
-    let sawEmpty = false
-    for (const line of lines.slice(1)) {
-      const cells = quotedCells(line)
-      expect(cells).toHaveLength(header.length)
-      cells.forEach((cell, i) => {
-        const column = header[i] ?? ''
-        if (cell.value === '') {
-          expect(cell.quoted, column).toBe(false)
-          sawEmpty = true
-          return
-        }
-        const expected =
-          column === 'ID' ||
-          column === 'Created on' ||
-          column === 'Finished on' ||
-          cell.value.includes(' ') ||
-          cell.value.includes(',')
-        expect(cell.quoted, `${column} ${cell.value}`).toBe(expected)
-        if (cell.quoted) sawQuoted = true
-        else sawBare = true
-      })
-    }
-    expect(sawQuoted).toBe(true)
-    expect(sawBare).toBe(true)
-    expect(sawEmpty).toBe(true)
-  })
-
-  test('each wise-history row converts its source amount to its target', () => {
-    const where = seeded()
-    const table = tableOf(where, 'wise-history.csv')
-    const rows = table.rows.map((row) => cellsOf(table, row))
-    const ids = new Set<string>()
-    const targets = new Set<string>()
-    for (const row of rows) {
-      expect(row.Status).toBe('COMPLETED')
-      expect(row.Direction).toBe('OUT')
-      expect(row['Source currency']).toBe('CAD')
-      expect(['EUR', 'CZK']).toContain(row['Target currency'])
-      targets.add(row['Target currency'] ?? '')
-      expect(row.ID).toMatch(/^CARD_TRANSACTION-\d+$/)
-      if (row.ID !== undefined) ids.add(row.ID)
-      expect(row['Source name']).toBe(row['Created by'])
-      expect(row['Source name']).not.toBe('')
-      expect(row.Category).toMatch(/^\w+$/)
-      expect(row['Target fee amount']).toBe('')
-      expect(row['Target fee currency']).toBe('')
-      expect(row.Reference).toBe('')
-      expect(row.Batch).toBe('')
-      expect(row.Note).toBe('')
-      expect(row['Created on']).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
-      expect(row['Finished on']).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
-      expect(row['Source fee amount']).toMatch(/^\d+\.\d{2}$/)
-      expect(row['Source amount (after fees)']).toMatch(/^\d+\.\d{2}$/)
-      expect(row['Target amount (after fees)']).toMatch(/^\d+\.\d{2}$/)
-      const rate = row['Exchange rate'] ?? ''
-      expect(rate).toMatch(/^\d+\.\d{16}$/)
-      const [whole = '', frac = ''] = String(Number(rate)).split('.')
-      expect(rate).toBe(`${whole}.${frac.padEnd(16, '0')}`)
-      const source = cents(row['Source amount (after fees)'] ?? '0')
-      const target = cents(row['Target amount (after fees)'] ?? '0')
-      expect(Math.round(source * Number(rate))).toBe(target)
-    }
-    expect(ids.size).toBe(rows.length)
-    expect(targets.has('EUR')).toBe(true)
-    expect(targets.has('CZK')).toBe(true)
-  })
-
   test('card.csv into visa with the switch on turns its charges into money in', () => {
     const where = seeded()
     const { ctx } = ledgerIn(where)
     const accounts = accountsIn(ctx)
     const { walked } = walkData(where, accounts)
     const start = STATEMENT_ACCOUNTS.find((a) => a.path === VISA)?.start ?? 0
-    const step4 = walked[3]?.balance ?? 0
+    const step4 = walked[3]?.accounts[0]?.balance ?? 0
     const owed: Mapping = {
       ...MAPPINGS['card.csv'],
       amount: { kind: 'liability', column: 'Amount' },
@@ -815,19 +671,6 @@ describe('the statements profile', () => {
     expect(line).toContain(
       `Turn "${importWords.liability.label}" off: this file writes its charges below zero already.`,
     )
-  })
-
-  test('card-day-first reads its processed dates too', () => {
-    const where = seeded()
-    const table = tableOf(where, 'card-day-first.csv')
-    const mapping: Mapping = { ...MAPPINGS['card-day-first.csv'], date: 'Date Processed' }
-    const read = readStatement(table, mapping, 'CAD')
-    if (!read.ok) throw new Error('card-day-first processed dates unreadable')
-
-    expect(read.rows).toHaveLength(table.rows.length)
-    for (const [i, row] of table.rows.entries()) {
-      expect(read.rows[i]?.date).toBe(parseDayFirst(cellsOf(table, row)['Date Processed'] ?? ''))
-    }
   })
 
   test('wise-history keeps its rows to come and the guide prints none', () => {
