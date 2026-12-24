@@ -81,12 +81,8 @@ export function renderStatementsGuide(
       const balance = balanceWords(account, one.balance)
       return accountsWalked.length > 1 ? `${one.name} ${balance}` : balance
     })
-    const [first] = balances
-    if (first === undefined) throw new Error(`no balance for ${step.file}`)
     parts.push(
-      accountsWalked.length > 1
-        ? `Balances after: ${importWords.accounts(balances)}.`
-        : `Balance after: ${first}.`,
+      `${balances.length > 1 ? 'Balances' : 'Balance'} after: ${importWords.accounts(balances)}.`,
     )
     lines.push(parts.join(' '), '')
   }
