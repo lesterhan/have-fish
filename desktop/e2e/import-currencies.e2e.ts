@@ -3,16 +3,7 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import {
-  accountLines,
-  addAccount,
-  aHome,
-  focusedId,
-  focusedText,
-  goTo,
-  launch,
-  rows,
-} from './app'
+import { accountLines, addAccount, aHome, focusedId, focusedText, goTo, launch, rows } from './app'
 import {
   cellsAt,
   confirm,
