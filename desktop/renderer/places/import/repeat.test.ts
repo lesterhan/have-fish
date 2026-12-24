@@ -1,4 +1,4 @@
-// A press that swaps the screen holds its point until the pointer moves farther or a key is pressed.
+// A press that swaps the screen holds its point until the pointer moves or a key is pressed.
 
 import { expect, test } from 'vitest'
 import { repeats } from './repeat'
