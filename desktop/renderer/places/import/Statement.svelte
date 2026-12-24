@@ -9,6 +9,7 @@
   import { listedTo, namesOf } from './currencies'
   import Currencies from './Currencies.svelte'
   import DropTarget from './DropTarget.svelte'
+  import type { Group } from './fields'
   import { knownQuery, linesFor, stateOf } from './known'
   import {
     asLiability,
@@ -20,7 +21,7 @@
     stillOpen,
   } from './importing'
   import Preview from './Preview.svelte'
-  import { previewOf } from './preview'
+  import { type Answer, answered, askOf, previewOf } from './preview'
 
   type Props = {
     /** The ledger's lists: its accounts to import into. */
@@ -79,6 +80,17 @@
       preview.result.ok &&
       stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new',
   )
+  const confirming = $derived(
+    asking !== null && picked !== null && !nothingNew ? { asking, picked } : null,
+  )
+  const holds = $derived.by((): readonly Group[] => {
+    if (preview === null || confirming === null) return []
+    if (lines === null) return []
+    if (preview.stop !== null) {
+      return preview.stop.group === null ? [] : [preview.stop.group]
+    }
+    return preview.waits.flatMap((wait) => (wait.group === null ? [] : [wait.group]))
+  })
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     opened = openFile(name, bytes)
@@ -112,11 +124,13 @@
     accountId = id
   }
 
-  /** Keep None, then the cursor on the first currency still waiting for its account. */
-  function keepNone() {
-    mapping = { ...mapping, keepNone: true }
+  /** An answer under the rows, then the cursor on the first currency still waiting. */
+  function answer(given: Answer) {
+    mapping = answered(mapping, given)
     void tick().then(() => {
-      const code = preview?.waiting[0]
+      if (preview === null) return
+      if (askOf(preview.stop, preview.waits) !== null) return
+      const code = preview.waiting[0]
       if (code !== undefined) currencies?.focus(code)
     })
   }
@@ -144,7 +158,7 @@
         table={opened.table}
         mapping={draft}
         {liability}
-        stopped={preview !== null && preview.stop !== null}
+        {holds}
         onaccount={changeAccount}
         onmapping={(next) => (mapping = next)}
       />
@@ -168,15 +182,15 @@
         movesWaiting={preview.movesWaiting}
         readAs={preview.readAs}
       />
-      {#if asking !== null && picked !== null && !nothingNew}
+      {#if confirming !== null}
         <Confirm
-          input={asking}
-          names={namesOf(picked, preview.byCurrency, accounts)}
+          input={confirming.asking}
+          names={namesOf(confirming.picked, preview.byCurrency, accounts)}
           ondone={wrote}
           {onrefused}
           stop={preview.stop}
           waits={preview.waits}
-          onkeep={keepNone}
+          onanswer={answer}
         />
       {/if}
     {/if}
@@ -189,7 +203,7 @@
   .statement {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, auto) minmax(7.5rem, 1fr) auto;
     align-content: start;
     gap: var(--space-4);
   }
@@ -200,8 +214,12 @@
 
   .mapping {
     min-width: 0;
+    min-height: 0;
     display: grid;
     align-content: start;
     gap: var(--space-4);
+    overflow-y: auto;
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
   }
 </style>

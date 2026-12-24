@@ -14,15 +14,21 @@ import {
   shownDay,
   twoFrames,
 } from './app'
-import { confirm, dropFile, mapTo, onImport, pickColumn, region, table } from './statement'
+import {
+  confirm,
+  dropFile,
+  keepNone,
+  mapTo,
+  onImport,
+  pickColumn,
+  region,
+  table,
+} from './statement'
 
 const MIXED =
   'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
 const ONE = 'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,'
 const STOP = copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK')
-
-const keepNone = (page: Page) =>
-  page.getByRole('button', { name: copy.imports.mixed.keep, exact: true })
 
 async function dropMixed(page: Page): Promise<void> {
   await dropFile(page, 'mixed.csv', MIXED)
@@ -195,6 +201,14 @@ describe('Import, a file that mixes currencies', () => {
     await expect
       .poll(() => page.getByText(copy.imports.preview.nothingNew('mixed.csv', 2)).count())
       .toBe(1)
+    await twoFrames(page)
+    await expect
+      .poll(() =>
+        region(page)
+          .locator('details[open] > summary', { hasText: copy.imports.groups.currencies })
+          .count(),
+      )
+      .toBe(0)
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })

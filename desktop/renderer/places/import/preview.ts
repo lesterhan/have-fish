@@ -1,35 +1,64 @@
-// What the preview shows of an opened file: its rows read through the mapping, and its stop.
+// What the preview shows of an opened file: its rows read through the mapping, its stop and its
+// waits.
 
 import { type ByCurrency, readByCurrency } from '@have-fish/core/by-currency'
 import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
+import { cents } from '@have-fish/core/money'
 import type { Mapping, NeitherRow, StatementRead } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import { foundIn, pickedFor } from './currencies'
+import type { Group } from './fields'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
-export function mixedColumn(
-  table: CsvTable,
-  draft: Draft,
-): { column: string; codes: string[] } | null {
-  if (typeof draft.currency === 'string' || draft.keepNone === true) return null
-  for (const column of columnsOf(table.header)) {
-    if (draft.paid !== undefined && column === draft.paidIn) continue
-    if (draft.fee !== undefined && column === draft.feeIn) continue
-    const at = table.header.indexOf(column)
-    const codes: string[] = []
-    let known = true
-    for (const row of table.rows) {
-      const trimmed = (row.cells[at] ?? '').trim()
-      if (trimmed === '') continue
-      const code = trimmed.toUpperCase()
-      if (!isValidCurrency(code)) {
-        known = false
-        break
-      }
-      if (!codes.includes(code)) codes.push(code)
+export type Answer =
+  | { kind: 'keepNone' }
+  | { kind: 'mixedFees'; column: string }
+  | { kind: 'side'; amount: string; out: boolean }
+  | { kind: 'noMoney'; word: string }
+
+export type Wait = {
+  words: string
+  answer: { label: string; given: Answer } | null
+  group: Group | null
+}
+
+export type Mixed = { column: string; codes: string[]; fees: boolean }
+
+/** The reason a button answers next: the stop or the first wait, when it has a button. */
+export function askOf(stop: Wait | null, waits: readonly Wait[]): Wait | null {
+  const next = stop ?? waits[0]
+  return next !== undefined && next.answer !== null ? next : null
+}
+
+/** The codes a column holds when they are all currency codes and there are two or more. */
+function mixedCodes(table: CsvTable, column: string): string[] | null {
+  const at = table.header.indexOf(column)
+  if (at === -1) return null
+  const codes: string[] = []
+  for (const row of table.rows) {
+    const trimmed = (row.cells[at] ?? '').trim()
+    if (trimmed === '') continue
+    const code = trimmed.toUpperCase()
+    if (!isValidCurrency(code)) return null
+    if (!codes.includes(code)) codes.push(code)
+  }
+  return codes.length >= 2 ? codes : null
+}
+
+export function mixedColumn(table: CsvTable, draft: Draft): Mixed | null {
+  if (typeof draft.currency === 'string') return null
+  if (draft.keepNone !== true) {
+    for (const column of columnsOf(table.header)) {
+      if (draft.paid !== undefined && column === draft.paidIn) continue
+      if (draft.fee !== undefined && column === draft.feeIn) continue
+      const codes = mixedCodes(table, column)
+      if (codes !== null) return { column, codes, fees: false }
     }
-    if (known && codes.length >= 2) return { column, codes }
+  }
+  if (draft.fee !== undefined && draft.feeIn !== undefined && draft.mixedFees !== draft.feeIn) {
+    const codes = mixedCodes(table, draft.feeIn)
+    if (codes !== null) return { column: draft.feeIn, codes, fees: true }
   }
   return null
 }
@@ -43,6 +72,86 @@ export function movesToNoAccount(
   return row.why === 'move' && row.word !== (readAs.get(row.line) ?? held)
 }
 
+/** The draft with the answer a button under the rows gave, for this file alone. */
+export function answered(draft: Draft, given: Answer): Draft {
+  switch (given.kind) {
+    case 'keepNone':
+      return { ...draft, keepNone: true }
+    case 'mixedFees':
+      return { ...draft, mixedFees: given.column }
+    case 'side':
+      return { ...draft, oneSide: { amount: given.amount, out: given.out } }
+    case 'noMoney':
+      return { ...draft, noMoney: [...(draft.noMoney ?? []), given.word] }
+  }
+}
+
+/** The stop that wins alone: the mixed stop, or the Fee in column's own question. */
+function stopWait(mixed: Mixed, held: string): Wait {
+  if (mixed.fees) {
+    return {
+      words: copy.imports.mixed.feeIn(mixed.column, mixed.codes),
+      answer: {
+        label: copy.imports.yes,
+        given: { kind: 'mixedFees', column: mixed.column },
+      },
+      group: 'currencies',
+    }
+  }
+  return {
+    words: copy.imports.mixed.stop(mixed.column, mixed.codes, held),
+    answer: { label: copy.imports.mixed.keep, given: { kind: 'keepNone' } },
+    group: 'currencies',
+  }
+}
+
+/** The yes to a file whose rows would all read as one side, or null when nothing asks. */
+function sideWait(
+  result: Extract<StatementRead, { ok: true }>,
+  column: string,
+  liability: boolean,
+  draft: Draft,
+): Wait | null {
+  const amounts = result.rows.map((row) => cents(row.amount)).filter((amount) => amount !== 0)
+  if (amounts.length === 0) return null
+  const out = amounts.every((amount) => amount < 0)
+  const into = amounts.every((amount) => amount > 0)
+  if (!into && !(out && liability)) return null
+  if (draft.oneSide?.amount === column && draft.oneSide.out === out) return null
+  return {
+    words: copy.imports.waits.side(out, amounts.length),
+    answer: {
+      label: copy.imports.yes,
+      given: { kind: 'side', amount: column, out },
+    },
+    group: 'direction',
+  }
+}
+
+/** The first word in the in or out column still to read, with how many wait after it. */
+function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): Wait | null {
+  const grouped = new Map<string, { word: string; rows: number }>()
+  for (const row of result.neither) {
+    if (row.why !== 'direction') continue
+    const key = row.word.toLowerCase()
+    const found = grouped.get(key)
+    if (found === undefined) grouped.set(key, { word: row.word, rows: 1 })
+    else found.rows += 1
+  }
+  const said = new Set((draft.noMoney ?? []).map((word) => word.toLowerCase()))
+  const words = [...grouped.values()].filter(({ word }) => !said.has(word.toLowerCase()))
+  const first = words[0]
+  if (first === undefined) return null
+  return {
+    words: copy.imports.waits.word(first.word, first.rows, words.length - 1),
+    answer: {
+      label: copy.imports.waits.noMoney(first.word, first.rows),
+      given: { kind: 'noMoney', word: first.word },
+    },
+    group: 'direction',
+  }
+}
+
 export function previewOf(
   opened: Opened | null,
   draft: Draft,
@@ -54,12 +163,12 @@ export function previewOf(
   bytes: Uint8Array<ArrayBuffer>
   mapping: Mapping
   result: StatementRead
-  stop: string | null
+  stop: Wait | null
   found: string[]
   byCurrency: { currency: string; accountId: string }[]
   written: string[]
   waiting: string[]
-  waits: string[]
+  waits: Wait[]
   movesWaiting: number
   readAs: ReadonlyMap<number, string>
 } | null {
@@ -89,7 +198,19 @@ export function previewOf(
     found = into.ok ? foundIn(into, held) : []
   }
   const waiting = found.filter((code) => !byCurrency.some((entry) => entry.currency === code))
-  const waits = waiting.length === 0 ? [] : [copy.imports.waits.accounts(waiting)]
+  const waits: Wait[] = []
+  if (result.ok) {
+    if (done.amount.kind === 'direction') {
+      const word = wordWait(result, draft)
+      if (word !== null) waits.push(word)
+    } else {
+      const side = sideWait(result, done.amount.column, done.amount.kind === 'liability', draft)
+      if (side !== null) waits.push(side)
+    }
+  }
+  if (waiting.length > 0) {
+    waits.push({ words: copy.imports.waits.accounts(waiting), answer: null, group: null })
+  }
   const movesWaiting = result.ok
     ? result.neither.filter((row) => movesToNoAccount(row, readAs, held)).length
     : 0
@@ -99,7 +220,7 @@ export function previewOf(
     bytes: opened.bytes,
     mapping: done,
     result,
-    stop: mixed === null ? null : copy.imports.mixed.stop(mixed.column, mixed.codes, held),
+    stop: mixed === null ? null : stopWait(mixed, held),
     found,
     byCurrency,
     written: [held, ...byCurrency.map((entry) => entry.currency)],

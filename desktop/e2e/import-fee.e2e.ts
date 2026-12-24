@@ -15,6 +15,7 @@ import {
   region,
   selectedOption,
   table,
+  yes,
 } from './statement'
 
 const FEE = [
@@ -91,6 +92,13 @@ describe('Import, a file with a fee beside each row', () => {
     const { page, press } = await launch(aHome())
     await onImport(page)
     await feeReady(page)
+    const stop = copy.imports.mixed.feeIn('Charge in', ['CZK', 'EUR'])
+    await expect.poll(() => page.getByText(stop).count()).toBe(1)
+    await expect.poll(() => yes(page).count()).toBe(1)
+    await expect
+      .poll(() => page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).count())
+      .toBe(0)
+    await yes(page).click()
     await importFee(page, { written: 2, skipped: 0, other: 0, neither: 1, fees: 1 })
     press('ctrl+1')
     const expected = [

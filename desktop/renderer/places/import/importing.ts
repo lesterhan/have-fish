@@ -54,6 +54,12 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   sorts?: readonly StatusSort[]
   /** Keep None pressed: Currency is None on purpose, for this file. */
   keepNone?: true
+  /** The yes to every row on one side: the Amount column and the side read. */
+  oneSide?: { amount: string; out: boolean }
+  /** The Fee in column whose codes were said to be the fees' own. */
+  mixedFees?: string
+  /** The in or out column's words said to have moved no money, as first written. */
+  noMoney?: readonly string[]
   /** The account picked for each other currency, by its code. */
   to?: Readonly<Record<string, string>>
 }
@@ -137,6 +143,14 @@ export function byHand(draft: Draft, on: boolean, account: ListedAccount | null)
   return { ...draft, liability: on }
 }
 
+/** Drops the direction column's words, the move word and the words said to have moved no money. */
+function dropDirectionWords(draft: Draft): void {
+  delete draft.outWord
+  delete draft.inWord
+  delete draft.moveWord
+  delete draft.noMoney
+}
+
 export function assign(mapping: Draft, role: Role, column: string): Draft
 export function assign(mapping: Draft, role: NoneRole, column: null): Draft
 export function assign(mapping: Draft, role: Role, column: string | null): Draft {
@@ -144,9 +158,7 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   if (column === null) {
     if (role === 'direction') {
       delete next.direction
-      delete next.outWord
-      delete next.inWord
-      delete next.moveWord
+      dropDirectionWords(next)
       return next
     }
     if (role === 'status') {
@@ -186,18 +198,14 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   if (role !== 'currency' && next.currency === column) next.currency = null
   if (role !== 'direction' && next.direction === column) {
     delete next.direction
-    delete next.outWord
-    delete next.inWord
-    delete next.moveWord
+    dropDirectionWords(next)
   }
   if (role !== 'status' && next.status === column) {
     delete next.status
     delete next.sorts
   }
   if (role === 'direction' && next.direction !== undefined && next.direction !== column) {
-    delete next.outWord
-    delete next.inWord
-    delete next.moveWord
+    dropDirectionWords(next)
   }
   if (role === 'status' && next.status !== undefined && next.status !== column) delete next.sorts
   return { ...next, [role]: column }

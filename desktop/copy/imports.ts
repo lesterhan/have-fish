@@ -33,11 +33,29 @@ export const imports = {
     noAccount: (currency: string) => `No account holds ${currency} yet. Add one with Add account`,
     picksStay: ', and what you picked here stays',
   },
+  yes: 'Yes, that’s right',
   waits: {
     accounts: (currencies: readonly string[]) =>
       currencies.length === 1
         ? `${currencies[0] ?? ''} needs an account before anything is imported`
         : `${joinNames(currencies)} need an account before anything is imported`,
+    side: (out: boolean, rows: number) =>
+      `${rows === 1 ? 'The one row' : 'Every row'} would be ${out ? 'money out' : 'money in'}. Is that right?`,
+    word: (word: string, rows: number, more: number) => {
+      const count = rows === 1 ? '1 row' : `${rows} rows`
+      const head =
+        word === ''
+          ? `${count} ${rows === 1 ? 'has' : 'have'} no word for money in or out`
+          : `${count} ${rows === 1 ? 'says' : 'say'} “${word}”, which isn’t money in or out yet`
+      if (more === 0) return head
+      return `${head}. ${more === 1 ? '1 more word waits' : `${more} more words wait`} after it`
+    },
+    noMoney: (word: string, rows: number) =>
+      word === ''
+        ? rows === 1
+          ? 'It moved no money'
+          : 'They moved no money'
+        : `“${word}” moved no money`,
   },
   accounts: (names: readonly string[]) => joinNames(names),
   list: {
@@ -142,6 +160,8 @@ export const imports = {
   mixed: {
     stop: (column: string, codes: readonly string[], held: string) =>
       `“${column}” holds ${joinNames(codes)}, and Currency is None, so every row would go in as ${held}`,
+    feeIn: (column: string, codes: readonly string[]) =>
+      `Fee in is “${column}”, which holds ${joinNames(codes)}, and Currency is None. Is that right?`,
     keep: 'Keep None',
   },
   lines: {

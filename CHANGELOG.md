@@ -29,6 +29,7 @@
 - Import a file again after removing its import, and get back every row I didn't delete myself.
 - Set up an import from the four pickers a plain file needs, with the rest in groups I open when my file needs them.
 - Import a file only once each of its currencies has an account, and see which still need one.
+- Be asked before every row of a file is read as money in, or as money out, and before rows whose in or out word means nothing are left out.
 
 ## [2.0.0] - 2026-12-22
 

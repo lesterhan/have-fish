@@ -1,7 +1,9 @@
 import type { CsvTable } from '@have-fish/core/csv'
 import { describe, expect, test } from 'vitest'
-import type { Draft } from './importing'
+import { copy } from '../../../copy'
+import { type Draft, openFile } from './importing'
 import { DRAFT } from './importing.fixtures'
+import { previewOf } from './preview'
 import { chooseWord, pickStatus, sortStatus, wordsOf } from './words'
 
 const tableOf = (words: string[], column: string): CsvTable => ({
@@ -212,5 +214,35 @@ describe('chooseWord', () => {
         'NEUTRAL',
       ]),
     ).toEqual({ ...TYPE, outWord: 'OUT', inWord: 'IN' })
+  })
+
+  test('drops from noMoney a word given a meaning, and a cleared move asks again', () => {
+    const swap =
+      'Date,Amount,Description,Type\n2026-07-14,12.50,Coffee,OUT\n2026-07-15,40.00,Gift,IN\n2026-07-16,5.00,Swap,NEUTRAL'
+    const answered = { ...TYPE, outWord: 'OUT', inWord: 'IN', noMoney: ['NEUTRAL'] }
+    const withMove = chooseWord(answered, 'move', 'NEUTRAL', ['OUT', 'IN', 'NEUTRAL'])
+    expect(withMove.noMoney ?? []).not.toContain('NEUTRAL')
+    const cleared = chooseWord(withMove, 'move', '', ['OUT', 'IN', 'NEUTRAL'])
+    const opened = openFile('typed.csv', new TextEncoder().encode(swap))
+    const preview = previewOf(opened, cleared, false, 'CZK')
+    expect(preview?.waits).toEqual([
+      {
+        words: copy.imports.waits.word('NEUTRAL', 1, 0),
+        answer: {
+          label: copy.imports.waits.noMoney('NEUTRAL', 1),
+          given: { kind: 'noMoney', word: 'NEUTRAL' },
+        },
+        group: 'direction',
+      },
+    ])
+  })
+
+  test('drops from noMoney the word the other side fills in', () => {
+    const next = chooseWord({ ...DRAFT, direction: 'Type', noMoney: ['NEUTRAL'] }, 'out', 'OUT', [
+      'OUT',
+      'NEUTRAL',
+    ])
+    expect(next.inWord).toBe('NEUTRAL')
+    expect(next.noMoney ?? []).not.toContain('NEUTRAL')
   })
 })
