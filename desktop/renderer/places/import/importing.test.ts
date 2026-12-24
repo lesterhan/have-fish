@@ -197,6 +197,20 @@ describe('assign', () => {
     expect(moved).toEqual({ ...DRAFT, status: 'Note' })
     expect(moved).not.toHaveProperty('sorts')
   })
+
+  test('drops noMoney when the direction column or its words are dropped', () => {
+    const draft: Draft = {
+      ...DRAFT,
+      direction: 'Type',
+      outWord: 'OUT',
+      inWord: 'IN',
+      moveWord: 'NEUTRAL',
+      noMoney: ['NEUTRAL'],
+    }
+    expect(assign(draft, 'direction', null)).toEqual(DRAFT)
+    expect(assign(draft, 'direction', 'Kind')).toEqual({ ...DRAFT, direction: 'Kind' })
+    expect(assign(draft, 'description', 'Type')).toEqual({ ...DRAFT, description: 'Type' })
+  })
 })
 
 describe('a move', () => {
@@ -359,6 +373,20 @@ describe('complete', () => {
       currency: null,
     })
     expect(mapping).not.toHaveProperty('keepNone')
+  })
+
+  test('complete ignores oneSide and noMoney', () => {
+    const plain = complete(DRAFT, false)
+    const extra = complete(
+      {
+        ...DRAFT,
+        oneSide: { amount: 'Amount', out: false },
+        noMoney: ['NEUTRAL'],
+        mixedFees: 'Charge in',
+      },
+      false,
+    )
+    expect(extra).toEqual(plain)
   })
 
   test('is null while a status word is unsorted', () => {

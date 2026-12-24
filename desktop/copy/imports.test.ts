@@ -296,6 +296,40 @@ describe('the per-currency list and its words', () => {
   })
 })
 
+describe('the words for a file the import waits on', () => {
+  test('says the money question, the yes, the word and its count, and the no-money answer', () => {
+    expect(copy.imports.waits.side(false, 2)).toBe('Every row would be money in. Is that right?')
+    expect(copy.imports.waits.side(false, 1)).toBe('The one row would be money in. Is that right?')
+    expect(copy.imports.waits.side(true, 2)).toBe('Every row would be money out. Is that right?')
+    expect(copy.imports.waits.side(true, 1)).toBe('The one row would be money out. Is that right?')
+    expect(copy.imports.yes).toBe('Yes, that’s right')
+    expect(copy.imports.waits.word('NEUTRAL', 3, 0)).toBe(
+      '3 rows say “NEUTRAL”, which isn’t money in or out yet',
+    )
+    expect(copy.imports.waits.word('NEUTRAL', 1, 0)).toBe(
+      '1 row says “NEUTRAL”, which isn’t money in or out yet',
+    )
+    expect(copy.imports.waits.word('NEUTRAL', 1, 1)).toBe(
+      '1 row says “NEUTRAL”, which isn’t money in or out yet. 1 more word waits after it',
+    )
+    expect(copy.imports.waits.word('NEUTRAL', 2, 2)).toBe(
+      '2 rows say “NEUTRAL”, which isn’t money in or out yet. 2 more words wait after it',
+    )
+    expect(copy.imports.waits.word('', 2, 0)).toBe('2 rows have no word for money in or out')
+    expect(copy.imports.waits.word('', 1, 0)).toBe('1 row has no word for money in or out')
+    expect(copy.imports.waits.word('', 1, 1)).toBe(
+      '1 row has no word for money in or out. 1 more word waits after it',
+    )
+    expect(copy.imports.waits.noMoney('NEUTRAL', 1)).toBe('“NEUTRAL” moved no money')
+    expect(copy.imports.waits.noMoney('NEUTRAL', 3)).toBe('“NEUTRAL” moved no money')
+    expect(copy.imports.waits.noMoney('', 1)).toBe('It moved no money')
+    expect(copy.imports.waits.noMoney('', 2)).toBe('They moved no money')
+    expect(copy.imports.mixed.feeIn('Charge in', ['CZK', 'EUR'])).toBe(
+      'Fee in is “Charge in”, which holds CZK and EUR, and Currency is None. Is that right?',
+    )
+  })
+})
+
 describe('the words for removing an import', () => {
   test('says how many rows sorted or renamed will go', () => {
     expect(copy.imports.remove.ask('july.csv', 1, ['wise:czk'])).toBe(
