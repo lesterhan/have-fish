@@ -84,7 +84,7 @@ async function withYes(page: Page): Promise<void> {
   await expect.poll(() => confirm(page).count()).toBe(1)
 }
 
-/** Scrolls the target into view and polls that the element at its box's centre is it or inside it. */
+/** Scrolls the target into view, then polls that its box's centre is on it. */
 async function onTop(target: Locator): Promise<void> {
   await target.scrollIntoViewIfNeeded()
   await expect
