@@ -71,6 +71,12 @@
   }
 </script>
 
+{#snippet goTo(picker: PickerName)}
+  <Button data-swap onclick={() => onsetup(picker.id)}>
+    {copy.imports.rows.goTo(picker.label)}
+  </Button>
+{/snippet}
+
 {#snippet answerRow(
   wait: Wait,
   id: string,
@@ -82,9 +88,7 @@
     <Button aria-describedby={id} onclick={(event) => void answer(event, reply.given)}>
       {reply.label}
     </Button>
-    <Button onclick={() => onsetup(picker.id)}>
-      {copy.imports.rows.goTo(picker.label)}
-    </Button>
+    {@render goTo(picker)}
   </div>
 {/snippet}
 
@@ -98,9 +102,7 @@
       {:else}
         <div class="wait">
           <p tabindex="-1" bind:this={quiet}>{wait.words}</p>
-          <Button onclick={() => onsetup(picker.id)}>
-            {copy.imports.rows.goTo(picker.label)}
-          </Button>
+          {@render goTo(picker)}
         </div>
       {/if}
     {/each}

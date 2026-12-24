@@ -345,6 +345,7 @@ describe('Import, a file with a status column', () => {
       .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.columns.status])).count())
       .toBe(1)
     await expect.poll(() => page.getByRole('combobox', { name: 'N1', exact: true }).count()).toBe(0)
+    await seeRows(page).click()
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
   })
 

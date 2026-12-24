@@ -1,7 +1,6 @@
 <script lang="ts">
   // The account, the column mapping (one column for one role) and how the amounts read, with the
   // pickers a plain file needs first and the rest in groups that open in place.
-  import { tick } from 'svelte'
   import type { CsvTable } from '@have-fish/core/csv'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
@@ -101,22 +100,9 @@
     if (feeOn === 'top' || feeOn === 'part') onmapping({ ...mapping, feeOn })
   }
 
-  /** Opens the group holding `id` and puts the cursor on it. */
-  export async function focus(id: string): Promise<void> {
-    const target = area?.querySelector<HTMLElement>(`#${id}`)
-    if (target == null) return
-    const group = GROUPS.find((one) => boxes[one]?.contains(target))
-    if (group !== undefined && !open[group]) {
-      open[group] = true
-      const box = boxes[group]
-      if (box !== undefined) {
-        await tick()
-        while (box.querySelector('[inert]') !== null) {
-          await new Promise((done) => requestAnimationFrame(() => done(null)))
-        }
-      }
-    }
-    target.focus()
+  /** Puts the cursor on the picker with that id. */
+  export function focus(id: string): void {
+    area?.querySelector<HTMLElement>(`#${id}`)?.focus()
   }
 </script>
 

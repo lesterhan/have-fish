@@ -32,19 +32,16 @@
   }
 </script>
 
-{#if result.ok}
-  <section class="preview">
-    <p class="summary">
-      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
-    </p>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
-    <div
-      class="scroll"
-      bind:this={box}
-      tabindex="0"
-      role="region"
-      aria-label={copy.imports.preview.label}
-    >
+{#snippet scrollBox(read: StatementRead)}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
+  <div
+    class="scroll"
+    bind:this={box}
+    tabindex="0"
+    role="region"
+    aria-label={copy.imports.preview.label}
+  >
+    {#if read.ok}
       <table aria-label={copy.imports.preview.label}>
         <thead>
           <tr>
@@ -55,7 +52,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each inLineOrder(result.rows, result.neither) as row (row.line)}
+          {#each inLineOrder(read.rows, read.neither) as row (row.line)}
             {#if 'amount' in row}
               {@const side = sides(row.amount)}
               {@const knownRow = known?.has(row.line) ?? false}
@@ -129,25 +126,27 @@
           {/each}
         </tbody>
       </table>
-    </div>
+    {:else}
+      <ul>
+        {#each read.lines as problem (problem.line)}
+          <li>{problemWords(problem, held)}</li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/snippet}
+
+{#if result.ok}
+  <section class="preview">
+    <p class="summary">
+      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
+    </p>
+    {@render scrollBox(result)}
   </section>
 {:else}
   <section class="preview">
     <p class="unread-words">{copy.imports.preview.unread(file)}</p>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
-    <div
-      class="scroll"
-      bind:this={box}
-      tabindex="0"
-      role="region"
-      aria-label={copy.imports.preview.label}
-    >
-      <ul>
-        {#each result.lines as problem (problem.line)}
-          <li>{problemWords(problem, held)}</li>
-        {/each}
-      </ul>
-    </div>
+    {@render scrollBox(result)}
   </section>
 {/if}
 
@@ -167,8 +166,7 @@
   }
 
   .scroll {
-    min-height: 0;
-    max-height: calc(var(--row) * 11);
+    min-height: 7.5rem;
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
@@ -176,6 +174,7 @@
 
   table {
     inline-size: 100%;
+    min-width: 26rem;
     border-collapse: collapse;
     font-size: var(--text-quiet);
   }

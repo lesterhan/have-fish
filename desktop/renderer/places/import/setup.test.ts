@@ -6,7 +6,7 @@ import { COLUMNS } from './fields'
 import { type Draft, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { previewOf, type Wait } from './preview'
-import { missingOf, pickerOf } from './setup'
+import { missingOf, type PickerName, pickerOf } from './setup'
 
 const CZK = account('wise:czk', 'CZK')
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
@@ -23,12 +23,45 @@ const reason = (
   group: Wait['group'] = 'currencies',
 ): Wait => ({ words: 'wait', answer: { label: 'yes', given }, group })
 
-const cases: { draft: Draft; account: typeof CZK | null }[] = [
-  { draft: {}, account: null },
-  { draft: { ...DRAFT, fee: 'Charge' }, account: CZK },
-  { draft: { ...DRAFT, direction: 'Type' }, account: CZK },
-  { draft: { ...DRAFT, direction: 'Type', outWord: 'OUT' }, account: CZK },
+type MissingCase = {
+  name: 'nothing' | 'fee' | 'out' | 'in' | 'statusWord' | 'statusTooMany' | 'four'
+  draft: Draft
+  account: typeof CZK | null
+  missing: PickerName[]
+}
+
+const CASES: readonly MissingCase[] = [
   {
+    name: 'nothing',
+    draft: {},
+    account: null,
+    missing: [
+      { id: 'import-account', label: copy.imports.account.label },
+      { id: 'import-date', label: copy.imports.columns.date },
+      { id: 'import-amount', label: copy.imports.columns.amount },
+      { id: 'import-description', label: copy.imports.columns.description },
+    ],
+  },
+  {
+    name: 'fee',
+    draft: { ...DRAFT, fee: 'Charge' },
+    account: CZK,
+    missing: [{ id: 'import-fee-on', label: copy.imports.fee.label }],
+  },
+  {
+    name: 'out',
+    draft: { ...DRAFT, direction: 'Type' },
+    account: CZK,
+    missing: [{ id: 'import-out', label: copy.imports.direction.out }],
+  },
+  {
+    name: 'in',
+    draft: { ...DRAFT, direction: 'Type', outWord: 'OUT' },
+    account: CZK,
+    missing: [{ id: 'import-in', label: copy.imports.direction.in }],
+  },
+  {
+    name: 'statusWord',
     draft: {
       ...DRAFT,
       status: 'State',
@@ -38,65 +71,58 @@ const cases: { draft: Draft; account: typeof CZK | null }[] = [
       ],
     },
     account: CZK,
+    missing: [{ id: 'import-status-0', label: copy.imports.setup.word('PENDING') }],
   },
-  { draft: { ...DRAFT, status: 'State' }, account: CZK },
-  { draft: DRAFT, account: CZK },
+  {
+    name: 'statusTooMany',
+    draft: { ...DRAFT, status: 'State' },
+    account: CZK,
+    missing: [{ id: 'import-status', label: copy.imports.columns.status }],
+  },
+  { name: 'four', draft: DRAFT, account: CZK, missing: [] },
 ]
+
+const missingCase = (name: MissingCase['name']): MissingCase => {
+  const found = CASES.find((one) => one.name === name)
+  if (found === undefined) throw new Error(`no case ${name}`)
+  return found
+}
 
 describe('missingOf', () => {
   test('names Into, Date, Amount and Description when nothing is picked', () => {
-    expect(missingOf({}, null)).toEqual([
-      { id: 'import-account', label: copy.imports.account.label },
-      { id: 'import-date', label: copy.imports.columns.date },
-      { id: 'import-amount', label: copy.imports.columns.amount },
-      { id: 'import-description', label: copy.imports.columns.description },
-    ])
+    const { draft, account: listed, missing } = missingCase('nothing')
+    expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names The fee is when Fee is set and its answer is not', () => {
-    expect(missingOf({ ...DRAFT, fee: 'Charge' }, CZK)).toEqual([
-      { id: 'import-fee-on', label: copy.imports.fee.label },
-    ])
+    const { draft, account: listed, missing } = missingCase('fee')
+    expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names Money out is when In or out is set and has no out word', () => {
-    expect(missingOf({ ...DRAFT, direction: 'Type' }, CZK)).toEqual([
-      { id: 'import-out', label: copy.imports.direction.out },
-    ])
+    const { draft, account: listed, missing } = missingCase('out')
+    expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names Money in is when In or out has an out word and no in word', () => {
-    expect(missingOf({ ...DRAFT, direction: 'Type', outWord: 'OUT' }, CZK)).toEqual([
-      { id: 'import-in', label: copy.imports.direction.in },
-    ])
+    const { draft, account: listed, missing } = missingCase('in')
+    expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names each status word still at Choose, in quotes', () => {
-    expect(
-      missingOf(
-        {
-          ...DRAFT,
-          status: 'State',
-          sorts: [
-            { word: 'PENDING', went: null },
-            { word: 'DONE', went: true },
-          ],
-        },
-        CZK,
-      ),
-    ).toEqual([{ id: 'import-status-0', label: copy.imports.setup.word('PENDING') }])
+    const { draft, account: listed, missing } = missingCase('statusWord')
+    expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names Status when its column holds too many words to sort', () => {
-    expect(missingOf({ ...DRAFT, status: 'State' }, CZK)).toEqual([
-      { id: 'import-status', label: copy.imports.columns.status },
-    ])
+    const { draft, account: listed, missing } = missingCase('statusTooMany')
+    expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('is empty exactly when previewOf can read the file', () => {
     const opened = openFile('july.csv', bytesOf(JULY))
     if (!('table' in opened)) throw new Error('expected a table')
-    for (const { draft, account: listed } of cases) {
+    for (const { draft, account: listed } of CASES) {
       const preview = previewOf(opened, draft, false, listed?.currency ?? null)
       expect(missingOf(draft, listed).length === 0, JSON.stringify(draft)).toBe(preview !== null)
     }
@@ -128,7 +154,6 @@ describe('pickerOf', () => {
   })
 
   test('names Money out is for a word with no meaning', () => {
-    expect(reason({ kind: 'noMoney', word: 'NEUTRAL' }, 'direction')).toBeDefined()
     expect(pickerOf(reason({ kind: 'noMoney', word: 'NEUTRAL' }, 'direction'), [])).toEqual({
       id: 'import-out',
       label: copy.imports.direction.out,

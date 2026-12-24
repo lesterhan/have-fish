@@ -17,9 +17,12 @@
   let { accounts, currencies, mapping, onmapping }: Props = $props()
   let list: HTMLDivElement | undefined
 
-  /** Puts the cursor on that currency's select. */
-  export function focus(code: string): void {
-    list?.querySelector<HTMLSelectElement>(`#import-to-${code.toLowerCase()}`)?.focus()
+  /** Puts the cursor on the picker with that id, returning whether it is here. */
+  export function focus(id: string): boolean {
+    const picker = list?.querySelector<HTMLSelectElement>(`#${id}`)
+    if (picker == null) return false
+    picker.focus()
+    return true
   }
 </script>
 

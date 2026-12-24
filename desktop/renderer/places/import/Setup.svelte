@@ -42,21 +42,21 @@
   let see: Button | undefined
   const missing = $derived(missingOf(mapping, account))
 
-  /** With an id, opens its group and puts the cursor on it; without, the first thing to do. */
-  export async function focus(id?: string): Promise<void> {
+  /** With an id, puts the cursor on it; without, the first thing to do. */
+  export function focus(id?: string): void {
     if (id !== undefined) {
-      if (id.startsWith('import-to-')) currencies?.focus(id.slice('import-to-'.length))
-      else await columns?.focus(id)
+      if (currencies?.focus(id) === true) return
+      columns?.focus(id)
       return
     }
     const first = missing.find((pick) => pick.id !== 'import-account' || accounts.length > 0)
-    if (first !== undefined) await focus(first.id)
+    if (first !== undefined) focus(first.id)
     else see?.focus()
   }
 
   function seeRows() {
     if (missing.length > 0) {
-      void focus()
+      focus()
       return
     }
     onrows()
@@ -89,6 +89,7 @@
   <div class="foot">
     <Button
       bind:this={see}
+      data-swap={missing.length === 0 ? '' : undefined}
       aria-describedby={missing.length > 0 ? 'import-setup-missing' : undefined}
       onclick={seeRows}
     >

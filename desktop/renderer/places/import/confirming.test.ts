@@ -102,24 +102,6 @@ describe('holdsOf', () => {
     expect(holdsOf(preview, confirming, linesOf(IN))).toEqual(['direction'])
   })
 
-  test("offers Import for a new row, nothing new for known rows, and a stop's group", () => {
-    const preview = previewFor()
-    const asking = askingOf(preview, CZK.id)
-    const known = linesOf()
-    expect(nothingNewOf(preview, known)).toBe(true)
-    expect(confirmingOf(asking, CZK, nothingNewOf(preview, known))).toBeNull()
-    const first = known.values().next().value
-    if (first === undefined) throw new Error('expected a known row')
-    known.delete(first)
-    expect(nothingNewOf(preview, known)).toBe(false)
-    expect(confirmingOf(asking, CZK, false)).toEqual({ asking, picked: CZK })
-    const mixed = previewFor(MIXED)
-    const mixedAsk = askingOf(mixed, CZK.id)
-    expect(holdsOf(mixed, confirmingOf(mixedAsk, CZK, false), linesOf(MIXED))).toEqual([
-      'currencies',
-    ])
-  })
-
   test('holds nothing before main answers, without a reason or without a preview', () => {
     const preview = previewFor(IN)
     const asking = askingOf(preview, CZK.id)

@@ -21,6 +21,7 @@
   } from './importing'
   import Preview from './Preview.svelte'
   import { type Answer, answered, previewOf } from './preview'
+  import { holdRepeats } from './repeat'
   import Setup from './Setup.svelte'
 
   type Props = {
@@ -68,6 +69,9 @@
 
   const preview = $derived(previewOf(opened, draft, liability, held))
   const rowsShown = $derived(screen === 'rows' && preview !== null)
+  $effect(() => {
+    if (screen === 'rows' && preview === null) screen = 'setup'
+  })
 
   const asking = $derived(askingOf(preview, pickedId))
   $effect(() => {
@@ -94,7 +98,7 @@
     void tick().then(() => {
       if (opened === null || !('table' in opened)) return
       if (setupScreen?.contains(document.activeElement) === true) return
-      void setup?.focus()
+      setup?.focus()
     })
   }
 
@@ -143,13 +147,13 @@
   export function focus() {
     if (opened === null || !('table' in opened)) drop?.focus()
     else if (rowsShown) rowsView?.focus()
-    else void setup?.focus()
+    else setup?.focus()
   }
 </script>
 
 <svelte:window onkeydown={escapeAnywhere} />
 
-<div class="statement" bind:this={area} class:rows={rowsShown}>
+<div class="statement" bind:this={area} class:rows={rowsShown} {@attach holdRepeats}>
   <div hidden={rowsShown}>
     <DropTarget
       bind:this={drop}
@@ -178,7 +182,9 @@
       <div class="rows-screen" hidden={!rowsShown}>
         <div class="bar">
           <p>{copy.imports.rows.into(copy.imports.accounts(names))}</p>
-          <Button onclick={() => goSetup('import-account')}>{copy.imports.rows.change}</Button>
+          <Button data-swap onclick={() => goSetup('import-account')}>
+            {copy.imports.rows.change}
+          </Button>
         </div>
         {#if preview !== null}
           <Preview
@@ -239,7 +245,7 @@
   }
 
   .rows-screen {
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(7.5rem, 1fr) auto;
     gap: var(--space-4);
   }
 
