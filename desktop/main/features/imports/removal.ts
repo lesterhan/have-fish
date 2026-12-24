@@ -1,6 +1,7 @@
 // Removing an import: every import document its file wrote at once, and their live rows, as one
 // undo step, once the rows sorted or renamed since are counted. A joined transfer stays whole:
-// the files still in hold it, each posting on the day one of their rows gives it.
+// when its own row goes, the row of another file joined into it first comes back as it, and a
+// posting keeps a day only while a row still joined from a file still in is on its account.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
@@ -93,7 +94,7 @@ function accountNames(
   return names
 }
 
-/** The postings with `date` taken off those whose account isn't in `keeps`. */
+/** A live target's postings with `date` off those whose account isn't in `keeps`. */
 function undated(postings: readonly PostingDoc[], keeps: ReadonlySet<string>): PostingDoc[] {
   return postings.map((posting) => {
     if (posting.date === undefined || keeps.has(posting.accountId)) return posting
@@ -102,35 +103,54 @@ function undated(postings: readonly PostingDoc[], keeps: ReadonlySet<string>): P
   })
 }
 
+type JoinedRow = { row: TransactionDoc; targetId: string }
+
+/** The rows joined into one of `ids`, skipping the file's own joined rows. */
+function rowsJoinedInto(
+  db: Context['ledger']['db'],
+  ids: readonly string[],
+  fileJoinedIds: ReadonlySet<string>,
+  what: string,
+): JoinedRow[] {
+  const rows: JoinedRow[] = []
+  for (const id of statements(db).joinedTo.all(JSON.stringify(ids))) {
+    if (fileJoinedIds.has(id)) continue
+    const found = getDocument(db, 'transaction', id)
+    if (found === null) throw new RangeError(what)
+    const row = found.doc
+    const targetId = row.joinedInto
+    if (targetId === undefined) throw new RangeError(what)
+    rows.push({ row, targetId })
+  }
+  return rows
+}
+
 /** What the joined rows of a removal leave: the row brought back, tombstones and live targets. */
 function joinedDocs(
   db: Context['ledger']['db'],
   liveRows: readonly TransactionDoc[],
   joinedRows: readonly TransactionDoc[],
-  importDocs: readonly ImportDoc[],
   now: number,
 ): TransactionDoc[] {
   const liveRowIds = new Set(liveRows.map((doc) => doc.id))
   const fileJoinedIds = new Set(joinedRows.map((doc) => doc.id))
-  const fileImportIds = new Set(importDocs.map((doc) => doc.id))
 
   const chosen = new Map<string, { doc: TransactionDoc; joinedAt: number }>()
-  for (const id of statements(db).joinedTo.all(JSON.stringify(liveRows.map((doc) => doc.id)))) {
-    if (fileJoinedIds.has(id)) continue
-    const found = getDocument(db, 'transaction', id)
-    if (found === null) throw new RangeError('a joined row in the file')
-    const doc = found.doc
-    const targetId = doc.joinedInto
-    if (targetId === undefined) throw new RangeError('a joined row without its transfer')
-    const joinedAt = doc.deletedAt
+  for (const { row, targetId } of rowsJoinedInto(
+    db,
+    liveRows.map((doc) => doc.id),
+    fileJoinedIds,
+    'a row joined into a live row of the file',
+  )) {
+    const joinedAt = row.deletedAt
     if (joinedAt === null) throw new RangeError('a live row naming a transfer')
     const seen = chosen.get(targetId)
     if (
       seen === undefined ||
       joinedAt < seen.joinedAt ||
-      (joinedAt === seen.joinedAt && doc.id < seen.doc.id)
+      (joinedAt === seen.joinedAt && row.id < seen.doc.id)
     ) {
-      chosen.set(targetId, { doc, joinedAt })
+      chosen.set(targetId, { doc: row, joinedAt })
     }
   }
 
@@ -138,7 +158,7 @@ function joinedDocs(
     const stored = chosen.get(live.id)
     if (stored === undefined) return []
     const { joinedInto, ...row } = stored.doc
-    return [{ ...row, postings: undated(live.postings, new Set<string>()), deletedAt: null }]
+    return [{ ...row, postings: live.postings, deletedAt: null }]
   })
 
   const joinedTombstones: TransactionDoc[] = []
@@ -168,17 +188,14 @@ function joinedDocs(
 
   if (liveTargets.size === 0) return [...broughtBack, ...joinedTombstones]
   const keptByTarget = new Map<string, Set<string>>()
-  for (const id of statements(db).joinedTo.all(JSON.stringify([...liveTargets.keys()]))) {
-    if (fileJoinedIds.has(id)) continue
-    const found = getDocument(db, 'transaction', id)
-    if (found === null) throw new RangeError('a joined row in the file')
-    const row = found.doc
-    const targetId = row.joinedInto
-    if (targetId === undefined) throw new RangeError('a joined row without its transfer')
+  for (const { row, targetId } of rowsJoinedInto(
+    db,
+    [...liveTargets.keys()],
+    fileJoinedIds,
+    'a row joined into a live target',
+  )) {
     if (row.origin.source !== 'import') continue
-    const impId = row.origin.importId
-    if (fileImportIds.has(impId)) continue
-    const imp = getDocument(db, 'import', impId)?.doc ?? null
+    const imp = getDocument(db, 'import', row.origin.importId)?.doc ?? null
     if (imp === null || imp.deletedAt !== null) continue
     const kept = keptByTarget.get(targetId) ?? new Set<string>()
     kept.add(imp.accountId)
@@ -254,7 +271,6 @@ export function removeImport(
       db,
       liveRows.map(({ doc }) => doc),
       joinedRows.map(({ doc }) => doc),
-      importDocs.map(({ doc }) => doc),
       now,
     ),
     ...oldestFirst.map(({ doc }) => DOCUMENT_TYPES.import.tombstone(doc, now)),

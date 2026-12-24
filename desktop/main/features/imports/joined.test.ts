@@ -1,9 +1,10 @@
 // Removing either file's import of a transfer both files hold: balances, holds, undo and redo.
 
+import { randomUUID } from 'node:crypto'
 import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, NOW, ok } from '../../ledger/fixtures'
+import { anAccount, aSpendIn, MANUAL, NOW, ok } from '../../ledger/fixtures'
 import { aJoinedPair, anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { getDocument } from '../../ledger/store'
 import { redoLast, undoLast } from '../../undo/steps'
@@ -17,7 +18,7 @@ const OWN_HASH = 'a'.repeat(64)
 const OTHER_HASH = 'b'.repeat(64)
 const SECOND_ID = '00000000-0000-4000-8000-000000000032'
 
-function joinedSet(fields: Parameters<typeof aJoinedPair>[2], options: { oneFile?: boolean } = {}) {
+function baseSet() {
   const made = setup()
   const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
   ok(applyLocal(made.ledger, [wise], NOW))
@@ -25,7 +26,14 @@ function joinedSet(fields: Parameters<typeof aJoinedPair>[2], options: { oneFile
   checkOn(made.ctx, made.chequing.id, '0', '2026-10-19')
   checkOn(made.ctx, wise.id, '0', '2026-10-17')
   checkOn(made.ctx, wise.id, '0', '2026-10-19')
-  const pair = aJoinedPair(wise.id, made.chequing.id, fields)
+  return { ...made, wise }
+}
+
+type BaseSet = ReturnType<typeof baseSet>
+
+function joinedSet(fields: Parameters<typeof aJoinedPair>[2], options: { oneFile?: boolean } = {}) {
+  const made = baseSet()
+  const pair = aJoinedPair(made.wise.id, made.chequing.id, fields)
   if (pair.W.origin.source !== 'import') throw new Error('import-origin')
   const W: TransactionDoc = { ...pair.W, description: pair.W.origin.text }
   const impC = options.oneFile === true ? pair.impC : { ...pair.impC, hash: OWN_HASH }
@@ -33,10 +41,53 @@ function joinedSet(fields: Parameters<typeof aJoinedPair>[2], options: { oneFile
   const storedW = getDocument(made.ledger.db, 'transaction', W.id)?.doc
   if (storedW === undefined) throw new Error('applied W')
   made.clock.at = NOW + 60_000
-  return { ...made, wise, impW: pair.impW, W: storedW, impC, C: pair.C }
+  return { ...made, impW: pair.impW, W: storedW, impC, C: pair.C }
 }
 
-function heldOn(made: ReturnType<typeof joinedSet>) {
+function typedSet() {
+  const made = baseSet()
+  const W = aSpendIn('CAD', made.wise.id, made.chequing.id, '500.00', {
+    date: '2026-10-20',
+    postings: [
+      { accountId: made.wise.id, amount: '-500.00', currency: 'CAD', date: '2026-10-16' },
+      { accountId: made.chequing.id, amount: '500.00', currency: 'CAD', date: '2026-10-19' },
+    ],
+    origin: MANUAL,
+  })
+  const impC = anImport({ accountId: made.chequing.id, hash: OWN_HASH })
+  const C: TransactionDoc = {
+    type: 'transaction',
+    id: randomUUID(),
+    date: '2026-10-19',
+    description: 'GROCER',
+    postings: [],
+    ruleId: null,
+    deletedAt: NOW,
+    joinedInto: W.id,
+    origin: importedFrom(impC, 31),
+  }
+  ok(applyLocal(made.ledger, [W, impC, C], NOW))
+  const impO = anImport({ accountId: made.wise.id, hash: OTHER_HASH })
+  const C2: TransactionDoc = {
+    type: 'transaction',
+    id: SECOND_ID,
+    date: '2026-10-16',
+    description: 'GROCER',
+    postings: [],
+    ruleId: null,
+    deletedAt: NOW + 30_000,
+    joinedInto: W.id,
+    origin: importedFrom(impO, 14),
+  }
+  ok(applyLocal(made.ledger, [impO, C2], NOW + 30_000))
+  const storedW = getDocument(made.ledger.db, 'transaction', W.id)?.doc
+  if (storedW === undefined) throw new Error('applied typed W')
+  const storedC2 = getDocument(made.ledger.db, 'transaction', C2.id)
+  if (storedC2 === null) throw new Error('applied typed C2')
+  return { ...made, impC, impO, W: storedW, C, C2: storedC2.doc }
+}
+
+function heldOn(made: BaseSet) {
   const checks = checksOn(made.ledger.db, ['2026-10-17', '2026-10-19'])
   const held = (accountId: string, date: string) => {
     const found = checks.find((check) => check.accountId === accountId && check.date === date)
@@ -69,7 +120,7 @@ function expectJoinedBack(made: ReturnType<typeof joinedSet>) {
   })
 }
 
-function holds(made: ReturnType<typeof joinedSet>, ids: readonly string[]) {
+function holds(made: BaseSet, ids: readonly string[]) {
   return heldOf(
     made.ledger.db,
     ids.map((id) => {
@@ -93,20 +144,17 @@ function holds(made: ReturnType<typeof joinedSet>, ids: readonly string[]) {
 }
 
 function joinSecondHidden(made: ReturnType<typeof joinedSet>, options: { imp?: ImportDoc } = {}) {
-  let origin = options.imp === undefined ? made.C.origin : importedFrom(options.imp, 32)
   if (options.imp === undefined) {
-    if (origin.source !== 'import') throw new Error('import-origin')
-    origin = { ...origin, line: 32 }
+    if (made.C.origin.source !== 'import') throw new Error('import-origin')
+    const origin = { ...made.C.origin, line: 32 }
+    const C2: TransactionDoc = { ...made.C, id: SECOND_ID, deletedAt: NOW + 30_000, origin }
+    ok(applyLocal(made.ledger, [C2], NOW + 30_000))
+  } else {
+    const origin = importedFrom(options.imp, 32)
+    const C2: TransactionDoc = { ...made.C, id: SECOND_ID, deletedAt: NOW + 30_000, origin }
+    ok(applyLocal(made.ledger, [options.imp, C2], NOW + 30_000))
   }
-  const C2: TransactionDoc = {
-    ...made.C,
-    id: SECOND_ID,
-    deletedAt: NOW + 30_000,
-    origin,
-  }
-  const docs = options.imp === undefined ? [C2] : [options.imp, C2]
-  ok(applyLocal(made.ledger, docs, NOW + 30_000))
-  const stored = getDocument(made.ledger.db, 'transaction', C2.id)
+  const stored = getDocument(made.ledger.db, 'transaction', SECOND_ID)
   if (stored === null) throw new Error('applied second row')
   return stored
 }
@@ -834,6 +882,94 @@ describe('removing an import of a joined transfer', () => {
     expect(heldOn(made)).toEqual({
       chequing: ['1264.56', '1764.56'],
       wise: ['-500.00', '-500.00'],
+    })
+  })
+
+  test("removing one hidden row's file of a typed transfer keeps the other bank's day", () => {
+    const made = typedSet()
+    expect(heldOn(made)).toEqual({
+      chequing: ['1264.56', '1764.56'],
+      wise: ['-500.00', '-500.00'],
+    })
+    const appliedC2 = getDocument(made.ledger.db, 'transaction', made.C2.id)
+    if (appliedC2 === null) throw new Error('missing C2')
+    made.clock.at = NOW + 60_000
+    const answer = ok(removeImport(made.ctx, { id: made.impC.id, changed: 0 }))
+
+    expect(answer).toEqual({ ids: [made.impC.id], rows: 0, accounts: [] })
+    const storedC = getDocument(made.ledger.db, 'transaction', made.C.id)?.doc
+    if (storedC === undefined) throw new Error('missing C')
+    expect(storedC).toMatchObject({ deletedAt: NOW + 60_000, postings: [] })
+    expect(storedC).not.toHaveProperty('joinedInto')
+    expect(getDocument(made.ledger.db, 'transaction', made.C2.id)).toEqual(appliedC2)
+    const storedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    if (storedW === undefined) throw new Error('missing W')
+    expect(storedW.deletedAt).toBeNull()
+    const wisePosting = storedW.postings.find((posting) => posting.accountId === made.wise.id)
+    const chequingPosting = storedW.postings.find(
+      (posting) => posting.accountId === made.chequing.id,
+    )
+    expect(wisePosting).toMatchObject({ date: '2026-10-16' })
+    expect(chequingPosting).toBeDefined()
+    expect(chequingPosting).not.toHaveProperty('date')
+    expect(heldOn(made)).toEqual({
+      chequing: ['1264.56', '1264.56'],
+      wise: ['-500.00', '-500.00'],
+    })
+  })
+
+  test("removing the other hidden row's file of a typed transfer leaves it whole on the typed day", () => {
+    const made = typedSet()
+    made.clock.at = NOW + 60_000
+    ok(removeImport(made.ctx, { id: made.impC.id, changed: 0 }))
+    made.clock.at = NOW + 120_000
+    ok(removeImport(made.ctx, { id: made.impO.id, changed: 0 }))
+
+    const storedC2 = getDocument(made.ledger.db, 'transaction', made.C2.id)?.doc
+    if (storedC2 === undefined) throw new Error('missing C2')
+    expect(storedC2).toMatchObject({ deletedAt: NOW + 120_000, postings: [] })
+    expect(storedC2).not.toHaveProperty('joinedInto')
+    const storedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    if (storedW === undefined) throw new Error('missing W')
+    expect(storedW.deletedAt).toBeNull()
+    for (const posting of storedW.postings) expect(posting).not.toHaveProperty('date')
+    expect(heldOn(made)).toEqual({
+      chequing: ['1264.56', '1264.56'],
+      wise: ['0.00', '0.00'],
+    })
+    const held = holds(made, [made.C.id, made.C2.id])
+    expect(held.takenOut.has(made.C.id)).toBe(true)
+    expect(held.takenOut.has(made.C2.id)).toBe(true)
+    expect(held.known.has(made.C.id)).toBe(false)
+    expect(held.known.has(made.C2.id)).toBe(false)
+    made.clock.at = NOW + 180_000
+    ok(undoLast(made.ctx))
+
+    const restoredC2 = getDocument(made.ledger.db, 'transaction', made.C2.id)?.doc
+    expect(restoredC2).toMatchObject({ deletedAt: NOW + 30_000, joinedInto: made.W.id })
+    const restoredW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    expect(restoredW?.postings.find((posting) => posting.accountId === made.wise.id)).toMatchObject(
+      { date: '2026-10-16' },
+    )
+    expect(heldOn(made)).toEqual({
+      chequing: ['1264.56', '1264.56'],
+      wise: ['-500.00', '-500.00'],
+    })
+
+    const own = typedSet()
+    own.clock.at = NOW + 60_000
+    ok(removeImport(own.ctx, { id: own.impO.id, changed: 0 }))
+    const ownW = getDocument(own.ledger.db, 'transaction', own.W.id)?.doc
+    if (ownW === undefined) throw new Error('missing own W')
+    expect(ownW.postings.find((posting) => posting.accountId === own.chequing.id)).toMatchObject({
+      date: '2026-10-19',
+    })
+    expect(ownW.postings.find((posting) => posting.accountId === own.wise.id)).not.toHaveProperty(
+      'date',
+    )
+    expect(heldOn(own)).toEqual({
+      chequing: ['1264.56', '1764.56'],
+      wise: ['0.00', '0.00'],
     })
   })
 })
