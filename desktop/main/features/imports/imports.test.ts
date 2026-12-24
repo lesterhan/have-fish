@@ -729,7 +729,7 @@ describe('at ten years', { timeout: 120_000 }, () => {
     timedUnder(2200, () => {
       const { ctx, czk } = czkAtTenYears()
       const year = yearOf(3000)
-      written(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+      expect(written(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year })).written).toBe(3000)
       ok(undoLast(ctx))
       written(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
 
