@@ -21,6 +21,7 @@ import {
   inputOf,
   knownOf,
   only,
+  refused,
   sumOn,
   TYPED_M,
   withCzk,
@@ -536,49 +537,22 @@ describe('writeImport writes a move into the other account', () => {
     })
   })
 
-  test('leaves out a move to a currency with no account picked', () => {
+  test('refuses a move to a currency with no account picked', () => {
     const { ledger, ctx, czk, cad } = withCad()
     const wrong = bytesOf(MOVE_TEXT.replace('24.00,CAD,', '24.00,EUR,'))
-    const answer = writeJuly(ctx, czk.id, {
+    const input = inputOf(czk.id, {
       file: 'move.csv',
       bytes: wrong,
       ...movingTo(cad),
     })
 
-    expect(answer).toMatchObject({ written: 2, neither: 1 })
-    expect(all(ledger).map((doc) => doc.description)).not.toContain('To my dollars')
-  })
+    const answer = refused(ctx, input, 'INPUT_MALFORMED')
 
-  test('does not shift a move when its twin is left out by currency', () => {
-    const { ledger, ctx, czk, cad } = withCad()
-    const eur = addBank(ledger, 'assets:wise:eur', 'EUR')
-    const file = bytesOf(
-      [
-        HEADER,
-        '2026-07-15,400.00,To my own,NEUTRAL,24.00,CAD,',
-        '2026-07-15,400.00,To my own,NEUTRAL,16.00,EUR,',
-      ].join('\n'),
-    )
-    const first = writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: file,
-      ...movingTo(cad),
+    expect(answer).toMatchObject({
+      error: 'INPUT_MALFORMED',
+      detail: { path: 'byCurrency', issue: 'EUR' },
     })
-    const firstId = only(ledger, 'To my own').id
-    expect(first).toMatchObject({ moves: 1, neither: 1 })
-    const second = writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: file,
-      ...movingTo(eur),
-    })
-    expect(second).toMatchObject({ moves: 1, neither: 1 })
-    expect(all(ledger).map((doc) => doc.id)).toContain(firstId)
-    const third = writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: file,
-      ...movingTo(cad),
-    })
-    expect(third).toEqual({ id: null, written: 0, skipped: 1, other: 0, neither: 1 })
+    expect(all(ledger)).toEqual([])
   })
 
   test('leaves out a move within one currency and counts it', () => {

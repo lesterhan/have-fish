@@ -4,7 +4,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { AccountDoc, ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents } from '@have-fish/core/money'
-import type { Outcome } from '@have-fish/core/outcome'
+import { failure, type Outcome } from '@have-fish/core/outcome'
 import { CONVERSION, FEES, UNSORTED, UNSORTED_INCOME } from '@have-fish/core/own-accounts'
 import { legsOf } from '@have-fish/core/shapes'
 import type { StatementRow } from '@have-fish/core/statement'
@@ -90,6 +90,7 @@ type Identified = {
   otherOf: (currency: string) => string | null
   other: number
   neither: number
+  missing: string[]
 }
 
 /** A statement read again in main: each account's rows with their ids and fee ids. */
@@ -99,7 +100,7 @@ export function readAccountStatement(
 ): Outcome<Identified> {
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
-  const { accounts, other, neither } = read.value
+  const { accounts, other, neither, missing } = read.value
   const accountOf = new Map(accounts.map((account) => [account.currency, account.id]))
   const otherOf = (currency: string): string | null => accountOf.get(currency) ?? null
   return {
@@ -117,6 +118,7 @@ export function readAccountStatement(
       otherOf,
       other,
       neither,
+      missing,
     },
   }
 }
@@ -126,11 +128,18 @@ export function readAccountStatement(
  * goes into, with an import document per account and one undo step. A row the ledger already
  * holds is skipped, unless it was taken out with its import.
  * A move goes into the account of the currency it reached, under the import of the one it left.
+ * It refuses a file with a row in, or a move into, a currency with no account here.
  */
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { accounts: identifiedAccounts, otherOf, other, neither } = shared.value
+  const { accounts: identifiedAccounts, otherOf, other, neither, missing } = shared.value
+  if (missing.length > 0) {
+    return failure('INPUT_MALFORMED', {
+      path: 'byCurrency',
+      issue: missing.join(', '),
+    })
+  }
   const db = ctx.ledger.db
   const allRows = identifiedAccounts.flatMap((account) => account.rows)
   const held = heldOf(db, allRows)
