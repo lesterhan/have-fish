@@ -23,11 +23,23 @@ const tableOf = (text: string): CsvTable => {
   return opened.table
 }
 
+const mixedStop = (column: string, codes: string[], held: string) => ({
+  words: copy.imports.mixed.stop(column, codes, held),
+  answer: { label: copy.imports.mixed.keep, given: { kind: 'keepNone' } },
+  group: 'currencies',
+})
+const feeStop = (column: string, codes: string[]) => ({
+  words: copy.imports.mixed.feeIn(column, codes),
+  answer: { label: copy.imports.yes, given: { kind: 'mixedFees', column } },
+  group: 'currencies',
+})
+
 describe('mixedColumn', () => {
   test('names the Currency column and its codes in the order met', () => {
     expect(mixedColumn(tableOf(MIXED), DRAFT)).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
+      feeIn: false,
     })
   })
 
@@ -49,6 +61,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(gap), DRAFT)).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
+      feeIn: false,
     })
   })
 
@@ -64,6 +77,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(mixed), DRAFT)).toEqual({
       column: 'Currency',
       codes: ['EUR', 'CZK'],
+      feeIn: false,
     })
   })
 
@@ -73,6 +87,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(later), DRAFT)).toEqual({
       column: 'Got in',
       codes: ['EUR', 'CZK'],
+      feeIn: false,
     })
   })
 
@@ -82,6 +97,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(first), DRAFT)).toEqual({
       column: 'Paid in',
       codes: ['CAD', 'EUR'],
+      feeIn: false,
     })
   })
 
@@ -99,6 +115,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(MIXED), { ...DRAFT, currency: null })).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
+      feeIn: false,
     })
   })
 
@@ -122,6 +139,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(PAID_MIXED), { ...DRAFT, paidIn: 'Spent in' })).toEqual({
       column: 'Spent in',
       codes: ['EUR', 'JPY'],
+      feeIn: false,
     })
   })
 
@@ -131,13 +149,54 @@ describe('mixedColumn', () => {
     ).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
+      feeIn: false,
     })
   })
 
   test('asks about a mixed fee-in column when Fee is also picked', () => {
     expect(
       mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, fee: 'Charge', feeIn: 'Charge in' }),
-    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'] })
+    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'], feeIn: true })
+  })
+
+  test('asks about the Fee in column again only when the answer names another column', () => {
+    expect(
+      mixedColumn(tableOf(FEE_MIXED), {
+        ...DRAFT,
+        fee: 'Charge',
+        feeIn: 'Charge in',
+        mixedFees: 'Charge in',
+      }),
+    ).toBeNull()
+    expect(
+      mixedColumn(tableOf(FEE_MIXED), {
+        ...DRAFT,
+        fee: 'Charge',
+        feeIn: 'Charge in',
+        mixedFees: 'Charge',
+      }),
+    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'], feeIn: true })
+  })
+
+  test('asks about the Fee in column last, after every other column, and Keep None does not answer it', () => {
+    const file =
+      'Date,Amount,Description,Charge,Charge in,Paid in\n2026-07-14,-250.00,Bakery,5.00,CZK,CZK\n2026-07-15,-230.00,Ramen,1.00,EUR,USD'
+    const draft: Draft = { ...DRAFT, fee: 'Charge', feeIn: 'Charge in' }
+    expect(mixedColumn(tableOf(file), draft)).toEqual({
+      column: 'Paid in',
+      codes: ['CZK', 'USD'],
+      feeIn: false,
+    })
+    expect(mixedColumn(tableOf(file), { ...draft, keepNone: true })).toEqual({
+      column: 'Charge in',
+      codes: ['CZK', 'EUR'],
+      feeIn: true,
+    })
+    expect(mixedColumn(tableOf(file), { ...draft, mixedFees: 'Charge in' })).toEqual({
+      column: 'Paid in',
+      codes: ['CZK', 'USD'],
+      feeIn: false,
+    })
   })
 
   test('asks nothing for a fee-in column of one code and a blank', () => {
@@ -150,6 +209,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, feeIn: 'Charge in' })).toEqual({
       column: 'Charge in',
       codes: ['CZK', 'EUR'],
+      feeIn: false,
     })
   })
 })
@@ -167,7 +227,7 @@ describe('previewOf', () => {
 
   test('stops on the mixed column while its rows still read as the held currency', () => {
     const preview = previewOf(openedOf(MIXED), DRAFT, false, 'CZK')
-    expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
+    expect(preview?.stop).toEqual(mixedStop('Currency', ['CZK', 'EUR'], 'CZK'))
     if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
     expect(preview.result.rows).toHaveLength(2)
     expect(preview.result.rows.map((row) => row.currency)).toEqual(['CZK', 'CZK'])
@@ -196,7 +256,7 @@ describe('previewOf', () => {
       'Date,Amount,Description,Type,Currency\n2026-07-14,12.50,Coffee,OUT,CZK\n2026-07-15,40.00,Gift,IN,CZK\n2026-07-16,5.00,Swap,NEUTRAL,EUR'
     const draft = { ...DRAFT, direction: 'Type', outWord: 'OUT', inWord: 'IN' }
     const preview = previewOf(openedOf(leftOut), draft, false, 'CZK')
-    expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
+    expect(preview?.stop).toEqual(mixedStop('Currency', ['CZK', 'EUR'], 'CZK'))
     if (preview === null || !preview.result.ok) throw new Error('expected a readable preview')
     expect(preview.result.rows.map((row) => row.description)).toEqual(['Coffee', 'Gift'])
     expect(preview.result.neither.map((row) => row.description)).toEqual(['Swap'])
@@ -206,9 +266,21 @@ describe('previewOf', () => {
     const unread =
       'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\nsoon,-20.00,Tea,EUR'
     const preview = previewOf(openedOf(unread), DRAFT, false, 'CZK')
-    expect(preview?.stop).toBe(copy.imports.mixed.stop('Currency', ['CZK', 'EUR'], 'CZK'))
+    expect(preview?.stop).toEqual(mixedStop('Currency', ['CZK', 'EUR'], 'CZK'))
     if (preview === null || preview.result.ok) throw new Error('expected an unread preview')
     expect(preview.result.lines).toEqual([{ line: 3, why: 'date', text: 'soon' }])
+  })
+
+  test('builds the Fee in stop and the mixed stop as waits holding currencies open', () => {
+    const fee = previewOf(
+      openedOf(FEE_MIXED),
+      { ...DRAFT, fee: 'Charge', feeIn: 'Charge in', feeOn: 'top' },
+      false,
+      'CZK',
+    )
+    expect(fee?.stop).toEqual(feeStop('Charge in', ['CZK', 'EUR']))
+    const mixed = previewOf(openedOf(MIXED), DRAFT, false, 'CZK')
+    expect(mixed?.stop).toEqual(mixedStop('Currency', ['CZK', 'EUR'], 'CZK'))
   })
 })
 
@@ -424,12 +496,12 @@ const EACH_ROWS = [
 
 const sideWait = (out: boolean, rows: number, amount = 'Amount') => ({
   words: copy.imports.waits.side(out, rows),
-  answer: { label: copy.imports.waits.sideYes, given: { kind: 'side', amount, out } },
+  answer: { label: copy.imports.yes, given: { kind: 'side', amount, out } },
   group: 'direction',
 })
 const wordWait = (word: string, rows: number, more: number) => ({
   words: copy.imports.waits.word(word, rows, more),
-  answer: { label: copy.imports.waits.noMoney(rows), given: { kind: 'noMoney', word } },
+  answer: { label: copy.imports.waits.noMoney(word, rows), given: { kind: 'noMoney', word } },
   group: 'direction',
 })
 
@@ -610,6 +682,12 @@ describe('the waits previewOf asks', () => {
 describe('answered', () => {
   test('answered keepNone sets keepNone for the file', () => {
     expect(answered(DRAFT, { kind: 'keepNone' })).toEqual({ ...DRAFT, keepNone: true })
+  })
+
+  test('answered mixedFees keeps the column and leaves Keep None unset', () => {
+    const next = answered(DRAFT, { kind: 'mixedFees', column: 'Charge in' })
+    expect(next).toEqual({ ...DRAFT, mixedFees: 'Charge in' })
+    expect(next).not.toHaveProperty('keepNone')
   })
 
   test('answered side sets the one side with its amount column', () => {

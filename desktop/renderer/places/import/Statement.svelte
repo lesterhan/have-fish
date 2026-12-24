@@ -80,10 +80,15 @@
       preview.result.ok &&
       stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new',
   )
+  const confirming = $derived(
+    asking !== null && picked !== null && !nothingNew ? { asking, picked } : null,
+  )
   const holds = $derived.by((): readonly Group[] => {
-    if (preview === null) return []
-    if (preview.stop !== null) return ['currencies']
-    if (asking === null || picked === null || nothingNew) return []
+    if (preview === null || confirming === null) return []
+    if (preview.stop !== null) {
+      return preview.stop.group === null ? [] : [preview.stop.group]
+    }
+    if (lines === null) return []
     return preview.waits.flatMap((wait) => (wait.group === null ? [] : [wait.group]))
   })
 
@@ -123,7 +128,9 @@
   function answer(given: Answer) {
     mapping = answered(mapping, given)
     void tick().then(() => {
-      if (preview === null || preview.waits.some((wait) => wait.answer !== null)) return
+      if (preview === null) return
+      const hasButton = preview.stop !== null || preview.waits.some((wait) => wait.answer !== null)
+      if (hasButton) return
       const code = preview.waiting[0]
       if (code !== undefined) currencies?.focus(code)
     })
@@ -137,12 +144,7 @@
 
 <svelte:window onkeydown={escapeAnywhere} />
 
-<div
-  class="statement"
-  bind:this={area}
-  class:idle={!(opened !== null && 'table' in opened)}
-  class:waiting={holds.length > 0}
->
+<div class="statement" bind:this={area} class:idle={!(opened !== null && 'table' in opened)}>
   <DropTarget
     bind:this={drop}
     words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
@@ -181,10 +183,10 @@
         movesWaiting={preview.movesWaiting}
         readAs={preview.readAs}
       />
-      {#if asking !== null && picked !== null && !nothingNew}
+      {#if confirming !== null}
         <Confirm
-          input={asking}
-          names={namesOf(picked, preview.byCurrency, accounts)}
+          input={confirming.asking}
+          names={namesOf(confirming.picked, preview.byCurrency, accounts)}
           ondone={wrote}
           {onrefused}
           stop={preview.stop}
@@ -202,17 +204,13 @@
   .statement {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, auto) minmax(7.5rem, 1fr) auto;
     align-content: start;
     gap: var(--space-4);
   }
 
   .statement.idle {
     grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .statement.waiting {
-    grid-template-rows: auto minmax(0, auto) minmax(0, 4.5rem) auto;
   }
 
   .mapping {

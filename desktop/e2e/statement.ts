@@ -119,13 +119,12 @@ export const confirm = (page: Page, names: readonly string[] = ['wise:czk']) =>
 export const keepNone = (page: Page) =>
   page.getByRole('button', { name: copy.imports.mixed.keep, exact: true })
 
-/** The button that says every row on one side is right. */
-export const sideYes = (page: Page) =>
-  page.getByRole('button', { name: copy.imports.waits.sideYes, exact: true })
+/** The button that says every row on one side, or a Fee in column's codes, is right. */
+export const yes = (page: Page) => page.getByRole('button', { name: copy.imports.yes, exact: true })
 
-/** The button that says a word's rows moved no money, for that count. */
-export const noMoney = (page: Page, rows: number) =>
-  page.getByRole('button', { name: copy.imports.waits.noMoney(rows), exact: true })
+/** The button that says a word's rows moved no money. */
+export const noMoney = (page: Page, word: string, rows: number) =>
+  page.getByRole('button', { name: copy.imports.waits.noMoney(word, rows), exact: true })
 
 /** Drop a file, map it into wise:czk, confirm it, and wait for the written words. */
 export async function confirmFile(

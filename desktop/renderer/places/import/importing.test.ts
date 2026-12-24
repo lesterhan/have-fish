@@ -378,7 +378,12 @@ describe('complete', () => {
   test('complete ignores oneSide and noMoney', () => {
     const plain = complete(DRAFT, false)
     const extra = complete(
-      { ...DRAFT, oneSide: { amount: 'Amount', out: false }, noMoney: ['NEUTRAL'] },
+      {
+        ...DRAFT,
+        oneSide: { amount: 'Amount', out: false },
+        noMoney: ['NEUTRAL'],
+        mixedFees: 'Charge in',
+      },
       false,
     )
     expect(extra).toEqual(plain)

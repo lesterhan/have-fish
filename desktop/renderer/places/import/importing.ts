@@ -56,6 +56,8 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   keepNone?: true
   /** The yes to every row on one side: the Amount column and the side read. */
   oneSide?: { amount: string; out: boolean }
+  /** The Fee in column whose codes were said to be the fees' own. */
+  mixedFees?: string
   /** The in or out column's words said to have moved no money, as first written. */
   noMoney?: readonly string[]
   /** The account picked for each other currency, by its code. */

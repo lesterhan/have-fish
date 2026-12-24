@@ -37,22 +37,6 @@ export function sortStatus(draft: Draft, word: string, went: boolean): Draft {
   }
 }
 
-/** Drops the words the result gives a meaning from the words said to have moved no money. */
-function dropGiven(next: Draft): Draft {
-  if (next.noMoney === undefined) return next
-  const given = [next.outWord, next.inWord, next.moveWord]
-  const kept = next.noMoney.filter(
-    (word) => !given.some((one) => one?.toLowerCase() === word.toLowerCase()),
-  )
-  if (kept.length === next.noMoney.length) return next
-  if (kept.length === 0) {
-    delete next.noMoney
-    return next
-  }
-  next.noMoney = kept
-  return next
-}
-
 export function chooseWord(
   draft: Draft,
   side: 'out' | 'in' | 'move',
@@ -65,36 +49,43 @@ export function chooseWord(
   if (side === 'move') {
     if (word === '') {
       delete next.moveWord
-      return dropGiven(next)
+    } else {
+      next.moveWord = word
+      if (same(next.inWord, word)) {
+        if (words.length === 2) next.inWord = null
+        else delete next.inWord
+      }
     }
-    next.moveWord = word
-    if (same(next.inWord, word)) {
-      if (words.length === 2) next.inWord = null
-      else delete next.inWord
+  } else {
+    if (side === 'out') next.outWord = word
+    else next.inWord = word
+    if (same(next.moveWord, word)) {
+      delete next.moveWord
     }
-    return dropGiven(next)
-  }
-  if (side === 'out') next.outWord = word
-  else next.inWord = word
-  if (same(next.moveWord, word)) {
-    delete next.moveWord
-  }
-  if (words.length === 1 && side === 'out') {
-    next.inWord = null
-    return dropGiven(next)
-  }
-  if (words.length === 2) {
-    const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
-    if (otherWord !== undefined) {
-      if (side === 'out') next.inWord = same(next.moveWord, otherWord) ? null : otherWord
-      else next.outWord = otherWord
-      return dropGiven(next)
+    if (words.length === 1 && side === 'out') {
+      next.inWord = null
+    } else {
+      const otherWord =
+        words.length === 2
+          ? words.find((one) => one.toLowerCase() !== word.toLowerCase())
+          : undefined
+      if (otherWord !== undefined) {
+        if (side === 'out') next.inWord = same(next.moveWord, otherWord) ? null : otherWord
+        else next.outWord = otherWord
+      } else if (side === 'out') {
+        if (same(next.inWord, word)) delete next.inWord
+      } else if (same(next.outWord, word)) {
+        delete next.outWord
+      }
     }
   }
-  if (side === 'out') {
-    if (same(next.inWord, word)) delete next.inWord
-  } else if (same(next.outWord, word)) {
-    delete next.outWord
+  if (next.noMoney !== undefined) {
+    const given = [next.outWord, next.inWord, next.moveWord]
+    const kept = next.noMoney.filter((word) => !given.some((one) => same(one, word)))
+    if (kept.length < next.noMoney.length) {
+      if (kept.length === 0) delete next.noMoney
+      else next.noMoney = kept
+    }
   }
-  return dropGiven(next)
+  return next
 }

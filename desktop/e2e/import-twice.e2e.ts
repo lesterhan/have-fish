@@ -13,8 +13,8 @@ import {
   mapTo,
   onImport,
   region,
-  sideYes,
   table,
+  yes,
 } from './statement'
 
 const JULY_ON =
@@ -176,7 +176,7 @@ describe('Import, a statement already imported', () => {
     await dropFile(page, 'salary.csv', SALARY)
     await mapTo(page, 'savings')
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 1)).count()).toBe(1)
-    await sideYes(page).click()
+    await yes(page).click()
     const savingsConfirm = page.getByRole('button', {
       name: copy.imports.confirm('savings'),
       exact: true,

@@ -229,7 +229,7 @@ describe('chooseWord', () => {
       {
         words: copy.imports.waits.word('NEUTRAL', 1, 0),
         answer: {
-          label: copy.imports.waits.noMoney(1),
+          label: copy.imports.waits.noMoney('NEUTRAL', 1),
           given: { kind: 'noMoney', word: 'NEUTRAL' },
         },
         group: 'direction',

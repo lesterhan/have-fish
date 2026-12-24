@@ -302,7 +302,7 @@ describe('the words for a file the import waits on', () => {
     expect(copy.imports.waits.side(false, 1)).toBe('The one row would be money in. Is that right?')
     expect(copy.imports.waits.side(true, 2)).toBe('Every row would be money out. Is that right?')
     expect(copy.imports.waits.side(true, 1)).toBe('The one row would be money out. Is that right?')
-    expect(copy.imports.waits.sideYes).toBe('Yes, that’s right')
+    expect(copy.imports.yes).toBe('Yes, that’s right')
     expect(copy.imports.waits.word('NEUTRAL', 3, 0)).toBe(
       '3 rows say “NEUTRAL”, which isn’t money in or out yet',
     )
@@ -320,8 +320,13 @@ describe('the words for a file the import waits on', () => {
     expect(copy.imports.waits.word('', 1, 1)).toBe(
       '1 row has no word for money in or out. 1 more word waits after it',
     )
-    expect(copy.imports.waits.noMoney(1)).toBe('It moved no money')
-    expect(copy.imports.waits.noMoney(2)).toBe('They moved no money')
+    expect(copy.imports.waits.noMoney('NEUTRAL', 1)).toBe('“NEUTRAL” moved no money')
+    expect(copy.imports.waits.noMoney('NEUTRAL', 3)).toBe('“NEUTRAL” moved no money')
+    expect(copy.imports.waits.noMoney('', 1)).toBe('It moved no money')
+    expect(copy.imports.waits.noMoney('', 2)).toBe('They moved no money')
+    expect(copy.imports.mixed.feeIn('Charge in', ['CZK', 'EUR'])).toBe(
+      'Fee in is “Charge in”, which holds CZK and EUR, and Currency is None. Is that right?',
+    )
   })
 })
 

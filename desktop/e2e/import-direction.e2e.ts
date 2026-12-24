@@ -230,7 +230,7 @@ describe('Import, a file that says in or out in its own column', () => {
       neither: 1,
     })
 
-    await noMoney(page, 1).click()
+    await noMoney(page, 'NEUTRAL', 1).click()
     await confirm(page).click()
 
     await expect
@@ -254,7 +254,7 @@ describe('Import, a file that says in or out in its own column', () => {
       other: 0,
       neither: 1,
     })
-    await noMoney(page, 1).click()
+    await noMoney(page, 'NEUTRAL', 1).click()
     await confirm(page).click()
     await expect
       .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
