@@ -1,9 +1,14 @@
 // Test-only: the balance check tests' setup and builders.
 
+import { addDays } from '@have-fish/core/calendar-date'
 import type { ListedCheck } from '../../../shared/commands'
 import { type Context, contextFor } from '../../context'
+import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
+import { aBalanceCheck } from '../../ledger/balance-checks.fixtures'
 import { anAccount, aSpend, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
+import { aJoinedPair } from '../../ledger/imports.fixtures'
+import { liveAccountAt } from '../../ledger/store'
 import { writeCheck } from './checks'
 
 /** A clock whose zone can be moved, as `(today)` needs. */
@@ -56,4 +61,36 @@ export function checkOn(
   date = '2026-10-31',
 ): ListedCheck {
   return ok(writeCheck(ctx, { accountId, date, amount }))
+}
+
+/** The 1,200 checks the ten-year tests read: 600 each on chequing and visa, every sixth day. */
+export function checksAtTenYears(ledger: Ledger): string {
+  const chequing = liveAccountAt(ledger.db, 'assets:chequing')
+  const visa = liveAccountAt(ledger.db, 'liabilities:visa')
+  if (chequing === undefined || visa === undefined) throw new Error('no accounts')
+  const newest = new Date(NOW).toISOString().slice(0, 10)
+  const checks = [chequing, visa].flatMap((accountId) =>
+    Array.from({ length: 600 }, (_, i) =>
+      aBalanceCheck(accountId, { date: addDays(newest, -6 * i), amount: '0' }),
+    ),
+  )
+  ok(applyLocal(ledger, checks, NOW))
+  return newest
+}
+
+/** Applies the 600 joined pairs from chequing to visa, every sixth day back from `newest`. */
+export function joinedPairsAtTenYears(ledger: Ledger, newest: string): void {
+  const chequing = liveAccountAt(ledger.db, 'assets:chequing')
+  const visa = liveAccountAt(ledger.db, 'liabilities:visa')
+  if (chequing === undefined || visa === undefined) throw new Error('no accounts')
+  const docs = Array.from({ length: 600 }, (_, i) => {
+    const date = addDays(newest, -6 * i)
+    const { impW, W, impC, C } = aJoinedPair(chequing, visa, {
+      amount: '10.00',
+      date,
+      toDay: addDays(date, 3),
+    })
+    return [impW, W, impC, C]
+  }).flat()
+  ok(applyLocal(ledger, docs, NOW))
 }
