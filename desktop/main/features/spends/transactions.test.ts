@@ -697,8 +697,10 @@ describe('at ten years', { timeout: 60_000 }, () => {
     expect(first.total).toBe(50_600)
     expect(middle.rows.length).toBeGreaterThan(0)
     expect(last.rows.length).toBeGreaterThan(0)
-    // Measured at about 67 ms warm, the four checks the pairs move onto the middle page;
-    // the bound is loose so a slow runner doesn't fail it.
+    // Measured at review: about 66 ms warm, about 61 ms with main's statement on the same
+    // ledger, and 37 on the neighbour's ledger with no dated postings; the joined pairs move
+    // checks onto the middle page, which costs more than the correction does. The 250 ms bound
+    // is loose so a slow runner doesn't fail it.
     expect(took).toBeLessThan(250)
   })
 })
