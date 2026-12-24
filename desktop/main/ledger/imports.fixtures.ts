@@ -76,6 +76,7 @@ export function aJoinedPair(
     origin: importedFrom(impW, 14),
   })
   const origin = importedFrom(impC, 31)
+  if (origin.source !== 'import') throw new Error('import-origin')
   const C: TransactionDoc = {
     type: 'transaction',
     id: randomUUID(),

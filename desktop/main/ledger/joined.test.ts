@@ -1,6 +1,5 @@
 import { ACCOUNT_KINDS, isAddable, rootOf } from '@have-fish/core/account-kind'
 import { type AccountDoc, DOCUMENT_TYPES, type TransactionDoc } from '@have-fish/core/documents'
-import type { Version } from '@have-fish/core/version'
 import { describe, expect, test } from 'vitest'
 import { heldOf } from '../features/imports/held'
 import { applyLocal, applyReceived } from './apply'
@@ -11,7 +10,6 @@ import { wentWithImport } from './transaction-rules'
 
 const NIL = '00000000-0000-0000-0000-000000000000'
 const OTHER_DEVICE = '0123456789abcdef'
-const REMOTE: Version = { wallMs: NOW + 1000, counter: 0, deviceId: OTHER_DEVICE }
 
 function banks() {
   return {
@@ -331,7 +329,9 @@ describe('joining a bank row into a transfer', () => {
     ok(applyLocal(ledger, [impW, W], NOW))
     const impC = anImport({ accountId: chequing.id })
     const C = joinedRow(impC, W.id, NOW + 1)
-    C.origin = { ...C.origin, importId: NIL }
+    const origin = importedFrom(impC, 31)
+    if (origin.source !== 'import') throw new Error('import-origin')
+    C.origin = { ...origin, importId: NIL }
     expect(applyLocal(ledger, [C], NOW + 1)).toEqual({
       ok: false,
       failure: {
