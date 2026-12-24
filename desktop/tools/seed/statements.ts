@@ -69,7 +69,7 @@ export type Statements = {
   toCome: ToCome
 }
 
-type StatementStep = {
+export type StatementStep = {
   file: string
   account: StatementAccount
   to?: readonly StatementAccount[]
