@@ -473,7 +473,7 @@ describe('writeImport refuses a currency with no account', () => {
       '2026-07-15,-20.00,CAD,Museum,0.50,',
       '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
     )
-    const bytes = linesOf(text, [2, 3, 4, 5])
+    const bytes = linesOf(text, [3, 4])
 
     const answer = refused(set.ctx, eachInput(set, [], { bytes }), 'INPUT_MALFORMED')
 
