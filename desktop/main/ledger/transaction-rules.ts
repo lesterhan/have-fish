@@ -1,20 +1,39 @@
 // A transaction's local rules beyond its accounts: when a row may take another origin, and the
 // transfer a deleted row says it is part of.
 
+import { isAddable } from '@have-fish/core/account-kind'
 import type { ImportDoc, LedgerDocument, TransactionDoc } from '@have-fish/core/documents'
 import { compareVersions } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
 import type Database from 'better-sqlite3'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { perConnection } from '../db/prepared'
-import { imports } from '../db/schema'
-import { importOf } from './rows'
+import { imports, postings, transactions } from '../db/schema'
+import { getAccount } from './account-checks'
+import type { Refusal } from './apply'
+import type { WrittenItem } from './document-types'
+import { importOf, transactionOf } from './rows'
 
 const statements = perConnection((orm) => ({
   importById: orm
     .select()
     .from(imports)
     .where(eq(imports.id, sql.placeholder('id')))
+    .prepare(),
+  transaction: orm
+    .select()
+    .from(transactions)
+    .where(eq(transactions.id, sql.placeholder('id')))
+    .prepare(),
+  postingsOf: orm
+    .select()
+    .from(postings)
+    .where(eq(postings.transactionId, sql.placeholder('transactionId')))
+    .prepare(),
+  liveTarget: orm
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.id, sql.placeholder('id')), isNull(transactions.deletedAt)))
     .prepare(),
 }))
 
@@ -23,10 +42,18 @@ function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | nu
   return imp === undefined ? null : importOf(imp)
 }
 
-/** A row deleted in the same moment as its import: taken out with it, not by hand. */
+function getTransaction(db: Database.Database, id: string): Versioned<TransactionDoc> | null {
+  const s = statements(db)
+  const row = s.transaction.get({ id })
+  if (row === undefined) return null
+  return transactionOf(row, s.postingsOf.all({ transactionId: id }))
+}
+
+/** A row deleted in the same moment as its import, and part of no transfer: taken out with it. */
 export function wentWithImport(doc: TransactionDoc, imp: ImportDoc | null): boolean {
   return (
     doc.deletedAt !== null &&
+    doc.joinedInto === undefined &&
     doc.origin.source === 'import' &&
     imp !== null &&
     imp.id === doc.origin.importId &&
@@ -34,11 +61,62 @@ export function wentWithImport(doc: TransactionDoc, imp: ImportDoc | null): bool
   )
 }
 
+/** Live, or deleted and naming a transaction the store holds live. */
+export function livesIn(db: Database.Database, doc: TransactionDoc): boolean {
+  if (doc.deletedAt === null) return true
+  const target = doc.joinedInto
+  if (target === undefined) return false
+  return statements(db).liveTarget.get({ id: target }) !== undefined
+}
+
+/**
+ * After the whole batch, each written row that names a transfer is checked against the store.
+ * A target deleted after the row joined it is left as it was: only an undo puts such a row back.
+ */
+export function checkJoined(
+  db: Database.Database,
+  written: WrittenItem<TransactionDoc>[],
+): Refusal | null {
+  for (const { at, doc } of written) {
+    const target = doc.joinedInto
+    if (target === undefined) continue
+    const joinedAt = doc.deletedAt
+    if (joinedAt === null) continue
+    const found = getTransaction(db, target)
+    if (found === null) {
+      return { at, code: 'TRANSACTION_NOT_FOUND', details: { id: target } }
+    }
+    if (found.doc.deletedAt !== null) {
+      if (found.doc.deletedAt <= joinedAt) {
+        return { at, code: 'TRANSACTION_DELETED', details: { id: target } }
+      }
+      continue
+    }
+    const notTransfer: Refusal = {
+      at,
+      code: 'JOINED_NOT_TRANSFER',
+      details: { id: target },
+    }
+    if (doc.origin.source !== 'import') return notTransfer
+    const imp = getImport(db, doc.origin.importId)
+    if (imp === null) return notTransfer
+    let throughImport = false
+    for (const posting of found.doc.postings) {
+      const account = getAccount(db, posting.accountId)
+      if (account === null || !isAddable(account.doc.kind)) return notTransfer
+      if (posting.accountId === imp.doc.accountId) throughImport = true
+    }
+    if (!throughImport) return notTransfer
+  }
+  return null
+}
+
 /**
  * A row taken out with its import may come back under a new import, and go back on its undo.
  * The origin a row had before isn't stored, so writes nothing makes would pass: an older import
  * brought back live beside a row it never held; a row going back to any import taken out before
  * its new one was last written; and one going back with another line or words.
+ * A row part of a live transfer reads as live, as one still in the ledger does.
  */
 export function importedAgain(
   db: Database.Database,
@@ -52,8 +130,8 @@ export function importedAgain(
   if (from === to) return false
   // Imports are stored after rows, so the store still holds both as before the batch.
   const [fromStored, toStored] = [getImport(db, from), getImport(db, to)]
-  if (stored.doc.deletedAt !== null) {
-    if (written.deletedAt !== null || toStored?.doc.deletedAt === null) return false
+  if (!livesIn(db, stored.doc)) {
+    if (!livesIn(db, written) || toStored?.doc.deletedAt === null) return false
     const next = batch.get(to)
     if (next?.type !== 'import' || next.deletedAt !== null) return false
     return wentWithImport(stored.doc, fromStored?.doc ?? null)

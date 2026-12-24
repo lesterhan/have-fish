@@ -54,7 +54,7 @@ import {
   transactionRows,
 } from './rows'
 import { settingId } from './setting-id'
-import { importedAgain } from './transaction-rules'
+import { checkJoined, importedAgain } from './transaction-rules'
 
 /** One document a local batch wrote, where it was in the batch, and what it replaced. */
 export type WrittenItem<D extends LedgerDocument> = { at: number; doc: D; previous: D | null }
@@ -152,7 +152,7 @@ export const STORED_TYPES: { [T in DocumentTypeName]: StoredType<DocumentOf<T>> 
     put: putTransaction,
     get: getTransaction,
     checkEach: checkPostedAccounts,
-    checkBatch: () => null,
+    checkBatch: checkJoined,
     mayTakeOrigin: importedAgain,
     shows: 'spends',
     table: getTableName(transactions),

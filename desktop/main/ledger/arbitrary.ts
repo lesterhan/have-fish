@@ -100,27 +100,59 @@ const postings: fc.Arbitrary<PostingDoc[]> = fc
   })
 
 // Keys in the schema's order, so a document compares equal as JSON text too.
-const liveTransaction: fc.Arbitrary<TransactionDoc> = fc.record({
-  type: fc.constant('transaction'),
-  id: fc.uuid(),
-  date,
-  description: text,
-  postings,
-  ruleId: fc.option(fc.uuid(), { nil: null }),
-  deletedAt: fc.constant(null),
-  origin: transactionOrigin,
-})
+const liveTransaction: fc.Arbitrary<TransactionDoc> = date.chain((txDate) =>
+  fc.record({
+    type: fc.constant('transaction'),
+    id: fc.uuid(),
+    date: fc.constant(txDate),
+    description: text,
+    postings: postings.chain((legs) =>
+      fc
+        .array(
+          fc.option(
+            date.filter((d) => d !== txDate),
+            { nil: undefined },
+          ),
+          { minLength: legs.length, maxLength: legs.length },
+        )
+        .map((dates) =>
+          legs.map((leg, i) => {
+            const day = dates[i]
+            return day === undefined ? leg : { ...leg, date: day }
+          }),
+        ),
+    ),
+    ruleId: fc.option(fc.uuid(), { nil: null }),
+    deletedAt: fc.constant(null),
+    origin: transactionOrigin,
+  }),
+)
 
-const tombstone: fc.Arbitrary<TransactionDoc> = fc.record({
-  type: fc.constant('transaction'),
-  id: fc.uuid(),
-  date,
-  description: text,
-  postings: fc.constant([]),
-  ruleId: fc.option(fc.uuid(), { nil: null }),
-  deletedAt,
-  origin: transactionOrigin,
-})
+const tombstone: fc.Arbitrary<TransactionDoc> = fc
+  .record({
+    type: fc.constant('transaction'),
+    id: fc.uuid(),
+    date,
+    description: text,
+    postings: fc.constant([]),
+    ruleId: fc.option(fc.uuid(), { nil: null }),
+    deletedAt,
+    joinedInto: fc.option(fc.uuid(), { nil: undefined }),
+    origin: transactionOrigin,
+  })
+  .map(
+    (d): TransactionDoc => ({
+      type: 'transaction',
+      id: d.id,
+      date: d.date,
+      description: d.description,
+      postings: [],
+      ruleId: d.ruleId,
+      deletedAt: d.deletedAt,
+      ...(d.joinedInto === undefined ? {} : { joinedInto: d.joinedInto }),
+      origin: d.origin,
+    }),
+  )
 
 /** Mostly live transactions, some tombstones. */
 export const transaction: fc.Arbitrary<Versioned<TransactionDoc>> = fc.record({

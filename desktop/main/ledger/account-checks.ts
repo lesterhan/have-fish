@@ -1,6 +1,7 @@
 // What a local write must hold of the accounts it names. It holds getAccount too, which its checks
 // read and STORED_TYPES imports, so the two files don't import each other at run time.
 
+import { isAddable } from '@have-fish/core/account-kind'
 import type {
   AccountDoc,
   BalanceCheckDoc,
@@ -96,12 +97,22 @@ export function accountRefusal(
   return { code: 'ACCOUNT_CURRENCY_LOCKED', details: { accountId, currency, locked } }
 }
 
-/** A local posting points at an account this file holds, that is live, in a currency it takes. */
+/**
+ * A local posting points at an account this file holds, that is live, in a currency it takes;
+ * one with its own day, at an account of mine.
+ */
 export function checkPostedAccounts(db: Database.Database, doc: TransactionDoc): Failure | null {
   for (const accountId of new Set(doc.postings.map((p) => p.accountId))) {
-    const currencies = doc.postings.filter((p) => p.accountId === accountId).map((p) => p.currency)
+    const postings = doc.postings.filter((p) => p.accountId === accountId)
+    const currencies = postings.map((p) => p.currency)
     const refusal = accountRefusal(db, accountId, currencies)
     if (refusal !== null) return refusal
+    if (postings.some((p) => p.date !== undefined)) {
+      const account = getAccount(db, accountId)
+      if (account === null || !isAddable(account.doc.kind)) {
+        return { code: 'POSTING_DATE_NOT_MINE', details: { accountId } }
+      }
+    }
   }
   return null
 }
