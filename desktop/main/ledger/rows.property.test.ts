@@ -3,15 +3,8 @@ import type { Versioned } from '@have-fish/core/versioned'
 import { readVersioned } from '@have-fish/core/versioned'
 import fc from 'fast-check'
 import { expect, test } from 'vitest'
-import {
-  account,
-  anyImport,
-  balanceCheck,
-  bankFormat,
-  rate,
-  setting,
-  transaction,
-} from './arbitrary'
+import { account, anyImport, balanceCheck, rate, setting, transaction } from './arbitrary'
+import { bankFormat } from './bank-format-arbitrary'
 import { bankFormatOf, bankFormatRows } from './bank-format-rows'
 import {
   accountOf,
