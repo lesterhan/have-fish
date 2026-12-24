@@ -99,6 +99,13 @@ describe('Import, the pickers in groups', () => {
     await eachReady(page)
     await toggleLine(page, copy.imports.groups.currencies)
     await toggleLine(page, copy.imports.groups.direction)
+    await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(false)
+    await expect.poll(() => isOpen(page, copy.imports.groups.direction)).toBe(false)
+    await expect
+      .poll(() =>
+        page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }).count(),
+      )
+      .toBe(0)
 
     await expect
       .poll(async () => await lineText(page, copy.imports.groups.currencies))
@@ -136,13 +143,33 @@ describe('Import, the pickers in groups', () => {
       .poll(() => selectedOption(page, copy.imports.fee.label, copy.imports.fee.choose).count())
       .toBe(1)
 
+    await line(page, copy.imports.groups.currencies).evaluate((element) => {
+      const details = element.parentElement as HTMLDetailsElement
+      let count = 0
+      details.addEventListener('toggle', () => {
+        count += 1
+      })
+      ;(window as unknown as { groupToggles: () => number }).groupToggles = () => count
+    })
+    const toggles = () =>
+      page.evaluate(() => (window as unknown as { groupToggles: () => number }).groupToggles())
+
     await line(page, copy.imports.groups.currencies).focus()
     await page.keyboard.press('Enter')
     await twoFrames(page)
     await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(true)
+    await expect.poll(toggles).toBe(0)
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.fee.label, exact: true }).count())
       .toBe(1)
+    await expect
+      .poll(() => focusedText(page))
+      .toBe(copy.imports.groups.picked(copy.imports.groups.currencies, [copy.imports.columns.fee]))
+
+    await line(page, copy.imports.groups.currencies).click()
+    await twoFrames(page)
+    await expect.poll(toggles).toBe(0)
+    await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(true)
     await expect
       .poll(() => focusedText(page))
       .toBe(copy.imports.groups.picked(copy.imports.groups.currencies, [copy.imports.columns.fee]))
@@ -196,6 +223,25 @@ describe('Import, the pickers in groups', () => {
       )
       .toBe(0)
     await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.currencies)
+  })
+
+  test('Tab during a closing group skips its pickers and stays on the next line', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'chequing.csv', CHEQUING)
+    await line(page, copy.imports.groups.currencies).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
+    const duration = await page.evaluate(() =>
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--duration-open'),
+      ),
+    )
+    await page.waitForTimeout(duration + 40)
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
+    await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(false)
   })
 
   test('a new file closes every group and clears the first line', async () => {

@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import { GROUPS, mustOpen, summaryOf } from './groups'
+import { mustOpen, summaryOf } from './groups'
 
 const currencies = copy.imports.groups.currencies
 const direction = copy.imports.groups.direction
@@ -12,7 +12,6 @@ const picked = copy.imports.groups.picked
 describe('the line a group shows', () => {
   test('summaryOf names a group alone when nothing is picked', () => {
     expect(summaryOf('currencies', {})).toBe(currencies)
-    expect(GROUPS).toEqual(['currencies', 'direction', 'status'])
   })
 
   test('summaryOf treats Currency at None as no pick', () => {

@@ -203,30 +203,26 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
   return { ...next, [role]: column }
 }
 
-/** Whether In or out is picked and one of its words, Money out is or Money in is, is unanswered. */
-export function wantsWord(draft: Draft): boolean {
-  return (
-    draft.direction !== undefined && (draft.outWord === undefined || draft.inWord === undefined)
-  )
+/** In or out's column and words: undefined while None, null while one of its words waits. */
+export function directionOf(
+  draft: Draft,
+): { direction: string; outWord: string; inWord: string | null } | undefined | null {
+  if (draft.direction === undefined) return undefined
+  if (draft.outWord === undefined || draft.inWord === undefined) return null
+  return { direction: draft.direction, outWord: draft.outWord, inWord: draft.inWord }
 }
 
 /** How the amounts read, or null while the in or out column still wants a word. */
 function layoutOf(draft: Draft, column: string, liability: boolean): Mapping['amount'] | null {
-  const { direction, outWord, inWord, moveWord } = draft
+  const direction = directionOf(draft)
   if (direction === undefined) return { kind: liability ? 'liability' : 'signed', column }
-  if (wantsWord(draft)) return null
-  // wantsWord checked the two words, so both are set here.
-  const out = outWord as string
-  const into = inWord as string | null
-  if (moveWord === undefined) {
-    return { kind: 'direction', column, direction, outWord: out, inWord: into }
-  }
+  if (direction === null) return null
+  const { moveWord } = draft
+  if (moveWord === undefined) return { kind: 'direction', column, ...direction }
   return {
     kind: 'direction',
     column,
-    direction,
-    outWord: out,
-    inWord: into,
+    ...direction,
     move: { word: moveWord },
   }
 }

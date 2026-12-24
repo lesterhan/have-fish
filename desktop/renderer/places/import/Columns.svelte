@@ -43,7 +43,7 @@
   const words = $derived(mapping.direction === undefined ? [] : wordsOf(table, mapping.direction))
   const firstLine = COLUMNS.filter((column) => column.group === null)
   const inGroup = (group: Group) => COLUMNS.filter((column) => column.group === group)
-  const lines: Partial<Record<Group, HTMLDivElement>> = {}
+  const boxes: Partial<Record<Group, HTMLDivElement>> = {}
   const folds: Partial<Record<Group, Fold>> = {}
   let open = $state<Record<Group, boolean>>({ currencies: false, direction: false, status: false })
   let lastTable: CsvTable | undefined
@@ -61,7 +61,7 @@
     lastTable = next
     if (first) return
     const active = document.activeElement
-    const holding = GROUPS.find((group) => lines[group]?.contains(active))
+    const holding = GROUPS.find((group) => boxes[group]?.contains(active))
     for (const group of GROUPS) open[group] = false
     if (holding !== undefined) folds[holding]?.focus()
   })
@@ -97,10 +97,6 @@
   function feeIs(event: Event & { currentTarget: HTMLSelectElement }) {
     const feeOn = event.currentTarget.value
     if (feeOn === 'top' || feeOn === 'part') onmapping({ ...mapping, feeOn })
-  }
-
-  function toggled(group: Group, next: boolean) {
-    open[group] = next || mustOpen(group, mapping, stopped)
   }
 </script>
 
@@ -173,12 +169,12 @@
   {/if}
 
   {#each GROUPS as group (group)}
-    <div class="group" bind:this={lines[group]}>
+    <div class="group" bind:this={boxes[group]}>
       <Fold
         bind:this={folds[group]}
         summary={summaryOf(group, mapping)}
         bind:open={open[group]}
-        ontoggle={(next) => toggled(group, next)}
+        held={mustOpen(group, mapping, stopped)}
       >
         <div class="fields">
           {#each inGroup(group) as column (column.role)}
@@ -214,8 +210,10 @@
                 onword={word}
               />
             {/if}
-          {:else if mapping.status !== undefined}
-            <Status column={mapping.status} sorts={mapping.sorts} onsort={sorted} />
+          {:else if group === 'status'}
+            {#if mapping.status !== undefined}
+              <Status column={mapping.status} sorts={mapping.sorts} onsort={sorted} />
+            {/if}
           {/if}
         </div>
       </Fold>

@@ -1,9 +1,9 @@
-// The Import place's groups: which pickers sit in each, the line a closed group shows, and
-// whether an answer still waits, so the group may not close.
+// The Import place's groups: their order, the line a closed group shows, and whether an answer
+// still waits, so the group may not close.
 
 import { copy } from '../../../copy'
 import { COLUMNS, type Group } from './fields'
-import { type Draft, feeOf, statusOf, wantsWord } from './importing'
+import { type Draft, directionOf, feeOf, statusOf } from './importing'
 
 /** The groups, in the order drawn. */
 export const GROUPS: readonly Group[] = ['currencies', 'direction', 'status']
@@ -23,7 +23,7 @@ export function mustOpen(group: Group, draft: Draft, stopped: boolean): boolean 
     case 'currencies':
       return stopped || feeOf(draft) === null
     case 'direction':
-      return wantsWord(draft)
+      return directionOf(draft) === null
     case 'status':
       return statusOf(draft) === null
   }
