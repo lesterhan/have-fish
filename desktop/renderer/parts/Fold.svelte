@@ -32,7 +32,7 @@
   }
 
   function pressed(event: MouseEvent) {
-    if (held && open) {
+    if (held && details.open) {
       event.preventDefault()
       return
     }

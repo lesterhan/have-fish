@@ -80,6 +80,27 @@ describe('Import, a file that mixes currencies', () => {
       .toContain(copy.imports.preview.other('EUR', 'CZK'))
   })
 
+  test('opens a group I closed by hand when the stop needs Currency, and lets me pick it', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'one.csv', ONE)
+    const line = region(page).locator('summary', { hasText: copy.imports.groups.currencies })
+    const currency = page.getByRole('combobox', { name: copy.imports.columns.currency })
+    await line.focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => currency.count()).toBe(1)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => currency.count()).toBe(0)
+
+    await dropMixed(page)
+    await expect.poll(() => page.getByText(STOP).count()).toBe(1)
+    await expect.poll(() => region(page).locator('details[open]').count()).toBe(1)
+    await region(page).locator('#import-currency').focus()
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    await currency.selectOption({ label: 'Currency' })
+    await expect.poll(() => page.getByText(STOP).count()).toBe(0)
+  })
+
   test('keeps Other currencies and fees open with the cursor on Currency once it is picked', async () => {
     const { page } = await launch(aHome())
     await onImport(page)

@@ -234,14 +234,10 @@ describe('Import, the pickers in groups', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
-    const duration = await page.evaluate(() =>
-      Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--duration-open'),
-      ),
-    )
-    await page.waitForTimeout(duration + 40)
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
     await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(false)
+    // The closed group's pickers are still drawn until the fold has shrunk.
+    await expect.poll(() => region(page).locator('#import-currency').isVisible()).toBe(false)
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
   })
 
   test('a new file closes every group and clears the first line', async () => {
