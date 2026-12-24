@@ -6,7 +6,6 @@ import type {
   BankFormatDoc,
   DocumentOf,
   DocumentTypeName,
-  ImportDoc,
   LedgerDocument,
   RateDoc,
   SettingDoc,
@@ -44,17 +43,15 @@ import {
   accountRows,
   balanceCheckOf,
   balanceCheckRows,
-  importOf,
   importRows,
   rateOf,
   rateRows,
   settingOf,
   settingRows,
-  transactionOf,
   transactionRows,
 } from './rows'
 import { settingId } from './setting-id'
-import { checkJoined, importedAgain } from './transaction-rules'
+import { checkJoined, getImport, getTransaction, importedAgain } from './transaction-rules'
 
 /** One document a local batch wrote, where it was in the batch, and what it replaced. */
 export type WrittenItem<D extends LedgerDocument> = { at: number; doc: D; previous: D | null }
@@ -112,11 +109,6 @@ const statements = perConnection((orm) => ({
     .values(placeholderRow(imports))
     .onConflictDoUpdate({ target: imports.id, set: excludedRow(imports) })
     .prepare(),
-  transaction: orm
-    .select()
-    .from(transactions)
-    .where(eq(transactions.id, sql.placeholder('id')))
-    .prepare(),
   rate: orm
     .select()
     .from(rates)
@@ -126,16 +118,6 @@ const statements = perConnection((orm) => ({
     .select()
     .from(settings)
     .where(eq(settings.id, sql.placeholder('id')))
-    .prepare(),
-  importById: orm
-    .select()
-    .from(imports)
-    .where(eq(imports.id, sql.placeholder('id')))
-    .prepare(),
-  postingsOf: orm
-    .select()
-    .from(postings)
-    .where(eq(postings.transactionId, sql.placeholder('transactionId')))
     .prepare(),
 }))
 
@@ -237,11 +219,6 @@ function getSetting(db: Database.Database, id: string): Versioned<SettingDoc> | 
   return setting === undefined ? null : settingOf(setting)
 }
 
-function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
-  const imp = statements(db).importById.get({ id })
-  return imp === undefined ? null : importOf(imp)
-}
-
 function getBankFormat(db: Database.Database, id: string): Versioned<BankFormatDoc> | null {
   const row = bankFormatStatements(db).bankFormat.get({ id })
   return row === undefined ? null : bankFormatOf(row)
@@ -286,12 +263,4 @@ function putTransaction(db: Database.Database, v: Versioned<TransactionDoc>): vo
   s.putTransaction.run(rows.transaction)
   s.deletePostings.run({ transactionId: v.doc.id })
   for (const posting of rows.postings) s.insertPosting.run(posting)
-}
-
-function getTransaction(db: Database.Database, id: string): Versioned<TransactionDoc> | null {
-  const s = statements(db)
-  const transaction = s.transaction.get({ id })
-  if (transaction === undefined) return null
-  // In any order: `transactionOf` sorts them by position.
-  return transactionOf(transaction, s.postingsOf.all({ transactionId: id }))
 }

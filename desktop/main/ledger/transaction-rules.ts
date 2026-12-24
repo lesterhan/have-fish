@@ -1,5 +1,6 @@
 // A transaction's local rules beyond its accounts: when a row may take another origin, and the
-// transfer a deleted row says it is part of.
+// transfer a deleted row says it is part of. It holds getImport and getTransaction too, which
+// its rules read and STORED_TYPES imports, so the two files don't import each other at run time.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import type { ImportDoc, LedgerDocument, TransactionDoc } from '@have-fish/core/documents'
@@ -37,12 +38,15 @@ const statements = perConnection((orm) => ({
     .prepare(),
 }))
 
-function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
+export function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
   const imp = statements(db).importById.get({ id })
   return imp === undefined ? null : importOf(imp)
 }
 
-function getTransaction(db: Database.Database, id: string): Versioned<TransactionDoc> | null {
+export function getTransaction(
+  db: Database.Database,
+  id: string,
+): Versioned<TransactionDoc> | null {
   const s = statements(db)
   const row = s.transaction.get({ id })
   if (row === undefined) return null
