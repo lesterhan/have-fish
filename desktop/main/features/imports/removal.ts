@@ -1,5 +1,6 @@
 // Removing an import: every import document its file wrote at once, and their live rows, as one
-// undo step, once the rows sorted or renamed since are counted.
+// undo step, once the rows sorted or renamed since are counted. A joined transfer stays whole:
+// the row of the file that stays is the transfer, on that row's own day.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
@@ -7,6 +8,7 @@ import {
   type AccountDoc,
   DOCUMENT_TYPES,
   type ImportDoc,
+  type PostingDoc,
   type TransactionDoc,
 } from '@have-fish/core/documents'
 import { failure, type Outcome } from '@have-fish/core/outcome'
@@ -42,11 +44,16 @@ const statements = perConnection((_, db) => ({
   rows: db
     .prepare<GroupKey, string>(
       `SELECT id FROM transactions
-        WHERE deletedAt IS NULL AND originImportId IN (
+        WHERE (deletedAt IS NULL OR joinedInto IS NOT NULL) AND originImportId IN (
           SELECT id FROM imports
             WHERE hash = :hash AND originCreatedAt = :createdAt AND originDeviceId = :deviceId
               AND deletedAt IS NULL
         )`,
+    )
+    .pluck(),
+  joinedTo: db
+    .prepare<[string], string>(
+      `SELECT id FROM transactions WHERE joinedInto IN (SELECT value FROM json_each(?))`,
     )
     .pluck(),
 }))
@@ -85,7 +92,18 @@ function accountNames(
   return names
 }
 
-/** Every import its file wrote at once, and their live rows, as tombstones in one undo step. */
+/** The postings with `date` taken off those on `accountId`, or off every posting when null. */
+function undated(postings: readonly PostingDoc[], accountId: string | null): PostingDoc[] {
+  return postings.map((posting) => {
+    if (posting.date === undefined || (accountId !== null && posting.accountId !== accountId)) {
+      return posting
+    }
+    const { date, ...rest } = posting
+    return rest
+  })
+}
+
+/** Every import its file wrote at once, its live rows and its joined rows, in one undo step. */
 export function removeImport(
   ctx: Context,
   input: InputOf<'import.remove'>,
@@ -112,6 +130,8 @@ export function removeImport(
     if (found === null) throw new RangeError('a row in the file')
     return found
   })
+  const liveRows = rows.filter(({ doc }) => doc.deletedAt === null)
+  const joinedRows = rows.filter(({ doc }) => doc.deletedAt !== null)
 
   const accountsRead = new Map<string, AccountDoc>()
   const accountOf = (id: string): AccountDoc => {
@@ -125,17 +145,80 @@ export function removeImport(
 
   const newestFirst = [...importDocs].sort((a, b) => compareVersions(b.version, a.version))
   const oldestFirst = newestFirst.toReversed()
-  const accounts = accountNames(rows, newestFirst, accountOf)
+  const accounts = accountNames(liveRows, newestFirst, accountOf)
 
-  const changed = rows.filter(({ doc }) => sortedOrRenamed(doc, accountOf)).length
+  const changed = liveRows.filter(({ doc }) => sortedOrRenamed(doc, accountOf)).length
   if (changed > 0 && changed !== input.changed) {
     return failure('IMPORT_ROWS_CHANGED', { changed, accounts })
   }
 
   const now = ctx.now()
-  const rowsOldest = [...rows].sort((a, b) => compareVersions(a.version, b.version))
+  const rowsOldest = [...liveRows].sort((a, b) => compareVersions(a.version, b.version))
+  const liveRowIds = new Set(liveRows.map(({ doc }) => doc.id))
+  const fileJoinedIds = new Set(joinedRows.map(({ doc }) => doc.id))
+  const importedById = new Map(importDocs.map(({ doc }) => [doc.id, doc]))
+
+  const chosen = new Map<string, TransactionDoc>()
+  const joinedToDocs = statementsFor.joinedTo
+    .all(JSON.stringify(liveRows.map(({ doc }) => doc.id)))
+    .flatMap((id) => {
+      if (fileJoinedIds.has(id)) return []
+      const found = getDocument(db, 'transaction', id)?.doc
+      return found === undefined ? [] : [found]
+    })
+  for (const doc of joinedToDocs) {
+    const targetId = doc.joinedInto
+    if (targetId === undefined) continue
+    const seen = chosen.get(targetId)
+    if (seen === undefined) {
+      chosen.set(targetId, doc)
+      continue
+    }
+    const joinedAt = doc.deletedAt ?? 0
+    const seenAt = seen.deletedAt ?? 0
+    if (joinedAt < seenAt || (joinedAt === seenAt && doc.id < seen.id)) chosen.set(targetId, doc)
+  }
+
+  const broughtBack = liveRows.flatMap(({ doc: live }) => {
+    const stored = chosen.get(live.id)
+    if (stored === undefined) return []
+    const row = { ...stored }
+    delete row.joinedInto
+    return [
+      {
+        ...row,
+        postings: undated(live.postings, null),
+        deletedAt: null,
+      },
+    ]
+  })
+
+  const joinedTombstones: TransactionDoc[] = []
+  const targets = new Map<string, TransactionDoc>()
+  for (const { doc } of joinedRows) {
+    const targetId = doc.joinedInto
+    if (targetId === undefined) continue
+    const found = getDocument(db, 'transaction', targetId)
+    const target = found?.doc ?? null
+    const amongLiveRows = liveRowIds.has(targetId)
+    if ((target === null || target.deletedAt !== null) && !amongLiveRows) continue
+    joinedTombstones.push(DOCUMENT_TYPES.transaction.tombstone(doc, now))
+    if (target === null || target.deletedAt !== null || amongLiveRows) continue
+    if (targets.has(targetId) || doc.origin.source !== 'import') continue
+    const imp = importedById.get(doc.origin.importId)
+    if (imp === undefined) continue
+    const lost = target.postings.some(
+      (posting) => posting.date !== undefined && posting.accountId === imp.accountId,
+    )
+    if (!lost) continue
+    targets.set(targetId, { ...target, postings: undated(target.postings, imp.accountId) })
+  }
+
   const docs = [
     ...rowsOldest.map(({ doc }) => DOCUMENT_TYPES.transaction.tombstone(doc, now)),
+    ...broughtBack,
+    ...joinedTombstones,
+    ...targets.values(),
     ...oldestFirst.map(({ doc }) => DOCUMENT_TYPES.import.tombstone(doc, now)),
   ]
   const { applied, changes } = applyKeeping(ctx, docs, now, docs)
@@ -145,7 +228,7 @@ export function removeImport(
   })
   return outcomeOf(applied, {
     ids: newestFirst.map(({ doc }) => doc.id),
-    rows: rows.length,
+    rows: liveRows.length,
     accounts,
   })
 }
