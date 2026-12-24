@@ -201,6 +201,14 @@ describe('Import, a file that mixes currencies', () => {
     await expect
       .poll(() => page.getByText(copy.imports.preview.nothingNew('mixed.csv', 2)).count())
       .toBe(1)
+    await twoFrames(page)
+    await expect
+      .poll(() =>
+        region(page)
+          .locator('details[open] > summary', { hasText: copy.imports.groups.currencies })
+          .count(),
+      )
+      .toBe(0)
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })

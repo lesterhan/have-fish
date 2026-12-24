@@ -7,6 +7,9 @@ import { assign, type Draft } from './importing'
 /** The most different words a column can offer before it is too many to sort. */
 export const MAX_WORDS = 12
 
+const same = (word: string | null | undefined, other: string): boolean =>
+  word?.toLowerCase() === other.toLowerCase()
+
 export function wordsOf(table: CsvTable, column: string, limit = MAX_WORDS): string[] {
   const at = table.header.indexOf(column)
   if (at === -1) return []
@@ -37,55 +40,67 @@ export function sortStatus(draft: Draft, word: string, went: boolean): Draft {
   }
 }
 
-export function chooseWord(
+function meaningOf(
   draft: Draft,
   side: 'out' | 'in' | 'move',
   word: string,
   words: readonly string[],
 ): Draft {
   const next: Draft = { ...draft }
-  const same = (word: string | null | undefined, other: string): boolean =>
-    word?.toLowerCase() === other.toLowerCase()
   if (side === 'move') {
     if (word === '') {
       delete next.moveWord
-    } else {
-      next.moveWord = word
-      if (same(next.inWord, word)) {
-        if (words.length === 2) next.inWord = null
-        else delete next.inWord
-      }
+      return next
     }
-  } else {
-    if (side === 'out') next.outWord = word
-    else next.inWord = word
-    if (same(next.moveWord, word)) {
-      delete next.moveWord
+    next.moveWord = word
+    if (same(next.inWord, word)) {
+      if (words.length === 2) next.inWord = null
+      else delete next.inWord
     }
-    if (words.length === 1 && side === 'out') {
-      next.inWord = null
-    } else {
-      const otherWord =
-        words.length === 2
-          ? words.find((one) => one.toLowerCase() !== word.toLowerCase())
-          : undefined
-      if (otherWord !== undefined) {
-        if (side === 'out') next.inWord = same(next.moveWord, otherWord) ? null : otherWord
-        else next.outWord = otherWord
-      } else if (side === 'out') {
-        if (same(next.inWord, word)) delete next.inWord
-      } else if (same(next.outWord, word)) {
-        delete next.outWord
-      }
+    return next
+  }
+  if (side === 'out') next.outWord = word
+  else next.inWord = word
+  if (same(next.moveWord, word)) {
+    delete next.moveWord
+  }
+  if (words.length === 1 && side === 'out') {
+    next.inWord = null
+    return next
+  }
+  if (words.length === 2) {
+    const otherWord = words.find((one) => one.toLowerCase() !== word.toLowerCase())
+    if (otherWord !== undefined) {
+      if (side === 'out') next.inWord = same(next.moveWord, otherWord) ? null : otherWord
+      else next.outWord = otherWord
+      return next
     }
   }
+  if (side === 'out') {
+    if (same(next.inWord, word)) delete next.inWord
+  } else if (same(next.outWord, word)) {
+    delete next.outWord
+  }
+  return next
+}
+
+function dropGiven(next: Draft): Draft {
   if (next.noMoney !== undefined) {
     const given = [next.outWord, next.inWord, next.moveWord]
-    const kept = next.noMoney.filter((word) => !given.some((one) => same(one, word)))
+    const kept = next.noMoney.filter((said) => !given.some((one) => same(one, said)))
     if (kept.length < next.noMoney.length) {
       if (kept.length === 0) delete next.noMoney
       else next.noMoney = kept
     }
   }
   return next
+}
+
+export function chooseWord(
+  draft: Draft,
+  side: 'out' | 'in' | 'move',
+  word: string,
+  words: readonly string[],
+): Draft {
+  return dropGiven(meaningOf(draft, side, word, words))
 }

@@ -29,6 +29,7 @@ import {
   pickColumn,
   region,
   rowAt,
+  rowSelect,
   table,
   threeAccounts,
   yes,
@@ -83,16 +84,9 @@ async function withYes(page: Page): Promise<void> {
   await expect.poll(() => confirm(page).count()).toBe(1)
 }
 
-/** Checks a reason and its button stay inside a 1280 by 800 window, with nothing over them. */
-async function insideWindow(target: Locator): Promise<void> {
-  await expect.poll(() => target.count()).toBe(1)
-  await expect.poll(() => target.isVisible()).toBe(true)
-  await expect
-    .poll(async () => {
-      const box = await target.boundingBox()
-      return box !== null && box.y >= 0 && box.y + box.height <= 800
-    })
-    .toBe(true)
+/** Scrolls the target into view and polls that the element at its box's centre is it or inside it. */
+async function onTop(target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded()
   await expect
     .poll(() =>
       target.evaluate((element) => {
@@ -102,6 +96,19 @@ async function insideWindow(target: Locator): Promise<void> {
       }),
     )
     .toBe(true)
+}
+
+/** Checks a reason and its button stay inside a 1280 by 800 window, on top at its centre. */
+async function insideWindow(target: Locator): Promise<void> {
+  await expect.poll(() => target.count()).toBe(1)
+  await expect.poll(() => target.isVisible()).toBe(true)
+  await expect
+    .poll(async () => {
+      const box = await target.boundingBox()
+      return box !== null && box.y >= 0 && box.y + box.height <= 800
+    })
+    .toBe(true)
+  await onTop(target)
 }
 
 /** Checks a row is wholly inside the rows' scroll box. */
@@ -478,6 +485,7 @@ describe('Import, asking before rows are read the wrong way', () => {
     await insideWindow(page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)))
     await insideWindow(noMoney(page, 'NEUTRAL', 1))
     await insideWindow(page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])))
+    await onTop(rowSelect(page, 'CAD'))
   })
 
   test('keeps the money question, its button and the accounts line inside 1280 by 800 with every group open', async () => {
@@ -490,5 +498,59 @@ describe('Import, asking before rows are read the wrong way', () => {
     await insideWindow(page.getByText(copy.imports.waits.side(false, 6)))
     await insideWindow(yes(page))
     await insideWindow(page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])))
+    await onTop(rowSelect(page, 'CAD'))
+  })
+
+  test('moves the cursor from Keep None to the Fee in question', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(
+      page,
+      'fees.csv',
+      'Date,Amount,Description,Charge,Charge in,Paid in\n2026-07-14,-250.00,Bakery,5.00,CZK,CZK\n2026-07-15,-230.00,Ramen,1.00,EUR,USD',
+    )
+    await mapTo(page, 'wise:czk')
+    await openGroups(page)
+    await pickColumn(page, copy.imports.columns.fee, 'Charge')
+    await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
+    await pickColumn(page, copy.imports.columns.feeIn, 'Charge in')
+    const stop = copy.imports.mixed.stop('Paid in', ['CZK', 'USD'], 'CZK')
+    await expect.poll(() => page.getByText(stop).count()).toBe(1)
+    await keepNone(page).focus()
+    await page.keyboard.press('Enter')
+    const feeStop = copy.imports.mixed.feeIn('Charge in', ['CZK', 'EUR'])
+    await expect.poll(() => page.getByText(feeStop).count()).toBe(1)
+    await expect.poll(() => focusedText(page)).toBe(feeStop)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => page.getByText(feeStop).count()).toBe(1)
+    await expect.poll(() => yes(page).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.yes)
+  })
+
+  test('writes once when the last yes is double-clicked where the Import button lands', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 420, height: 700 })
+    await onImport(page)
+    await dropFile(page, 'in.csv', IN)
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => yes(page).count()).toBe(1)
+    await yes(page).dblclick()
+    const importButton = page.getByRole('button', {
+      name: copy.imports.confirm('wise:czk'),
+      exact: true,
+      disabled: false,
+    })
+    await expect.poll(() => importButton.count()).toBe(1)
+    await importButton.click()
+    const words = copy.imports.written('in.csv', 'wise:czk', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
   })
 })

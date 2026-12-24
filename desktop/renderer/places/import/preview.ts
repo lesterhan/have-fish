@@ -23,6 +23,14 @@ export type Wait = {
   group: Group | null
 }
 
+export type Mixed = { column: string; codes: string[]; fees: boolean }
+
+/** The reason a button answers next: the stop or the first wait, when it has a button. */
+export function askOf(stop: Wait | null, waits: readonly Wait[]): Wait | null {
+  const next = stop ?? waits[0]
+  return next !== undefined && next.answer !== null ? next : null
+}
+
 /** The codes a column holds when they are all currency codes and there are two or more. */
 function mixedCodes(table: CsvTable, column: string): string[] | null {
   const at = table.header.indexOf(column)
@@ -38,22 +46,19 @@ function mixedCodes(table: CsvTable, column: string): string[] | null {
   return codes.length >= 2 ? codes : null
 }
 
-export function mixedColumn(
-  table: CsvTable,
-  draft: Draft,
-): { column: string; codes: string[]; feeIn: boolean } | null {
+export function mixedColumn(table: CsvTable, draft: Draft): Mixed | null {
   if (typeof draft.currency === 'string') return null
   if (draft.keepNone !== true) {
     for (const column of columnsOf(table.header)) {
       if (draft.paid !== undefined && column === draft.paidIn) continue
       if (draft.fee !== undefined && column === draft.feeIn) continue
       const codes = mixedCodes(table, column)
-      if (codes !== null) return { column, codes, feeIn: false }
+      if (codes !== null) return { column, codes, fees: false }
     }
   }
   if (draft.fee !== undefined && draft.feeIn !== undefined && draft.mixedFees !== draft.feeIn) {
     const codes = mixedCodes(table, draft.feeIn)
-    if (codes !== null) return { column: draft.feeIn, codes, feeIn: true }
+    if (codes !== null) return { column: draft.feeIn, codes, fees: true }
   }
   return null
 }
@@ -82,8 +87,8 @@ export function answered(draft: Draft, given: Answer): Draft {
 }
 
 /** The stop that wins alone: the mixed stop, or the Fee in column's own question. */
-function stopWait(mixed: { column: string; codes: string[]; feeIn: boolean }, held: string): Wait {
-  if (mixed.feeIn) {
+function stopWait(mixed: Mixed, held: string): Wait {
+  if (mixed.fees) {
     return {
       words: copy.imports.mixed.feeIn(mixed.column, mixed.codes),
       answer: {

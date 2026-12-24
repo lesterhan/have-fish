@@ -21,7 +21,7 @@
     stillOpen,
   } from './importing'
   import Preview from './Preview.svelte'
-  import { type Answer, answered, previewOf } from './preview'
+  import { type Answer, answered, askOf, previewOf } from './preview'
 
   type Props = {
     /** The ledger's lists: its accounts to import into. */
@@ -85,10 +85,10 @@
   )
   const holds = $derived.by((): readonly Group[] => {
     if (preview === null || confirming === null) return []
+    if (lines === null) return []
     if (preview.stop !== null) {
       return preview.stop.group === null ? [] : [preview.stop.group]
     }
-    if (lines === null) return []
     return preview.waits.flatMap((wait) => (wait.group === null ? [] : [wait.group]))
   })
 
@@ -129,8 +129,7 @@
     mapping = answered(mapping, given)
     void tick().then(() => {
       if (preview === null) return
-      const hasButton = preview.stop !== null || preview.waits.some((wait) => wait.answer !== null)
-      if (hasButton) return
+      if (askOf(preview.stop, preview.waits) !== null) return
       const code = preview.waiting[0]
       if (code !== undefined) currencies?.focus(code)
     })

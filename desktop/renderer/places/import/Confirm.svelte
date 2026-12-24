@@ -5,7 +5,7 @@
   import type { InputOf } from '../../../shared/commands'
   import { wordsFor } from '../../ledger/refusals'
   import Button from '../../parts/Button.svelte'
-  import type { Answer, Wait } from './preview'
+  import { type Answer, askOf, type Wait } from './preview'
 
   type Props = {
     /** What to write: the ask Statement sends import.known, byCurrency in it. */
@@ -23,8 +23,9 @@
   let { input, names, ondone, onrefused, stop, onanswer, waits }: Props = $props()
   let sending = $state(false)
   let importButton: Button | undefined = $state()
-  let stopWords: HTMLParagraphElement | undefined = $state()
-  let waitWords: HTMLParagraphElement | undefined = $state()
+  let words: HTMLParagraphElement | undefined = $state()
+  const ask = $derived(askOf(stop, waits))
+  const reasons = $derived(stop === null ? waits : [stop])
 
   async function write(event: MouseEvent): Promise<void> {
     if (event.detail > 1 || sending) return
@@ -49,40 +50,28 @@
     if (event.detail > 1) return
     onanswer(given)
     await tick()
-    if (stop !== null) stopWords?.focus()
-    else if (waits[0] !== undefined && waits[0].answer !== null) waitWords?.focus()
-    else if (waits.length === 0) importButton?.focus()
+    if (ask !== null) words?.focus()
+    else if (reasons.length === 0) importButton?.focus()
   }
 </script>
 
-{#if stop !== null}
-  {@const reply = stop.answer}
-  {#if reply !== null}
-    {@const given = reply.given}
-    <div class="wait">
-      <p id="import-stop" tabindex="-1" bind:this={stopWords}>{stop.words}</p>
-      <Button aria-describedby="import-stop" onclick={(event) => void answer(event, given)}>
-        {reply.label}
-      </Button>
-    </div>
-  {/if}
-{:else if waits.length > 0}
+{#snippet answerRow(wait: Wait, id: string, reply: { label: string; given: Answer })}
+  <div class="wait">
+    <p id={id} tabindex="-1" bind:this={words}>{wait.words}</p>
+    <Button aria-describedby={id} onclick={(event) => void answer(event, reply.given)}>
+      {reply.label}
+    </Button>
+  </div>
+{/snippet}
+
+{#if reasons.length > 0}
   <div class="waits">
-    {#each waits as wait, i (wait.words)}
+    {#each reasons as wait, i (wait.words)}
       {@const reply = wait.answer}
-      {#if reply === null}
-        <p>{wait.words}</p>
+      {#if wait === ask && reply !== null}
+        {@render answerRow(wait, stop !== null ? 'import-stop' : `import-wait-${i}`, reply)}
       {:else}
-        {@const given = reply.given}
-        <div class="wait">
-          <p id={`import-wait-${i}`} tabindex="-1" bind:this={waitWords}>{wait.words}</p>
-          <Button
-            aria-describedby={`import-wait-${i}`}
-            onclick={(event) => void answer(event, given)}
-          >
-            {reply.label}
-          </Button>
-        </div>
+        <p>{wait.words}</p>
       {/if}
     {/each}
   </div>

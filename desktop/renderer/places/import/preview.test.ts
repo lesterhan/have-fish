@@ -39,7 +39,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(MIXED), DRAFT)).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -61,7 +61,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(gap), DRAFT)).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -77,7 +77,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(mixed), DRAFT)).toEqual({
       column: 'Currency',
       codes: ['EUR', 'CZK'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -87,7 +87,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(later), DRAFT)).toEqual({
       column: 'Got in',
       codes: ['EUR', 'CZK'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -97,7 +97,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(first), DRAFT)).toEqual({
       column: 'Paid in',
       codes: ['CAD', 'EUR'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -115,7 +115,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(MIXED), { ...DRAFT, currency: null })).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -139,7 +139,7 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(PAID_MIXED), { ...DRAFT, paidIn: 'Spent in' })).toEqual({
       column: 'Spent in',
       codes: ['EUR', 'JPY'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -149,14 +149,14 @@ describe('mixedColumn', () => {
     ).toEqual({
       column: 'Currency',
       codes: ['CZK', 'EUR'],
-      feeIn: false,
+      fees: false,
     })
   })
 
   test('asks about a mixed fee-in column when Fee is also picked', () => {
     expect(
       mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, fee: 'Charge', feeIn: 'Charge in' }),
-    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'], feeIn: true })
+    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'], fees: true })
   })
 
   test('asks about the Fee in column again only when the answer names another column', () => {
@@ -175,7 +175,7 @@ describe('mixedColumn', () => {
         feeIn: 'Charge in',
         mixedFees: 'Charge',
       }),
-    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'], feeIn: true })
+    ).toEqual({ column: 'Charge in', codes: ['CZK', 'EUR'], fees: true })
   })
 
   test('asks about the Fee in column last, after every other column, and Keep None does not answer it', () => {
@@ -185,17 +185,17 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(file), draft)).toEqual({
       column: 'Paid in',
       codes: ['CZK', 'USD'],
-      feeIn: false,
+      fees: false,
     })
     expect(mixedColumn(tableOf(file), { ...draft, keepNone: true })).toEqual({
       column: 'Charge in',
       codes: ['CZK', 'EUR'],
-      feeIn: true,
+      fees: true,
     })
     expect(mixedColumn(tableOf(file), { ...draft, mixedFees: 'Charge in' })).toEqual({
       column: 'Paid in',
       codes: ['CZK', 'USD'],
-      feeIn: false,
+      fees: false,
     })
   })
 
@@ -209,8 +209,11 @@ describe('mixedColumn', () => {
     expect(mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, feeIn: 'Charge in' })).toEqual({
       column: 'Charge in',
       codes: ['CZK', 'EUR'],
-      feeIn: false,
+      fees: false,
     })
+    expect(
+      mixedColumn(tableOf(FEE_MIXED), { ...DRAFT, feeIn: 'Charge in', keepNone: true }),
+    ).toBeNull()
   })
 })
 
