@@ -237,6 +237,54 @@ describe('STORED_TYPES', () => {
     })
   })
 
+  test("a bank format's checkEach checks each currency's account and a locked Into's own", () => {
+    const ledger = tempLedger()
+    const into = anAccount({ currency: 'CAD' })
+    const intoAny = anAccount()
+    const other = anAccount({ currency: 'USD' })
+    const same = anAccount({ currency: 'CAD' })
+    const gone = anAccount({ currency: 'CAD', deletedAt: NOW })
+    ok(applyLocal(ledger, [into, intoAny, other, same, gone], NOW))
+    const { checkEach } = STORED_TYPES.bankFormat
+    const missing = anAccount().id
+    const formatOf = (accountId: string, entry: { currency: string; accountId: string }) =>
+      aBankFormat(accountId, { byCurrency: [entry] })
+    expect(
+      checkEach(ledger.db, formatOf(into.id, { currency: 'EUR', accountId: missing })),
+    ).toEqual({
+      code: 'ACCOUNT_NOT_FOUND',
+      details: { accountId: missing },
+    })
+    expect(
+      checkEach(ledger.db, formatOf(into.id, { currency: 'EUR', accountId: gone.id })),
+    ).toEqual({
+      code: 'ACCOUNT_DELETED',
+      details: { accountId: gone.id },
+    })
+    expect(
+      checkEach(ledger.db, formatOf(into.id, { currency: 'EUR', accountId: other.id })),
+    ).toEqual({
+      code: 'ACCOUNT_CURRENCY_LOCKED',
+      details: { accountId: other.id, currency: 'EUR', locked: 'USD' },
+    })
+    expect(
+      checkEach(ledger.db, formatOf(into.id, { currency: 'CAD', accountId: same.id })),
+    ).toEqual({
+      code: 'BANK_FORMAT_ACCOUNT_REPEATED',
+      details: { accountId: same.id },
+    })
+    const unlocked = formatOf(intoAny.id, { currency: 'CAD', accountId: same.id })
+    expect(checkEach(ledger.db, unlocked)).toBeNull()
+    ok(applyLocal(ledger, [unlocked], NOW))
+    expect(getDocument(ledger.db, 'bankFormat', unlocked.id)?.doc).toEqual(unlocked)
+    const tombstoned = DOCUMENT_TYPES.bankFormat.tombstone(
+      formatOf(into.id, { currency: 'EUR', accountId: gone.id }),
+      NOW,
+    )
+    ok(applyLocal(ledger, [tombstoned], NOW))
+    expect(getDocument(ledger.db, 'bankFormat', tombstoned.id)?.doc).toEqual(tombstoned)
+  })
+
   test('an account and its format apply in one batch, whichever comes first', () => {
     const ledger = tempLedger()
     const card = anAccount({ path: 'liabilities:card', kind: 'card' })

@@ -25,6 +25,10 @@ export function bankFormatRows(v: Versioned<BankFormatDoc>): { bankFormat: BankF
       amount: JSON.stringify(v.doc.amount),
       description: v.doc.description,
       currency: v.doc.currency,
+      status: v.doc.status === null ? null : JSON.stringify(v.doc.status),
+      paid: v.doc.paid === null ? null : JSON.stringify(v.doc.paid),
+      fee: v.doc.fee === null ? null : JSON.stringify(v.doc.fee),
+      byCurrency: JSON.stringify(v.doc.byCurrency),
       deletedAt: v.doc.deletedAt,
       version: formatVersion(v.version),
       ...originColumns(v.doc.origin),
@@ -44,6 +48,10 @@ export function bankFormatOf(row: BankFormatRow): Versioned<BankFormatDoc> {
       amount: readColumn(row, 'amount', AmountLayoutSchema),
       description: row.description,
       currency: row.currency,
+      status: row.status === null ? null : readColumn(row, 'status', BankFormatSchema.shape.status),
+      paid: row.paid === null ? null : readColumn(row, 'paid', BankFormatSchema.shape.paid),
+      fee: row.fee === null ? null : readColumn(row, 'fee', BankFormatSchema.shape.fee),
+      byCurrency: readColumn(row, 'byCurrency', BankFormatSchema.shape.byCurrency),
       deletedAt: row.deletedAt,
       origin: accountOriginOf(row),
     },
@@ -51,15 +59,15 @@ export function bankFormatOf(row: BankFormatRow): Versioned<BankFormatDoc> {
   }
 }
 
+type BankFormatColumn = 'header' | 'date' | 'amount' | 'status' | 'paid' | 'fee' | 'byCurrency'
+
 /** One of a format's JSON columns, read by its schema. */
-function readColumn<T>(
-  row: BankFormatRow,
-  column: 'header' | 'date' | 'amount',
-  schema: z.ZodType<T>,
-): T {
+function readColumn<T>(row: BankFormatRow, column: BankFormatColumn, schema: z.ZodType<T>): T {
+  const text = row[column]
+  if (text === null) throw unreadableColumn(row, column)
   let value: unknown
   try {
-    value = JSON.parse(row[column])
+    value = JSON.parse(text)
   } catch {
     throw unreadableColumn(row, column)
   }
@@ -69,6 +77,6 @@ function readColumn<T>(
 }
 
 /** A column that doesn't parse or fails its schema: names the row and column only. */
-function unreadableColumn(row: BankFormatRow, column: 'header' | 'date' | 'amount'): Error {
+function unreadableColumn(row: BankFormatRow, column: BankFormatColumn): Error {
   return new Error(`Could not read bank format: ${row.id} has an unreadable ${column}`)
 }

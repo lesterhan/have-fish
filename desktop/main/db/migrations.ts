@@ -110,5 +110,15 @@ export const MIGRATIONS: readonly Migration[] = [
     "statements": [
       "CREATE TABLE `balanceChecks` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`accountId` text NOT NULL,\n\t`date` text NOT NULL,\n\t`amount` text NOT NULL,\n\t`currency` text NOT NULL,\n\t`deletedAt` integer,\n\t`version` text NOT NULL,\n\t`originSource` text NOT NULL,\n\t`originCreatedAt` integer NOT NULL,\n\t`originDeviceId` text NOT NULL,\n\t`originFile` text,\n\t`originLine` integer,\n\t`originText` text,\n\t`originImportId` text\n);"
     ]
+  },
+  {
+    "tag": "0014_bank-format-reads",
+    "statements": [
+      "-- Written by hand over drizzle-kit's output: each bank format body still waiting to sync\n-- gets the four new fields, so sync never reads a body today's schema refuses.\nALTER TABLE `bankFormats` ADD `status` text;",
+      "ALTER TABLE `bankFormats` ADD `paid` text;",
+      "ALTER TABLE `bankFormats` ADD `fee` text;",
+      "ALTER TABLE `bankFormats` ADD `byCurrency` text DEFAULT '[]' NOT NULL;",
+      "UPDATE `outbox` SET `body` = json_set(`body`, '$.doc.status', json('null'), '$.doc.paid', json('null'), '$.doc.fee', json('null'), '$.doc.byCurrency', json('[]')) WHERE `docType` = 'bankFormat';"
+    ]
   }
 ]
