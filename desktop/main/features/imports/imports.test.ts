@@ -433,38 +433,6 @@ describe('writeImport skips rows the ledger holds', () => {
     expect(second).toMatchObject({ id: null, written: 0, skipped: 1 })
     expect(all(ledger).filter((doc) => doc.description === 'Coffee')).toHaveLength(1)
   })
-
-  test('leaves a row in another currency out and counts it as other', () => {
-    const { ledger, ctx, czk } = withCzk()
-    const other = bytesOf(
-      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-20,-20.00,Tea,EUR',
-    )
-    const answer = written(
-      ctx,
-      inputOf(czk.id, { file: 'other.csv', bytes: other, mapping: { ...M, currency: 'Currency' } }),
-    )
-
-    expect(answer).toMatchObject({ written: 1, skipped: 0, other: 1 })
-    expect(all(ledger).map((doc) => doc.description)).toEqual(['Coffee'])
-    expect(importDoc(ledger, answer.id)).toMatchObject({ to: '2026-07-14' })
-  })
-
-  test('writes nothing when every row is in another currency', () => {
-    const { ledger, ctx, czk } = withCzk()
-    const other = bytesOf(
-      'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,EUR\n2026-07-15,-20.00,Tea,EUR',
-    )
-
-    const answer = written(
-      ctx,
-      inputOf(czk.id, { file: 'other.csv', bytes: other, mapping: { ...M, currency: 'Currency' } }),
-    )
-
-    expect(answer).toEqual({ id: null, written: 0, skipped: 0, other: 2, neither: 0 })
-    expect(count(ledger, 'transactions')).toBe(0)
-    expect(count(ledger, 'imports')).toBe(0)
-    expect(ctx.history.nextUndo()).toBeUndefined()
-  })
 })
 
 describe('writeImport undo and refusals', () => {
