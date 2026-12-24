@@ -15,8 +15,10 @@
     onrefused: (words: string) => void
     stop: string | null
     onkeep: () => void
+    /** The words of each reason the import waits, in order; empty when none. */
+    waits: readonly string[]
   }
-  let { input, names, ondone, onrefused, stop, onkeep }: Props = $props()
+  let { input, names, ondone, onrefused, stop, onkeep, waits }: Props = $props()
   let sending = $state(false)
   let importButton: Button | undefined = $state()
 
@@ -46,15 +48,19 @@
   }
 </script>
 
-{#if stop === null}
-  <Button variant="primary" aria-disabled={sending} onclick={write} bind:this={importButton}>
-    {copy.imports.confirm(copy.imports.accounts(names))}
-  </Button>
-{:else}
+{#if stop !== null}
   <div class="stop">
     <p id="import-stop">{stop}</p>
     <Button aria-describedby="import-stop" onclick={keep}>{copy.imports.mixed.keep}</Button>
   </div>
+{:else if waits.length > 0}
+  <div class="waits">
+    {#each waits as words (words)}<p>{words}</p>{/each}
+  </div>
+{:else}
+  <Button variant="primary" aria-disabled={sending} onclick={write} bind:this={importButton}>
+    {copy.imports.confirm(copy.imports.accounts(names))}
+  </Button>
 {/if}
 
 <style>
@@ -65,7 +71,8 @@
     gap: var(--space-3);
   }
 
-  .stop p {
+  .stop p,
+  .waits p {
     margin: 0;
   }
 </style>

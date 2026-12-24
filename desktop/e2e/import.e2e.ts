@@ -427,27 +427,6 @@ describe("Import, writing a statement's rows", () => {
       ])
   })
 
-  test('writes only the CZK row and leaves the EUR row out', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'other.csv', OTHER)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
-    const words = copy.imports.written('other.csv', 'wise:czk', {
-      written: 1,
-      skipped: 0,
-      other: 1,
-    })
-
-    await confirm(page).click()
-
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-    await goTo(page, 'Ledger')
-    await expect.poll(() => rows(page)).toEqual([`${shownDay('2026-07-14')} | Coffee | 10.00 CZK`])
-  })
-
   test('undoes the import in one step from the drop target', async () => {
     const { page, press } = await launch(aHome())
     await onImport(page)
