@@ -1,6 +1,7 @@
 name: Release the app
 # A vX.Y.Z tag publishes the desktop app's AppImage, latest-linux.yml and SHA256SUMS as a Release.
-# A tag that isn't desktop/package.json's version fails before the build, so nothing is published.
+# A tag that isn't desktop/package.json's version, or whose desktop/releases/X.Y.Z/ lacks a
+# fixture, fails before the build, so nothing is published.
 # The notes are the tag's CHANGELOG.md section; a tag with none fails after the build.
 # Only the publish job can write, and it runs no build tool: it takes the package job's files.
 
@@ -32,6 +33,15 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not desktop/package.json's version, $version"
             exit 1
           fi
+
+      - name: Check the release fixtures are kept
+        run: |
+          for kept in ledger.sqlite envelopes.json; do
+            if [ ! -s "releases/${GITHUB_REF_NAME#v}/$kept" ]; then
+              echo "::error::releases/${GITHUB_REF_NAME#v}/$kept is missing"
+              exit 1
+            fi
+          done
 
       - uses: oven-sh/setup-bun@v2
         with:

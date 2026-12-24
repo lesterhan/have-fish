@@ -2,12 +2,16 @@
 // the guide says about it, and running balances for the generator to spend against.
 
 import type { AccountKind } from '@have-fish/core/account-kind'
-import type {
-  AccountDoc,
-  RateDoc,
-  SettingDoc,
-  TransactionDoc,
-  TransactionOrigin,
+import {
+  type AccountDoc,
+  type BalanceCheckDoc,
+  type BankFormatDoc,
+  DOCUMENT_TYPES,
+  type ImportDoc,
+  type RateDoc,
+  type SettingDoc,
+  type TransactionDoc,
+  type TransactionOrigin,
 } from '@have-fish/core/documents'
 import { cents as centsOf, format } from '@have-fish/core/money'
 import { CONVERSION, OPENING } from '@have-fish/core/own-accounts'
@@ -108,6 +112,8 @@ export class Book {
   readonly entries: Entry[] = []
   /** Rate documents into the home currency, fetched or typed, in the order made. */
   readonly rates: RateDoc[] = []
+  /** The documents of the types the book keeps no list of, each as it ends. */
+  readonly others: (BankFormatDoc | ImportDoc | BalanceCheckDoc)[] = []
   /** The rate states placed on purpose, in the order the guide lists them. */
   readonly placed: Placed[] = []
   private readonly running = new Map<string, Map<string, number>>()
@@ -249,15 +255,27 @@ export class Book {
     }
     const copy: Entry = {
       doc,
-      final: { ...doc, postings: [], deletedAt: at },
-      change: { what: 'deleted', at, was: doc.description },
+      final: doc,
+      change: null,
       shape: entry.shape,
       tags: [...entry.tags],
       series: null,
       note: 'Saved twice by mistake; the copy was deleted.',
     }
     this.entries.push(copy)
-    return copy
+    return this.deleteEntry(copy, at)
+  }
+
+  /**
+   * Makes `entry`'s final its deletion at `at`, naming the transfer it joined when given, so
+   * write sends it as a second version.
+   */
+  deleteEntry(entry: Entry, at: number, joinedInto?: string): Entry {
+    const doc = entry.doc
+    const tombstone = DOCUMENT_TYPES.transaction.tombstone(doc, at)
+    entry.final = joinedInto === undefined ? tombstone : { ...tombstone, joinedInto }
+    entry.change = { what: 'deleted', at, was: doc.description }
+    return entry
   }
 
   /** Each account's balances as the ledger will hold them: from every entry's final version. */
