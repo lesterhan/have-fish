@@ -190,22 +190,23 @@ describe('editing, deleting and undoing a joined transfer', () => {
     const made = reportsSetup()
     const chequing = anAccount({ path: 'assets:chequing', kind: 'bank', currency: 'CAD' })
     const cashEur = anAccount({ path: 'assets:cash:eur', kind: 'cash', currency: 'EUR' })
-    const bankEur = anAccount({ path: 'assets:bank:eur', kind: 'bank', currency: 'EUR' })
-    ok(applyLocal(made.ledger, [chequing, cashEur, bankEur], NOW))
-    made.exchange(
+    ok(applyLocal(made.ledger, [chequing, cashEur], NOW))
+    const exchangeId = made.exchange(
       '2026-10-26',
       { id: chequing.id, currency: 'CAD' },
       '200.00',
       { id: cashEur.id, currency: 'EUR' },
       '150.00',
     )
-    const pair = aJoinedPair(cashEur.id, bankEur.id, {
-      currency: 'EUR',
-      amount: '150.00',
-      date: '2026-10-27',
-      toDay: '2026-10-29',
-    })
-    ok(applyLocal(made.ledger, [pair.impW, pair.W, pair.impC, pair.C], NOW))
+    const stored = getDocument(made.ledger.db, 'transaction', exchangeId)
+    if (stored === null) throw new Error('no exchange')
+    const dated = {
+      ...stored.doc,
+      postings: stored.doc.postings.map((p) =>
+        p.accountId === cashEur.id ? { ...p, date: '2026-10-29' } : p,
+      ),
+    }
+    ok(applyLocal(made.ledger, [dated], NOW))
     expect(made.costs('2026-10-28')).toEqual({
       costs: [{ currency: 'EUR', rate: '0.75' }],
     })
