@@ -72,6 +72,7 @@ export type Statements = {
 type StatementStep = {
   file: string
   account: StatementAccount
+  to?: readonly StatementAccount[]
   columns: string
   rows: readonly StatementRow[]
   simplified: boolean
@@ -210,22 +211,7 @@ export function statements(options: BookOptions): Statements {
     {
       file: 'wise.csv',
       account: accountAt(wise('CAD')),
-      columns: WITH_CURRENCY,
-      rows: wiseWalkRows,
-      simplified: true,
-      liability: false,
-    },
-    {
-      file: 'wise.csv',
-      account: accountAt(wise('EUR')),
-      columns: WITH_CURRENCY,
-      rows: wiseWalkRows,
-      simplified: true,
-      liability: false,
-    },
-    {
-      file: 'wise.csv',
-      account: accountAt(wise('CZK')),
+      to: [accountAt(wise('EUR')), accountAt(wise('CZK'))],
       columns: WITH_CURRENCY,
       rows: wiseWalkRows,
       simplified: true,

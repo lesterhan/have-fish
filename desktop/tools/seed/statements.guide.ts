@@ -38,25 +38,59 @@ export function renderStatementsGuide(
   }
   lines.push('', '## Files, in order', '')
   for (const [i, step] of walked.entries()) {
-    const words = importWords.written(step.file, step.account.name, step)
-    const balance = balanceWords(step.account, step.balance)
+    const accountsWalked = step.accounts
+    const names = accountsWalked.map((one) => one.name)
+    const words = importWords.written(step.file, importWords.accounts(names), step)
     const simplified = step.simplified ? ' (simplified)' : ''
-    const switchWords =
-      step.account.kind === 'card'
-        ? step.liability
-          ? ` Leave "${importWords.liability.label}" on: this file writes its charges above zero.`
-          : ` Turn "${importWords.liability.label}" off: this file writes its charges below zero already.`
-        : ''
+    const parts = [
+      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}.`,
+    ]
+    if (step.account.kind === 'card') {
+      parts.push(
+        step.liability
+          ? `Leave "${importWords.liability.label}" on: this file writes its charges above zero.`
+          : `Turn "${importWords.liability.label}" off: this file writes its charges below zero already.`,
+      )
+    }
+    if (step.asks !== null) {
+      parts.push(
+        `The app asks "${importWords.waits.side(step.asks.out, step.asks.rows)}": press "${importWords.yes}".`,
+      )
+    }
+    if (accountsWalked.length > 1) {
+      const waiting = accountsWalked.slice(1)
+      const codes = waiting.map((one) => one.currency)
+      const picks = waiting.map((one) => `${importWords.to.row(one.currency)} ${one.name}`)
+      parts.push(
+        `Where the button was, the app says "${importWords.waits.accounts(codes)}": pick ${importWords.accounts(picks)}.`,
+      )
+    }
     const sentence =
       step.written === 0 && step.skipped > 0
         ? `The preview says "${importWords.preview.nothingNew(step.file, step.skipped)}", and there is no button to import.`
         : step.skipped > 0 && step.written > 0
           ? `The preview says "${importWords.preview.someKnown(step.file, step.rows.length, step.skipped)}". The app says "${words}".`
           : `The app says "${words}".`
-    lines.push(
-      `${i + 1}. ${step.file}${simplified} into ${step.account.name}. Pick ${step.columns}.${switchWords} ${sentence} Balance after: ${balance}.`,
-      '',
-    )
+    parts.push(sentence)
+    if (accountsWalked.length > 1) {
+      const balances = accountsWalked.map((one) => {
+        const statement = accounts.find((account) => account.name === one.name)
+        const balance =
+          statement === undefined
+            ? money(one.balance, one.currency)
+            : balanceWords(statement, one.balance)
+        return `${one.name} ${balance}`
+      })
+      parts.push(`Balances after: ${importWords.accounts(balances)}.`)
+    } else {
+      const statement = accounts.find((account) => account.name === step.account.name)
+      const balance =
+        statement === undefined
+          ? money(step.balance, step.currency)
+          : balanceWords(statement, step.balance)
+      parts.push(`Balance after: ${balance}.`)
+    }
+    lines.push(parts.join(' '), '')
   }
   lines.push(
     `${walked.length + 1}. wise-history.csv into wise:cad. Pick Date = Finished on, Amount = Source amount (after fees), Description = Target name, Currency = Source currency, ${importWords.columns.direction} = Direction, ${importWords.direction.out} OUT. Preview only: do not import. Every row now shows under Out; with Fee at None the fee beside it isn't read, so the balance would come out short.`,

@@ -175,13 +175,12 @@ describe('the statements files', () => {
     }
     expect([...currencies].sort()).toEqual(['CAD', 'CZK', 'EUR'])
     const guide = guideOf(where)
-    for (const account of ['wise:cad', 'wise:eur', 'wise:czk']) {
-      const line = guide
-        .split('\n')
-        .find((l) => l.includes('wise.csv (simplified) into ' + account))
-      expect(line, account).toBeDefined()
-      expect(line).toContain('Date, Amount, Description and Currency')
-    }
+    const lines = guide.split('\n').filter((line) => line.includes('wise.csv (simplified) into '))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('wise.csv (simplified) into wise:cad')
+    expect(lines[0]).toContain('Date, Amount, Description and Currency')
+    expect(guide).not.toContain('wise.csv (simplified) into wise:eur')
+    expect(guide).not.toContain('wise.csv (simplified) into wise:czk')
   })
 
   test('wise-history has its twenty-one named columns', () => {
