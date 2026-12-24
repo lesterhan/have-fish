@@ -559,8 +559,7 @@ describe('keepRelease', () => {
 
   test('each kept import row names a kept import, and a live one moves its account', () => {
     const envelopes = keptInto().envelopes
-    const docs = docsOf(envelopes)
-    const imports = docs.flatMap((doc) => (doc.type === 'import' ? [doc] : []))
+    const imports = importsOf(envelopes)
     const rows = transactionsOf(envelopes).filter(
       (doc) => doc.origin.source === 'import' && doc.origin.importId !== NIL_IMPORT_ID,
     )
@@ -626,8 +625,7 @@ describe('keepRelease', () => {
 
   test("a kept row deleted with its import shares the import's deletedAt", () => {
     const envelopes = keptInto().envelopes
-    const docs = docsOf(envelopes)
-    const imports = docs.flatMap((doc) => (doc.type === 'import' ? [doc] : []))
+    const imports = importsOf(envelopes)
     const rows = transactionsOf(envelopes).filter(
       (doc) =>
         doc.deletedAt !== null && doc.joinedInto === undefined && doc.origin.source === 'import',
