@@ -38,3 +38,14 @@ export async function centreOf(target: Locator): Promise<{ x: number; y: number 
   if (box === null) throw new Error('expected a box')
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
+
+/** Body rows wholly inside a scroll box, read in one evaluate on the locator. */
+export async function whollyInside(box: Locator): Promise<number> {
+  return await box.evaluate((element) => {
+    const area = element.getBoundingClientRect()
+    return [...element.querySelectorAll('tbody tr')].filter((row) => {
+      const rect = row.getBoundingClientRect()
+      return rect.top >= area.top && rect.bottom <= area.bottom
+    }).length
+  })
+}
