@@ -8,16 +8,9 @@
   import Direction from './Direction.svelte'
   import Status from './Status.svelte'
   import { COLUMNS, type Column, type ColumnStep } from './fields'
-  import { assign, byHand, columnsOf, type Draft, pickNone, type Role } from './importing'
+  import { asking, assign, byHand, columnsOf, type Draft, pickNone, type Role } from './importing'
   import { mixedColumn } from './preview'
-  import {
-    ASKING,
-    holderOf,
-    NONE_VALUE,
-    offerOf,
-    pressOffer,
-    showsPicker,
-  } from './setup'
+  import { holderOf, NONE_VALUE, offerOf, pressOffer, showsPicker } from './setup'
   import { chooseWord, pickStatus, sortStatus, wordsOf } from './words'
 
   type Props = {
@@ -56,15 +49,18 @@
   const offer = $derived(offerOf(mapping, mixed, held))
   let area: HTMLElement | undefined
 
-  function asking(role: Role): boolean {
-    return ASKING.some((one) => one === role)
-  }
-
   function valueOf(role: Role): string {
     const value = mapping[role]
     if (typeof value === 'string') return value
-    const none = ASKING.find((one) => one === role)
-    return none !== undefined && mapping.answeredNone?.includes(none) === true ? NONE_VALUE : ''
+    return asking(role) && mapping.answeredNone?.includes(role) === true ? NONE_VALUE : ''
+  }
+
+  function describedBy(column: Column, describedby: string | undefined): string | undefined {
+    const showWhy = column.role === 'currency' && offer?.kind === 'mixed'
+    const ids = [describedby, showWhy ? 'import-not-offered' : undefined].filter(
+      (id): id is string => id !== undefined,
+    )
+    return ids.length === 0 ? undefined : ids.join(' ')
   }
 
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {
@@ -74,8 +70,7 @@
   function picked(field: Column, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
     if (column === NONE_VALUE) {
-      const none = ASKING.find((one) => one === field.role)
-      if (none !== undefined) onmapping(pickNone(mapping, none))
+      if (asking(field.role)) onmapping(pickNone(mapping, field.role))
     } else if (column === '') {
       if (!field.placeholder) onmapping(assign(mapping, field.role, null))
     } else if (field.role === 'status') onmapping(pickStatus(mapping, table, column))
@@ -112,7 +107,7 @@
         <select
           id={column.id}
           name={column.role}
-          aria-describedby={describedby}
+          aria-describedby={describedBy(column, describedby)}
           value={valueOf(column.role)}
           onchange={(event) => picked(column, event)}
         >
@@ -185,7 +180,7 @@
 
   {#if step === 'currencies' && offer !== null}
     {#if offer.kind === 'mixed'}
-      <p class="none">
+      <p id="import-not-offered" class="none">
         {copy.imports.setup.notOffered(offer.mixed.column, offer.mixed.codes, offer.held)}
       </p>
     {:else}

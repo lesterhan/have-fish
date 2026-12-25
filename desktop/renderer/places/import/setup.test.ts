@@ -284,6 +284,17 @@ describe('the steps', () => {
       mixed: kept,
       held: 'CZK',
     })
+    expect(
+      offerOf(
+        { currency: null, answeredNone: ['currency', 'paid', 'fee'], keepNone: 'CZK' },
+        null,
+        'CZK',
+      ),
+    ).toBeNull()
+    expect(offerOf({ keepNone: 'CZK' }, null, 'EUR')).toEqual({ kind: 'held', held: 'EUR' })
+    expect(offerOf({ currency: 'Currency', keepNone: 'CZK' }, null, 'CZK')).toEqual({
+      kind: 'rest',
+    })
   })
 
   test('answers None for the pickers a press covers and leaves the rest to the picker', () => {

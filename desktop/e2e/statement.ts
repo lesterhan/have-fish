@@ -83,20 +83,20 @@ const NONE_ANSWERS = [
 ] as const
 
 /** On the step drawn, answers None for each asking picker still showing Choose a column. */
-export async function answerNone(page: Page): Promise<string[]> {
-  const answered: string[] = []
+export async function answerNone(page: Page): Promise<void> {
   for (const [label, noneWords] of NONE_ANSWERS) {
     const picker = page.getByRole('combobox', { name: label, exact: true })
     if (!(await picker.isVisible())) continue
     if ((await selectedOption(page, label, copy.imports.columns.choose).count()) === 0) continue
     await picker.selectOption({ label: noneWords })
     await expect.poll(() => selectedOption(page, label, noneWords).count()).toBe(1)
-    answered.push(label)
   }
-  return answered
 }
 
-/** On the rows: Next while nothing is missing, then See the rows. */
+/**
+ * On the rows: answers None for each picker the step drawn leaves at Choose a column, Next while
+ * nothing is missing, then See the rows.
+ */
 export async function toRows(page: Page): Promise<void> {
   if (await rowsBox(page).isVisible()) return
   for (;;) {
@@ -170,7 +170,10 @@ export async function dropFile(
   }
 }
 
-/** Pick the account and each column by its label, then wait for the mapping to be applied. */
+/**
+ * Pick the account and each column by its label, wait for the mapping to be applied, and end by
+ * answering None for each picker the step drawn leaves at Choose a column.
+ */
 export async function mapTo(
   page: Page,
   account: string,
@@ -195,7 +198,10 @@ export async function onImport(page: Page): Promise<void> {
   await goTo(page, 'Import')
 }
 
-/** Pick a column by the picker's exact label and the words the option shows. */
+/**
+ * Pick a column by the picker's exact label and the words the option shows, ending by answering
+ * None for each picker the step drawn leaves at Choose a column.
+ */
 export async function pickColumn(page: Page, label: string, column: string): Promise<void> {
   const picker = page.getByRole('combobox', { name: label, exact: true })
   await toSetup(page, picker)

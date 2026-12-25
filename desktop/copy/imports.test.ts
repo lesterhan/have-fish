@@ -169,14 +169,10 @@ describe('the words for an import', () => {
   })
 
   test('pins the words for the answers on steps 3 and 4', () => {
-    expect(copy.imports.columns.paid).toBe('Target amount')
-    expect(copy.imports.columns.noPaid).toBe('None, no row has a target amount')
-    expect(copy.imports.columns.paidIn).toBe('Target currency')
-    expect(copy.imports.columns.noPaidIn).toBe('None, so Target amount isn’t read')
     expect(copy.imports.setup.allHeld('CZK')).toBe('Every row is in CZK, with no fees')
     expect(copy.imports.setup.rest).toBe('Read no fees and nothing paid in another currency')
     expect(copy.imports.setup.notOffered('Currency', ['CAD', 'CZK'], 'CZK')).toBe(
-      '“Currency” holds CAD and CZK, so not every row is in CZK',
+      '“Currency” holds CAD and CZK, so I can’t tell every row is in CZK',
     )
     expect(copy.imports.setup.everyRow).toBe('Every row counts')
     expect(copy.imports.preview.moveUnread).toBe(

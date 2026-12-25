@@ -23,6 +23,14 @@ export type Role =
 /** The roles whose column can be set back to None. */
 export type NoneRole = 'currency' | 'direction' | 'status' | 'paid' | 'paidIn' | 'fee' | 'feeIn'
 
+/** The picking roles on steps 3 and 4 that ask for a column or None. */
+export const ASKING: readonly NoneRole[] = ['currency', 'paid', 'paidIn', 'fee', 'feeIn', 'status']
+
+/** Whether a role is one of the asking roles. */
+export function asking(role: Role): role is NoneRole {
+  return ASKING.some((one) => one === role)
+}
+
 export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>> & {
   amount?: string
   /** The column of what a row paid in another currency. */
@@ -187,7 +195,7 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
     dropDirectionWords(next)
   }
   if (role === 'status' && next.status !== undefined && next.status !== column) delete next.sorts
-  if (role !== 'date' && role !== 'amount' && role !== 'description') {
+  if (asking(role)) {
     if (next.answeredNone?.includes(role) === true) {
       const left = next.answeredNone.filter((one) => one !== role)
       if (left.length === 0) delete next.answeredNone
@@ -200,8 +208,8 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
 /** Answers None for `role`, keeping the pickers answered None that were already. */
 export function pickNone(draft: Draft, role: NoneRole): Draft {
   const next = assign(draft, role, null)
-  const held = next.answeredNone ?? []
-  return held.includes(role) ? next : { ...next, answeredNone: [...held, role] }
+  const answered = next.answeredNone ?? []
+  return answered.includes(role) ? next : { ...next, answeredNone: [...answered, role] }
 }
 
 /** In or out's column and words: undefined while None, null while one of its words waits. */

@@ -30,7 +30,7 @@ export function askOf(stop: Wait | null, waits: readonly Wait[]): Wait | null {
 }
 
 /** The codes a column holds, once each in the order met, when every cell is a known code. */
-function mixedCodes(table: CsvTable, column: string): string[] | null {
+function codesOf(table: CsvTable, column: string): string[] | null {
   const at = table.header.indexOf(column)
   if (at === -1) return null
   const codes: string[] = []
@@ -51,14 +51,12 @@ export function mixedColumn(table: CsvTable, draft: Draft, held: string): Mixed 
     for (const column of columnsOf(table.header)) {
       if (draft.paid !== undefined && column === draft.paidIn) continue
       if (draft.fee !== undefined && column === draft.feeIn) continue
-      const codes = mixedCodes(table, column)
-      if (codes !== null) {
-        if (codes.some((code) => code !== held)) return { column, codes, fees: false }
-      }
+      const codes = codesOf(table, column)
+      if (codes?.some((code) => code !== held)) return { column, codes, fees: false }
     }
   }
   if (draft.fee !== undefined && draft.feeIn !== undefined && draft.mixedFees !== draft.feeIn) {
-    const codes = mixedCodes(table, draft.feeIn)
+    const codes = codesOf(table, draft.feeIn)
     if (codes !== null && codes.length >= 2) return { column: draft.feeIn, codes, fees: true }
   }
   return null

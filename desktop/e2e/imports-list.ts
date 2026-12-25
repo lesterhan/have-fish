@@ -50,7 +50,7 @@ export async function openImport(page: Page, file: string): Promise<void> {
   await expect.poll(() => region(page).locator('h1').innerText()).toBe(file)
   if (sorted) {
     await expect
-      .poll(() => page.getByText(copy.imports.opened.empty, { exact: true }).count())
+      .poll(() => region(page).getByText(copy.imports.opened.empty, { exact: true }).count())
       .toBe(1)
   } else {
     await expect.poll(() => openedSelected(page).count()).toBe(1)

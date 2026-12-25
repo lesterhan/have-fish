@@ -103,7 +103,7 @@ export const imports = {
     allHeld: (held: string) => `Every row is in ${held}, with no fees`,
     rest: 'Read no fees and nothing paid in another currency',
     notOffered: (column: string, codes: readonly string[], held: string) =>
-      `“${column}” holds ${joinNames(codes)}, so not every row is in ${held}`,
+      `“${column}” holds ${joinNames(codes)}, so I can’t tell every row is in ${held}`,
     everyRow: 'Every row counts',
     word: (word: string) => `“${word}”`,
     steps: {

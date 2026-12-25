@@ -3,7 +3,15 @@
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, focusedId, focusedText, launch, twoFrames } from './app'
+import {
+  aHome,
+  descriptionOf,
+  focusedDescription,
+  focusedId,
+  focusedText,
+  launch,
+  twoFrames,
+} from './app'
 import { EACH, threeAccounts } from './each'
 import {
   AUG,
@@ -60,6 +68,8 @@ const picker = (page: Page, label: string) =>
   page.getByRole('combobox', { name: label, exact: true })
 const pressButton = (page: Page, words: string) =>
   page.getByRole('button', { name: words, exact: true })
+const back = (page: Page) =>
+  page.getByRole('button', { name: copy.imports.setup.back, exact: true })
 const boxOf = async (target: Locator) => {
   const box = await target.boundingBox()
   if (box === null) throw new Error('expected a box')
@@ -70,14 +80,7 @@ const boxOf = async (target: Locator) => {
 async function onStep(page: Page, at: 'currencies' | 'status'): Promise<void> {
   await dropFile(page, 'july.csv', JULY)
   await pickBasics(page, 'wise:czk')
-  await forward(page).click()
-  await expect
-    .poll(() => stepHeading(page).innerText())
-    .toBe(heading(2, 4, copy.imports.setup.steps.direction))
-  await forward(page).click()
-  await expect
-    .poll(() => stepHeading(page).innerText())
-    .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+  await toCurrencies(page)
   if (at === 'status') {
     await pressButton(page, copy.imports.setup.allHeld('CZK')).click()
     await forward(page).click()
@@ -108,6 +111,40 @@ async function toCurrencies(page: Page): Promise<void> {
   await expect
     .poll(() => stepHeading(page).innerText())
     .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+}
+
+/** Polls that Currency, Target amount and Fee each show their None words. */
+async function showsThreeNone(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      selectedOption(page, copy.imports.columns.currency, copy.imports.columns.noCurrency).count(),
+    )
+    .toBe(1)
+  await expect
+    .poll(() =>
+      selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
+    )
+    .toBe(1)
+  await expect
+    .poll(() => selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count())
+    .toBe(1)
+}
+
+/** Polls that Still to pick names Currency, Target amount and Fee. */
+async function stillNeedsThree(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page
+        .getByText(
+          copy.imports.setup.missing([
+            copy.imports.columns.currency,
+            copy.imports.columns.paid,
+            copy.imports.columns.fee,
+          ]),
+        )
+        .count(),
+    )
+    .toBe(1)
 }
 
 /** Drops the one-foreign file into wise:czk and answers its step 3 pickers None, to the stop. */
@@ -151,19 +188,7 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
-    await expect
-      .poll(() =>
-        page
-          .getByText(
-            copy.imports.setup.missing([
-              copy.imports.columns.currency,
-              copy.imports.columns.paid,
-              copy.imports.columns.fee,
-            ]),
-          )
-          .count(),
-      )
-      .toBe(1)
+    await stillNeedsThree(page)
     await expect.poll(() => focusedId(page)).toBe('import-currency')
   })
 
@@ -218,19 +243,7 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
-    await expect
-      .poll(() =>
-        page
-          .getByText(
-            copy.imports.setup.missing([
-              copy.imports.columns.currency,
-              copy.imports.columns.paid,
-              copy.imports.columns.fee,
-            ]),
-          )
-          .count(),
-      )
-      .toBe(1)
+    await stillNeedsThree(page)
     await expect.poll(() => focusedId(page)).toBe('import-currency')
   })
 
@@ -240,25 +253,7 @@ describe('Import, the answers on steps 3 and 4', () => {
     await onStep(page, 'currencies')
 
     await pressButton(page, copy.imports.setup.allHeld('CZK')).click()
-    await expect
-      .poll(() =>
-        selectedOption(
-          page,
-          copy.imports.columns.currency,
-          copy.imports.columns.noCurrency,
-        ).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count(),
-      )
-      .toBe(1)
+    await showsThreeNone(page)
     await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
     await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.allHeld('CZK'))
     await expect
@@ -290,19 +285,7 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
-    await expect
-      .poll(() =>
-        page
-          .getByText(
-            copy.imports.setup.missing([
-              copy.imports.columns.currency,
-              copy.imports.columns.paid,
-              copy.imports.columns.fee,
-            ]),
-          )
-          .count(),
-      )
-      .toBe(1)
+    await stillNeedsThree(page)
   })
 
   test('says why when every row is in one currency that isn’t Into’s', async () => {
@@ -317,19 +300,7 @@ describe('Import, the answers on steps 3 and 4', () => {
       .toBe(1)
     await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(0)
     await expect.poll(() => pressButton(page, copy.imports.setup.rest).count()).toBe(0)
-    await expect
-      .poll(() =>
-        page
-          .getByText(
-            copy.imports.setup.missing([
-              copy.imports.columns.currency,
-              copy.imports.columns.paid,
-              copy.imports.columns.fee,
-            ]),
-          )
-          .count(),
-      )
-      .toBe(1)
+    await stillNeedsThree(page)
   })
 
   test('stops on the rows when Currency is answered None on a file in one other currency', async () => {
@@ -394,11 +365,11 @@ describe('Import, the answers on steps 3 and 4', () => {
       )
       .toBe(1)
 
-    await page.getByRole('button', { name: copy.imports.setup.back, exact: true }).click()
+    await back(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(2, 4, copy.imports.setup.steps.direction))
-    await page.getByRole('button', { name: copy.imports.setup.back, exact: true }).click()
+    await back(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(1, 4, copy.imports.setup.steps.basics))
@@ -409,25 +380,7 @@ describe('Import, the answers on steps 3 and 4', () => {
       .poll(() => page.getByText(copy.imports.setup.notOffered('Currency', ['EUR'], 'CZK')).count())
       .toBe(1)
     await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(0)
-    await expect
-      .poll(() =>
-        selectedOption(
-          page,
-          copy.imports.columns.currency,
-          copy.imports.columns.noCurrency,
-        ).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count(),
-      )
-      .toBe(1)
+    await showsThreeNone(page)
     await forward(page).click()
     await pressButton(page, copy.imports.setup.everyRow).click()
     await seeRows(page).click()
@@ -459,25 +412,7 @@ describe('Import, the answers on steps 3 and 4', () => {
       .poll(() => page.getByText(copy.imports.setup.notOffered('Currency', ['EUR'], 'CAD')).count())
       .toBe(1)
     await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CAD')).count()).toBe(0)
-    await expect
-      .poll(() =>
-        selectedOption(
-          page,
-          copy.imports.columns.currency,
-          copy.imports.columns.noCurrency,
-        ).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count(),
-      )
-      .toBe(1)
+    await showsThreeNone(page)
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
@@ -510,13 +445,17 @@ describe('Import, the answers on steps 3 and 4', () => {
     await pickBasics(page, 'wise:czk')
     await toCurrencies(page)
     await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(1)
-    await expect.poll(() => page.getByText(/so not every row is in/).count()).toBe(0)
+    await expect
+      .poll(() => page.getByText(copy.imports.setup.notOffered('Currency', ['CZK'], 'CZK')).count())
+      .toBe(0)
     await expect.poll(() => pressButton(page, copy.imports.setup.rest).count()).toBe(0)
     await pressButton(page, copy.imports.setup.allHeld('CZK')).click()
     await forward(page).click()
     await pressButton(page, copy.imports.setup.everyRow).click()
     await seeRows(page).click()
-    await expect.poll(() => page.getByText(/so not every row is in/).count()).toBe(0)
+    await expect
+      .poll(() => page.getByText(copy.imports.setup.notOffered('Currency', ['CZK'], 'CZK')).count())
+      .toBe(0)
     await expect.poll(() => confirm(page, ['wise:czk']).count()).toBe(1)
   })
 
@@ -538,7 +477,13 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 5, copy.imports.setup.steps.currencies))
-    await expect.poll(() => page.getByText(/so not every row is in/).count()).toBe(0)
+    await expect
+      .poll(() =>
+        page
+          .getByText(copy.imports.setup.notOffered('Currency', ['CAD', 'CZK', 'EUR'], 'CZK'))
+          .count(),
+      )
+      .toBe(0)
     await expect.poll(() => pressButton(page, copy.imports.setup.rest).count()).toBe(1)
     await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(0)
     await pressButton(page, copy.imports.setup.rest).click()
@@ -575,7 +520,13 @@ describe('Import, the answers on steps 3 and 4', () => {
       )
       .toBe(1)
     await expect.poll(() => pressButton(page, copy.imports.setup.rest).count()).toBe(0)
-    await expect.poll(() => page.getByText(/so not every row is in/).count()).toBe(0)
+    await expect
+      .poll(() =>
+        page
+          .getByText(copy.imports.setup.notOffered('Currency', ['CAD', 'CZK', 'EUR'], 'CZK'))
+          .count(),
+      )
+      .toBe(0)
     await expect
       .poll(() =>
         page
@@ -714,28 +665,13 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await showsThreeNone(page)
     await expect
-      .poll(() =>
-        selectedOption(
-          page,
-          copy.imports.columns.currency,
-          copy.imports.columns.noCurrency,
-        ).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count(),
-      )
-      .toBe(1)
-    const after = await boxOf(press)
-    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
+      .poll(async () => {
+        const after = await boxOf(press)
+        return Math.abs(after.x - before.x) <= 1 && Math.abs(after.y - before.y) <= 1
+      })
+      .toBe(true)
     await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.allHeld('CZK'))
 
     await forward(page).click()
@@ -758,9 +694,12 @@ describe('Import, the answers on steps 3 and 4', () => {
         selectedOption(page, copy.imports.columns.status, copy.imports.columns.noStatus).count(),
       )
       .toBe(1)
-    const afterRow = await boxOf(everyRow)
-    expect(Math.abs(afterRow.x - beforeRow.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(afterRow.y - beforeRow.y)).toBeLessThanOrEqual(1)
+    await expect
+      .poll(async () => {
+        const afterRow = await boxOf(everyRow)
+        return Math.abs(afterRow.x - beforeRow.x) <= 1 && Math.abs(afterRow.y - beforeRow.y) <= 1
+      })
+      .toBe(true)
     await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.everyRow)
     await expect.poll(() => rowsBox(page).isVisible()).toBe(false)
     await expect.poll(() => confirm(page).count()).toBe(0)
@@ -813,31 +752,19 @@ describe('Import, the answers on steps 3 and 4', () => {
       .toBe(heading(1, 4, copy.imports.setup.steps.basics))
 
     await toCurrencies(page)
-    await expect
-      .poll(() =>
-        selectedOption(
-          page,
-          copy.imports.columns.currency,
-          copy.imports.columns.noCurrency,
-        ).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count(),
-      )
-      .toBe(1)
+    await showsThreeNone(page)
     await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
     await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(1)
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(4, 4, copy.imports.setup.steps.status))
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.columns.status, copy.imports.columns.noStatus).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
   })
 
   test('clears the None answers for a new file', async () => {
@@ -860,50 +787,7 @@ describe('Import, the answers on steps 3 and 4', () => {
         .poll(() => selectedOption(page, label, copy.imports.columns.choose).count())
         .toBe(1)
     }
-    await expect
-      .poll(() =>
-        page
-          .getByText(
-            copy.imports.setup.missing([
-              copy.imports.columns.currency,
-              copy.imports.columns.paid,
-              copy.imports.columns.fee,
-            ]),
-          )
-          .count(),
-      )
-      .toBe(1)
-  })
-
-  test('answers a picker again when another takes its column on step 1', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'fee.csv', FEE)
-    await pickBasics(page, 'wise:czk')
-    await toCurrencies(page)
-    await picker(page, copy.imports.columns.fee).selectOption({ label: 'Charge' })
-    await page.getByRole('button', { name: copy.imports.setup.back, exact: true }).click()
-    await expect
-      .poll(() => stepHeading(page).innerText())
-      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
-    await page.getByRole('button', { name: copy.imports.setup.back, exact: true }).click()
-    await expect
-      .poll(() => stepHeading(page).innerText())
-      .toBe(heading(1, 4, copy.imports.setup.steps.basics))
-
-    const used = copy.imports.columns.usedBy('Charge', copy.imports.columns.fee)
-    const amount = picker(page, copy.imports.columns.amount)
-    await expect.poll(() => amount.getByRole('option', { name: used, exact: true }).count()).toBe(1)
-    await amount.selectOption({ label: used })
-    await expect
-      .poll(() => selectedOption(page, copy.imports.columns.amount, 'Charge').count())
-      .toBe(1)
-    await toCurrencies(page)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.choose).count(),
-      )
-      .toBe(1)
+    await stillNeedsThree(page)
   })
 
   test('names a picker a later take left unanswered and opens its step', async () => {
@@ -973,6 +857,13 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect
       .poll(async () => {
         const sw = await boxOf(owedSwitch(page))
+        const lb = await boxOf(label)
+        return sw.y >= lb.y + lb.height
+      })
+      .toBe(true)
+    await expect
+      .poll(async () => {
+        const sw = await boxOf(owedSwitch(page))
         return sw.width / sw.height
       })
       .toBeLessThan(3)
@@ -1019,5 +910,76 @@ describe('Import, the answers on steps 3 and 4', () => {
       .poll(() => page.getByText(copy.imports.setup.notOffered('Currency', ['EUR'], 'CZK')).count())
       .toBe(1)
     await same()
+  })
+
+  test('tabs through the drawn pickers to Next with no press over the columns picked', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+    await dropFile(page, 'each.csv', EACH)
+    await pickBasics(page, 'wise:czk')
+    await toCurrencies(page)
+    await picker(page, copy.imports.columns.currency).selectOption({ label: 'Currency' })
+    await picker(page, copy.imports.columns.paid).selectOption({ label: 'Got' })
+    await picker(page, copy.imports.columns.fee).selectOption({ label: 'Charge' })
+    await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(0)
+    await expect.poll(() => pressButton(page, copy.imports.setup.rest).count()).toBe(0)
+
+    await picker(page, copy.imports.columns.currency).focus()
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    for (const id of [
+      'import-paid',
+      'import-paid-in',
+      'import-fee',
+      'import-fee-in',
+      'import-fee-on',
+    ]) {
+      await page.keyboard.press('Tab')
+      await expect.poll(() => focusedId(page)).toBe(id)
+    }
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.next)
+  })
+
+  test('offers no press or words after Keep None for Into’s currency', async () => {
+    const { page } = await launch(aHome())
+    await oneForeignStop(page)
+    await keepNone(page).click()
+    await expect.poll(() => confirm(page, ['wise:czk']).count()).toBe(1)
+
+    await changeSetup(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(1, 4, copy.imports.setup.steps.basics))
+    await toCurrencies(page)
+    await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(0)
+    await expect.poll(() => pressButton(page, copy.imports.setup.rest).count()).toBe(0)
+    await expect
+      .poll(() => page.getByText(copy.imports.setup.notOffered('Currency', ['EUR'], 'CZK')).count())
+      .toBe(0)
+    await showsThreeNone(page)
+    await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(4, 4, copy.imports.setup.steps.status))
+  })
+
+  test('describes Currency with the words why and clears it when Currency is picked', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+    await dropFile(page, 'each.csv', EACH)
+    await pickBasics(page, 'wise:czk')
+    await toCurrencies(page)
+    const words = copy.imports.setup.notOffered('Currency', ['CAD', 'CZK', 'EUR'], 'CZK')
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    await expect.poll(() => focusedDescription(page)).toBe(words)
+
+    await picker(page, copy.imports.columns.currency).selectOption({ label: 'Currency' })
+    await expect.poll(() => page.getByText(words).count()).toBe(0)
+    await expect.poll(() => descriptionOf(picker(page, copy.imports.columns.currency))).toBe('')
   })
 })

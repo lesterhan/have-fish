@@ -4,15 +4,7 @@
 import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 import { COLUMNS, SETUP_STEPS, type SetupStep } from './fields'
-import {
-  type Draft,
-  directionOf,
-  feeOf,
-  type NoneRole,
-  pickNone,
-  type Role,
-  statusOf,
-} from './importing'
+import { ASKING, type Draft, directionOf, feeOf, pickNone, type Role, statusOf } from './importing'
 import type { Mixed, Wait } from './preview'
 
 export type PickerName = { id: string; label: string }
@@ -23,7 +15,7 @@ export type Offer =
   | { kind: 'mixed'; mixed: Mixed; held: string }
   | null
 
-export const ASKING: readonly NoneRole[] = ['currency', 'paid', 'paidIn', 'fee', 'feeIn', 'status']
+export { ASKING }
 export const NONE_VALUE = ' '
 
 function pickerOfRole(role: Role): PickerName {
@@ -127,6 +119,7 @@ export function offerOf(draft: Draft, mixed: Mixed | null, held: string | null):
   if (mixed !== null && !mixed.fees) return { kind: 'mixed', mixed, held }
   if (draft.paid !== undefined || draft.fee !== undefined) return null
   if (typeof draft.currency === 'string') return { kind: 'rest' }
+  if (draft.keepNone === held) return null
   return { kind: 'held', held }
 }
 
