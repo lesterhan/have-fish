@@ -121,7 +121,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions (the step's controls bubble their keys to it) -->
+<!-- svelte-ignore a11y_no_static_element_interactions (controls bubble their keys up) -->
 <div class="setup" bind:this={root} data-step={shown} onkeydown={keydown}>
   <h2>{heading}</h2>
   <div class="mapping">
