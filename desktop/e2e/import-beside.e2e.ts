@@ -453,7 +453,7 @@ describe('Import, the rows beside each step', () => {
       .toContain(copy.imports.preview.notThrough('HELD'))
   })
 
-  test('keeps the stop file as it is, with no button, until Currency is picked', async () => {
+  test('keeps the stop file as it is, with no button, until step 3 is answered', async () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
     await dropFile(page, 'mixed.csv', MIXED)

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Beside a setup step: the rows as read so far, or the file as it is while they can't be.
+  // Beside a setup step: the file as it is while a pick waits, or while its rows can't be read or
+  // would be read in the wrong currency; then the rows as read.
   import type { CsvTable } from '@have-fish/core/csv'
   import { copy } from '../../../copy'
   import { BESIDE_LINES, capped } from './lines'
