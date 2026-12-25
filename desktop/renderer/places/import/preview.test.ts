@@ -26,12 +26,10 @@ const tableOf = (text: string): CsvTable => {
 const mixedStop = (column: string, codes: string[], held: string) => ({
   words: copy.imports.mixed.stop(column, codes, held),
   answer: { label: copy.imports.mixed.keep, given: { kind: 'keepNone' } },
-  group: 'currencies',
 })
 const feeStop = (column: string, codes: string[]) => ({
   words: copy.imports.mixed.feeIn(column, codes),
   answer: { label: copy.imports.yes, given: { kind: 'mixedFees', column } },
-  group: 'currencies',
 })
 
 describe('mixedColumn', () => {
@@ -317,7 +315,7 @@ describe('previewOf in each currency', () => {
     const preview = previewOf(opened, eachDraft(), false, 'CZK')
 
     expect(preview?.waits).toEqual([
-      { words: copy.imports.waits.accounts(['EUR', 'USD']), answer: null, group: null },
+      { words: copy.imports.waits.accounts(['EUR', 'USD']), answer: null },
     ])
   })
 
@@ -358,9 +356,7 @@ describe('previewOf in each currency', () => {
       'CZK',
     )
 
-    expect(preview?.waits).toEqual([
-      { words: copy.imports.waits.accounts(['EUR']), answer: null, group: null },
-    ])
+    expect(preview?.waits).toEqual([{ words: copy.imports.waits.accounts(['EUR']), answer: null }])
   })
 
   test('waits for nothing after Keep None', () => {
@@ -500,12 +496,10 @@ const EACH_ROWS = [
 const sideWait = (out: boolean, rows: number, amount = 'Amount') => ({
   words: copy.imports.waits.side(out, rows),
   answer: { label: copy.imports.yes, given: { kind: 'side', amount, out } },
-  group: 'direction',
 })
 const wordWait = (word: string, rows: number, more: number) => ({
   words: copy.imports.waits.word(word, rows, more),
   answer: { label: copy.imports.waits.noMoney(word, rows), given: { kind: 'noMoney', word } },
-  group: 'direction',
 })
 
 describe('the waits previewOf asks', () => {
@@ -602,7 +596,7 @@ describe('the waits previewOf asks', () => {
     const draft: Draft = { ...DRAFT, currency: 'Currency' }
     expect(previewOf(openedOf(EACH_ROWS), draft, false, 'CZK')?.waits).toEqual([
       sideWait(false, 6),
-      { words: copy.imports.waits.accounts(['CAD', 'EUR']), answer: null, group: null },
+      { words: copy.imports.waits.accounts(['CAD', 'EUR']), answer: null },
     ])
   })
 
@@ -677,7 +671,7 @@ describe('the waits previewOf asks', () => {
     const draft: Draft = { ...DRAFT, currency: 'Currency', ...TYPE, direction: 'Direction' }
     expect(previewOf(openedOf(file), draft, false, 'CZK')?.waits).toEqual([
       wordWait('NEUTRAL', 1, 0),
-      { words: copy.imports.waits.accounts(['CAD', 'EUR']), answer: null, group: null },
+      { words: copy.imports.waits.accounts(['CAD', 'EUR']), answer: null },
     ])
   })
 })

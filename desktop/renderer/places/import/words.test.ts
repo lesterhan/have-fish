@@ -232,7 +232,6 @@ describe('chooseWord', () => {
           label: copy.imports.waits.noMoney('NEUTRAL', 1),
           given: { kind: 'noMoney', word: 'NEUTRAL' },
         },
-        group: 'direction',
       },
     ])
   })

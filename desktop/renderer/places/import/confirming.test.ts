@@ -1,14 +1,13 @@
-// The room cut from Statement: the ask sent to import.known, nothing new, the confirm's input
-// and account, and the groups a reason holds open.
+// The room cut from Statement: the ask sent to import.known, nothing new, and the confirm's
+// input and account.
 
 import { describe, expect, test } from 'vitest'
-import { askingOf, confirmingOf, holdsOf, nothingNewOf } from './confirming'
+import { askingOf, confirmingOf, nothingNewOf } from './confirming'
 import { type Draft, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { previewOf } from './preview'
 
 const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
-const IN = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,40.00,Gift'
 const MIXED =
   'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
 
@@ -84,30 +83,5 @@ describe('confirmingOf', () => {
     expect(confirmingOf(asking, CZK, true)).toBeNull()
     expect(confirmingOf(null, CZK, false)).toBeNull()
     expect(confirmingOf(asking, null, false)).toBeNull()
-  })
-})
-
-describe('holdsOf', () => {
-  test('holds the stop with a group open alone', () => {
-    const preview = previewFor(MIXED)
-    const asking = askingOf(preview, CZK.id)
-    const confirming = confirmingOf(asking, CZK, false)
-    expect(holdsOf(preview, confirming, linesOf(MIXED))).toEqual(['currencies'])
-  })
-
-  test('holds the groups of the waits a question waits on', () => {
-    const preview = previewFor(IN)
-    const asking = askingOf(preview, CZK.id)
-    const confirming = confirmingOf(asking, CZK, false)
-    expect(holdsOf(preview, confirming, linesOf(IN))).toEqual(['direction'])
-  })
-
-  test('holds nothing before main answers, without a reason or without a preview', () => {
-    const preview = previewFor(IN)
-    const asking = askingOf(preview, CZK.id)
-    const confirming = confirmingOf(asking, CZK, false)
-    expect(holdsOf(preview, confirming, null)).toEqual([])
-    expect(holdsOf(preview, null, linesOf(IN))).toEqual([])
-    expect(holdsOf(null, confirming, linesOf(IN))).toEqual([])
   })
 })

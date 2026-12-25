@@ -8,7 +8,6 @@ import { cents } from '@have-fish/core/money'
 import type { Mapping, NeitherRow, StatementRead } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import { foundIn, pickedFor } from './currencies'
-import type { Group } from './fields'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
 export type Answer =
@@ -20,7 +19,6 @@ export type Answer =
 export type Wait = {
   words: string
   answer: { label: string; given: Answer } | null
-  group: Group | null
 }
 
 export type Mixed = { column: string; codes: string[]; fees: boolean }
@@ -95,13 +93,11 @@ function stopWait(mixed: Mixed, held: string): Wait {
         label: copy.imports.yes,
         given: { kind: 'mixedFees', column: mixed.column },
       },
-      group: 'currencies',
     }
   }
   return {
     words: copy.imports.mixed.stop(mixed.column, mixed.codes, held),
     answer: { label: copy.imports.mixed.keep, given: { kind: 'keepNone' } },
-    group: 'currencies',
   }
 }
 
@@ -124,7 +120,6 @@ function sideWait(
       label: copy.imports.yes,
       given: { kind: 'side', amount: column, out },
     },
-    group: 'direction',
   }
 }
 
@@ -148,7 +143,6 @@ function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): W
       label: copy.imports.waits.noMoney(first.word, first.rows),
       given: { kind: 'noMoney', word: first.word },
     },
-    group: 'direction',
   }
 }
 
@@ -209,7 +203,7 @@ export function previewOf(
     }
   }
   if (waiting.length > 0) {
-    waits.push({ words: copy.imports.waits.accounts(waiting), answer: null, group: null })
+    waits.push({ words: copy.imports.waits.accounts(waiting), answer: null })
   }
   const movesWaiting = result.ok
     ? result.neither.filter((row) => movesToNoAccount(row, readAs, held)).length

@@ -505,7 +505,6 @@ describe('the statements profile', () => {
                 out: result.asks.out,
               },
             },
-            group: 'direction',
           },
         ])
       }

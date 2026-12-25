@@ -1,14 +1,15 @@
 <script lang="ts">
-  // The statement's setup: the account, columns and currencies, then the way to its rows.
+  // The statement's setup, one step at a time: the heading, its pickers and the foot to move on.
   import type { CsvTable } from '@have-fish/core/csv'
+  import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Button from '../../parts/Button.svelte'
   import Columns from './Columns.svelte'
   import Currencies from './Currencies.svelte'
-  import type { Group } from './fields'
+  import type { SetupStep } from './fields'
   import type { Draft } from './importing'
-  import { missingOf } from './setup'
+  import { missingTo, stepOf, stepsFor } from './setup'
 
   type Props = {
     accounts: readonly ListedAccount[]
@@ -16,7 +17,6 @@
     table: CsvTable
     mapping: Draft
     liability: boolean
-    holds: readonly Group[]
     /** The rows' other currencies, as first met. */
     found: readonly string[]
     onaccount: (id: string) => void
@@ -29,54 +29,103 @@
     table,
     mapping,
     liability,
-    holds,
     found,
     onaccount,
     onmapping,
     onrows,
   }: Props = $props()
 
+  let step = $state<SetupStep>('basics')
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let root: HTMLDivElement | undefined
+  // svelte-ignore non_reactive_update (a bound element, read only when focusing after a Go to)
   let columns: Columns | undefined
   // svelte-ignore non_reactive_update (a bound element, read only when focusing after a Go to)
   let currencies: Currencies | undefined
-  let see: Button | undefined
-  const missing = $derived(missingOf(mapping, account))
 
-  /** With an id, puts the cursor on it; without, the first thing to do. */
+  const steps = $derived(stepsFor(found))
+  const shown = $derived(steps.includes(step) ? step : (steps.at(-1) ?? 'basics'))
+  const columnStep = $derived(shown === 'accounts' ? null : shown)
+  const at = $derived(steps.indexOf(shown) + 1)
+  const of = $derived(steps.length)
+  const last = $derived(at === of)
+  const missing = $derived(missingTo(shown, mapping, account))
+  const heading = $derived(
+    copy.imports.setup.steps.title(at, of, copy.imports.setup.steps[shown]),
+  )
+
+  /** With an id, opens its step and focuses it; without, the current step's first thing to do. */
   export function focus(id?: string): void {
     if (id !== undefined) {
-      if (currencies?.focus(id) === true) return
-      columns?.focus(id)
+      step = stepOf(id)
+      void tick().then(() => {
+        if (id.startsWith('import-to-')) currencies?.focus(id)
+        else columns?.focus(id)
+      })
       return
     }
-    const first = missing.find((pick) => pick.id !== 'import-account' || accounts.length > 0)
-    if (first !== undefined) focus(first.id)
-    else see?.focus()
+    const pick = missingTo(shown, mapping, account).find(
+      (one) => stepOf(one.id) === shown && (one.id !== 'import-account' || accounts.length > 0),
+    )
+    if (pick !== undefined) {
+      columns?.focus(pick.id)
+      return
+    }
+    root?.querySelector<HTMLElement>('select, [role="switch"]')?.focus()
   }
 
-  function seeRows() {
+  function go(next: SetupStep) {
+    step = next
+    void tick().then(() => focus())
+  }
+
+  function forward() {
     if (missing.length > 0) {
-      focus()
+      const first = missing[0]
+      if (first !== undefined) focus(first.id)
       return
     }
-    onrows()
+    if (last) {
+      onrows()
+      return
+    }
+    const next = steps[steps.indexOf(shown) + 1]
+    if (next !== undefined) go(next)
+  }
+
+  function back() {
+    const before = steps[steps.indexOf(shown) - 1]
+    if (before !== undefined) go(before)
+  }
+
+  function keydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      if (event.repeat) {
+        event.preventDefault()
+        return
+      }
+      const target = event.target
+      const isPicker =
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.getAttribute('role') === 'switch')
+      if (isPicker) {
+        event.preventDefault()
+        forward()
+      }
+      return
+    }
+    if (event.key === 'Escape' && at > 1) {
+      event.preventDefault()
+      back()
+    }
   }
 </script>
 
-<div class="setup">
+<!-- svelte-ignore a11y_no_static_element_interactions (the step's controls bubble their keys to it) -->
+<div class="setup" bind:this={root} data-step={shown} onkeydown={keydown}>
+  <h2>{heading}</h2>
   <div class="mapping">
-    <Columns
-      bind:this={columns}
-      {accounts}
-      {account}
-      {table}
-      {mapping}
-      {liability}
-      {holds}
-      {onaccount}
-      {onmapping}
-    />
-    {#if found.length > 0}
+    {#if columnStep === null}
       <Currencies
         bind:this={currencies}
         {accounts}
@@ -84,19 +133,35 @@
         {mapping}
         {onmapping}
       />
+    {:else}
+      <Columns
+        bind:this={columns}
+        {accounts}
+        {account}
+        {table}
+        {mapping}
+        {liability}
+        step={columnStep}
+        {onaccount}
+        {onmapping}
+      />
     {/if}
   </div>
   <div class="foot">
     <Button
-      bind:this={see}
-      data-swap={missing.length === 0 ? '' : undefined}
+      data-swap={last && missing.length === 0 ? '' : undefined}
       aria-describedby={missing.length > 0 ? 'import-setup-missing' : undefined}
-      onclick={seeRows}
+      onclick={forward}
     >
-      {copy.imports.setup.see}
+      {last ? copy.imports.setup.see : copy.imports.setup.next}
     </Button>
+    {#if at > 1}
+      <Button key={copy.imports.setup.esc} onclick={back}>{copy.imports.setup.back}</Button>
+    {/if}
     {#if missing.length > 0}
-      <p id="import-setup-missing">{copy.imports.setup.missing(missing.map((pick) => pick.label))}</p>
+      <p id="import-setup-missing">
+        {copy.imports.setup.missing(missing.map((pick) => pick.label))}
+      </p>
     {/if}
   </div>
 </div>
@@ -105,8 +170,14 @@
   .setup {
     min-height: 0;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: var(--space-4);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-sentence);
+    font-weight: var(--weight-label);
   }
 
   .mapping {
