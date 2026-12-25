@@ -80,10 +80,10 @@ export const imports = {
     direction: 'In or out',
     choose: 'Choose a column',
     noCurrency: 'None, every row is in the account’s currency',
-    paid: 'Paid there',
-    noPaid: 'None, every row paid in the account’s currency',
-    paidIn: 'Paid there in',
-    noPaidIn: 'None, so Paid there isn’t read',
+    paid: 'Target amount',
+    noPaid: 'None, no row has a target amount',
+    paidIn: 'Target currency',
+    noPaidIn: 'None, so Target amount isn’t read',
     noDirection: 'None, each amount has its own sign',
     status: 'Status',
     noStatus: 'None, every row is read',
@@ -91,7 +91,8 @@ export const imports = {
     noFee: 'None, no fee is read',
     feeIn: 'Fee in',
     noFeeIn: 'None, every fee is in the account’s currency',
-    usedBy: (column: string, by: string) => `${column}, used by ${by}`,
+    usedBy: (column: string, by: string) =>
+      column.trim().toLowerCase() === by.toLowerCase() ? column : `${column}, used by ${by}`,
   },
   setup: {
     next: 'Next',
@@ -99,6 +100,11 @@ export const imports = {
     esc: 'Esc',
     see: 'See the rows',
     missing: (labels: readonly string[]) => `Still to pick: ${joinNames(labels)}`,
+    allHeld: (held: string) => `Every row is in ${held}, with no fees`,
+    rest: 'Read no fees and nothing paid in another currency',
+    notOffered: (column: string, codes: readonly string[], held: string) =>
+      `“${column}” holds ${joinNames(codes)}, so I can’t tell every row is in ${held}`,
+    everyRow: 'Every row counts',
     word: (word: string) => `“${word}”`,
     steps: {
       basics: 'The basics',
@@ -167,6 +173,8 @@ export const imports = {
       `Moves to ${currency}, and no account is picked for ${currency}: it won’t be written`,
     moveWithin: (currency: string) =>
       `Moves to another account in ${currency}, which I can’t pick here: it won’t be written`,
+    moveUnread:
+      'A move, and Target amount isn’t read, so I can’t tell where it went: it won’t be written',
     feeOther: (currency: string, held: string) =>
       `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
     withNeither: (summary: string, neither: number) =>

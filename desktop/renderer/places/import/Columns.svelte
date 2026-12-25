@@ -1,14 +1,16 @@
 <script lang="ts">
-  // One step's pickers: the account, the columns, the words and how the amounts read.
+  // One step's pickers: the account, the columns, the words, the press and how amounts read.
   import type { CsvTable } from '@have-fish/core/csv'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
+  import Button from '../../parts/Button.svelte'
   import Field from '../../parts/Field.svelte'
   import Direction from './Direction.svelte'
   import Status from './Status.svelte'
   import { COLUMNS, type Column, type ColumnStep } from './fields'
-  import { assign, byHand, columnsOf, type Draft, type Role } from './importing'
-  import { holderOf } from './setup'
+  import { asking, assign, byHand, columnsOf, type Draft, pickNone, type Role } from './importing'
+  import { mixedColumn } from './preview'
+  import { holderOf, NONE_VALUE, offerOf, pressOffer, showsPicker } from './setup'
   import { chooseWord, pickStatus, sortStatus, wordsOf } from './words'
 
   type Props = {
@@ -39,11 +41,23 @@
 
   const names = $derived(columnsOf(table.header))
   const words = $derived(mapping.direction === undefined ? [] : wordsOf(table, mapping.direction))
-  const pickers = $derived(COLUMNS.filter((column) => column.step === step))
+  const pickers = $derived(
+    COLUMNS.filter((column) => column.step === step && showsPicker(mapping, column.role)),
+  )
+  const held = $derived(account?.currency ?? null)
+  const mixed = $derived(held === null ? null : mixedColumn(table, mapping, held))
+  const offer = $derived(offerOf(mapping, mixed, held))
   let area: HTMLElement | undefined
 
   function valueOf(role: Role): string {
-    return mapping[role] ?? ''
+    const value = mapping[role]
+    if (typeof value === 'string') return value
+    return asking(role) && mapping.answeredNone?.includes(role) === true ? NONE_VALUE : ''
+  }
+
+  function wordsFor(column: Column, note: string | undefined): string | undefined {
+    const showWhy = column.role === 'currency' && offer?.kind === 'mixed'
+    return [note, showWhy ? 'import-not-offered' : ''].filter(Boolean).join(' ') || undefined
   }
 
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {
@@ -52,7 +66,9 @@
 
   function picked(field: Column, event: Event & { currentTarget: HTMLSelectElement }) {
     const column = event.currentTarget.value
-    if (column === '') {
+    if (column === NONE_VALUE) {
+      if (asking(field.role)) onmapping(pickNone(mapping, field.role))
+    } else if (column === '') {
       if (!field.placeholder) onmapping(assign(mapping, field.role, null))
     } else if (field.role === 'status') onmapping(pickStatus(mapping, table, column))
     else onmapping(assign(mapping, field.role, column))
@@ -88,11 +104,16 @@
         <select
           id={column.id}
           name={column.role}
-          aria-describedby={describedby}
+          aria-describedby={wordsFor(column, describedby)}
           value={valueOf(column.role)}
           onchange={(event) => picked(column, event)}
         >
-          <option value="" disabled={column.placeholder}>{column.first}</option>
+          <option value="" disabled={column.placeholder || asking(column.role)}>
+            {asking(column.role) ? copy.imports.columns.choose : column.first}
+          </option>
+          {#if asking(column.role)}
+            <option value={NONE_VALUE}>{column.first}</option>
+          {/if}
           {#each names as name (name)}
             {@const holder = holderOf(mapping, column.role, name)}
             <option value={name}>
@@ -154,6 +175,30 @@
     {@render picker(column)}
   {/each}
 
+  {#if step === 'currencies' && offer !== null}
+    {#if offer.kind === 'mixed'}
+      <p id="import-not-offered" class="none">
+        {copy.imports.setup.notOffered(offer.mixed.column, offer.mixed.codes, offer.held)}
+      </p>
+    {:else}
+      <div class="press">
+        <Button onclick={() => onmapping(pressOffer(mapping, offer.kind))}>
+          {offer.kind === 'held'
+            ? copy.imports.setup.allHeld(offer.held)
+            : copy.imports.setup.rest}
+        </Button>
+      </div>
+    {/if}
+  {/if}
+
+  {#if step === 'status' && mapping.status === undefined}
+    <div class="press">
+      <Button onclick={() => onmapping(pickNone(mapping, 'status'))}>
+        {copy.imports.setup.everyRow}
+      </Button>
+    </div>
+  {/if}
+
   {#if step === 'currencies' && mapping.fee !== undefined}
     <div class="column wide">
       <Field id="import-fee-on" label={copy.imports.fee.label}>
@@ -203,6 +248,15 @@
 
   .wide {
     grid-column: span 2;
+  }
+
+  .column :global(input[role='switch']) {
+    justify-self: start;
+    margin: 0;
+  }
+
+  .press {
+    grid-column: 1 / -1;
   }
 
   .none {

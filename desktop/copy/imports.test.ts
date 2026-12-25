@@ -154,12 +154,30 @@ describe('the words for an import', () => {
   })
 
   test('pins the words for what a row paid and a bad paid code', () => {
-    expect(copy.imports.columns.paid).toBe('Paid there')
-    expect(copy.imports.columns.noPaid).toBe('None, every row paid in the account’s currency')
-    expect(copy.imports.columns.paidIn).toBe('Paid there in')
-    expect(copy.imports.columns.noPaidIn).toBe('None, so Paid there isn’t read')
+    expect(copy.imports.columns.paid).toBe('Target amount')
+    expect(copy.imports.columns.noPaid).toBe('None, no row has a target amount')
+    expect(copy.imports.columns.paidIn).toBe('Target currency')
+    expect(copy.imports.columns.noPaidIn).toBe('None, so Target amount isn’t read')
     expect(copy.imports.preview.paid).toBe('Paid')
     expect(copy.imports.lines.currency(5, 'XYZ')).toBe('Line 5: “XYZ” isn’t a currency code I know')
+  })
+
+  test('names a column used by another picker, and not one of its own name', () => {
+    expect(copy.imports.columns.usedBy('Date', 'Date')).toBe('Date')
+    expect(copy.imports.columns.usedBy('date', 'Date')).toBe('date')
+    expect(copy.imports.columns.usedBy('Charge', 'Fee')).toBe('Charge, used by Fee')
+  })
+
+  test('pins the words for the answers on steps 3 and 4', () => {
+    expect(copy.imports.setup.allHeld('CZK')).toBe('Every row is in CZK, with no fees')
+    expect(copy.imports.setup.rest).toBe('Read no fees and nothing paid in another currency')
+    expect(copy.imports.setup.notOffered('Currency', ['CAD', 'CZK'], 'CZK')).toBe(
+      '“Currency” holds CAD and CZK, so I can’t tell every row is in CZK',
+    )
+    expect(copy.imports.setup.everyRow).toBe('Every row counts')
+    expect(copy.imports.preview.moveUnread).toBe(
+      'A move, and Target amount isn’t read, so I can’t tell where it went: it won’t be written',
+    )
   })
 
   test('pins the fee’s words', () => {

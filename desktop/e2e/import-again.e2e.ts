@@ -4,19 +4,8 @@ import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { aHome, goTo, launch, rows, selectedRow } from './app'
-import {
-  cellsAt,
-  confirm,
-  confirmJuly,
-  dropFile,
-  importLines,
-  importOptions,
-  JULY,
-  mapTo,
-  onImport,
-  pressDelete,
-  region,
-} from './statement'
+import { importLines, importOptions, pressDelete } from './imports-list'
+import { cellsAt, confirm, confirmJuly, dropFile, JULY, mapTo, onImport, region } from './statement'
 
 async function removeAndDrop(page: Page): Promise<void> {
   await pressDelete(page, 'july.csv')

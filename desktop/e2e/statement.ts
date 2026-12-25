@@ -1,5 +1,5 @@
 // The drivers the import e2e files share on the Import place: dropping a file, mapping its
-// columns, confirming it, and the imports it lists.
+// columns and confirming it.
 
 import type { Locator, Page } from 'playwright-core'
 import { expect } from 'vitest'
@@ -73,10 +73,34 @@ export async function toSetup(page: Page, shown?: Locator): Promise<void> {
   }
 }
 
-/** On the rows: Next while nothing is missing, then See the rows. */
+const NONE_ANSWERS = [
+  [copy.imports.columns.currency, copy.imports.columns.noCurrency],
+  [copy.imports.columns.paid, copy.imports.columns.noPaid],
+  [copy.imports.columns.paidIn, copy.imports.columns.noPaidIn],
+  [copy.imports.columns.fee, copy.imports.columns.noFee],
+  [copy.imports.columns.feeIn, copy.imports.columns.noFeeIn],
+  [copy.imports.columns.status, copy.imports.columns.noStatus],
+] as const
+
+/** On the step drawn, answers None for each asking picker still showing Choose a column. */
+export async function answerNone(page: Page): Promise<void> {
+  for (const [label, noneWords] of NONE_ANSWERS) {
+    const picker = page.getByRole('combobox', { name: label, exact: true })
+    if (!(await picker.isVisible())) continue
+    if ((await selectedOption(page, label, copy.imports.columns.choose).count()) === 0) continue
+    await picker.selectOption({ label: noneWords })
+    await expect.poll(() => selectedOption(page, label, noneWords).count()).toBe(1)
+  }
+}
+
+/**
+ * On the rows: answers None for each picker the step drawn leaves at Choose a column, Next while
+ * nothing is missing, then See the rows.
+ */
 export async function toRows(page: Page): Promise<void> {
   if (await rowsBox(page).isVisible()) return
   for (;;) {
+    await answerNone(page)
     if ((await stillToPick(page).count()) > 0)
       throw await stayedError(page, await stepHeading(page).innerText())
     if (!(await nextButton(page).isVisible())) break
@@ -87,6 +111,7 @@ export async function toRows(page: Page): Promise<void> {
 }
 
 async function endOnRows(page: Page): Promise<void> {
+  await answerNone(page)
   if ((await stillToPick(page).count()) === 0) await toRows(page)
 }
 
@@ -145,7 +170,10 @@ export async function dropFile(
   }
 }
 
-/** Pick the account and each column by its label, then wait for the mapping to be applied. */
+/**
+ * Pick the account and each column by its label, wait for the mapping to be applied, and end by
+ * answering None for each picker the step drawn leaves at Choose a column.
+ */
 export async function mapTo(
   page: Page,
   account: string,
@@ -170,7 +198,10 @@ export async function onImport(page: Page): Promise<void> {
   await goTo(page, 'Import')
 }
 
-/** Pick a column by the picker's exact label and the words the option shows. */
+/**
+ * Pick a column by the picker's exact label and the words the option shows, ending by answering
+ * None for each picker the step drawn leaves at Choose a column.
+ */
 export async function pickColumn(page: Page, label: string, column: string): Promise<void> {
   const picker = page.getByRole('combobox', { name: label, exact: true })
   await toSetup(page, picker)
@@ -288,18 +319,6 @@ export const augWords = copy.imports.written('aug.csv', 'wise:czk', {
   other: 0,
 })
 
-export const importsList = (page: Page) =>
-  page.getByRole('listbox', { name: copy.imports.list.label })
-export const importOptions = (page: Page) => importsList(page).getByRole('option')
-export const importLines = (page: Page) =>
-  importOptions(page).evaluateAll((items) =>
-    items.map((row) =>
-      [...row.querySelectorAll(':scope > [data-cell]')]
-        .map((cell) => cell.textContent?.trim() ?? '')
-        .join(' | '),
-    ),
-  )
-
 /** A home with a category to refile into, since a list's refile picks an existing path. */
 export function homeWithFood(): string {
   const home = aHome()
@@ -318,44 +337,4 @@ export async function refile(page: Page, description: string): Promise<void> {
   await expect
     .poll(() => page.locator(`${list} li`, { hasText: description }).innerText())
     .toContain('food')
-}
-
-export const selectedLine = (list: Locator) => list.locator('[role=option][aria-selected=true]')
-export const opened = (page: Page) => page.locator(`ol[aria-label="${copy.imports.opened.label}"]`)
-export const openedSelected = (page: Page) => selectedLine(opened(page))
-
-/** Focuses the Imports list and moves to the option with `file` and, when given, `account`. */
-export async function selectImport(page: Page, file: string, account?: string): Promise<void> {
-  const list = importsList(page)
-  await list.focus()
-  for (let i = 0; i < 5; i++) {
-    const line = selectedLine(list)
-    const text = await line.innerText()
-    const holdsAccount =
-      account === undefined || (await line.locator('[data-cell=account]').innerText()) === account
-    if (text.includes(file) && holdsAccount) break
-    await page.keyboard.press('ArrowDown')
-  }
-}
-
-export async function pressDelete(page: Page, file: string, account?: string): Promise<void> {
-  await selectImport(page, file, account)
-  await page.keyboard.press('Delete')
-}
-
-/** Selects the option named for `file` with the arrows, and opens it, waiting for its rows. */
-export async function openImport(page: Page, file: string): Promise<void> {
-  await selectImport(page, file)
-  const sorted = (await selectedLine(importsList(page)).innerText()).includes(
-    copy.imports.list.sorted,
-  )
-  await page.keyboard.press('Enter')
-  await expect.poll(() => region(page).locator('h1').innerText()).toBe(file)
-  if (sorted) {
-    await expect
-      .poll(() => region(page).getByText(copy.imports.opened.empty, { exact: true }).count())
-      .toBe(1)
-  } else {
-    await expect.poll(() => openedSelected(page).count()).toBe(1)
-  }
 }

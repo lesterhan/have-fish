@@ -152,11 +152,11 @@ describe('chooseWord', () => {
 
   test('keeps Keep None when a direction word is picked', () => {
     expect(
-      chooseWord({ ...DRAFT, direction: 'Type', keepNone: true }, 'out', 'OUT', ['OUT', 'IN']),
+      chooseWord({ ...DRAFT, direction: 'Type', keepNone: 'CZK' }, 'out', 'OUT', ['OUT', 'IN']),
     ).toEqual({
       ...DRAFT,
       direction: 'Type',
-      keepNone: true,
+      keepNone: 'CZK',
       outWord: 'OUT',
       inWord: 'IN',
     })

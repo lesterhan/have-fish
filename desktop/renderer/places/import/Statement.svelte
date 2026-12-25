@@ -194,6 +194,7 @@
             written={preview.written}
             movesWaiting={preview.movesWaiting}
             readAs={preview.readAs}
+            paidRead={preview.mapping.paid !== undefined}
           />
           {#if confirming !== null}
             <Confirm

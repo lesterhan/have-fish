@@ -3,7 +3,7 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { aHome, convertedLine, focusedId, launch, openSpend, rows, shownDay } from './app'
+import { aHome, convertedLine, launch, openSpend, rows, shownDay } from './app'
 import { paintOf } from './rates'
 import {
   cellsAt,
@@ -80,7 +80,7 @@ describe('Import, a file that says what each row paid in another currency', () =
     await expect.poll(() => confirm(page).count()).toBe(1)
   })
 
-  test('reads every row as today when only Paid there is picked, saying why Paid there in is not read', async () => {
+  test('reads every row as today when only Target amount is picked, saying why Target currency is not read', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await paidReady(page, false)
@@ -138,34 +138,5 @@ describe('Import, a file that says what each row paid in another currency', () =
       }),
     )
     await expect.poll(() => convertedLine(page)).toMatch(/^with 250\.00 CZK converted at /)
-  })
-
-  test('starts both paid pickers at None and tabs from Currency through them to Fee', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'paid.csv', PAID)
-    await mapTo(page, 'wise:czk')
-    await toSetup(
-      page,
-      page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }),
-    )
-
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paid, copy.imports.columns.noPaid).count(),
-      )
-      .toBe(1)
-    await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
-      )
-      .toBe(1)
-    await page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }).focus()
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-paid')
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-paid-in')
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-fee')
   })
 })

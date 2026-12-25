@@ -11,7 +11,7 @@ import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
 export type Answer =
-  | { kind: 'keepNone' }
+  | { kind: 'keepNone'; held: string }
   | { kind: 'mixedFees'; column: string }
   | { kind: 'side'; amount: string; out: boolean }
   | { kind: 'noMoney'; word: string }
@@ -29,8 +29,8 @@ export function askOf(stop: Wait | null, waits: readonly Wait[]): Wait | null {
   return next !== undefined && next.answer !== null ? next : null
 }
 
-/** The codes a column holds when they are all currency codes and there are two or more. */
-function mixedCodes(table: CsvTable, column: string): string[] | null {
+/** The codes a column holds, once each in the order met, when every cell is a known code. */
+function codesOf(table: CsvTable, column: string): string[] | null {
   const at = table.header.indexOf(column)
   if (at === -1) return null
   const codes: string[] = []
@@ -41,22 +41,23 @@ function mixedCodes(table: CsvTable, column: string): string[] | null {
     if (!isValidCurrency(code)) return null
     if (!codes.includes(code)) codes.push(code)
   }
-  return codes.length >= 2 ? codes : null
+  return codes.length > 0 ? codes : null
 }
 
-export function mixedColumn(table: CsvTable, draft: Draft): Mixed | null {
+/** The check both step 3 and the rows read: a code column with a code not Into's, or Fee in's. */
+export function mixedColumn(table: CsvTable, draft: Draft, held: string): Mixed | null {
   if (typeof draft.currency === 'string') return null
-  if (draft.keepNone !== true) {
+  if (draft.keepNone !== held) {
     for (const column of columnsOf(table.header)) {
       if (draft.paid !== undefined && column === draft.paidIn) continue
       if (draft.fee !== undefined && column === draft.feeIn) continue
-      const codes = mixedCodes(table, column)
-      if (codes !== null) return { column, codes, fees: false }
+      const codes = codesOf(table, column)
+      if (codes?.some((code) => code !== held)) return { column, codes, fees: false }
     }
   }
   if (draft.fee !== undefined && draft.feeIn !== undefined && draft.mixedFees !== draft.feeIn) {
-    const codes = mixedCodes(table, draft.feeIn)
-    if (codes !== null) return { column: draft.feeIn, codes, fees: true }
+    const codes = codesOf(table, draft.feeIn)
+    if (codes !== null && codes.length >= 2) return { column: draft.feeIn, codes, fees: true }
   }
   return null
 }
@@ -74,7 +75,7 @@ export function movesToNoAccount(
 export function answered(draft: Draft, given: Answer): Draft {
   switch (given.kind) {
     case 'keepNone':
-      return { ...draft, keepNone: true }
+      return { ...draft, keepNone: given.held }
     case 'mixedFees':
       return { ...draft, mixedFees: given.column }
     case 'side':
@@ -97,7 +98,7 @@ function stopWait(mixed: Mixed, held: string): Wait {
   }
   return {
     words: copy.imports.mixed.stop(mixed.column, mixed.codes, held),
-    answer: { label: copy.imports.mixed.keep, given: { kind: 'keepNone' } },
+    answer: { label: copy.imports.mixed.keep, given: { kind: 'keepNone', held } },
   }
 }
 
@@ -170,7 +171,7 @@ export function previewOf(
   if (held === null) return null
   const done = complete(draft, liability)
   if (done === null) return null
-  const mixed = mixedColumn(opened.table, draft)
+  const mixed = mixedColumn(opened.table, draft, held)
   const picked = pickedFor(draft, held)
   const read: ByCurrency = readByCurrency(opened.table, done, held, [...picked.keys()])
   const result: StatementRead = read.ok

@@ -208,6 +208,16 @@ describe('the statements profile', () => {
     ])
   })
 
+  test('the guide says to answer None to each picker a step asks, on the line after Open it with', () => {
+    const lines = guideOf(seeded()).split('\n')
+    const open = lines.findIndex((line) =>
+      line.startsWith('Open it with `bun run try statements`.'),
+    )
+    expect(open).toBeGreaterThanOrEqual(0)
+    const sentence = `Answer None to each picker a step asks that its file's line doesn't name: on ${importWords.setup.steps.currencies} with its one press where it shows, and on ${importWords.setup.steps.status} with "${importWords.setup.everyRow}".`
+    expect(lines[open + 1]).toBe(sentence)
+  })
+
   test('the app writes each importable step as the guide says', () => {
     const where = seeded()
     const { ctx } = ledgerIn(where)

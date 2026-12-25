@@ -6,15 +6,18 @@ import { copy } from '../../../copy'
 import { COLUMNS, SETUP_STEPS } from './fields'
 import { type Draft, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
-import { previewOf, type Wait } from './preview'
+import { type Mixed, previewOf, type Wait } from './preview'
 import {
   holderOf,
   missingOf,
   missingTo,
+  offerOf,
   type PickerName,
   pickerOf,
+  pressOffer,
   stepOf,
   stepsFor,
+  unansweredOf,
 } from './setup'
 
 const CZK = account('wise:czk', 'CZK')
@@ -128,7 +131,7 @@ describe('missingOf', () => {
 describe('pickerOf', () => {
   test('names Currency for the Keep None question', () => {
     const picker = column('currency')
-    expect(pickerOf(reason({ kind: 'keepNone' }), [])).toEqual({
+    expect(pickerOf(reason({ kind: 'keepNone', held: 'CZK' }), [])).toEqual({
       id: picker.id,
       label: picker.label,
     })
@@ -216,8 +219,90 @@ describe('the steps', () => {
     const draft: Draft = { amount: 'A', description: 'D', fee: 'F' }
     expect(missingTo('status', draft, CZK)).toEqual([
       { id: 'import-date', label: copy.imports.columns.date },
+      { id: 'import-currency', label: copy.imports.columns.currency },
+      { id: 'import-paid', label: copy.imports.columns.paid },
+      { id: 'import-fee-in', label: copy.imports.columns.feeIn },
       { id: 'import-fee-on', label: copy.imports.fee.label },
+      { id: 'import-status', label: copy.imports.columns.status },
     ])
+    expect(missingTo('direction', DRAFT, CZK)).toEqual([])
+  })
+
+  test('names the asking pickers unanswered and skips those hidden or answered None', () => {
+    const pick = (role: string): PickerName => {
+      const { id, label } = column(role)
+      return { id, label }
+    }
+    expect(unansweredOf({})).toEqual([pick('currency'), pick('paid'), pick('fee'), pick('status')])
+    expect(unansweredOf({ paid: 'Got' })).toEqual([
+      pick('currency'),
+      pick('paidIn'),
+      pick('fee'),
+      pick('status'),
+    ])
+    expect(unansweredOf({ fee: 'F' })).toEqual([
+      pick('currency'),
+      pick('paid'),
+      pick('feeIn'),
+      pick('status'),
+    ])
+    expect(unansweredOf({ answeredNone: ['currency', 'paid', 'fee', 'status'] })).toEqual([])
+    expect(unansweredOf({ currency: null })[0]).toEqual(pick('currency'))
+  })
+
+  test('names no kept picker while its column is hidden or None is answered', () => {
+    const kept: Draft = {
+      paidIn: 'Got in',
+      feeIn: 'Got in',
+      answeredNone: ['currency', 'paid', 'fee', 'status'],
+    }
+    expect(unansweredOf(kept)).toEqual([])
+    expect(
+      unansweredOf({ ...kept, paid: 'Got', answeredNone: ['currency', 'fee', 'status'] }),
+    ).toEqual([])
+  })
+
+  test('offers the press step 3 shows, or says why, from the draft, the stop and Into', () => {
+    const mixed: Mixed = { column: 'Currency', codes: ['CAD', 'EUR'], fees: false }
+    const feeMixed: Mixed = { column: 'Charge in', codes: ['CZK', 'EUR'], fees: true }
+    expect(offerOf({}, null, 'CZK')).toEqual({ kind: 'held', held: 'CZK' })
+    expect(offerOf({}, mixed, 'CZK')).toEqual({ kind: 'mixed', mixed, held: 'CZK' })
+    expect(offerOf({ currency: 'Currency' }, null, 'CZK')).toEqual({ kind: 'rest' })
+    expect(offerOf({ paid: 'Got' }, mixed, 'CZK')).toEqual({ kind: 'mixed', mixed, held: 'CZK' })
+    expect(offerOf({ fee: 'Charge', feeIn: 'Charge in' }, feeMixed, 'CZK')).toBeNull()
+    expect(offerOf({ fee: 'Charge' }, null, 'CZK')).toBeNull()
+    expect(offerOf({ currency: 'Currency', paid: 'Got' }, null, 'CZK')).toBeNull()
+    expect(offerOf({}, null, null)).toBeNull()
+    expect(offerOf({ currency: null, answeredNone: ['currency'] }, mixed, 'CZK')).toEqual({
+      kind: 'mixed',
+      mixed,
+      held: 'CZK',
+    })
+    const kept: Mixed = { column: 'Got in', codes: ['EUR'], fees: false }
+    expect(offerOf({ paidIn: 'Got in' }, kept, 'CZK')).toEqual({
+      kind: 'mixed',
+      mixed: kept,
+      held: 'CZK',
+    })
+    expect(
+      offerOf(
+        { currency: null, answeredNone: ['currency', 'paid', 'fee'], keepNone: 'CZK' },
+        null,
+        'CZK',
+      ),
+    ).toBeNull()
+    expect(offerOf({ keepNone: 'CZK' }, null, 'EUR')).toEqual({ kind: 'held', held: 'EUR' })
+    expect(offerOf({ currency: 'Currency', keepNone: 'CZK' }, null, 'CZK')).toEqual({
+      kind: 'rest',
+    })
+  })
+
+  test('answers None for the pickers a press covers and leaves the rest to the picker', () => {
+    const status = column('status')
+    expect(unansweredOf(pressOffer({}, 'held'))).toEqual([{ id: status.id, label: status.label }])
+    const rest = pressOffer({ currency: 'Currency' }, 'rest')
+    expect(rest.currency).toBe('Currency')
+    expect(unansweredOf(rest)).toEqual([{ id: status.id, label: status.label }])
   })
 
   test('orders the picks by step, direction before The fee is', () => {

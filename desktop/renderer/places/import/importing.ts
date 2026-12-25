@@ -1,17 +1,9 @@
-// The Import place's rules: opening a file, the offers, the mapping, the words for a refusal or a
-// line it can't read, an amount's side, the opened import's line and which load failure it says.
+// The Import place's rules: opening a file, the offers, the mapping, the words for a refusal, the
+// opened import's line and which load failure it says.
 
 import { owes } from '@have-fish/core/account-kind'
 import { type CsvRefusal, type CsvTable, readCsv } from '@have-fish/core/csv'
-import { cents, neg } from '@have-fish/core/money'
-import type {
-  FeeOn,
-  LineProblem,
-  Mapping,
-  NeitherRow,
-  StatementRow,
-  StatusWords,
-} from '@have-fish/core/statement'
+import type { FeeOn, Mapping, StatusWords } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import type { ListedAccount, ListedImport, WireFailure } from '../../../shared/commands'
 import { wordsFor } from '../../ledger/refusals'
@@ -30,6 +22,14 @@ export type Role =
 
 /** The roles whose column can be set back to None. */
 export type NoneRole = 'currency' | 'direction' | 'status' | 'paid' | 'paidIn' | 'fee' | 'feeIn'
+
+/** The picking roles on steps 3 and 4 that ask for a column or None. */
+export const ASKING: readonly NoneRole[] = ['currency', 'paid', 'paidIn', 'fee', 'feeIn', 'status']
+
+/** Whether a role is one of the asking roles. */
+export function asking(role: Role): role is NoneRole {
+  return ASKING.some((one) => one === role)
+}
 
 export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>> & {
   amount?: string
@@ -52,8 +52,10 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   status?: string
   /** The status column's words to sort, in the order met; none past MAX_WORDS. */
   sorts?: readonly StatusSort[]
-  /** Keep None pressed: Currency is None on purpose, for this file. */
-  keepNone?: true
+  /** Keep None pressed for this file, with Into's currency then: another Into asks again. */
+  keepNone?: string
+  /** The pickers answered None on steps 3 and 4, in this window only; Keep None is the rows'. */
+  answeredNone?: readonly NoneRole[]
   /** The yes to every row on one side: the Amount column and the side read. */
   oneSide?: { amount: string; out: boolean }
   /** The Fee in column whose codes were said to be the fees' own. */
@@ -113,21 +115,6 @@ export function refusalWords(opened: Opened): string | null {
       return copy.imports.drop.quote(file, refusal.line)
     case 'ragged':
       return copy.imports.drop.ragged(file, refusal.line, refusal.cells, refusal.columns)
-  }
-}
-
-export function problemWords(problem: LineProblem, held: string): string {
-  switch (problem.why) {
-    case 'date':
-      return copy.imports.lines.date(problem.line, problem.text)
-    case 'amount':
-      return copy.imports.lines.amount(problem.line, problem.text)
-    case 'fits':
-      return copy.imports.lines.fits(problem.line, problem.text, problem.currency ?? held)
-    case 'currency':
-      return copy.imports.lines.currency(problem.line, problem.text)
-    case 'fee':
-      return copy.imports.lines.fee(problem.line, problem.text)
   }
 }
 
@@ -208,7 +195,21 @@ export function assign(mapping: Draft, role: Role, column: string | null): Draft
     dropDirectionWords(next)
   }
   if (role === 'status' && next.status !== undefined && next.status !== column) delete next.sorts
+  if (asking(role)) {
+    if (next.answeredNone?.includes(role) === true) {
+      const left = next.answeredNone.filter((one) => one !== role)
+      if (left.length === 0) delete next.answeredNone
+      else next.answeredNone = left
+    }
+  }
   return { ...next, [role]: column }
+}
+
+/** Answers None for `role`, keeping the pickers answered None that were already. */
+export function pickNone(draft: Draft, role: NoneRole): Draft {
+  const next = assign(draft, role, null)
+  const answered = next.answeredNone ?? []
+  return answered.includes(role) ? next : { ...next, answeredNone: [...answered, role] }
 }
 
 /** In or out's column and words: undefined while None, null while one of its words waits. */
@@ -285,20 +286,8 @@ export function complete(draft: Draft, liability: boolean): Mapping | null {
   }
 }
 
-export function inLineOrder(
-  rows: readonly StatementRow[],
-  neither: readonly NeitherRow[],
-): (StatementRow | NeitherRow)[] {
-  return [...rows, ...neither].sort((a, b) => a.line - b.line)
-}
-
 export function columnsOf(header: readonly string[]): string[] {
   return header.filter((name) => name.trim() !== '')
-}
-
-export function sides(amount: string): { out: string | null; in: string | null } {
-  if (cents(amount) < 0) return { out: neg(amount), in: null }
-  return { out: null, in: amount }
 }
 
 /** What an import has left to sort: its count, or nothing left at 0. */
