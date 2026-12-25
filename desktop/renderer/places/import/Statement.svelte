@@ -5,6 +5,7 @@
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Button from '../../parts/Button.svelte'
+  import Beside from './Beside.svelte'
   import Confirm from './Confirm.svelte'
   import { askingOf, confirmingOf, nothingNewOf } from './confirming'
   import { listedTo, namesOf } from './currencies'
@@ -124,10 +125,6 @@
     close()
   }
 
-  function changeAccount(id: string) {
-    accountId = id
-  }
-
   function answer(given: Answer) {
     mapping = answered(mapping, given)
   }
@@ -172,10 +169,16 @@
           mapping={draft}
           {liability}
           found={preview?.found ?? []}
-          onaccount={changeAccount}
+          onaccount={(id) => (accountId = id)}
           onmapping={(next) => (mapping = next)}
           onrows={showRows}
-        />
+        >
+          {#snippet beside()}
+            {#if !rowsShown && opened !== null && 'table' in opened}
+              <Beside table={opened.table} {preview} />
+            {/if}
+          {/snippet}
+        </Setup>
       </div>
       <div class="rows-screen" hidden={!rowsShown}>
         <div class="bar">
@@ -185,17 +188,19 @@
           </Button>
         </div>
         {#if preview !== null}
-          <Preview
-            bind:this={rowsView}
-            file={preview.file}
-            result={preview.result}
-            held={preview.held}
-            known={lines}
-            written={preview.written}
-            movesWaiting={preview.movesWaiting}
-            readAs={preview.readAs}
-            paidRead={preview.mapping.paid !== undefined}
-          />
+          {#if rowsShown}
+            <Preview
+              bind:this={rowsView}
+              file={preview.file}
+              result={preview.result}
+              held={preview.held}
+              known={lines}
+              written={preview.written}
+              movesWaiting={preview.movesWaiting}
+              readAs={preview.readAs}
+              paidRead={preview.mapping.paid !== undefined}
+            />
+          {/if}
           {#if confirming !== null}
             <Confirm
               input={confirming.asking}
@@ -228,14 +233,6 @@
 
   .statement.rows {
     grid-template-rows: minmax(0, 1fr);
-  }
-
-  .statement:has(:global(.setup):not([data-step='basics'])) {
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .statement:has(:global(.setup):not([data-step='basics'])) > .drop {
-    display: none;
   }
 
   .body {

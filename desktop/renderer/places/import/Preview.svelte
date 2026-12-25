@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The rows read through the mapping, or every line that can't be read and why.
+  // The rows read through the mapping, or every line that can't be read and why; beside a setup
+  // step, only the first of them.
   import type { StatementRead } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
-  import { inLineOrder, problemWords, sides } from './lines'
+  import { BESIDE_LINES, capped, inLineOrder, problemWords, sides } from './lines'
   import { summaryOf } from './known'
   import { movesToNoAccount } from './preview'
 
@@ -23,8 +24,20 @@
     readAs: ReadonlyMap<number, string>
     /** Whether Target amount is read: false while it or Target currency is None. */
     paidRead: boolean
+    /** Beside a setup step: named for that, and only its first lines drawn. */
+    beside?: boolean
   }
-  let { file, result, held, known, written, movesWaiting, readAs, paidRead }: Props = $props()
+  let {
+    file,
+    result,
+    held,
+    known,
+    written,
+    movesWaiting,
+    readAs,
+    paidRead,
+    beside = false,
+  }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
 
@@ -48,10 +61,14 @@
     bind:this={box}
     tabindex="0"
     role="region"
-    aria-label={copy.imports.preview.label}
+    aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}
   >
     {#if result.ok}
-      <table aria-label={copy.imports.preview.label}>
+      {@const drawn = capped(
+        inLineOrder(result.rows, result.neither),
+        beside ? BESIDE_LINES : null,
+      )}
+      <table aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}>
         <thead>
           <tr>
             <th>{copy.imports.columns.date}</th>
@@ -61,7 +78,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each inLineOrder(result.rows, result.neither) as row (row.line)}
+          {#each drawn.shown as row (row.line)}
             {#if 'amount' in row}
               {@const side = sides(row.amount)}
               {@const knownRow = known?.has(row.line) ?? false}
@@ -137,12 +154,19 @@
           {/each}
         </tbody>
       </table>
+      {#if drawn.more > 0}
+        <p>{copy.imports.beside.more(drawn.more)}</p>
+      {/if}
     {:else}
+      {@const drawn = capped(result.lines, beside ? BESIDE_LINES : null)}
       <ul>
-        {#each result.lines as problem (problem.line)}
+        {#each drawn.shown as problem (problem.line)}
           <li>{problemWords(problem, held)}</li>
         {/each}
       </ul>
+      {#if drawn.more > 0}
+        <p>{copy.imports.beside.more(drawn.more)}</p>
+      {/if}
     {/if}
   </div>
 </section>
@@ -168,6 +192,13 @@
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
+  }
+
+  .scroll > p {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-small);
+    color: var(--color-muted);
   }
 
   table {

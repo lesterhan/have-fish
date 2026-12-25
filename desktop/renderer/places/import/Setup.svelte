@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The statement's setup, one step at a time: the heading, its pickers and the foot to move on.
+  // The statement's setup, one step at a time: the heading, its pickers, the foot to move on, and
+  // the file's rows beside them.
   import type { CsvTable } from '@have-fish/core/csv'
-  import { tick } from 'svelte'
+  import { type Snippet, tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Button from '../../parts/Button.svelte'
@@ -19,6 +20,8 @@
     liability: boolean
     /** The rows' other currencies, as first met. */
     found: readonly string[]
+    /** What shows beside the step: the file's rows. */
+    beside: Snippet
     onaccount: (id: string) => void
     onmapping: (next: Draft) => void
     onrows: () => void
@@ -30,12 +33,17 @@
     mapping,
     liability,
     found,
+    beside,
     onaccount,
     onmapping,
     onrows,
   }: Props = $props()
 
-  let step = $state<SetupStep>('basics')
+  // A new file opens on step 1; Next, Back and a Go to set the step while it stays.
+  let step = $derived.by((): SetupStep => {
+    void table
+    return 'basics'
+  })
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let root: HTMLDivElement | undefined
   // svelte-ignore non_reactive_update (a bound element, read on every focus)
@@ -137,7 +145,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions (controls bubble their keys up) -->
 <div class="setup" bind:this={root} data-step={shown} onkeydown={keydown}>
-  <h2>{heading}</h2>
+  <h2 aria-live="polite">{heading}</h2>
   <div class="mapping">
     {#if columnStep === null}
       <Currencies
@@ -178,23 +186,26 @@
       </p>
     {/if}
   </div>
+  <div class="beside">{@render beside()}</div>
 </div>
 
 <style>
   .setup {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, auto) minmax(0, 1fr) auto;
     gap: var(--space-4);
   }
 
   h2 {
+    grid-row: 1;
     margin: 0;
     font-size: var(--text-sentence);
     font-weight: var(--weight-label);
   }
 
   .mapping {
+    grid-row: 2;
     min-width: 0;
     min-height: 0;
     display: grid;
@@ -205,7 +216,15 @@
     margin: calc(-1 * var(--space-1));
   }
 
+  .beside {
+    grid-row: 3;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
   .foot {
+    grid-row: 4;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: end;
@@ -218,5 +237,11 @@
 
   .foot p {
     margin: 0;
+  }
+
+  @media (max-height: 36rem) {
+    .beside {
+      display: none;
+    }
   }
 </style>

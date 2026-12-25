@@ -145,6 +145,11 @@ export const imports = {
     label: 'Import as what I owe',
     note: 'On, an amount above zero is money out, as a card’s statement writes it',
   },
+  beside: {
+    file: 'The file as it is',
+    read: 'The file’s rows, read so far',
+    more: (n: number) => `${n} more after these`,
+  },
   preview: {
     label: 'The rows',
     out: 'Out',
