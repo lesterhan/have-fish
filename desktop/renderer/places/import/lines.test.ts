@@ -18,6 +18,10 @@ describe('capped', () => {
   test('shows every item and no more line when the limit is null', () => {
     expect(capped(fiftyOne, null)).toEqual({ shown: fiftyOne, more: 0 })
   })
+
+  test('shows all the items and no more when the list is under the limit', () => {
+    expect(capped([1, 2], 50)).toEqual({ shown: [1, 2], more: 0 })
+  })
 })
 
 describe('problemWords', () => {

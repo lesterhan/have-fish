@@ -9,10 +9,12 @@ import { copy } from '../../../copy'
 export const BESIDE_LINES = 50
 
 /** The first `limit` items and how many are left; all and 0 when limit is null. */
-export function capped<T>(items: readonly T[], limit: number | null): { shown: T[]; more: number } {
-  const shown = [...items]
-  if (limit === null) return { shown, more: 0 }
-  return { shown: shown.slice(0, limit), more: Math.max(0, shown.length - limit) }
+export function capped<T>(
+  items: readonly T[],
+  limit: number | null,
+): { shown: readonly T[]; more: number } {
+  if (limit === null) return { shown: items, more: 0 }
+  return { shown: items.slice(0, limit), more: Math.max(0, items.length - limit) }
 }
 
 export function problemWords(problem: LineProblem, held: string): string {

@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { addAccount, aHome, cellsOf, focusedId, focusedLabel, launch } from './app'
 import { threeAccounts } from './each'
-import { whollyInside } from './placed'
+import { wholeOnTop, whollyInside } from './placed'
 import {
   changeSetup,
   confirmJuly,
@@ -20,6 +20,7 @@ import {
   owedSwitch,
   pickBasics,
   region,
+  selectedOption,
   stepHeading,
   table,
   toRows,
@@ -38,6 +39,21 @@ const MIXED = [
   'Date,Amount,Description,Currency',
   '2026-07-14,-10.00,Coffee,CZK',
   '2026-07-15,-20.00,Tea,EUR',
+].join('\n')
+
+const SWAP = [
+  'Date,Amount,Description,Type',
+  '2026-07-14,12.50,Coffee,OUT',
+  '2026-07-15,40.00,Gift,IN',
+  '2026-07-16,5.00,Swap,NEUTRAL',
+].join('\n')
+
+const FEE = 'Date,Amount,Description,Charge\n2026-07-14,-12.50,Coffee,0.50'
+
+const STATUS = [
+  'Date,Amount,Description,Status',
+  '2026-07-14,-12.50,Coffee,DONE',
+  '2026-07-15,-40.00,Lamp,HELD',
 ].join('\n')
 
 const CURRENCY_COLUMN = 'Currency of the original transaction as the bank wrote it'
@@ -91,35 +107,37 @@ async function waits(page: Page, words: string): Promise<void> {
     .toContain(words)
 }
 
-/** Runs the picks up to step 3's Fee = Charge and The fee is = On top of the amount. */
-async function feeReady(page: Page): Promise<void> {
-  const FEE = 'Date,Amount,Description,Charge\n2026-07-14,-12.50,Coffee,0.50'
-  await dropFile(page, 'fee.csv', FEE)
+/** Drops one file, picks its basics, and steps forward to step 3 of 4. */
+async function stepThree(page: Page, name: string, text: string): Promise<void> {
+  await dropFile(page, name, text)
   await pickBasics(page, 'wise:czk')
   await forward(page).click()
   await atStep(page, 2, 4, copy.imports.setup.steps.direction)
   await forward(page).click()
   await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
+}
+
+/** stepThree, then every row in CZK with no fees, and forward to step 4 of 4. */
+async function stepFour(page: Page, name: string, text: string): Promise<void> {
+  await stepThree(page, name, text)
+  await page.getByRole('button', { name: copy.imports.setup.allHeld('CZK'), exact: true }).click()
+  await forward(page).click()
+  await atStep(page, 4, 4, copy.imports.setup.steps.status)
+}
+
+/** Runs the picks up to step 3's Fee = Charge and The fee is = On top of the amount. */
+async function feeReady(page: Page): Promise<void> {
+  await stepThree(page, 'fee.csv', FEE)
+  await choose(page, copy.imports.columns.currency, copy.imports.columns.noCurrency)
+  await choose(page, copy.imports.columns.paid, copy.imports.columns.noPaid)
   await choose(page, copy.imports.columns.fee, 'Charge')
   await choose(page, copy.imports.fee.label, copy.imports.fee.top)
+  await choose(page, copy.imports.columns.feeIn, copy.imports.columns.noFeeIn)
 }
 
 /** Runs the picks up to step 4's Status = Status and DONE = Went through. */
 async function statusReady(page: Page): Promise<void> {
-  const STATUS = [
-    'Date,Amount,Description,Status',
-    '2026-07-14,-12.50,Coffee,DONE',
-    '2026-07-15,-40.00,Lamp,HELD',
-  ].join('\n')
-  await dropFile(page, 'status.csv', STATUS)
-  await pickBasics(page, 'wise:czk')
-  await forward(page).click()
-  await atStep(page, 2, 4, copy.imports.setup.steps.direction)
-  await forward(page).click()
-  await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
-  await page.getByRole('button', { name: copy.imports.setup.allHeld('CZK'), exact: true }).click()
-  await forward(page).click()
-  await atStep(page, 4, 4, copy.imports.setup.steps.status)
+  await stepFour(page, 'status.csv', STATUS)
   await choose(page, copy.imports.columns.status, 'Status')
   await choose(page, 'DONE', copy.imports.status.through)
 }
@@ -127,12 +145,7 @@ async function statusReady(page: Page): Promise<void> {
 /** Runs the mixed-currency file to step 3 with Currency picked. */
 async function mixedWithCurrency(page: Page): Promise<void> {
   await threeAccounts(page)
-  await dropFile(page, 'mixed.csv', MIXED)
-  await pickBasics(page, 'wise:czk')
-  await forward(page).click()
-  await atStep(page, 2, 4, copy.imports.setup.steps.direction)
-  await forward(page).click()
-  await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
+  await stepThree(page, 'mixed.csv', MIXED)
   await choose(page, copy.imports.columns.currency, 'Currency')
   await atStep(page, 3, 5, copy.imports.setup.steps.currencies)
 }
@@ -155,6 +168,38 @@ describe('Import, the rows beside each step', () => {
       .poll(async () => (await cellsOf(fileBox(page).locator('tbody tr')))[0])
       .toEqual(['2026-07-14', '-12.50', 'Coffee'])
     expect(await readBox(page).count()).toBe(0)
+  })
+
+  test('shows a file with two blank column names beside the step', async () => {
+    const { page } = await launch(aHome())
+    const blank = [
+      'Date,Amount,Description,,',
+      '2026-07-14,-1.00,Tea,,',
+      '2026-07-15,-2.00,Tea,x,x',
+    ].join('\n')
+    await onImport(page)
+    await dropFile(page, 'blank.csv', blank)
+
+    await atStep(page, 1, 4, copy.imports.setup.steps.basics)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(async () => (await cellsOf(fileBox(page).locator('thead tr')))[0])
+      .toEqual([
+        copy.imports.columns.date,
+        copy.imports.columns.amount,
+        copy.imports.columns.description,
+        '',
+        '',
+      ])
+    await expect
+      .poll(async () => await cellsOf(fileBox(page).locator('tbody tr')))
+      .toEqual([
+        ['2026-07-14', '-1.00', 'Tea', '', ''],
+        ['2026-07-15', '-2.00', 'Tea', 'x', 'x'],
+      ])
+    await pickBasics(page, 'wise:czk')
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect.poll(() => readBox(page).locator('tbody tr').count()).toBe(2)
   })
 
   test('keeps the file as it is while Into is left at Choose', async () => {
@@ -187,7 +232,7 @@ describe('Import, the rows beside each step', () => {
     expect(await fileBox(page).count()).toBe(0)
   })
 
-  test('draws the first 50 rows of the files as it is and says how many more', async () => {
+  test('draws the first 50 rows of the file as it is and says how many more', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'sixty.csv', SIXTY)
@@ -288,12 +333,6 @@ describe('Import, the rows beside each step', () => {
 
   test('keeps the file as it is while the in or out words wait', async () => {
     const { page } = await launch(aHome())
-    const SWAP = [
-      'Date,Amount,Description,Type',
-      '2026-07-14,12.50,Coffee,OUT',
-      '2026-07-15,40.00,Gift,IN',
-      '2026-07-16,5.00,Swap,NEUTRAL',
-    ].join('\n')
     await onImport(page)
     await dropFile(page, 'typed.csv', SWAP)
     await pickBasics(page, 'wise:czk')
@@ -311,12 +350,6 @@ describe('Import, the rows beside each step', () => {
 
   test('shows the rows read once both in and out words are picked', async () => {
     const { page } = await launch(aHome())
-    const SWAP = [
-      'Date,Amount,Description,Type',
-      '2026-07-14,12.50,Coffee,OUT',
-      '2026-07-15,40.00,Gift,IN',
-      '2026-07-16,5.00,Swap,NEUTRAL',
-    ].join('\n')
     await onImport(page)
     await dropFile(page, 'typed.csv', SWAP)
     await pickBasics(page, 'wise:czk')
@@ -332,25 +365,23 @@ describe('Import, the rows beside each step', () => {
       .toContain(copy.imports.preview.neither('NEUTRAL'))
   })
 
-  test('keeps the file as it is while The fee is waits', async () => {
+  test('keeps the file as it is until the step 3 picks are all answered', async () => {
     const { page } = await launch(aHome())
-    const FEE = 'Date,Amount,Description,Charge\n2026-07-14,-12.50,Coffee,0.50'
     await onImport(page)
-    await dropFile(page, 'fee.csv', FEE)
-    await pickBasics(page, 'wise:czk')
-    await forward(page).click()
-    await atStep(page, 2, 4, copy.imports.setup.steps.direction)
-    await forward(page).click()
-    await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
+    await stepThree(page, 'fee.csv', FEE)
 
-    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await choose(page, copy.imports.columns.currency, copy.imports.columns.noCurrency)
+    await choose(page, copy.imports.columns.paid, copy.imports.columns.noPaid)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await waits(page, copy.imports.columns.fee)
     await choose(page, copy.imports.columns.fee, 'Charge')
     await expect.poll(() => fileBox(page).isVisible()).toBe(true)
     await expect.poll(() => readBox(page).count()).toBe(0)
     await waits(page, copy.imports.fee.label)
   })
 
-  test('shows the fee on a read row once The fee is is picked', async () => {
+  test('shows the fee on a read row once the step 3 picks are made', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await feeReady(page)
@@ -364,30 +395,49 @@ describe('Import, the rows beside each step', () => {
       .toBe(true)
   })
 
+  test('keeps the Charge column in view until the step 3 picks are made', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await stepThree(page, 'fee.csv', FEE)
+
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(async () => (await cellsOf(fileBox(page).locator('thead tr')))[0])
+      .toEqual([
+        copy.imports.columns.date,
+        copy.imports.columns.amount,
+        copy.imports.columns.description,
+        'Charge',
+      ])
+    await choose(page, copy.imports.columns.currency, copy.imports.columns.noCurrency)
+    await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(async () => (await cellsOf(fileBox(page).locator('thead tr')))[0])
+      .toEqual([
+        copy.imports.columns.date,
+        copy.imports.columns.amount,
+        copy.imports.columns.description,
+        'Charge',
+      ])
+    expect(await readBox(page).count()).toBe(0)
+    await page.getByRole('button', { name: copy.imports.setup.allHeld('CZK'), exact: true }).click()
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    expect(await fileBox(page).count()).toBe(0)
+    await expect.poll(async () => (await cellsIn(readBox(page), 'Coffee'))[2]).toContain('12.50')
+  })
+
   test('keeps the file as it is while a status word waits', async () => {
     const { page } = await launch(aHome())
-    const STATUS = [
-      'Date,Amount,Description,Status',
-      '2026-07-14,-12.50,Coffee,DONE',
-      '2026-07-15,-40.00,Lamp,HELD',
-    ].join('\n')
     await onImport(page)
-    await dropFile(page, 'status.csv', STATUS)
-    await pickBasics(page, 'wise:czk')
-    await forward(page).click()
-    await atStep(page, 2, 4, copy.imports.setup.steps.direction)
-    await forward(page).click()
-    await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
-    await page.getByRole('button', { name: copy.imports.setup.allHeld('CZK'), exact: true }).click()
-    await forward(page).click()
-    await atStep(page, 4, 4, copy.imports.setup.steps.status)
+    await stepFour(page, 'status.csv', STATUS)
 
-    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
     await choose(page, copy.imports.columns.status, 'Status')
     await expect.poll(() => fileBox(page).isVisible()).toBe(true)
-    await expect.poll(() => readBox(page).count()).toBe(0)
     await choose(page, 'DONE', copy.imports.status.through)
     await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await expect.poll(() => readBox(page).count()).toBe(0)
     await waits(page, copy.imports.setup.word('HELD'))
   })
 
@@ -419,11 +469,16 @@ describe('Import, the rows beside each step', () => {
     await expect.poll(() => fileBox(page).isVisible()).toBe(true)
     await choose(page, copy.imports.columns.currency, 'Currency')
     await atStep(page, 3, 5, copy.imports.setup.steps.currencies)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await page.getByRole('button', { name: copy.imports.setup.rest, exact: true }).click()
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
     await expect.poll(async () => (await cellsIn(readBox(page), 'Tea'))[2]).toContain('20.00 EUR')
     await expect
       .poll(async () => (await cellsIn(readBox(page), 'Tea'))[1] ?? '')
-      .toContain(copy.imports.preview.other('EUR', 'CZK'))
+      .toContain(copy.imports.beside.other('EUR'))
+    await expect
+      .poll(async () => (await cellsIn(readBox(page), 'Tea'))[1] ?? '')
+      .not.toContain(copy.imports.preview.other('EUR', 'CZK'))
   })
 
   test('drops the other-currency words once its account is picked on step 5', async () => {
@@ -432,16 +487,67 @@ describe('Import, the rows beside each step', () => {
     await page.getByRole('button', { name: copy.imports.setup.rest, exact: true }).click()
     await forward(page).click()
     await atStep(page, 4, 5, copy.imports.setup.steps.status)
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
     await page.getByRole('button', { name: copy.imports.setup.everyRow, exact: true }).click()
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
     await forward(page).click()
     await atStep(page, 5, 5, copy.imports.setup.steps.accounts)
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(async () => (await cellsIn(readBox(page), 'Tea'))[1] ?? '')
+      .toContain(copy.imports.beside.other('EUR'))
     await choose(page, copy.imports.to.row('EUR'), 'wise:eur')
 
     await atStep(page, 5, 5, copy.imports.setup.steps.accounts)
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
     await expect
       .poll(async () => (await cellsIn(readBox(page), 'Tea'))[1] ?? '')
-      .not.toContain(copy.imports.preview.other('EUR', 'CZK'))
+      .not.toContain(copy.imports.beside.other('EUR'))
+    await expect.poll(async () => (await cellsIn(readBox(page), 'Tea'))[2]).toContain('20.00 EUR')
+  })
+
+  test('names a move to a currency with no account picked beside the step', async () => {
+    const { page } = await launch(aHome())
+    const MOVED = [
+      'Date,Amount,Description,Direction,Got,Got in',
+      '2026-07-14,250.00,Bakery,OUT,,',
+      '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
+      '2026-07-16,1000.00,Salary,IN,,',
+    ].join('\n')
+    await addAccount(page, 'wise:cad', 'bank', 'CAD')
+    await onImport(page)
+    await dropFile(page, 'moved.csv', MOVED)
+    await pickBasics(page, 'wise:czk')
+    await forward(page).click()
+    await atStep(page, 2, 4, copy.imports.setup.steps.direction)
+    await choose(page, copy.imports.columns.direction, 'Direction')
+    await choose(page, copy.imports.direction.out, 'OUT')
+    await choose(page, copy.imports.direction.in, 'IN')
+    await choose(page, copy.imports.direction.move, 'NEUTRAL')
+    await forward(page).click()
+    await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
+    await choose(page, copy.imports.columns.currency, copy.imports.columns.noCurrency)
+    await choose(page, copy.imports.columns.paid, 'Got')
+    await choose(page, copy.imports.columns.paidIn, 'Got in')
+    await atStep(page, 3, 5, copy.imports.setup.steps.currencies)
+    await choose(page, copy.imports.columns.fee, copy.imports.columns.noFee)
+    await forward(page).click()
+    await atStep(page, 4, 5, copy.imports.setup.steps.status)
+    await page.getByRole('button', { name: copy.imports.setup.everyRow, exact: true }).click()
+    await forward(page).click()
+    await atStep(page, 5, 5, copy.imports.setup.steps.accounts)
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(async () => (await cellsIn(readBox(page), 'To my dollars'))[1] ?? '')
+      .toContain(copy.imports.beside.moveNone('CAD'))
+    await choose(page, copy.imports.to.row('CAD'), 'wise:cad')
+
+    await expect
+      .poll(async () => (await cellsIn(readBox(page), 'To my dollars'))[1] ?? '')
+      .not.toContain(copy.imports.beside.moveNone('CAD'))
+    await expect
+      .poll(async () => (await cellsIn(readBox(page), 'To my dollars'))[1] ?? '')
+      .toContain(`${copy.imports.preview.arrives} 24.00 CAD`)
   })
 
   test('shows the unread lines beside the step while they cannot be read', async () => {
@@ -468,6 +574,21 @@ describe('Import, the rows beside each step', () => {
         .getByText(copy.imports.preview.unread('july.csv'), { exact: true })
         .count(),
     ).toBe(0)
+  })
+
+  test('draws 50 unread lines beside the step and says how many more', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'sixty.csv', SIXTY)
+    await choose(page, copy.imports.columns.date, 'Description')
+    await choose(page, copy.imports.columns.amount, 'Amount')
+    await choose(page, copy.imports.columns.description, 'Date')
+
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect.poll(() => readBox(page).locator('ul li').count()).toBe(50)
+    await expect
+      .poll(() => readBox(page).getByText(copy.imports.beside.more(10), { exact: true }).count())
+      .toBe(1)
   })
 
   test('shows the plain summary and no Imported before beside the step', async () => {
@@ -511,16 +632,11 @@ describe('Import, the rows beside each step', () => {
   test('holds no button beside the step, and still asks on the rows screen', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
-    await dropFile(page, 'in.csv', IN)
-    await pickBasics(page, 'wise:czk')
-    await forward(page).click()
-    await atStep(page, 2, 4, copy.imports.setup.steps.direction)
-    await forward(page).click()
-    await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
-    await page.getByRole('button', { name: copy.imports.setup.allHeld('CZK'), exact: true }).click()
-    await forward(page).click()
-    await atStep(page, 4, 4, copy.imports.setup.steps.status)
+    await stepFour(page, 'in.csv', IN)
 
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    expect(await fileBox(page).locator('button').count()).toBe(0)
+    await page.getByRole('button', { name: copy.imports.setup.everyRow, exact: true }).click()
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
     expect(await readBox(page).locator('button').count()).toBe(0)
     expect(await yes(page).count()).toBe(0)
@@ -670,40 +786,23 @@ describe('Import, the rows beside each step', () => {
       .toBe(true)
   })
 
-  test('opens a file dropped on step 3 on step 1 with nothing picked', async () => {
+  test('opens a file dropped on step 3 on step 1 with only Into kept', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
-    await dropFile(page, 'july.csv', JULY)
-    await pickBasics(page, 'wise:czk')
-    await forward(page).click()
-    await atStep(page, 2, 4, copy.imports.setup.steps.direction)
-    await forward(page).click()
-    await atStep(page, 3, 4, copy.imports.setup.steps.currencies)
+    await stepThree(page, 'july.csv', JULY)
 
     await dropHere(page, 'aug.csv', 'Date,Amount,Description\n2026-08-02,-3.00,Tea')
     await atStep(page, 1, 4, copy.imports.setup.steps.basics)
     await expect
-      .poll(() =>
-        page
-          .getByRole('combobox', { name: copy.imports.account.label, exact: true })
-          .evaluate((element) => {
-            const select = element as HTMLSelectElement
-            return select.selectedOptions[0]?.textContent?.trim() ?? ''
-          }),
-      )
-      .toBe('wise:czk')
+      .poll(() => selectedOption(page, copy.imports.account.label, 'wise:czk').count())
+      .toBe(1)
     for (const label of [
       copy.imports.columns.date,
       copy.imports.columns.amount,
       copy.imports.columns.description,
     ]) {
       await expect
-        .poll(() =>
-          page
-            .getByRole('combobox', { name: label, exact: true })
-            .getByRole('option', { name: copy.imports.columns.choose, exact: true, selected: true })
-            .count(),
-        )
+        .poll(() => selectedOption(page, label, copy.imports.columns.choose).count())
         .toBe(1)
     }
     await expect.poll(() => focusedId(page)).toBe('import-date')
@@ -740,6 +839,47 @@ describe('Import, the rows beside each step', () => {
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
   })
 
+  test('keeps the foot clear when the box has less than 7.5rem of room', async () => {
+    const { page } = await launch(aHome())
+    const STATUS12 = [
+      'Date,Amount,Description,Status',
+      ...Array.from(
+        { length: 12 },
+        (_, i) =>
+          `2026-07-${String(i + 1).padStart(2, '0')},-${i + 1}.00,Shop ${i + 1},WORD${String(i + 1).padStart(2, '0')}`,
+      ),
+    ].join('\n')
+    const words = Array.from({ length: 12 }, (_, i) => `WORD${String(i + 1).padStart(2, '0')}`)
+    const back = () => page.getByRole('button', { name: copy.imports.setup.back, exact: true })
+    await page.setViewportSize({ width: 360, height: 580 })
+    await onImport(page)
+    await stepFour(page, 'twelve.csv', STATUS12)
+    await choose(page, copy.imports.columns.status, 'Status')
+    for (const word of words.slice(0, 11)) {
+      await choose(page, word, copy.imports.status.through)
+    }
+
+    await expect.poll(() => wholeOnTop(forward(page))).toBe(true)
+    await expect.poll(() => wholeOnTop(back())).toBe(true)
+    expect(await fileBox(page).isVisible()).toBe(false)
+    await choose(page, words.at(-1) ?? 'WORD12', copy.imports.status.out)
+    await expect.poll(() => wholeOnTop(forward(page))).toBe(true)
+    await expect.poll(() => wholeOnTop(back())).toBe(true)
+    expect(await readBox(page).isVisible()).toBe(false)
+    await page.setViewportSize({ width: 1280, height: 590 })
+    await expect.poll(() => readBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(async () => {
+        const box = await readBox(page).boundingBox()
+        const next = await forward(page).boundingBox()
+        if (box === null || next === null) return false
+        return box.y + box.height <= next.y
+      })
+      .toBe(true)
+    await expect.poll(() => wholeOnTop(forward(page))).toBe(true)
+    await expect.poll(() => wholeOnTop(back())).toBe(true)
+  })
+
   test('shows five rows beside step 3 with every picker and the longest words', async () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -761,7 +901,10 @@ describe('Import, the rows beside each step', () => {
     await choose(page, copy.imports.columns.paid, 'Got')
     await choose(page, copy.imports.columns.paidIn, 'Got in')
     await choose(page, copy.imports.columns.fee, 'Charge')
+    await expect.poll(() => fileBox(page).isVisible()).toBe(true)
+    await expect.poll(() => whollyInside(fileBox(page))).toBeGreaterThanOrEqual(5)
     await choose(page, copy.imports.fee.label, copy.imports.fee.top)
+    await choose(page, copy.imports.columns.feeIn, copy.imports.columns.noFeeIn)
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
     await expect.poll(() => whollyInside(readBox(page))).toBeGreaterThanOrEqual(5)
     await expect

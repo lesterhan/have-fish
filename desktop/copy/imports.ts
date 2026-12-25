@@ -149,6 +149,8 @@ export const imports = {
     file: 'The file as it is',
     read: 'The file’s rows, read so far',
     more: (n: number) => `${n} more after these`,
+    other: (currency: string) => `In ${currency}, which has no account picked yet`,
+    moveNone: (currency: string) => `Moves to ${currency}, which has no account picked yet`,
   },
   preview: {
     label: 'The rows',

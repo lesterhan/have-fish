@@ -173,9 +173,9 @@
           onmapping={(next) => (mapping = next)}
           onrows={showRows}
         >
-          {#snippet beside()}
+          {#snippet beside(waiting: boolean)}
             {#if !rowsShown && opened !== null && 'table' in opened}
-              <Beside table={opened.table} {preview} />
+              <Beside table={opened.table} {preview} {waiting} />
             {/if}
           {/snippet}
         </Setup>

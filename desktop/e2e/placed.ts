@@ -1,5 +1,5 @@
-// Where a thing sits in the window: on top at its centre, inside the window, its centre, and the
-// rows wholly inside a scroll box.
+// Where a thing sits in the window: on top at its centre, inside the window, its centre, the
+// rows wholly inside a scroll box, and wholly on top.
 
 import type { Locator } from 'playwright-core'
 import { expect } from 'vitest'
@@ -47,5 +47,25 @@ export async function whollyInside(box: Locator): Promise<number> {
       const rect = row.getBoundingClientRect()
       return rect.top >= area.top && rect.bottom <= area.bottom
     }).length
+  })
+}
+
+/**
+ * Whether the middle of each of the target's four edges, 1 px inside, hits it: nothing lies
+ * over any side of it.
+ */
+export async function wholeOnTop(target: Locator): Promise<boolean> {
+  return await target.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const points: [number, number][] = [
+      [box.left + 1, box.top + box.height / 2],
+      [box.right - 1, box.top + box.height / 2],
+      [box.left + box.width / 2, box.top + 1],
+      [box.left + box.width / 2, box.bottom - 1],
+    ]
+    return points.every(([x, y]) => {
+      const hit = document.elementFromPoint(x, y)
+      return hit !== null && (hit === element || element.contains(hit))
+    })
   })
 }

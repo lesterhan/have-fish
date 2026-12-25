@@ -9,11 +9,13 @@
   type Props = {
     table: CsvTable
     preview: ReturnType<typeof previewOf>
+    /** Something is still to pick on the step shown or one before it. */
+    waiting: boolean
   }
-  let { table, preview }: Props = $props()
+  let { table, preview, waiting }: Props = $props()
 </script>
 
-{#if preview !== null && preview.stop === null}
+{#if !waiting && preview !== null && preview.stop === null}
   <Preview
     beside
     file={preview.file}
@@ -32,7 +34,7 @@
     <table aria-label={copy.imports.beside.file}>
       <thead>
         <tr>
-          {#each table.header as name (name)}
+          {#each table.header as name}
             <th>{name}</th>
           {/each}
         </tr>

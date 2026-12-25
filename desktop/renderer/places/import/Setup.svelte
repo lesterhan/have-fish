@@ -20,8 +20,8 @@
     liability: boolean
     /** The rows' other currencies, as first met. */
     found: readonly string[]
-    /** What shows beside the step: the file's rows. */
-    beside: Snippet
+    /** What shows beside the step, told whether a pick is still missing: the file's rows. */
+    beside: Snippet<[boolean]>
     onaccount: (id: string) => void
     onmapping: (next: Draft) => void
     onrows: () => void
@@ -186,7 +186,7 @@
       </p>
     {/if}
   </div>
-  <div class="beside">{@render beside()}</div>
+  <div class="beside">{@render beside(missing.length > 0)}</div>
 </div>
 
 <style>
@@ -221,6 +221,13 @@
     min-height: 0;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
+    container-type: size;
+  }
+
+  @container (max-height: 7.5rem) {
+    .beside > :global(*) {
+      display: none;
+    }
   }
 
   .foot {

@@ -47,7 +47,13 @@
   }
 </script>
 
-<section class="preview">
+{#snippet more(left: number)}
+  {#if left > 0}
+    <p>{copy.imports.beside.more(left)}</p>
+  {/if}
+{/snippet}
+
+<section class="preview" class:beside>
   {#if result.ok}
     <p class="summary">
       {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
@@ -109,7 +115,11 @@
                       >
                     {/if}
                     {#if !written.includes(row.currency)}
-                      <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+                      <span class="other"
+                        >{beside
+                          ? copy.imports.beside.other(row.currency)
+                          : copy.imports.preview.other(row.currency, held)}</span
+                      >
                     {/if}
                   </div>
                 </td>
@@ -137,7 +147,9 @@
                         {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
                       {:else if row.why === 'move'}
                         {movesToNoAccount(row, readAs, held)
-                          ? copy.imports.preview.moveNone(row.word)
+                          ? beside
+                            ? copy.imports.beside.moveNone(row.word)
+                            : copy.imports.preview.moveNone(row.word)
                           : paidRead
                             ? copy.imports.preview.moveWithin(row.word)
                             : copy.imports.preview.moveUnread}
@@ -154,9 +166,7 @@
           {/each}
         </tbody>
       </table>
-      {#if drawn.more > 0}
-        <p>{copy.imports.beside.more(drawn.more)}</p>
-      {/if}
+      {@render more(drawn.more)}
     {:else}
       {@const drawn = capped(result.lines, beside ? BESIDE_LINES : null)}
       <ul>
@@ -164,9 +174,7 @@
           <li>{problemWords(problem, held)}</li>
         {/each}
       </ul>
-      {#if drawn.more > 0}
-        <p>{copy.imports.beside.more(drawn.more)}</p>
-      {/if}
+      {@render more(drawn.more)}
     {/if}
   </div>
 </section>
@@ -178,6 +186,10 @@
     grid-template-rows: auto minmax(7.5rem, 1fr);
     align-content: start;
     gap: var(--space-3);
+  }
+
+  .preview.beside {
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .summary {
