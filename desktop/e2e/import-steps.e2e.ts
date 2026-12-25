@@ -10,6 +10,7 @@ import {
   focusedId,
   focusedIn,
   focusedLabel,
+  focusedName,
   focusedText,
   goTo,
   launch,
@@ -71,7 +72,6 @@ const current = (page: Page) =>
   page.locator('nav[aria-label=Places] [aria-current=page]').innerText()
 const picker = (page: Page, label: string) =>
   page.getByRole('combobox', { name: label, exact: true })
-const focusedTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName)
 const heading = (at: number, of: number, name: string) =>
   copy.imports.setup.steps.title(at, of, name)
 
@@ -527,7 +527,7 @@ describe('Import, the setup’s steps', () => {
       .poll(() => page.getByText(copy.imports.preview.nothingNew('july.csv', 2)).count())
       .toBe(1)
     await region(page).locator('h1').click()
-    await expect.poll(() => focusedTag(page)).toBe('BODY')
+    await expect.poll(() => focusedName(page)).toBe('BODY')
     await page.keyboard.press('Escape')
 
     await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
@@ -545,10 +545,8 @@ describe('Import, the setup’s steps', () => {
 
     await goTo(page, 'Ledger')
     await expect.poll(() => current(page)).toMatch(/^Ledger/)
-    await page.evaluate(() => {
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    })
-    await expect.poll(() => focusedTag(page)).toBe('BODY')
+    await page.locator(':focus').blur()
+    await expect.poll(() => focusedName(page)).toBe('BODY')
     await page.keyboard.press('Escape')
     await goTo(page, 'Import')
 
