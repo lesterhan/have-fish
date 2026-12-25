@@ -55,12 +55,9 @@
     return asking(role) && mapping.answeredNone?.includes(role) === true ? NONE_VALUE : ''
   }
 
-  function describedBy(column: Column, describedby: string | undefined): string | undefined {
+  function wordsFor(column: Column, note: string | undefined): string | undefined {
     const showWhy = column.role === 'currency' && offer?.kind === 'mixed'
-    const ids = [describedby, showWhy ? 'import-not-offered' : undefined].filter(
-      (id): id is string => id !== undefined,
-    )
-    return ids.length === 0 ? undefined : ids.join(' ')
+    return [note, showWhy ? 'import-not-offered' : ''].filter(Boolean).join(' ') || undefined
   }
 
   function chose(event: Event & { currentTarget: HTMLSelectElement }) {
@@ -107,7 +104,7 @@
         <select
           id={column.id}
           name={column.role}
-          aria-describedby={describedBy(column, describedby)}
+          aria-describedby={wordsFor(column, describedby)}
           value={valueOf(column.role)}
           onchange={(event) => picked(column, event)}
         >

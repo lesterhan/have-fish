@@ -3,15 +3,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import {
-  aHome,
-  descriptionOf,
-  focusedDescription,
-  focusedId,
-  focusedText,
-  launch,
-  twoFrames,
-} from './app'
+import { aHome, focusedDescription, focusedId, focusedText, launch, twoFrames } from './app'
 import { EACH, threeAccounts } from './each'
 import {
   AUG,
@@ -980,6 +972,8 @@ describe('Import, the answers on steps 3 and 4', () => {
 
     await picker(page, copy.imports.columns.currency).selectOption({ label: 'Currency' })
     await expect.poll(() => page.getByText(words).count()).toBe(0)
-    await expect.poll(() => descriptionOf(picker(page, copy.imports.columns.currency))).toBe('')
+    await expect
+      .poll(() => picker(page, copy.imports.columns.currency).getAttribute('aria-describedby'))
+      .toBe(null)
   })
 })

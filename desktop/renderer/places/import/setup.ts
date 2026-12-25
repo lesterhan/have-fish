@@ -15,7 +15,6 @@ export type Offer =
   | { kind: 'mixed'; mixed: Mixed; held: string }
   | null
 
-export { ASKING }
 export const NONE_VALUE = ' '
 
 function pickerOfRole(role: Role): PickerName {
