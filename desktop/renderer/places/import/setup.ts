@@ -36,7 +36,7 @@ export function stepOf(id: string): SetupStep {
 
 /** The steps shown, without accounts while the rows read no other currency. */
 export function stepsFor(found: readonly string[]): readonly SetupStep[] {
-  return found.length === 0 ? SETUP_STEPS.slice(0, 4) : SETUP_STEPS
+  return found.length === 0 ? SETUP_STEPS.filter((step) => step !== 'accounts') : SETUP_STEPS
 }
 
 /** What no row can be read without, in the order drawn. */

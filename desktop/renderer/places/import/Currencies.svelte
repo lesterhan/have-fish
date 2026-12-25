@@ -17,17 +17,13 @@
   let { accounts, currencies, mapping, onmapping }: Props = $props()
   let list: HTMLDivElement | undefined
 
-  /** Puts the cursor on the picker with that id, returning whether it is here. */
-  export function focus(id: string): boolean {
-    const picker = list?.querySelector<HTMLSelectElement>(`#${id}`)
-    if (picker == null) return false
-    picker.focus()
-    return true
+  /** Puts the cursor on the picker with that id. */
+  export function focus(id: string): void {
+    list?.querySelector<HTMLSelectElement>(`#${id}`)?.focus()
   }
 </script>
 
 <section class="to" aria-label={copy.imports.to.label}>
-  <p class="heading">{copy.imports.to.label}</p>
   <div class="list" bind:this={list}>
     {#each currencies as code (code)}
       {@const id = `import-to-${code.toLowerCase()}`}
@@ -59,11 +55,6 @@
   .to {
     display: grid;
     gap: var(--space-2);
-  }
-
-  .heading {
-    margin: 0;
-    color: var(--color-muted);
   }
 
   .list {

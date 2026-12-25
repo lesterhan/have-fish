@@ -6,6 +6,9 @@ import type { NoneRole, Role } from './importing'
 
 export type SetupStep = 'basics' | 'direction' | 'currencies' | 'status' | 'accounts'
 
+/** A step that draws column pickers (all but accounts). */
+export type ColumnStep = Exclude<SetupStep, 'accounts'>
+
 /** The steps in the order they show; accounts is left out while the rows read no other currency. */
 export const SETUP_STEPS: readonly SetupStep[] = [
   'basics',
@@ -20,7 +23,7 @@ export type Column = {
   label: string
   first: string
   /** The step the picker stands on. */
-  step: Exclude<SetupStep, 'accounts'>
+  step: ColumnStep
   /** Two tracks, for words longer than one holds. */
   wide: boolean
 } & (

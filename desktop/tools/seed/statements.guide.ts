@@ -59,10 +59,9 @@ export function renderStatementsGuide(
     }
     if (accountsWalked.length > 1) {
       const waiting = accountsWalked.slice(1)
-      const codes = waiting.map((one) => one.currency)
       const picks = waiting.map((one) => `${importWords.to.row(one.currency)} ${one.name}`)
       parts.push(
-        `Where the button was, the app says "${importWords.waits.accounts(codes)}": pick ${importWords.accounts(picks)}.`,
+        `On ${importWords.setup.steps.accounts}, the setup's last step, pick ${importWords.accounts(picks)} before ${importWords.setup.see}.`,
       )
     }
     const sentence =

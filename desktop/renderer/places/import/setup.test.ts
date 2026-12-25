@@ -175,6 +175,8 @@ describe('the steps', () => {
     expect(stepOf('import-description')).toBe('basics')
     expect(stepOf('import-liability')).toBe('direction')
     expect(stepOf('import-direction')).toBe('direction')
+    expect(stepOf('import-out')).toBe('direction')
+    expect(stepOf('import-in')).toBe('direction')
     expect(stepOf('import-move')).toBe('direction')
     expect(stepOf('import-currency')).toBe('currencies')
     expect(stepOf('import-paid-in')).toBe('currencies')

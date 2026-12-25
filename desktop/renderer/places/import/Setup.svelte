@@ -38,7 +38,7 @@
   let step = $state<SetupStep>('basics')
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let root: HTMLDivElement | undefined
-  // svelte-ignore non_reactive_update (a bound element, read only when focusing after a Go to)
+  // svelte-ignore non_reactive_update (a bound element, read on every focus)
   let columns: Columns | undefined
   // svelte-ignore non_reactive_update (a bound element, read only when focusing after a Go to)
   let currencies: Currencies | undefined
@@ -57,14 +57,15 @@
   /** With an id, opens its step and focuses it; without, the current step's first thing to do. */
   export function focus(id?: string): void {
     if (id !== undefined) {
-      step = stepOf(id)
+      const where = stepOf(id)
+      step = where
       void tick().then(() => {
-        if (id.startsWith('import-to-')) currencies?.focus(id)
+        if (where === 'accounts') currencies?.focus(id)
         else columns?.focus(id)
       })
       return
     }
-    const pick = missingTo(shown, mapping, account).find(
+    const pick = missing.find(
       (one) => stepOf(one.id) === shown && (one.id !== 'import-account' || accounts.length > 0),
     )
     if (pick !== undefined) {
@@ -99,27 +100,40 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      if (event.repeat) {
-        event.preventDefault()
-        return
-      }
-      const target = event.target
-      const isPicker =
-        target instanceof HTMLSelectElement ||
-        (target instanceof HTMLElement && target.getAttribute('role') === 'switch')
-      if (isPicker) {
-        event.preventDefault()
-        forward()
-      }
+    if (event.key !== 'Enter') return
+    if (event.repeat) {
+      event.preventDefault()
       return
     }
-    if (event.key === 'Escape' && at > 1) {
+    const target = event.target
+    const isPicker =
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.getAttribute('role') === 'switch')
+    if (isPicker) {
+      event.preventDefault()
+      forward()
+    }
+  }
+
+  function escape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || root?.checkVisibility() !== true) return
+    const target = event.target
+    const inSetup =
+      target === document.body ||
+      (target instanceof Node && root?.contains(target) === true)
+    if (!inSetup) return
+    if (event.repeat) {
+      event.preventDefault()
+      return
+    }
+    if (at > 1) {
       event.preventDefault()
       back()
     }
   }
 </script>
+
+<svelte:document onkeydowncapture={escape} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions (controls bubble their keys up) -->
 <div class="setup" bind:this={root} data-step={shown} onkeydown={keydown}>
@@ -147,7 +161,7 @@
       />
     {/if}
   </div>
-  <div class="foot">
+  <div class="foot" class:back={at > 1}>
     <Button
       data-swap={last && missing.length === 0 ? '' : undefined}
       aria-describedby={missing.length > 0 ? 'import-setup-missing' : undefined}
@@ -192,10 +206,14 @@
   }
 
   .foot {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
     gap: var(--space-3);
+  }
+
+  .foot.back {
+    grid-template-columns: auto auto minmax(0, 1fr);
   }
 
   .foot p {

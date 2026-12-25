@@ -1,6 +1,6 @@
 // Setting up a new kind of file in short steps: the heading, the pickers and the foot.
 
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
@@ -35,6 +35,7 @@ import {
   pickColumn,
   region,
   rowsBox,
+  seeRows,
   selectedOption,
   stepHeading,
   table,
@@ -49,6 +50,19 @@ const CHEQUING = [
 const CARD =
   'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,3.00,Tea\n2026-07-16,-40.00,Payment'
 const FEE = 'Date,Amount,Description,Charge\n2026-07-14,-12.50,Coffee,0.50\n2026-07-15,-3.00,Tea,'
+const SWAP =
+  'Date,Amount,Description,Type\n2026-07-14,12.50,Coffee,OUT\n2026-07-15,40.00,Gift,IN\n2026-07-16,5.00,Swap,NEUTRAL'
+const LONG_ACCOUNT = 'wise'.repeat(15)
+const STATUSES = Array.from(
+  { length: 12 },
+  (_, i) => `AWAITING-SETTLEMENT-STATUS-NUMBER-${String(i + 1).padStart(2, '0')}`,
+)
+const MANY_STATUS = [
+  'Date,Amount,Description,Status',
+  ...STATUSES.map(
+    (word, i) => `2026-07-${String(i + 1).padStart(2, '0')},-${i + 1}.00,Row ${i + 1},${word}`,
+  ),
+].join('\n')
 
 const back = (page: Page) =>
   page.getByRole('button', { name: copy.imports.setup.back, exact: true })
@@ -58,6 +72,54 @@ const picker = (page: Page, label: string) =>
   page.getByRole('combobox', { name: label, exact: true })
 const heading = (at: number, of: number, name: string) =>
   copy.imports.setup.steps.title(at, of, name)
+
+/** Opens a picker's native list through the real keys; retries only a key the page never saw. */
+async function openList(
+  page: Page,
+  press: (keys: string) => void,
+  pick: Locator,
+  keys: string,
+): Promise<void> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { listKeySeen?: boolean }
+    seen.listKeySeen = false
+    window.addEventListener(
+      'keydown',
+      () => {
+        seen.listKeySeen = true
+      },
+      true,
+    )
+  })
+  for (let tries = 1; tries <= 3; tries++) {
+    await page.evaluate(() => {
+      const seen = window as unknown as { listKeySeen?: boolean }
+      seen.listKeySeen = false
+    })
+    press(keys)
+    const reached = await expect
+      .poll(
+        async () => {
+          const open = await pick.evaluate((element) =>
+            (element as HTMLSelectElement).matches(':open'),
+          )
+          if (open) return true
+          return await page.evaluate(() =>
+            Boolean((window as unknown as { listKeySeen?: boolean }).listKeySeen),
+          )
+        },
+        { timeout: 1_500 },
+      )
+      .toBe(true)
+      .then(() => true)
+      .catch(() => false)
+    if (!reached) continue
+    const open = await pick.evaluate((element) => (element as HTMLSelectElement).matches(':open'))
+    if (open) return
+    throw new Error(`the key ${keys} reached the page but the picker's list did not open`)
+  }
+  throw new Error(`the key ${keys} never reached the page in three presses`)
+}
 
 describe('Import, the setup’s steps', () => {
   test('shows the first step with the four basics and opens the rows when mapped', async () => {
@@ -436,6 +498,70 @@ describe('Import, the setup’s steps', () => {
     await expect.poll(() => dropTarget(page).innerText()).toContain(copy.imports.drop.prompt)
   })
 
+  test('goes back on Escape with the cursor on the body, and keeps the file open', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await dropFile(page, 'july.csv', JULY)
+    await mapTo(page, 'wise:czk')
+    await changeSetup(page).click()
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+    await stepHeading(page).click()
+    await expect.poll(() => focusedId(page)).toBe('')
+    await page.keyboard.press('Escape')
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(1, 4, copy.imports.setup.steps.basics))
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+
+    await dropFile(page, 'chequing.csv', CHEQUING)
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('chequing.csv')
+    await expect.poll(() => picker(page, copy.imports.columns.date).inputValue()).toBe('')
+    await pickBasics(page, 'wise:czk')
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+    await stepHeading(page).click()
+    await expect.poll(() => focusedId(page)).toBe('')
+    await page.keyboard.press('Escape')
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(1, 4, copy.imports.setup.steps.basics))
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('chequing.csv')
+  })
+
+  test('goes back once for a held Escape and never puts the file away', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await dropFile(page, 'july.csv', JULY)
+    await mapTo(page, 'wise:czk')
+    await changeSetup(page).click()
+    await forward(page).click()
+    await forward(page).click()
+    const currency = picker(page, copy.imports.columns.currency)
+    await currency.focus()
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Escape')
+    await page.keyboard.up('Escape')
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Escape')
+    await page.keyboard.up('Escape')
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(1, 4, copy.imports.setup.steps.basics))
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+  })
+
   test('presses Enter on a picker to go on, and to see the rows on the last step', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
@@ -472,7 +598,7 @@ describe('Import, the setup’s steps', () => {
     await description.focus()
     await expect.poll(() => focusedId(page)).toBe('import-description')
 
-    press('alt+Down')
+    await openList(page, press, description, 'alt+Down')
     await expect
       .poll(() =>
         description.evaluate((element) => (element as HTMLSelectElement).matches(':open')),
@@ -510,7 +636,7 @@ describe('Import, the setup’s steps', () => {
     await direction.focus()
     await expect.poll(() => focusedId(page)).toBe('import-direction')
 
-    press('alt+Down')
+    await openList(page, press, direction, 'alt+Down')
     await expect
       .poll(() => direction.evaluate((element) => (element as HTMLSelectElement).matches(':open')))
       .toBe(true)
@@ -649,6 +775,39 @@ describe('Import, the setup’s steps', () => {
     }
   })
 
+  test('keeps the forward button in place with twelve status words still to pick', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await addAccount(page, LONG_ACCOUNT, 'bank', 'CZK')
+    await goTo(page, 'Import')
+    await dropFile(page, 'statuses.csv', MANY_STATUS)
+    await pickBasics(page, LONG_ACCOUNT)
+    const first = await forward(page).boundingBox()
+    if (first === null) throw new Error('expected the forward button a box')
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(4, 4, copy.imports.setup.steps.status))
+    await pickColumn(page, copy.imports.columns.status, 'Status')
+
+    const words = copy.imports.setup.missing(STATUSES.map(copy.imports.setup.word))
+    await expect.poll(() => page.getByText(words).count()).toBe(1)
+    const wordsBox = await page.getByText(words).boundingBox()
+    const last = await forward(page).boundingBox()
+    if (wordsBox === null || last === null) throw new Error('expected boxes')
+    expect(wordsBox.height).toBeGreaterThanOrEqual(last.height * 2)
+    expect(Math.abs(last.x - first.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(last.y - first.y)).toBeLessThanOrEqual(1)
+  })
+
   test('stops a double click on Next at the next step’s missing pick', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
@@ -670,6 +829,99 @@ describe('Import, the setup’s steps', () => {
       .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.direction.out])).count())
       .toBe(1)
     await expect.poll(() => focusedId(page)).toBe('import-out')
+  })
+
+  test('lands on Money out is from the word with no meaning', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'typed.csv', SWAP)
+    await mapTo(page, 'wise:czk')
+    await pickColumn(page, copy.imports.columns.direction, 'Type')
+    await pickColumn(page, copy.imports.direction.out, 'OUT')
+    await pickColumn(page, copy.imports.direction.in, 'IN')
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)).count())
+      .toBe(1)
+    const goToWord = page.getByRole('button', {
+      name: copy.imports.rows.goTo(copy.imports.direction.out),
+      exact: true,
+    })
+    await expect.poll(() => goToWord.count()).toBe(1)
+    await page.mouse.move(500, 300)
+    await goToWord.click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+    await expect.poll(() => focusedId(page)).toBe('import-out')
+  })
+
+  test('lands on Fee in from the Fee in question', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+    await eachReady(page)
+    await pickColumn(
+      page,
+      copy.imports.columns.feeIn,
+      copy.imports.columns.usedBy('Currency', copy.imports.columns.currency),
+    )
+    const feeStop = copy.imports.mixed.feeIn('Currency', ['CAD', 'CZK', 'EUR'])
+    await expect.poll(() => page.getByText(feeStop).count()).toBe(1)
+    const goToFeeIn = page.getByRole('button', {
+      name: copy.imports.rows.goTo(copy.imports.columns.feeIn),
+      exact: true,
+    })
+    await expect.poll(() => goToFeeIn.count()).toBe(1)
+    await page.mouse.move(500, 300)
+    await goToFeeIn.click()
+    await expect
+      .poll(() => stepHeading(page).innerText(), { timeout: 5_000 })
+      .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await expect.poll(() => focusedId(page), { timeout: 5_000 }).toBe('import-fee-in')
+  })
+
+  test('moves on from unpicked accounts to their wait on the rows', async () => {
+    const { page } = await launch(aHome())
+    await threeAccounts(page)
+    await dropFile(page, 'each.csv', EACH)
+    await pickBasics(page, 'wise:czk')
+    await forward(page).click()
+    await forward(page).click()
+    await picker(page, copy.imports.columns.currency).selectOption({ label: 'Currency' })
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(3, 5, copy.imports.setup.steps.currencies))
+    await forward(page).click()
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(5, 5, copy.imports.setup.steps.accounts))
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
+    await seeRows(page).click()
+    await expect.poll(() => rowsBox(page).isVisible()).toBe(true)
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
+      .toBe(1)
+    await expect
+      .poll(() =>
+        page
+          .getByRole('button', {
+            name: copy.imports.rows.goTo(copy.imports.to.row('CAD')),
+            exact: true,
+          })
+          .count(),
+      )
+      .toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
   })
 
   test('opens the first step from Change setup with Into focused', async () => {
@@ -778,6 +1030,23 @@ describe('Import, the setup’s steps', () => {
     await insideWindow(forward(page))
     await insideWindow(back(page))
     await insideWindow(page.getByText(copy.imports.setup.missing([copy.imports.fee.label])))
-    await onTop(picker(page, copy.imports.columns.feeIn))
+    const feeIn = picker(page, copy.imports.columns.feeIn)
+    await onTop(feeIn)
+    const scrolled = await feeIn.evaluate((element) => {
+      let node = element.parentElement
+      while (node !== null) {
+        const style = getComputedStyle(node)
+        if (
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          node.scrollHeight > node.clientHeight
+        ) {
+          return node.scrollTop
+        }
+        node = node.parentElement
+      }
+      return 0
+    })
+    expect(scrolled).toBeGreaterThan(0)
+    expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0)
   })
 })

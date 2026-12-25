@@ -5,16 +5,7 @@ import type { Locator, Page } from 'playwright-core'
 import { expect } from 'vitest'
 import { copy } from '../copy'
 import { anAccount } from '../main/ledger/fixtures'
-import {
-  addAccount,
-  aHome,
-  cellsOf,
-  goTo,
-  pickPath,
-  selectedRow,
-  twoFrames,
-  writeInto,
-} from './app'
+import { addAccount, aHome, cellsOf, goTo, pickPath, selectedRow, writeInto } from './app'
 
 export const JULY = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary'
 export const IN = 'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,40.00,Gift'
@@ -36,41 +27,46 @@ export const seeRows = (page: Page) =>
 export const changeSetup = (page: Page) =>
   page.getByRole('button', { name: copy.imports.rows.change, exact: true })
 export const stepHeading = (page: Page) => region(page).getByRole('heading', { level: 2 })
-export const forward = (page: Page) =>
-  page.getByRole('button', { name: copy.imports.setup.next, exact: true }).or(seeRows(page))
-
 const nextButton = (page: Page) =>
   page.getByRole('button', { name: copy.imports.setup.next, exact: true })
+export const forward = (page: Page) => nextButton(page).or(seeRows(page))
 const backButton = (page: Page) =>
   page.getByRole('button', { name: copy.imports.setup.back, exact: true })
 const stillToPick = (page: Page) => page.getByText(/^Still to pick:/)
 
 async function stayedError(page: Page, heading: string): Promise<Error> {
-  const still = await page.getByText(/^Still to pick:/).allInnerTexts()
+  const still = await stillToPick(page).allInnerTexts()
   const tail = still.length === 0 ? '' : `, ${still.join('; ')}`
   return new Error(`setup stayed on ${heading}${tail}`)
+}
+
+async function pressBack(page: Page, heading: Locator): Promise<void> {
+  const before = await heading.innerText()
+  await backButton(page).click()
+  const moved = await expect
+    .poll(async () => (await heading.innerText()) !== before, { timeout: 3_000 })
+    .toBe(true)
+    .then(() => true)
+    .catch(() => false)
+  if (!moved) throw await stayedError(page, before)
 }
 
 /** On the setup screen, at the chosen control when given, else on the first step. */
 export async function toSetup(page: Page, shown?: Locator): Promise<void> {
   if (await changeSetup(page).isVisible()) {
     await changeSetup(page).click()
-    await twoFrames(page)
+    await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
   }
+  const heading = stepHeading(page)
   if (shown === undefined) {
-    while (await backButton(page).isVisible()) {
-      await backButton(page).click()
-      await twoFrames(page)
-    }
+    while (await backButton(page).isVisible()) await pressBack(page, heading)
     return
   }
   if (await shown.isVisible()) return
   while (await backButton(page).isVisible()) {
-    await backButton(page).click()
-    await twoFrames(page)
+    await pressBack(page, heading)
     if (await shown.isVisible()) return
   }
-  const heading = stepHeading(page)
   for (;;) {
     if (await shown.isVisible()) return
     const before = await heading.innerText()
@@ -90,11 +86,25 @@ export async function toSetup(page: Page, shown?: Locator): Promise<void> {
 /** On the rows: Next while nothing is missing, then See the rows. */
 export async function toRows(page: Page): Promise<void> {
   if (await rowsBox(page).isVisible()) return
-  while ((await stillToPick(page).count()) === 0 && (await nextButton(page).isVisible())) {
+  const heading = stepHeading(page)
+  if ((await stillToPick(page).count()) > 0)
+    throw await stayedError(page, await heading.innerText())
+  while (await nextButton(page).isVisible()) {
+    const before = await heading.innerText()
     await nextButton(page).click()
-    await twoFrames(page)
+    const moved = await expect
+      .poll(async () => (await heading.innerText()) !== before, { timeout: 3_000 })
+      .toBe(true)
+      .then(() => true)
+      .catch(() => false)
+    if (!moved) throw await stayedError(page, await heading.innerText())
+    if ((await stillToPick(page).count()) > 0) {
+      throw await stayedError(page, await heading.innerText())
+    }
   }
-  if ((await stillToPick(page).count()) === 0) await seeRows(page).click()
+  if ((await stillToPick(page).count()) > 0)
+    throw await stayedError(page, await heading.innerText())
+  await seeRows(page).click()
   await rowsBox(page).waitFor({ state: 'visible' })
 }
 
@@ -108,7 +118,6 @@ export async function pickBasics(
   account: string,
   columns: { date?: string; amount?: string; description?: string } = {},
 ): Promise<void> {
-  await toSetup(page)
   const choose = (label: string, value: string) =>
     page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: value })
   await expect

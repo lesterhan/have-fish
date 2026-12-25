@@ -6,7 +6,7 @@
   import Field from '../../parts/Field.svelte'
   import Direction from './Direction.svelte'
   import Status from './Status.svelte'
-  import { COLUMNS, type Column, type SetupStep } from './fields'
+  import { COLUMNS, type Column, type ColumnStep } from './fields'
   import { assign, byHand, columnsOf, type Draft, type Role } from './importing'
   import { holderOf } from './setup'
   import { chooseWord, pickStatus, sortStatus, wordsOf } from './words'
@@ -21,7 +21,7 @@
     /** Whether the amounts read as a card's statement writes them. */
     liability: boolean
     /** The step drawn. */
-    step: Exclude<SetupStep, 'accounts'>
+    step: ColumnStep
     onaccount: (id: string) => void
     /** A new draft: a column picked, the switch flipped or a word chosen. */
     onmapping: (next: Draft) => void
