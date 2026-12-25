@@ -245,7 +245,7 @@
   }
 
   .rows-screen {
-    grid-template-rows: auto minmax(calc(7.5rem + var(--space-3) + var(--text-quiet) * var(--line-height)), 1fr) auto;
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
     gap: var(--space-4);
   }
 

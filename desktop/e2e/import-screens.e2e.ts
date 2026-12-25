@@ -707,7 +707,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 360, height: 400 })
     await threeAccounts(page)
-    await dropFile(page, 'each.csv', EACH)
+    await dropFile(page, 'wise statement of every currency for July 2026.csv', EACH)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
     const firstReason = page.getByText(copy.imports.waits.side(false, 6))
     await expect.poll(() => firstReason.count()).toBe(1)

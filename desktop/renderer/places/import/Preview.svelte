@@ -147,7 +147,7 @@
   .preview {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(7.5rem, 1fr);
     align-content: start;
     gap: var(--space-3);
   }
@@ -158,8 +158,9 @@
     color: var(--color-muted);
   }
 
+  /* Sized without its rows, so the place's shortest height is the summary's lines and 7.5rem. */
   .scroll {
-    min-height: 0;
+    contain: size;
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
