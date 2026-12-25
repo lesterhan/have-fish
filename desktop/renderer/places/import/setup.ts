@@ -1,13 +1,30 @@
-// What the setup screen waits on, which step holds each picker, and which picker changes a reason
-// under the rows.
+// What the setup screen waits on, which step holds each picker, which picker changes a reason
+// under the rows, and the press each step offers.
 
 import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 import { COLUMNS, SETUP_STEPS, type SetupStep } from './fields'
-import { type Draft, directionOf, feeOf, type Role, statusOf } from './importing'
-import type { Wait } from './preview'
+import {
+  type Draft,
+  directionOf,
+  feeOf,
+  type NoneRole,
+  pickNone,
+  type Role,
+  statusOf,
+} from './importing'
+import type { Mixed, Wait } from './preview'
 
 export type PickerName = { id: string; label: string }
+
+export type Offer =
+  | { kind: 'held'; held: string }
+  | { kind: 'rest' }
+  | { kind: 'mixed'; mixed: Mixed; held: string }
+  | null
+
+export const ASKING: readonly NoneRole[] = ['currency', 'paid', 'paidIn', 'fee', 'feeIn', 'status']
+export const NONE_VALUE = ' '
 
 function pickerOfRole(role: Role): PickerName {
   const found = COLUMNS.find((column) => column.role === role)
@@ -75,6 +92,23 @@ export function missingOf(draft: Draft, account: ListedAccount | null): PickerNa
   return missing
 }
 
+/** Whether a picker is drawn: Target currency needs Target amount, and Fee in needs Fee. */
+export function showsPicker(draft: Draft, role: Role): boolean {
+  if (role === 'paidIn') return draft.paid !== undefined
+  if (role === 'feeIn') return draft.fee !== undefined
+  return true
+}
+
+/** The asking pickers drawn that have no column and no None answer yet, in COLUMNS order. */
+export function unansweredOf(draft: Draft): PickerName[] {
+  return ASKING.filter(
+    (role) =>
+      showsPicker(draft, role) &&
+      typeof draft[role] !== 'string' &&
+      draft.answeredNone?.includes(role) !== true,
+  ).map(pickerOfRole)
+}
+
 /** The picks missing on this step or an earlier one. */
 export function missingTo(
   step: SetupStep,
@@ -82,7 +116,24 @@ export function missingTo(
   account: ListedAccount | null,
 ): PickerName[] {
   const at = SETUP_STEPS.indexOf(step)
-  return missingOf(draft, account).filter((pick) => SETUP_STEPS.indexOf(stepOf(pick.id)) <= at)
+  const picks = [...unansweredOf(draft), ...missingOf(draft, account)]
+  const key = (pick: PickerName): number => SETUP_STEPS.indexOf(stepOf(pick.id))
+  return picks.filter((pick) => key(pick) <= at).sort((a, b) => key(a) - key(b))
+}
+
+/** The press step 3 offers, or why it is not offered, or none. */
+export function offerOf(draft: Draft, mixed: Mixed | null, held: string | null): Offer {
+  if (held === null) return null
+  if (mixed !== null && !mixed.fees) return { kind: 'mixed', mixed, held }
+  if (draft.paid !== undefined || draft.fee !== undefined) return null
+  if (typeof draft.currency === 'string') return { kind: 'rest' }
+  return { kind: 'held', held }
+}
+
+/** The draft with the press's answers: None for each picker its kind covers. */
+export function pressOffer(draft: Draft, kind: 'held' | 'rest'): Draft {
+  if (kind === 'rest') return pickNone(pickNone(draft, 'paid'), 'fee')
+  return pickNone(pickNone(pickNone(draft, 'currency'), 'paid'), 'fee')
 }
 
 /** The label of the picker other than `role` holding `column`, or null. */

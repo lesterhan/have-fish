@@ -15,6 +15,7 @@ import {
   launch,
 } from './app'
 import { EACH, eachReady, threeAccounts } from './each'
+import { importsList } from './imports-list'
 import {
   AUG,
   centreOf,
@@ -26,7 +27,6 @@ import {
   FORTY,
   forward,
   IN,
-  importsList,
   insideWindow,
   JULY,
   keepNone,

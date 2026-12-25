@@ -27,6 +27,7 @@ export function renderStatementsGuide(
     `Seed ${options.seed}, ${start} to ${options.today}. ${accounts.length} accounts, each with a starting balance and no rows of its own.`,
     '',
     'Open it with `bun run try statements`. The files are in `statements/` beside this guide.',
+    `Answer None to each picker a step asks that its file's line doesn't name: on ${importWords.setup.steps.currencies} with its one press where it shows, and on ${importWords.setup.steps.status} with "${importWords.setup.everyRow}".`,
     '',
     '## Accounts',
     '',

@@ -18,6 +18,14 @@ import {
 } from './app'
 import { eachReady, eachWritten, threeAccounts } from './each'
 import {
+  importLines,
+  importOptions,
+  importsList,
+  openImport,
+  pressDelete,
+  selectedLine,
+} from './imports-list'
+import {
   AUG,
   augWords,
   cellsAt,
@@ -25,17 +33,11 @@ import {
   confirmJuly,
   dropFile,
   homeWithFood,
-  importLines,
-  importOptions,
-  importsList,
   JULY,
   mapTo,
   onImport,
-  openImport,
-  pressDelete,
   refile,
   region,
-  selectedLine,
 } from './statement'
 
 const ASKS = copy.imports.remove.ask('', 1, []).replace('1 row', '').trim()

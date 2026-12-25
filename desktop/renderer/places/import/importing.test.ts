@@ -1,5 +1,5 @@
 import { readCsv } from '@have-fish/core/csv'
-import type { Mapping, NeitherRow, StatementRow } from '@have-fish/core/statement'
+import type { Mapping } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { WireFailure } from '../../../shared/commands'
@@ -12,13 +12,11 @@ import {
   complete,
   type Draft,
   importable,
-  inLineOrder,
   loadWords,
   openedLine,
   openFile,
-  problemWords,
+  pickNone,
   refusalWords,
-  sides,
   stillOpen,
 } from './importing'
 import { account, DRAFT } from './importing.fixtures'
@@ -87,20 +85,6 @@ describe('refusalWords', () => {
       copy.imports.drop.ragged('ragged.csv', 2, 2, 3),
     )
     expect(refused('ok.csv', bytesOf(COMMA_TEXT))).toBeNull()
-  })
-})
-
-describe('problemWords', () => {
-  test('names each line problem with its copy', () => {
-    expect(problemWords({ line: 2, why: 'date', text: '14/07/2026' }, 'CZK')).toBe(
-      copy.imports.lines.date(2, '14/07/2026'),
-    )
-    expect(problemWords({ line: 3, why: 'amount', text: '1,234.56' }, 'CZK')).toBe(
-      copy.imports.lines.amount(3, '1,234.56'),
-    )
-    expect(problemWords({ line: 4, why: 'fits', text: '1500.50' }, 'JPY')).toBe(
-      copy.imports.lines.fits(4, '1500.50', 'JPY'),
-    )
   })
 })
 
@@ -210,6 +194,25 @@ describe('assign', () => {
     expect(assign(draft, 'direction', null)).toEqual(DRAFT)
     expect(assign(draft, 'direction', 'Kind')).toEqual({ ...DRAFT, direction: 'Kind' })
     expect(assign(draft, 'description', 'Type')).toEqual({ ...DRAFT, description: 'Type' })
+  })
+})
+
+describe('pickNone', () => {
+  test('answers None for a picker and a column picked again clears its None answer', () => {
+    expect(pickNone({ ...DRAFT, fee: 'Charge', feeOn: 'top' }, 'fee')).toEqual({
+      ...DRAFT,
+      answeredNone: ['fee'],
+    })
+    expect(pickNone({ ...DRAFT, currency: 'Currency' }, 'currency')).toEqual({
+      ...DRAFT,
+      currency: null,
+      answeredNone: ['currency'],
+    })
+    expect(assign({ ...DRAFT, answeredNone: ['fee'] }, 'fee', 'Charge')).toEqual({
+      ...DRAFT,
+      fee: 'Charge',
+    })
+    expect(complete({ ...DRAFT, answeredNone: ['fee'] }, false)).toEqual(complete(DRAFT, false))
   })
 })
 
@@ -365,7 +368,7 @@ describe('complete', () => {
   })
 
   test('leaves Keep None out of the mapping', () => {
-    const mapping = complete({ ...DRAFT, keepNone: true }, false)
+    const mapping = complete({ ...DRAFT, keepNone: 'CZK' }, false)
     expect(mapping).toEqual({
       date: 'Date',
       amount: { kind: 'signed', column: 'Amount' },
@@ -504,9 +507,9 @@ describe('byHand', () => {
   })
 
   test('keeps Keep None through a switch flip', () => {
-    expect(byHand({ ...DRAFT, keepNone: true }, true, CZK)).toEqual({
+    expect(byHand({ ...DRAFT, keepNone: 'CZK' }, true, CZK)).toEqual({
       ...DRAFT,
-      keepNone: true,
+      keepNone: 'CZK',
       liability: true,
     })
   })
@@ -515,35 +518,6 @@ describe('byHand', () => {
 describe('columnsOf', () => {
   test('lists the named columns in the header order', () => {
     expect(columnsOf(['Date', '', 'Amount'])).toEqual(['Date', 'Amount'])
-  })
-})
-
-describe('sides', () => {
-  test('puts a negative amount under out without its minus, anything else under in, and zero under in', () => {
-    expect(sides('-12.50')).toEqual({ out: '12.50', in: null })
-    expect(sides('1500.00')).toEqual({ out: null, in: '1500.00' })
-    expect(sides('0.00')).toEqual({ out: null, in: '0.00' })
-  })
-})
-
-describe('inLineOrder', () => {
-  const row = (line: number): StatementRow => ({
-    line,
-    date: '2026-07-14',
-    amount: '-1.00',
-    description: 'Coffee',
-    currency: 'CZK',
-  })
-  const neither: NeitherRow = {
-    line: 3,
-    date: '2026-07-15',
-    description: 'Swap',
-    word: 'NEUTRAL',
-    why: 'direction',
-  }
-
-  test('puts a neither row back in its place by line', () => {
-    expect(inLineOrder([row(2), row(4)], [neither]).map((one) => one.line)).toEqual([2, 3, 4])
   })
 })
 
@@ -581,14 +555,14 @@ describe('the paid columns', () => {
     expect(assign(DRAFT, 'paid', 'Spent')).toEqual({ ...DRAFT, paid: 'Spent' })
   })
 
-  test('clears the paid column when Paid there is set to None, keeping Paid there in', () => {
+  test('clears the paid column when Target amount is set to None, keeping Target currency', () => {
     expect(assign({ ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }, 'paid', null)).toEqual({
       ...DRAFT,
       paidIn: 'Spent in',
     })
   })
 
-  test('clears the paid-in column when Paid there in is set to None, keeping Paid there', () => {
+  test('clears the paid-in column when Target currency is set to None, keeping Target amount', () => {
     expect(assign({ ...DRAFT, paid: 'Spent', paidIn: 'Spent in' }, 'paidIn', null)).toEqual({
       ...DRAFT,
       paid: 'Spent',
@@ -620,7 +594,7 @@ describe('the paid columns', () => {
     })
   })
 
-  test('leaves paid out of the mapping when only Paid there is picked', () => {
+  test('leaves paid out of the mapping when only Target amount is picked', () => {
     const mapping = complete({ ...DRAFT, paid: 'Spent' }, false)
     expect(mapping).toEqual({
       date: 'Date',
@@ -631,7 +605,7 @@ describe('the paid columns', () => {
     expect(mapping).not.toHaveProperty('paid')
   })
 
-  test('leaves paid out of the mapping when only Paid there in is picked', () => {
+  test('leaves paid out of the mapping when only Target currency is picked', () => {
     const mapping = complete({ ...DRAFT, paidIn: 'Spent in' }, false)
     expect(mapping).toEqual({
       date: 'Date',
@@ -640,18 +614,6 @@ describe('the paid columns', () => {
       currency: null,
     })
     expect(mapping).not.toHaveProperty('paid')
-  })
-
-  test('says a paid code the app doesn’t know, naming the line', () => {
-    expect(problemWords({ line: 5, why: 'currency', text: 'XYZ' }, 'CZK')).toBe(
-      copy.imports.lines.currency(5, 'XYZ'),
-    )
-  })
-
-  test('says a paid fits problem in its own currency, not the account’s', () => {
-    expect(problemWords({ line: 6, why: 'fits', text: '1500.50', currency: 'JPY' }, 'CZK')).toBe(
-      copy.imports.lines.fits(6, '1500.50', 'JPY'),
-    )
   })
 })
 
@@ -723,11 +685,5 @@ describe('the fee columns', () => {
       currency: null,
     })
     expect(mapping).not.toHaveProperty('fee')
-  })
-
-  test('says a part-of fee not less than its amount, naming the line', () => {
-    expect(problemWords({ line: 5, why: 'fee', text: '61.40' }, 'CZK')).toBe(
-      copy.imports.lines.fee(5, '61.40'),
-    )
   })
 })

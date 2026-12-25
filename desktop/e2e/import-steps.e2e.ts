@@ -68,6 +68,8 @@ const MANY_STATUS = [
 
 const back = (page: Page) =>
   page.getByRole('button', { name: copy.imports.setup.back, exact: true })
+const pressButton = (page: Page, words: string) =>
+  page.getByRole('button', { name: words, exact: true })
 const current = (page: Page) =>
   page.locator('nav[aria-label=Places] [aria-current=page]').innerText()
 const picker = (page: Page, label: string) =>
@@ -259,18 +261,21 @@ describe('Import, the setup’s steps', () => {
     for (const label of [
       copy.imports.columns.currency,
       copy.imports.columns.paid,
-      copy.imports.columns.paidIn,
       copy.imports.columns.fee,
-      copy.imports.columns.feeIn,
     ]) {
       await expect.poll(() => picker(page, label).isVisible()).toBe(true)
     }
+    for (const label of [copy.imports.columns.paidIn, copy.imports.columns.feeIn]) {
+      await expect.poll(() => picker(page, label).count()).toBe(0)
+    }
 
+    await pressButton(page, copy.imports.setup.allHeld('CZK')).click()
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(4, 4, copy.imports.setup.steps.status))
     await expect.poll(() => picker(page, copy.imports.columns.status).isVisible()).toBe(true)
+    await pressButton(page, copy.imports.setup.everyRow).click()
     await expect.poll(() => forward(page).innerText()).toBe(copy.imports.setup.see)
   })
 
@@ -294,11 +299,13 @@ describe('Import, the setup’s steps', () => {
       .toBe(heading(3, 5, copy.imports.setup.steps.currencies))
     await expect.poll(() => focusedId(page)).toBe('import-currency')
 
+    await pressButton(page, copy.imports.setup.rest).click()
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(4, 5, copy.imports.setup.steps.status))
     await expect.poll(() => forward(page).innerText()).toBe(copy.imports.setup.next)
+    await pressButton(page, copy.imports.setup.everyRow).click()
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
@@ -317,7 +324,9 @@ describe('Import, the setup’s steps', () => {
     await forward(page).click()
     const currency = picker(page, copy.imports.columns.currency)
     await currency.selectOption({ label: 'Currency' })
+    await pressButton(page, copy.imports.setup.rest).click()
     await forward(page).click()
+    await pressButton(page, copy.imports.setup.everyRow).click()
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
@@ -335,6 +344,14 @@ describe('Import, the setup’s steps', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await expect
+      .poll(() =>
+        page
+          .getByText(copy.imports.setup.notOffered('Currency', ['CAD', 'CZK', 'EUR'], 'CZK'))
+          .count(),
+      )
+      .toBe(1)
+    await expect.poll(() => pressButton(page, copy.imports.setup.allHeld('CZK')).count()).toBe(0)
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
@@ -616,7 +633,15 @@ describe('Import, the setup’s steps', () => {
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(2, 4, copy.imports.setup.steps.direction))
     await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await pressButton(page, copy.imports.setup.allHeld('CZK')).click()
     await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(4, 4, copy.imports.setup.steps.status))
+    await pressButton(page, copy.imports.setup.everyRow).click()
     await picker(page, copy.imports.columns.status).focus()
     await expect.poll(() => focusedId(page)).toBe('import-status')
     await page.keyboard.press('Enter')
@@ -816,6 +841,7 @@ describe('Import, the setup’s steps', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
+    await pressButton(page, copy.imports.setup.allHeld('CZK')).click()
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
@@ -914,7 +940,12 @@ describe('Import, the setup’s steps', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 5, copy.imports.setup.steps.currencies))
+    await pressButton(page, copy.imports.setup.rest).click()
     await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(4, 5, copy.imports.setup.steps.status))
+    await pressButton(page, copy.imports.setup.everyRow).click()
     await forward(page).click()
     await expect
       .poll(() => stepHeading(page).innerText())
@@ -1034,7 +1065,7 @@ describe('Import, the setup’s steps', () => {
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
     await expect
       .poll(() =>
-        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.noFee).count(),
+        selectedOption(page, copy.imports.columns.fee, copy.imports.columns.choose).count(),
       )
       .toBe(1)
   })

@@ -4,7 +4,7 @@
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
-  import { inLineOrder, problemWords, sides } from './importing'
+  import { inLineOrder, problemWords, sides } from './lines'
   import { summaryOf } from './known'
   import { movesToNoAccount } from './preview'
 
@@ -21,8 +21,10 @@
     movesWaiting: number
     /** The currency of the account that read each line, where not Into's. */
     readAs: ReadonlyMap<number, string>
+    /** Whether Target amount is read: false while it or Target currency is None. */
+    paidRead: boolean
   }
-  let { file, result, held, known, written, movesWaiting, readAs }: Props = $props()
+  let { file, result, held, known, written, movesWaiting, readAs, paidRead }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
 
@@ -119,7 +121,9 @@
                       {:else if row.why === 'move'}
                         {movesToNoAccount(row, readAs, held)
                           ? copy.imports.preview.moveNone(row.word)
-                          : copy.imports.preview.moveWithin(row.word)}
+                          : paidRead
+                            ? copy.imports.preview.moveWithin(row.word)
+                            : copy.imports.preview.moveUnread}
                       {:else}
                         {copy.imports.preview.neither(row.word)}
                       {/if}</span
