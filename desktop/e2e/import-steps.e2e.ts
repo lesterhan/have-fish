@@ -18,20 +18,18 @@ import {
   twoFrames,
 } from './app'
 import { EACH, eachReady, eachWritten, threeAccounts } from './each'
+import { centreOf, insideWindow, onTop } from './placed'
 import {
   cellsAt,
-  centreOf,
   changeSetup,
   confirm,
   confirmJuly,
   dropFile,
   dropTarget,
   forward,
-  insideWindow,
   JULY,
   mapTo,
   onImport,
-  onTop,
   owedSwitch,
   pickBasics,
   pickColumn,

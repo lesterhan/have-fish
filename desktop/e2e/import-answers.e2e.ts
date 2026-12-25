@@ -5,10 +5,10 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { aHome, focusedDescription, focusedId, focusedText, launch, twoFrames } from './app'
 import { EACH, threeAccounts } from './each'
+import { centreOf } from './placed'
 import {
   AUG,
   cellsAt,
-  centreOf,
   changeSetup,
   confirm,
   dropFile,

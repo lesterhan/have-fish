@@ -16,9 +16,9 @@ import {
 } from './app'
 import { EACH, eachReady, threeAccounts } from './each'
 import { importsList } from './imports-list'
+import { centreOf, insideWindow } from './placed'
 import {
   AUG,
-  centreOf,
   changeSetup,
   confirm,
   confirmJuly,
@@ -27,7 +27,6 @@ import {
   FORTY,
   forward,
   IN,
-  insideWindow,
   JULY,
   keepNone,
   mapTo,
