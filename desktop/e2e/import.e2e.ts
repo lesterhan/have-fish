@@ -506,6 +506,7 @@ describe("Import, writing a statement's rows", () => {
 
     await dropFile(page, 'july.csv', JULY, confirm(page))
     await keptHome(page)
+    await toSetup(page)
 
     await expect
       .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
@@ -520,9 +521,12 @@ describe("Import, writing a statement's rows", () => {
     await addAccount(page, 'fio:czk', 'bank', 'CZK')
     await onImport(page)
     await previewJuly(page)
-    const accountSelect = await page
-      .getByRole('combobox', { name: copy.imports.account.label, includeHidden: true })
-      .elementHandle()
+    const accountPicker = page.getByRole('combobox', {
+      name: copy.imports.account.label,
+      exact: true,
+    })
+    await toSetup(page, accountPicker)
+    const accountSelect = await accountPicker.elementHandle()
     if (accountSelect === null) throw new Error('expected the account select')
     const words = copy.imports.written('july.csv', 'wise:czk', {
       written: 2,
@@ -531,14 +535,20 @@ describe("Import, writing a statement's rows", () => {
     })
 
     try {
-      await confirm(page).evaluate((button, select) => {
-        ;(button as HTMLElement).click()
-        const account = select as HTMLSelectElement
-        const option = [...account.options].find((one) => one.textContent?.trim() === 'fio:czk')
-        if (option === undefined) throw new Error('expected the fio:czk option')
-        account.value = option.value
-        account.dispatchEvent(new Event('change', { bubbles: true }))
-      }, accountSelect)
+      await page
+        .getByRole('button', {
+          name: copy.imports.confirm('wise:czk'),
+          exact: true,
+          includeHidden: true,
+        })
+        .evaluate((button, select) => {
+          ;(button as HTMLElement).click()
+          const account = select as HTMLSelectElement
+          const option = [...account.options].find((one) => one.textContent?.trim() === 'fio:czk')
+          if (option === undefined) throw new Error('expected the fio:czk option')
+          account.value = option.value
+          account.dispatchEvent(new Event('change', { bubbles: true }))
+        }, accountSelect)
     } finally {
       await accountSelect.dispose()
     }
@@ -560,7 +570,7 @@ describe('Import, a card statement as what I owe', () => {
 
     await previewCard(page, 'visa')
 
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     await toRows(page)
     const [coffeeCells, paymentCells] = await cellsOf(table(page).locator('tbody tr'))
@@ -584,7 +594,7 @@ describe('Import, a card statement as what I owe', () => {
 
     await previewCard(page, 'wise:czk')
 
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
     await toRows(page)
     const [coffeeCells] = await cellsOf(
@@ -602,7 +612,7 @@ describe('Import, a card statement as what I owe', () => {
     await previewCard(page, 'visa')
     const coffee = () => table(page).locator('tbody tr').filter({ hasText: 'Coffee' })
 
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
 
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
@@ -616,13 +626,13 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
 
     await pickColumn(page, copy.imports.columns.date, 'Date Processed')
 
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
     await toRows(page)
     const payment = () => table(page).locator('tbody tr').filter({ hasText: 'Payment' })
@@ -634,15 +644,15 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
 
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
     await pickColumn(page, copy.imports.account.label, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
   })
 
@@ -651,7 +661,7 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
 
@@ -659,7 +669,7 @@ describe('Import, a card statement as what I owe', () => {
     await expect.poll(() => selectedLabel(page, copy.imports.account.label)).toBe('visa')
     await mapTo(page, 'visa')
 
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
   })
 
@@ -668,7 +678,7 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     const words = copy.imports.written('card.csv', 'visa', {
       written: 2,
@@ -697,7 +707,7 @@ describe('Import, a card statement as what I owe', () => {
     await addAccount(page, 'visa', 'card', 'CZK')
     await onImport(page)
     await previewCard(page, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
     const words = copy.imports.written('card.csv', 'visa', {

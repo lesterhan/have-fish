@@ -6,7 +6,7 @@
   import type { LedgerStore } from '../../ledger/ledger'
   import Button from '../../parts/Button.svelte'
   import Confirm from './Confirm.svelte'
-  import { askingOf, confirmingOf, holdsOf, nothingNewOf } from './confirming'
+  import { askingOf, confirmingOf, nothingNewOf } from './confirming'
   import { listedTo, namesOf } from './currencies'
   import DropTarget from './DropTarget.svelte'
   import { knownQuery, linesFor } from './known'
@@ -81,7 +81,6 @@
   const lines = $derived(linesFor($known.value, asking))
   const nothingNew = $derived(nothingNewOf(preview, lines))
   const confirming = $derived(confirmingOf(asking, picked, nothingNew))
-  const holds = $derived(holdsOf(preview, confirming, lines))
   const names = $derived(
     picked === null || preview === null ? [] : namesOf(picked, preview.byCurrency, accounts),
   )
@@ -154,7 +153,7 @@
 <svelte:window onkeydown={escapeAnywhere} />
 
 <div class="statement" bind:this={area} class:rows={rowsShown} {@attach holdRepeats}>
-  <div hidden={rowsShown}>
+  <div class="drop" hidden={rowsShown}>
     <DropTarget
       bind:this={drop}
       words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
@@ -172,7 +171,6 @@
           table={opened.table}
           mapping={draft}
           {liability}
-          {holds}
           found={preview?.found ?? []}
           onaccount={changeAccount}
           onmapping={(next) => (mapping = next)}
@@ -229,6 +227,14 @@
 
   .statement.rows {
     grid-template-rows: minmax(0, 1fr);
+  }
+
+  .statement:has(:global(.setup):not([data-step='basics'])) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .statement:has(:global(.setup):not([data-step='basics'])) > .drop {
+    display: none;
   }
 
   .body {

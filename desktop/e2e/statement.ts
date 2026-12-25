@@ -26,24 +26,85 @@ export const seeRows = (page: Page) =>
   page.getByRole('button', { name: copy.imports.setup.see, exact: true })
 export const changeSetup = (page: Page) =>
   page.getByRole('button', { name: copy.imports.rows.change, exact: true })
+export const stepHeading = (page: Page) => region(page).getByRole('heading', { level: 2 })
+const nextButton = (page: Page) =>
+  page.getByRole('button', { name: copy.imports.setup.next, exact: true })
+export const forward = (page: Page) => nextButton(page).or(seeRows(page))
+const backButton = (page: Page) =>
+  page.getByRole('button', { name: copy.imports.setup.back, exact: true })
 const stillToPick = (page: Page) => page.getByText(/^Still to pick:/)
 
-/** Back on the setup: Change setup when it shows, then waits for See the rows. */
-export async function toSetup(page: Page): Promise<void> {
-  if (await changeSetup(page).isVisible()) await changeSetup(page).click()
-  await seeRows(page).waitFor({ state: 'visible' })
+async function stayedError(page: Page, heading: string): Promise<Error> {
+  const still = await stillToPick(page).allInnerTexts()
+  const tail = still.length === 0 ? '' : `, ${still.join('; ')}`
+  return new Error(`setup stayed on ${heading}${tail}`)
 }
 
-/** On the rows: presses See the rows when it shows and nothing is missing, then waits for them. */
-export async function toRows(page: Page): Promise<void> {
-  if ((await seeRows(page).isVisible()) && (await stillToPick(page).count()) === 0) {
-    await seeRows(page).click()
+/** Presses Back or Next and waits for the heading to change, or throws with what the step says. */
+async function pressTo(page: Page, button: Locator): Promise<void> {
+  const heading = stepHeading(page)
+  const before = await heading.innerText()
+  await button.click()
+  const moved = await expect
+    .poll(async () => (await heading.innerText()) !== before, { timeout: 3_000 })
+    .toBe(true)
+    .then(() => true)
+    .catch(() => false)
+  if (!moved) throw await stayedError(page, before)
+}
+
+/** On the setup screen, at the chosen control when given, else on the first step. */
+export async function toSetup(page: Page, shown?: Locator): Promise<void> {
+  if (await changeSetup(page).isVisible()) await changeSetup(page).click()
+  await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
+  if (shown === undefined) {
+    while (await backButton(page).isVisible()) await pressTo(page, backButton(page))
+    return
   }
+  if (await shown.isVisible()) return
+  while (await backButton(page).isVisible()) {
+    await pressTo(page, backButton(page))
+    if (await shown.isVisible()) return
+  }
+  while (!(await shown.isVisible())) {
+    if (!(await nextButton(page).isVisible()))
+      throw await stayedError(page, await stepHeading(page).innerText())
+    await pressTo(page, nextButton(page))
+  }
+}
+
+/** On the rows: Next while nothing is missing, then See the rows. */
+export async function toRows(page: Page): Promise<void> {
+  if (await rowsBox(page).isVisible()) return
+  for (;;) {
+    if ((await stillToPick(page).count()) > 0)
+      throw await stayedError(page, await stepHeading(page).innerText())
+    if (!(await nextButton(page).isVisible())) break
+    await pressTo(page, nextButton(page))
+  }
+  await seeRows(page).click()
   await rowsBox(page).waitFor({ state: 'visible' })
 }
 
 async function endOnRows(page: Page): Promise<void> {
   if ((await stillToPick(page).count()) === 0) await toRows(page)
+}
+
+/** Picks Into, Date, Amount and Description on step 1 and stays there. */
+export async function pickBasics(
+  page: Page,
+  account: string,
+  columns: { date?: string; amount?: string; description?: string } = {},
+): Promise<void> {
+  const choose = (label: string, value: string) =>
+    page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: value })
+  await expect
+    .poll(() => page.getByRole('combobox', { name: copy.imports.account.label }).count())
+    .toBe(1)
+  await choose(copy.imports.account.label, account)
+  await choose(copy.imports.columns.date, columns.date ?? 'Date')
+  await choose(copy.imports.columns.amount, columns.amount ?? 'Amount')
+  await choose(copy.imports.columns.description, columns.description ?? 'Description')
 }
 
 /**
@@ -56,7 +117,12 @@ export async function dropFile(
   text: string,
   button?: Locator,
 ): Promise<void> {
-  if (button === undefined && (await changeSetup(page).isVisible())) await toSetup(page)
+  if (
+    button === undefined &&
+    ((await changeSetup(page).isVisible()) || (await backButton(page).isVisible()))
+  ) {
+    await toSetup(page)
+  }
   const pressed = button === undefined ? null : await button.elementHandle()
   try {
     await dropTarget(page).evaluate(
@@ -79,13 +145,6 @@ export async function dropFile(
   }
 }
 
-/** Opens each closed group in the Import place by pressing its line. */
-export async function openGroups(page: Page): Promise<void> {
-  await toSetup(page)
-  const closed = region(page).locator('details:not([open]) > summary')
-  while ((await closed.count()) > 0) await closed.first().click()
-}
-
 /** Pick the account and each column by its label, then wait for the mapping to be applied. */
 export async function mapTo(
   page: Page,
@@ -93,18 +152,14 @@ export async function mapTo(
   columns: { date?: string; amount?: string; description?: string; currency?: string } = {},
 ): Promise<void> {
   await toSetup(page)
-  const choose = (label: string, value: string) =>
-    page.getByRole('combobox', { name: label }).selectOption({ label: value })
-  await expect
-    .poll(() => page.getByRole('combobox', { name: copy.imports.account.label }).count())
-    .toBe(1)
-  if (columns.currency !== undefined) await openGroups(page)
-  await choose(copy.imports.account.label, account)
-  await choose(copy.imports.columns.date, columns.date ?? 'Date')
-  await choose(copy.imports.columns.amount, columns.amount ?? 'Amount')
-  await choose(copy.imports.columns.description, columns.description ?? 'Description')
+  await pickBasics(page, account, columns)
   if (columns.currency !== undefined) {
-    await choose(copy.imports.columns.currency, columns.currency)
+    const currency = page.getByRole('combobox', {
+      name: copy.imports.columns.currency,
+      exact: true,
+    })
+    await toSetup(page, currency)
+    await currency.selectOption({ label: columns.currency })
   }
   await endOnRows(page)
 }
@@ -115,11 +170,11 @@ export async function onImport(page: Page): Promise<void> {
   await goTo(page, 'Import')
 }
 
-/** Pick a column by the picker's exact label. */
+/** Pick a column by the picker's exact label and the words the option shows. */
 export async function pickColumn(page: Page, label: string, column: string): Promise<void> {
-  await toSetup(page)
-  await openGroups(page)
-  await page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: column })
+  const picker = page.getByRole('combobox', { name: label, exact: true })
+  await toSetup(page, picker)
+  await picker.selectOption({ label: column })
   await endOnRows(page)
 }
 
@@ -137,14 +192,15 @@ export async function onTop(target: Locator): Promise<void> {
     .toBe(true)
 }
 
-/** Checks a reason and its button stay inside a 1280 by 800 window, on top at its centre. */
+/** Checks a reason and its button stay inside the window, on top at its centre. */
 export async function insideWindow(target: Locator): Promise<void> {
   await expect.poll(() => target.count()).toBe(1)
   await expect.poll(() => target.isVisible()).toBe(true)
+  const height = target.page().viewportSize()?.height ?? 800
   await expect
     .poll(async () => {
       const box = await target.boundingBox()
-      return box !== null && box.y >= 0 && box.y + box.height <= 800
+      return box !== null && box.y >= 0 && box.y + box.height <= height
     })
     .toBe(true)
   await onTop(target)
@@ -162,6 +218,13 @@ export function rowAt(page: Page, description: string): Locator {
 export async function cellsAt(page: Page, description: string): Promise<string[]> {
   const [cells] = await cellsOf(rowAt(page, description))
   return cells ?? []
+}
+
+/** The centre of a locator's box, failing when it has none. */
+export async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
+  const box = await target.boundingBox()
+  if (box === null) throw new Error('expected a box')
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 /** The option a picker shows as selected. */
@@ -295,59 +358,4 @@ export async function openImport(page: Page, file: string): Promise<void> {
   } else {
     await expect.poll(() => openedSelected(page).count()).toBe(1)
   }
-}
-
-export const EACH = [
-  'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
-  '2026-07-13,100.00,CAD,Gift,IN,,,',
-  '2026-07-14,250.00,CZK,Bakery,OUT,,,',
-  '2026-07-15,20.00,CAD,Museum,OUT,15.00,EUR,0.50',
-  '2026-07-16,1000.00,CZK,Salary,IN,,,',
-  '2026-07-17,12.00,EUR,Tram,OUT,,,',
-  '2026-07-18,50.00,EUR,Prize,IN,,,',
-].join('\n')
-
-export async function threeAccounts(page: Page): Promise<void> {
-  await addAccount(page, 'wise:cad', 'bank', 'CAD')
-  await addAccount(page, 'wise:eur', 'bank', 'EUR')
-  await onImport(page)
-}
-
-export async function eachReady(page: Page, into = 'wise:czk', text = EACH): Promise<void> {
-  await dropFile(page, 'each.csv', text)
-  await mapTo(page, into, { currency: 'Currency' })
-  await pickColumn(page, copy.imports.columns.direction, 'Direction')
-  await pickColumn(page, copy.imports.direction.out, 'OUT')
-  await pickColumn(page, copy.imports.columns.paid, 'Got')
-  await pickColumn(page, copy.imports.columns.paidIn, 'Got in')
-  await pickColumn(page, copy.imports.columns.fee, 'Charge')
-  await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
-}
-
-export function rowSelect(page: Page, code: string) {
-  return page.getByRole('combobox', { name: copy.imports.to.row(code), exact: true })
-}
-
-export async function importEach(
-  page: Page,
-  names: readonly string[],
-  counts: Parameters<typeof copy.imports.written>[2],
-): Promise<void> {
-  const words = copy.imports.written('each.csv', copy.imports.accounts(names), counts)
-  await confirm(page, names).click()
-  await expect
-    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-    .toBe(1)
-}
-
-export async function eachWritten(page: Page): Promise<void> {
-  await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
-  await pickColumn(page, copy.imports.to.row('EUR'), 'wise:eur')
-  await importEach(page, ['wise:czk', 'wise:cad', 'wise:eur'], {
-    written: 6,
-    skipped: 0,
-    other: 0,
-    neither: 0,
-    fees: 1,
-  })
 }

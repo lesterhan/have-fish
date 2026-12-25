@@ -1,12 +1,21 @@
-// What the setup screen still waits on, and which picker changes a reason under the rows.
+// What the setup screen waits on, which step holds each picker, and which picker changes a reason
+// under the rows.
 
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import { COLUMNS } from './fields'
+import { COLUMNS, SETUP_STEPS } from './fields'
 import { type Draft, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { previewOf, type Wait } from './preview'
-import { missingOf, type PickerName, pickerOf } from './setup'
+import {
+  holderOf,
+  missingOf,
+  missingTo,
+  type PickerName,
+  pickerOf,
+  stepOf,
+  stepsFor,
+} from './setup'
 
 const CZK = account('wise:czk', 'CZK')
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
@@ -18,10 +27,10 @@ const column = (role: string) => {
   return found
 }
 
-const reason = (
-  given: NonNullable<Wait['answer']>['given'],
-  group: Wait['group'] = 'currencies',
-): Wait => ({ words: 'wait', answer: { label: 'yes', given }, group })
+const reason = (given: NonNullable<Wait['answer']>['given']): Wait => ({
+  words: 'wait',
+  answer: { label: 'yes', given },
+})
 
 type MissingCase = {
   draft: Draft
@@ -135,13 +144,14 @@ describe('pickerOf', () => {
 
   test('names In or out for the all-one-side question', () => {
     const picker = column('direction')
-    expect(
-      pickerOf(reason({ kind: 'side', amount: 'Amount', out: false }, 'direction'), []),
-    ).toEqual({ id: picker.id, label: picker.label })
+    expect(pickerOf(reason({ kind: 'side', amount: 'Amount', out: false }), [])).toEqual({
+      id: picker.id,
+      label: picker.label,
+    })
   })
 
   test('names Money out is for a word with no meaning', () => {
-    expect(pickerOf(reason({ kind: 'noMoney', word: 'NEUTRAL' }, 'direction'), [])).toEqual({
+    expect(pickerOf(reason({ kind: 'noMoney', word: 'NEUTRAL' }), [])).toEqual({
       id: 'import-out',
       label: copy.imports.direction.out,
     })
@@ -151,11 +161,83 @@ describe('pickerOf', () => {
     const wait: Wait = {
       words: copy.imports.waits.accounts(['CAD', 'EUR']),
       answer: null,
-      group: null,
     }
     expect(pickerOf(wait, ['CAD', 'EUR'])).toEqual({
       id: 'import-to-cad',
       label: copy.imports.to.row('CAD'),
     })
+  })
+})
+
+describe('the steps', () => {
+  test('puts each control on its step', () => {
+    expect(stepOf('import-account')).toBe('basics')
+    expect(stepOf('import-description')).toBe('basics')
+    expect(stepOf('import-liability')).toBe('direction')
+    expect(stepOf('import-direction')).toBe('direction')
+    expect(stepOf('import-out')).toBe('direction')
+    expect(stepOf('import-in')).toBe('direction')
+    expect(stepOf('import-move')).toBe('direction')
+    expect(stepOf('import-currency')).toBe('currencies')
+    expect(stepOf('import-paid-in')).toBe('currencies')
+    expect(stepOf('import-fee-on')).toBe('currencies')
+    expect(stepOf('import-status')).toBe('status')
+    expect(stepOf('import-status-2')).toBe('status')
+    expect(stepOf('import-to-eur')).toBe('accounts')
+    expect(() => stepOf('import-nope')).toThrow()
+  })
+
+  test('lists the steps, with accounts only for another currency', () => {
+    expect(stepsFor([])).toEqual(['basics', 'direction', 'currencies', 'status'])
+    expect(stepsFor(['EUR'])).toEqual(SETUP_STEPS)
+  })
+
+  test('names the picks missing on this step or an earlier one', () => {
+    const pick = (id: string, label: string) => ({ id, label })
+    expect(missingTo('basics', {}, null)).toEqual([
+      pick('import-account', copy.imports.account.label),
+      pick('import-date', copy.imports.columns.date),
+      pick('import-amount', copy.imports.columns.amount),
+      pick('import-description', copy.imports.columns.description),
+    ])
+    const draft: Draft = {
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Description',
+      direction: 'D',
+    }
+    expect(missingTo('basics', draft, CZK)).toEqual([])
+    expect(missingTo('direction', draft, CZK)).toEqual([
+      pick('import-out', copy.imports.direction.out),
+    ])
+  })
+
+  test('names an earlier step’s missing pick on a later step', () => {
+    const draft: Draft = { amount: 'A', description: 'D', fee: 'F' }
+    expect(missingTo('status', draft, CZK)).toEqual([
+      { id: 'import-date', label: copy.imports.columns.date },
+      { id: 'import-fee-on', label: copy.imports.fee.label },
+    ])
+  })
+
+  test('orders the picks by step, direction before The fee is', () => {
+    const draft: Draft = {
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Description',
+      direction: 'D',
+      fee: 'F',
+    }
+    expect(missingOf(draft, CZK)).toEqual([
+      { id: 'import-out', label: copy.imports.direction.out },
+      { id: 'import-fee-on', label: copy.imports.fee.label },
+    ])
+  })
+
+  test('names the picker that already holds a column', () => {
+    expect(holderOf({ fee: 'Charge' }, 'amount', 'Charge')).toBe('Fee')
+    expect(holderOf({ fee: 'Charge' }, 'fee', 'Charge')).toBeNull()
+    expect(holderOf({ currency: null }, 'date', 'Currency')).toBeNull()
+    expect(holderOf({ status: 'State' }, 'date', 'State')).toBe('Status')
   })
 })

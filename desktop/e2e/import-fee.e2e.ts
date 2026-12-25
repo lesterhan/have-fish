@@ -8,14 +8,14 @@ import {
   cellsAt,
   confirm,
   dropFile,
+  forward,
   mapTo,
   onImport,
-  openGroups,
   pickColumn,
   region,
-  seeRows,
   selectedOption,
   table,
+  toSetup,
   yes,
 } from './statement'
 
@@ -59,7 +59,7 @@ describe('Import, a file with a fee beside each row', () => {
     await expect
       .poll(() => selectedOption(page, copy.imports.fee.label, copy.imports.fee.choose).count())
       .toBe(1)
-    await seeRows(page).click()
+    await forward(page).click()
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
 
@@ -143,12 +143,12 @@ describe('Import, a file with a fee beside each row', () => {
     await importFee(page, { written: 0, skipped: 2, other: 0, neither: 0, fees: 1 })
   })
 
-  test('starts the fee pickers at None and tabs from Paid there in through them to the next group', async () => {
+  test('starts the fee pickers at None and tabs from Paid there in through them to Next', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'fee.csv', FEE)
     await mapTo(page, 'wise:czk')
-    await openGroups(page)
+    await toSetup(page, page.getByRole('combobox', { name: copy.imports.columns.fee, exact: true }))
 
     await expect
       .poll(() =>
@@ -166,6 +166,6 @@ describe('Import, a file with a fee beside each row', () => {
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-fee-in')
     await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.next)
   })
 })

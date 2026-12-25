@@ -1,8 +1,7 @@
 // Whether Import can be offered for the preview main has answered, and with what: the ask sent
-// to import.known, its answer, and the groups a reason holds open.
+// to import.known and its answer.
 
 import type { InputOf, ListedAccount } from '../../../shared/commands'
-import type { Group } from './fields'
 import { stateOf } from './known'
 import type { previewOf } from './preview'
 
@@ -35,18 +34,4 @@ export function confirmingOf(
   nothingNew: boolean,
 ): Confirming | null {
   return asking !== null && picked !== null && !nothingNew ? { asking, picked } : null
-}
-
-/** The groups a reason under the rows holds open, in the order drawn. */
-export function holdsOf(
-  preview: Preview | null,
-  confirming: Confirming | null,
-  lines: ReadonlySet<number> | null,
-): readonly Group[] {
-  if (preview === null || confirming === null) return []
-  if (lines === null) return []
-  if (preview.stop !== null) {
-    return preview.stop.group === null ? [] : [preview.stop.group]
-  }
-  return preview.waits.flatMap((wait) => (wait.group === null ? [] : [wait.group]))
 }

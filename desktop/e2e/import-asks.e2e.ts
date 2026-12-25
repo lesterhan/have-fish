@@ -4,31 +4,20 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import {
-  addAccount,
-  aHome,
-  focusedId,
-  focusedText,
-  goTo,
-  launch,
-  rows,
-  shownDay,
-  twoFrames,
-} from './app'
+import { addAccount, aHome, focusedId, focusedText, goTo, launch, rows, shownDay } from './app'
+import { eachReady, threeAccounts } from './each'
 import {
   confirm,
   dropFile,
-  eachReady,
   IN,
   keepNone,
   mapTo,
   noMoney,
   onImport,
-  openGroups,
   owedSwitch,
   pickColumn,
   region,
-  threeAccounts,
+  stepHeading,
   toRows,
   toSetup,
   yes,
@@ -57,8 +46,6 @@ const WISE = [
   '2026-07-14,1.20,CAD,40.00,CAD,Bakery,EUR,OUT',
   '2026-07-15,0.80,CAD,25.00,CAD,Ramen,CZK,OUT',
 ].join('\n')
-const groupLine = (page: Page, name: string) => region(page).locator('summary', { hasText: name })
-
 /** Drops in.csv, maps it into wise:czk, and waits for the money question. */
 async function inMapped(page: Page): Promise<void> {
   await dropFile(page, 'in.csv', IN)
@@ -73,25 +60,22 @@ async function withYes(page: Page): Promise<void> {
 }
 
 describe('Import, asking before rows are read the wrong way', () => {
-  test('asks the yes under a file that would be all money in and keeps Money in and out open', async () => {
+  test('asks the yes under a file that would be all money in, with In or out on step 2', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await inMapped(page)
     await expect.poll(() => yes(page).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.direction, exact: true }),
+    )
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.columns.direction }).isVisible())
       .toBe(true)
-    await groupLine(page, copy.imports.groups.direction).click()
-    await twoFrames(page)
     await expect
-      .poll(() =>
-        region(page)
-          .locator('details[open] > summary', { hasText: copy.imports.groups.direction })
-          .count(),
-      )
-      .toBe(1)
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(2, 4, copy.imports.setup.steps.direction))
   })
 
   test('imports a file after I say the money-in question is right and shows it in the Ledger', async () => {
@@ -124,13 +108,13 @@ describe('Import, asking before rows are read the wrong way', () => {
     await onImport(page)
     await inMapped(page)
     await withYes(page)
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
     await expect.poll(() => focusedId(page)).toBe('import-liability')
     await toRows(page)
     await expect.poll(() => page.getByText(copy.imports.waits.side(true, 2)).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await owedSwitch(page).click()
     await toRows(page)
     await expect.poll(() => confirm(page).count()).toBe(1)
@@ -148,7 +132,7 @@ describe('Import, asking before rows are read the wrong way', () => {
       'Date,Amount,Description\n2026-07-14,12.50,Coffee\n2026-07-15,3.00,Tea',
     )
     await mapTo(page, 'wise:czk')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
     await toRows(page)
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(1)
@@ -156,7 +140,7 @@ describe('Import, asking before rows are read the wrong way', () => {
     await pickColumn(page, copy.imports.account.label, 'visa')
     await expect.poll(() => page.getByText(copy.imports.waits.side(true, 2)).count()).toBe(1)
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     await toRows(page)
     await yes(page).click()
@@ -187,7 +171,7 @@ describe('Import, asking before rows are read the wrong way', () => {
     await mapTo(page, 'visa')
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(1)
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     await owedSwitch(page).click()
     await toRows(page)
@@ -229,13 +213,6 @@ describe('Import, asking before rows are read the wrong way', () => {
       .toBe(1)
     await expect.poll(() => yes(page).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await expect
-      .poll(() =>
-        region(page)
-          .locator('details[open] > summary', { hasText: copy.imports.groups.direction })
-          .count(),
-      )
-      .toBe(0)
   })
 
   test('asks about a word with no meaning, and imports the answered rows after It moved no money', async () => {
@@ -251,7 +228,10 @@ describe('Import, asking before rows are read the wrong way', () => {
       .toBe(1)
     await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.direction.move, exact: true }),
+    )
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.direction.move }).isVisible())
       .toBe(true)
@@ -314,7 +294,11 @@ describe('Import, asking before rows are read the wrong way', () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
     await eachReady(page)
-    await pickColumn(page, copy.imports.columns.feeIn, 'Currency')
+    await pickColumn(
+      page,
+      copy.imports.columns.feeIn,
+      copy.imports.columns.usedBy('Currency', copy.imports.columns.currency),
+    )
     const stop = copy.imports.mixed.feeIn('Currency', ['CAD', 'CZK', 'EUR'])
     await expect.poll(() => page.getByText(stop).count()).toBe(1)
     await expect.poll(() => yes(page).count()).toBe(1)
@@ -397,7 +381,6 @@ describe('Import, asking before rows are read the wrong way', () => {
       'Date,Amount,Description,Charge,Charge in,Paid in\n2026-07-14,-250.00,Bakery,5.00,CZK,CZK\n2026-07-15,-230.00,Ramen,1.00,EUR,USD',
     )
     await mapTo(page, 'wise:czk')
-    await openGroups(page)
     await pickColumn(page, copy.imports.columns.fee, 'Charge')
     await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
     await pickColumn(page, copy.imports.columns.feeIn, 'Charge in')

@@ -16,6 +16,7 @@ import {
   selectedRow,
   toastIn,
 } from './app'
+import { eachReady, eachWritten, threeAccounts } from './each'
 import {
   AUG,
   augWords,
@@ -23,8 +24,6 @@ import {
   confirmFile,
   confirmJuly,
   dropFile,
-  eachReady,
-  eachWritten,
   homeWithFood,
   importLines,
   importOptions,
@@ -37,7 +36,6 @@ import {
   refile,
   region,
   selectedLine,
-  threeAccounts,
 } from './statement'
 
 const ASKS = copy.imports.remove.ask('', 1, []).replace('1 row', '').trim()
