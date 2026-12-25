@@ -28,6 +28,7 @@ import {
   importsList,
   insideWindow,
   JULY,
+  keepNone,
   mapTo,
   onImport,
   openGroups,
@@ -128,10 +129,42 @@ async function julyWritten(page: Page): Promise<void> {
     .toBe(1)
 }
 
-async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
+type Box = { x: number; y: number; width: number; height: number }
+
+async function boxOf(target: Locator): Promise<Box> {
   const box = await target.boundingBox()
   if (box === null) throw new Error('expected a box')
+  return box
+}
+
+async function misses(target: Locator, box: Box): Promise<boolean> {
+  const other = await target.boundingBox()
+  if (other === null) return false
+  return (
+    other.x >= box.x + box.width ||
+    other.x + other.width <= box.x ||
+    other.y >= box.y + box.height ||
+    other.y + other.height <= box.y
+  )
+}
+
+async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
+  const box = await boxOf(target)
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+async function rowsWithChoosers(
+  page: Page,
+): Promise<{ at: { x: number; y: number }; choosers: () => number }> {
+  await onImport(page)
+  await dropFile(page, 'july.csv', JULY)
+  await mapTo(page, 'wise:czk')
+  const at = await centreOf(changeSetup(page))
+  let choosers = 0
+  page.on('filechooser', () => {
+    choosers += 1
+  })
+  return { at, choosers: () => choosers }
 }
 
 describe('Import, the setup and the rows on screens of their own', () => {
@@ -676,12 +709,20 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await threeAccounts(page)
     await dropFile(page, 'each.csv', EACH)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await expect.poll(() => page.getByText(copy.imports.waits.side(false, 6)).count()).toBe(1)
+    const firstReason = page.getByText(copy.imports.waits.side(false, 6))
+    await expect.poll(() => firstReason.count()).toBe(1)
 
     await expect
       .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
       .toBeGreaterThanOrEqual(120)
     await expect.poll(() => whollyInsideRows(page)).toBeGreaterThanOrEqual(1)
+    await expect
+      .poll(async () => {
+        const box = await rowsBox(page).boundingBox()
+        const first = await firstReason.boundingBox()
+        return box !== null && first !== null && box.y + box.height <= first.y
+      })
+      .toBe(true)
   })
 
   test('holds the point of two clicks on See the rows so they never import', async () => {
@@ -689,11 +730,94 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await julyMappedOnSetup(page)
     const at = await centreOf(seeRows(page))
     await page.mouse.click(at.x, at.y)
-    await page.waitForTimeout(700)
+    await expect.poll(() => rowsBox(page).isVisible()).toBe(true)
     await page.mouse.click(at.x, at.y)
 
+    await expect.poll(() => rowsBox(page).isVisible()).toBe(true)
     await expect.poll(() => focusedLabel(page)).toBe(copy.imports.preview.label)
+    await expect.poll(() => confirm(page).count()).toBe(1)
     await julyWritten(page)
+  })
+
+  test('takes a click on Import after the pointer moves to it', async () => {
+    const { page } = await launch(aHome())
+    await julyMappedOnSetup(page)
+    const see = await centreOf(seeRows(page))
+    await page.mouse.click(see.x, see.y)
+    await expect.poll(() => rowsBox(page).isVisible()).toBe(true)
+    const at = await centreOf(confirm(page))
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.click(at.x, at.y)
+
+    const words = copy.imports.written('july.csv', 'wise:czk', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+  })
+
+  test('keeps Import clear of the See the rows box at 1280 by 800', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await julyMappedOnSetup(page)
+    const see = await boxOf(seeRows(page))
+    await toRows(page)
+
+    await expect.poll(() => misses(confirm(page), see)).toBe(true)
+  })
+
+  test('keeps every question button clear of the See the rows box at 1280 by 800', async () => {
+    const { page } = await launch(aHome())
+    await accountsAtWindow(page)
+    await dropFile(page, 'four.csv', FOUR)
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+    await toSetup(page)
+    const seeFour = await boxOf(seeRows(page))
+    await toRows(page)
+    const goTo = (label: string) =>
+      page.getByRole('button', { name: copy.imports.rows.goTo(label), exact: true })
+    for (const target of [
+      yes(page),
+      goTo(copy.imports.columns.direction),
+      goTo(copy.imports.to.row('CAD')),
+    ]) {
+      await expect.poll(() => misses(target, seeFour)).toBe(true)
+    }
+
+    await dropFile(page, 'mixed.csv', MIXED)
+    await mapTo(page, 'wise:czk')
+    await toSetup(page)
+    const seeMixed = await boxOf(seeRows(page))
+    await toRows(page)
+    for (const target of [keepNone(page), goTo(copy.imports.columns.currency)]) {
+      await expect.poll(() => misses(target, seeMixed)).toBe(true)
+    }
+  })
+
+  test('lets the hold go when the pointer moves away and back', async () => {
+    const { page } = await launch(aHome())
+    const { at, choosers } = await rowsWithChoosers(page)
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await page.mouse.move(at.x + 20, at.y)
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.click(at.x, at.y)
+
+    await expect.poll(choosers).toBe(1)
+  })
+
+  test('lets the hold go on a key press', async () => {
+    const { page } = await launch(aHome())
+    const { at, choosers } = await rowsWithChoosers(page)
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await page.keyboard.press('Shift')
+    await page.mouse.click(at.x, at.y)
+
+    await expect.poll(choosers).toBe(1)
   })
 
   test('holds the point of a double-click on See the rows', async () => {
@@ -708,20 +832,13 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
   test('holds the point of two clicks on Change setup so the file chooser stays closed', async () => {
     const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'july.csv', JULY)
-    await mapTo(page, 'wise:czk')
-    const at = await centreOf(changeSetup(page))
-    let choosers = 0
-    page.on('filechooser', () => {
-      choosers += 1
-    })
+    const { at, choosers } = await rowsWithChoosers(page)
     await page.mouse.click(at.x, at.y)
     await expect.poll(() => seeRows(page).isVisible()).toBe(true)
     await page.mouse.click(at.x, at.y)
 
     await expect.poll(() => focusedId(page)).toBe('import-account')
-    await expect.poll(() => choosers).toBe(0)
+    await expect.poll(choosers).toBe(0)
   })
 
   test('holds the point of a double-click on Go to so the cursor stays on its picker', async () => {

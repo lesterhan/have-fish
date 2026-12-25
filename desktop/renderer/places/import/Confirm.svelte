@@ -108,17 +108,24 @@
     {/each}
   </div>
 {:else}
-  <Button
-    variant="primary"
-    aria-disabled={sending}
-    onclick={(event) => void write(event)}
-    bind:this={importButton}
-  >
-    {copy.imports.confirm(copy.imports.accounts(names))}
-  </Button>
+  <div class="confirm">
+    <Button
+      variant="primary"
+      aria-disabled={sending}
+      onclick={(event) => void write(event)}
+      bind:this={importButton}
+    >
+      {copy.imports.confirm(copy.imports.accounts(names))}
+    </Button>
+  </div>
 {/if}
 
 <style>
+  .confirm {
+    display: flex;
+    justify-content: flex-end;
+  }
+
   .wait {
     display: flex;
     flex-wrap: wrap;

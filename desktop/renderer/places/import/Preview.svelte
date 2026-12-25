@@ -32,7 +32,14 @@
   }
 </script>
 
-{#snippet scrollBox(read: StatementRead)}
+<section class="preview">
+  {#if result.ok}
+    <p class="summary">
+      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
+    </p>
+  {:else}
+    <p class="unread-words">{copy.imports.preview.unread(file)}</p>
+  {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
   <div
     class="scroll"
@@ -41,7 +48,7 @@
     role="region"
     aria-label={copy.imports.preview.label}
   >
-    {#if read.ok}
+    {#if result.ok}
       <table aria-label={copy.imports.preview.label}>
         <thead>
           <tr>
@@ -52,7 +59,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each inLineOrder(read.rows, read.neither) as row (row.line)}
+          {#each inLineOrder(result.rows, result.neither) as row (row.line)}
             {#if 'amount' in row}
               {@const side = sides(row.amount)}
               {@const knownRow = known?.has(row.line) ?? false}
@@ -128,27 +135,13 @@
       </table>
     {:else}
       <ul>
-        {#each read.lines as problem (problem.line)}
+        {#each result.lines as problem (problem.line)}
           <li>{problemWords(problem, held)}</li>
         {/each}
       </ul>
     {/if}
   </div>
-{/snippet}
-
-{#if result.ok}
-  <section class="preview">
-    <p class="summary">
-      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
-    </p>
-    {@render scrollBox(result)}
-  </section>
-{:else}
-  <section class="preview">
-    <p class="unread-words">{copy.imports.preview.unread(file)}</p>
-    {@render scrollBox(result)}
-  </section>
-{/if}
+</section>
 
 <style>
   .preview {
@@ -166,7 +159,7 @@
   }
 
   .scroll {
-    min-height: 7.5rem;
+    min-height: 0;
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);

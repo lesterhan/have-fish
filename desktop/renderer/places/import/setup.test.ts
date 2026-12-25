@@ -24,15 +24,13 @@ const reason = (
 ): Wait => ({ words: 'wait', answer: { label: 'yes', given }, group })
 
 type MissingCase = {
-  name: 'nothing' | 'fee' | 'out' | 'in' | 'statusWord' | 'statusTooMany' | 'four'
   draft: Draft
   account: typeof CZK | null
   missing: PickerName[]
 }
 
-const CASES: readonly MissingCase[] = [
-  {
-    name: 'nothing',
+const CASES = {
+  nothing: {
     draft: {},
     account: null,
     missing: [
@@ -42,26 +40,22 @@ const CASES: readonly MissingCase[] = [
       { id: 'import-description', label: copy.imports.columns.description },
     ],
   },
-  {
-    name: 'fee',
+  fee: {
     draft: { ...DRAFT, fee: 'Charge' },
     account: CZK,
     missing: [{ id: 'import-fee-on', label: copy.imports.fee.label }],
   },
-  {
-    name: 'out',
+  out: {
     draft: { ...DRAFT, direction: 'Type' },
     account: CZK,
     missing: [{ id: 'import-out', label: copy.imports.direction.out }],
   },
-  {
-    name: 'in',
+  in: {
     draft: { ...DRAFT, direction: 'Type', outWord: 'OUT' },
     account: CZK,
     missing: [{ id: 'import-in', label: copy.imports.direction.in }],
   },
-  {
-    name: 'statusWord',
+  statusWord: {
     draft: {
       ...DRAFT,
       status: 'State',
@@ -73,56 +67,49 @@ const CASES: readonly MissingCase[] = [
     account: CZK,
     missing: [{ id: 'import-status-0', label: copy.imports.setup.word('PENDING') }],
   },
-  {
-    name: 'statusTooMany',
+  statusTooMany: {
     draft: { ...DRAFT, status: 'State' },
     account: CZK,
     missing: [{ id: 'import-status', label: copy.imports.columns.status }],
   },
-  { name: 'four', draft: DRAFT, account: CZK, missing: [] },
-]
-
-const missingCase = (name: MissingCase['name']): MissingCase => {
-  const found = CASES.find((one) => one.name === name)
-  if (found === undefined) throw new Error(`no case ${name}`)
-  return found
-}
+  four: { draft: DRAFT, account: CZK, missing: [] },
+} satisfies Record<string, MissingCase>
 
 describe('missingOf', () => {
   test('names Into, Date, Amount and Description when nothing is picked', () => {
-    const { draft, account: listed, missing } = missingCase('nothing')
+    const { draft, account: listed, missing } = CASES.nothing
     expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names The fee is when Fee is set and its answer is not', () => {
-    const { draft, account: listed, missing } = missingCase('fee')
+    const { draft, account: listed, missing } = CASES.fee
     expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names Money out is when In or out is set and has no out word', () => {
-    const { draft, account: listed, missing } = missingCase('out')
+    const { draft, account: listed, missing } = CASES.out
     expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names Money in is when In or out has an out word and no in word', () => {
-    const { draft, account: listed, missing } = missingCase('in')
+    const { draft, account: listed, missing } = CASES.in
     expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names each status word still at Choose, in quotes', () => {
-    const { draft, account: listed, missing } = missingCase('statusWord')
+    const { draft, account: listed, missing } = CASES.statusWord
     expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('names Status when its column holds too many words to sort', () => {
-    const { draft, account: listed, missing } = missingCase('statusTooMany')
+    const { draft, account: listed, missing } = CASES.statusTooMany
     expect(missingOf(draft, listed)).toEqual(missing)
   })
 
   test('is empty exactly when previewOf can read the file', () => {
     const opened = openFile('july.csv', bytesOf(JULY))
     if (!('table' in opened)) throw new Error('expected a table')
-    for (const { draft, account: listed } of CASES) {
+    for (const { draft, account: listed } of Object.values(CASES)) {
       const preview = previewOf(opened, draft, false, listed?.currency ?? null)
       expect(missingOf(draft, listed).length === 0, JSON.stringify(draft)).toBe(preview !== null)
     }
