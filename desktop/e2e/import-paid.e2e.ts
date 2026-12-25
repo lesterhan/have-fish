@@ -11,7 +11,6 @@ import {
   dropFile,
   mapTo,
   onImport,
-  openGroups,
   pickColumn,
   region,
   rowAt,
@@ -98,7 +97,10 @@ describe('Import, a file that says what each row paid in another currency', () =
           .count(),
       )
       .toBe(1)
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.paidIn, exact: true }),
+    )
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),
@@ -143,7 +145,10 @@ describe('Import, a file that says what each row paid in another currency', () =
     await onImport(page)
     await dropFile(page, 'paid.csv', PAID)
     await mapTo(page, 'wise:czk')
-    await openGroups(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }),
+    )
 
     await expect
       .poll(() =>

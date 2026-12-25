@@ -3,18 +3,17 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { addAccount, aHome, cellsOf, focusedId, focusedText, launch, rows, shownDay } from './app'
+import { addAccount, aHome, cellsOf, focusedId, launch, rows, shownDay } from './app'
 import {
   confirm,
   dropFile,
+  forward,
   mapTo,
   noMoney,
   onImport,
-  openGroups,
   owedSwitch,
   pickColumn,
   region,
-  seeRows,
   table,
   toRows,
   toSetup,
@@ -76,7 +75,10 @@ describe('Import, a file that says in or out in its own column', () => {
     await dropFile(page, 'typed.csv', TYPED)
     await mapTo(page, 'wise:czk')
     await pickDirection(page, 'Type', 'OUT')
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.direction, exact: true }),
+    )
 
     await expect
       .poll(() => page.getByRole('combobox', { name: copy.imports.direction.in }).count())
@@ -89,11 +91,9 @@ describe('Import, a file that says in or out in its own column', () => {
     await onImport(page)
     await dropFile(page, 'typed.csv', TYPED)
     await mapTo(page, 'wise:czk')
-    await openGroups(page)
+    await toSetup(page, owedSwitch(page))
 
-    await page.getByRole('combobox', { name: copy.imports.columns.feeIn, exact: true }).focus()
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.direction)
+    await owedSwitch(page).focus()
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-direction')
     await page.keyboard.press('t')
@@ -129,11 +129,14 @@ describe('Import, a file that says in or out in its own column', () => {
     await onImport(page)
     await dropFile(page, 'typed.csv', TYPED)
     await mapTo(page, 'visa')
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
 
     await pickDirection(page, 'Type', 'OUT')
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.direction, exact: true }),
+    )
 
     await expect.poll(() => owedSwitch(page).count()).toBe(0)
     await toRows(page)
@@ -154,9 +157,12 @@ describe('Import, a file that says in or out in its own column', () => {
     await dropFile(page, 'typed.csv', TYPED)
     await mapTo(page, 'visa')
     await pickDirection(page, 'Type', 'OUT')
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.direction, exact: true }),
+    )
     await pickColumn(page, copy.imports.columns.direction, copy.imports.columns.noDirection)
-    await toSetup(page)
+    await toSetup(page, owedSwitch(page))
 
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
     await toRows(page)
@@ -180,7 +186,7 @@ describe('Import, a file that says in or out in its own column', () => {
     await expect
       .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.direction.in])).count())
       .toBe(1)
-    await seeRows(page).click()
+    await forward(page).click()
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })

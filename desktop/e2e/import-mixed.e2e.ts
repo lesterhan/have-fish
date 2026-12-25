@@ -3,17 +3,7 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import {
-  aHome,
-  cellsOf,
-  focusedId,
-  focusedText,
-  goTo,
-  launch,
-  rows,
-  shownDay,
-  twoFrames,
-} from './app'
+import { aHome, cellsOf, focusedText, goTo, launch, rows, shownDay } from './app'
 import {
   confirm,
   dropFile,
@@ -23,7 +13,6 @@ import {
   pickColumn,
   region,
   table,
-  toSetup,
 } from './statement'
 
 const MIXED =
@@ -86,50 +75,6 @@ describe('Import, a file that mixes currencies', () => {
       .toContain(copy.imports.preview.other('EUR', 'CZK'))
   })
 
-  test('opens a group I closed by hand when the stop needs Currency, and lets me pick it', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'one.csv', ONE)
-    const line = region(page).locator('summary', { hasText: copy.imports.groups.currencies })
-    const currency = page.getByRole('combobox', { name: copy.imports.columns.currency })
-    await line.focus()
-    await page.keyboard.press('Enter')
-    await expect.poll(() => currency.count()).toBe(1)
-    await page.keyboard.press('Enter')
-    await expect.poll(() => currency.count()).toBe(0)
-
-    await dropMixed(page)
-    await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await toSetup(page)
-    await expect.poll(() => region(page).locator('details[open]').count()).toBe(1)
-    await region(page).locator('#import-currency').focus()
-    await expect.poll(() => focusedId(page)).toBe('import-currency')
-    await currency.selectOption({ label: 'Currency' })
-    await expect.poll(() => page.getByText(STOP).count()).toBe(0)
-  })
-
-  test('keeps Other currencies and fees open with the cursor on Currency once it is picked', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropMixed(page)
-    await expect.poll(() => page.getByText(STOP).count()).toBe(1)
-    await toSetup(page)
-    const currency = page.getByRole('combobox', { name: copy.imports.columns.currency })
-    await currency.focus()
-    await currency.selectOption({ label: 'Currency' })
-    await expect.poll(() => page.getByText(STOP).count()).toBe(0)
-    await twoFrames(page)
-    await expect
-      .poll(() =>
-        page
-          .locator('summary', { hasText: copy.imports.groups.currencies })
-          .evaluate((element) => (element.parentElement as HTMLDetailsElement).open),
-      )
-      .toBe(true)
-    await expect.poll(() => currency.count()).toBe(1)
-    await expect.poll(() => focusedId(page)).toBe('import-currency')
-  })
-
   test('brings the Import button back with the cursor on it when I press Keep None', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
@@ -177,14 +122,6 @@ describe('Import, a file that mixes currencies', () => {
     await expect
       .poll(() => page.getByText(copy.imports.preview.nothingNew('mixed.csv', 2)).count())
       .toBe(1)
-    await twoFrames(page)
-    await expect
-      .poll(() =>
-        region(page)
-          .locator('details[open] > summary', { hasText: copy.imports.groups.currencies })
-          .count(),
-      )
-      .toBe(0)
     await expect.poll(() => page.getByText(STOP).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })

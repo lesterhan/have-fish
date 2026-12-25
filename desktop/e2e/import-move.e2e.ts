@@ -3,17 +3,7 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import {
-  accountLines,
-  addAccount,
-  aHome,
-  focusedId,
-  focusedText,
-  goTo,
-  launch,
-  rows,
-  shownDay,
-} from './app'
+import { accountLines, addAccount, aHome, focusedId, goTo, launch, rows, shownDay } from './app'
 import { paintOf } from './rates'
 import {
   cellsAt,
@@ -136,7 +126,10 @@ describe('Import, a move out of my account into another of mine', () => {
   test('starts the move word at None with the file’s words in order and asks for no other account', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.direction.move, exact: true }),
+    )
 
     await expect
       .poll(() =>
@@ -166,7 +159,10 @@ describe('Import, a move out of my account into another of mine', () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
     await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.to.row('CAD'), exact: true }),
+    )
 
     await expect
       .poll(() =>
@@ -342,7 +338,10 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(async () => (await cellsAt(page, 'To my euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.to.row('CAD'), exact: true }),
+    )
     await expect
       .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
       .toBe(1)
@@ -363,7 +362,10 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(async () => (await cellsAt(page, 'Dollars to euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.to.row('EUR'), exact: true }),
+    )
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
@@ -384,7 +386,10 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(async () => (await accountLines(page)).some((line) => line.includes(':cad')))
       .toBe(false)
     await goTo(page, 'Import')
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.to.row('CAD'), exact: true }),
+    )
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
@@ -401,10 +406,13 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect.poll(() => confirm(page).count()).toBe(0)
   })
 
-  test('reaches A move is, then the first currency’s account, by Tab and picks it by letter', async () => {
+  test('reaches A move is by Tab, then picks the first currency’s account by letter on its step', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.direction, exact: true }),
+    )
 
     await page.getByRole('combobox', { name: copy.imports.direction.in, exact: true }).focus()
     await page.keyboard.press('Tab')
@@ -412,12 +420,10 @@ describe('Import, a move out of my account into another of mine', () => {
     await page
       .getByRole('combobox', { name: copy.imports.direction.move, exact: true })
       .selectOption({ label: 'NEUTRAL' })
-    await page.getByRole('combobox', { name: copy.imports.direction.move, exact: true }).focus()
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.status)
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-status')
-    await page.keyboard.press('Tab')
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.to.row('CAD'), exact: true }),
+    )
     await expect.poll(() => focusedId(page)).toBe('import-to-cad')
     await page.keyboard.press('w')
     await expect

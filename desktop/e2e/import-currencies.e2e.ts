@@ -3,21 +3,16 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { accountLines, addAccount, aHome, focusedId, focusedText, goTo, launch, rows } from './app'
+import { accountLines, addAccount, aHome, focusedId, goTo, launch, rows } from './app'
+import { EACH, eachReady, eachWritten, importEach, rowSelect, threeAccounts } from './each'
 import {
   cellsAt,
   confirm,
   dropFile,
-  EACH,
-  eachReady,
-  eachWritten,
-  importEach,
   mapTo,
   onImport,
   pickColumn,
-  rowSelect,
   selectedOption,
-  threeAccounts,
   toRows,
   toSetup,
 } from './statement'
@@ -42,7 +37,7 @@ async function usdWaiting(page: Page): Promise<void> {
   await pickColumn(page, copy.imports.to.row('EUR'), 'wise:eur')
   await expect.poll(() => page.getByText(copy.imports.waits.accounts(['USD'])).count()).toBe(1)
   await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(0)
-  await toSetup(page)
+  await toSetup(page, rowSelect(page, 'USD'))
   await expect
     .poll(() =>
       selectedOption(page, copy.imports.to.row('USD'), copy.imports.account.choose).count(),
@@ -109,7 +104,7 @@ describe('Import, each currency into its own account', () => {
 
     await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(page, rowSelect(page, 'CAD'))
     await expect.poll(() => theList(page).count()).toBe(1)
     await expect
       .poll(() =>
@@ -156,15 +151,25 @@ describe('Import, each currency into its own account', () => {
           color: style.color,
         }
       })
-    const picker = await styleOf('#import-to-cad')
     const into = await styleOf('#import-account')
+    const intoLabel = await styleOf('label[for=import-account]')
+    const above = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const element = document.querySelector(selector)
+        if (element === null) throw new Error(`expected ${selector}`)
+        return element.getBoundingClientRect()
+      }
+      return box('#import-date').left - box('#import-account').right
+    })
+    await toSetup(page, rowSelect(page, 'CAD'))
+
+    const picker = await styleOf('#import-to-cad')
     expect(picker.padding).toBe(into.padding)
     expect(picker.borderTopWidth).toBe(into.borderTopWidth)
     expect(picker.borderRadius).toBe(into.borderRadius)
     expect(picker.fontSize).toBe(into.fontSize)
 
     const label = await styleOf('label[for=import-to-cad]')
-    const intoLabel = await styleOf('label[for=import-account]')
     expect(label.fontSize).toBe(intoLabel.fontSize)
     expect(label.color).toBe(intoLabel.color)
 
@@ -180,18 +185,16 @@ describe('Import, each currency into its own account', () => {
         const cad = box('#import-to-cad')
         const eur = box('#import-to-eur')
         const gap = eur.left - cad.right
-        const above = box('#import-date').left - box('#import-account').right
         return {
           labelOver: label.bottom - cad.top,
           topsOff: Math.abs(cad.y - eur.y),
           gap,
-          gapOff: Math.abs(gap - above),
         }
       })
     await expect.poll(async () => (await laidOut()).labelOver).toBeLessThanOrEqual(0)
     await expect.poll(async () => (await laidOut()).topsOff).toBeLessThanOrEqual(1)
     await expect.poll(async () => (await laidOut()).gap).toBeGreaterThan(0)
-    await expect.poll(async () => (await laidOut()).gapOff).toBeLessThanOrEqual(1)
+    await expect.poll(async () => Math.abs((await laidOut()).gap - above)).toBeLessThanOrEqual(1)
   })
 
   test('shows a picked currency’s row as written and names its account', async () => {
@@ -281,7 +284,7 @@ describe('Import, each currency into its own account', () => {
       .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
       .toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await toSetup(page)
+    await toSetup(page, rowSelect(page, 'CAD'))
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
@@ -339,7 +342,7 @@ describe('Import, each currency into its own account', () => {
     await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
 
     await pickColumn(page, copy.imports.account.label, 'wise:cad')
-    await toSetup(page)
+    await toSetup(page, rowSelect(page, 'CZK'))
     await expect.poll(() => rowSelect(page, 'CAD').count()).toBe(0)
     await expect
       .poll(() =>
@@ -352,7 +355,7 @@ describe('Import, each currency into its own account', () => {
       .toContain(copy.imports.preview.other('CZK', 'CAD'))
 
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
-    await toSetup(page)
+    await toSetup(page, rowSelect(page, 'CAD'))
     await expect
       .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
       .toBe(1)
@@ -375,7 +378,7 @@ describe('Import, each currency into its own account', () => {
       .toBe(false)
     await goTo(page, 'Import')
 
-    await toSetup(page)
+    await toSetup(page, rowSelect(page, 'EUR'))
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
@@ -386,18 +389,12 @@ describe('Import, each currency into its own account', () => {
     await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(0)
   })
 
-  test('tabs from the last picker to the list and picks an account by letter', async () => {
+  test('starts the accounts step on the first currency’s account and picks it by letter', async () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
     await eachReady(page)
-    await toSetup(page)
+    await toSetup(page, rowSelect(page, 'CAD'))
 
-    await page.getByRole('combobox', { name: copy.imports.direction.move, exact: true }).focus()
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.groups.status)
-    await page.keyboard.press('Tab')
-    await expect.poll(() => focusedId(page)).toBe('import-status')
-    await page.keyboard.press('Tab')
     await expect.poll(() => focusedId(page)).toBe('import-to-cad')
     await page.keyboard.press('w')
     await expect

@@ -9,7 +9,6 @@ import {
   dropFile,
   mapTo,
   onImport,
-  openGroups,
   pickColumn,
   region,
   seeRows,
@@ -70,7 +69,10 @@ describe('Import, a file with a status column', () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await fileReady(page)
-    await openGroups(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.status, exact: true }),
+    )
 
     const status = page.getByRole('combobox', { name: copy.imports.columns.status, exact: true })
     await expect.poll(() => shownOption(status)).toBe(copy.imports.columns.noStatus)
@@ -284,9 +286,11 @@ describe('Import, a file with a status column', () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await sortedReady(page)
-    await toSetup(page)
     await pickStatus(page, copy.imports.columns.noStatus)
-    await toSetup(page)
+    await toSetup(
+      page,
+      page.getByRole('combobox', { name: copy.imports.columns.status, exact: true }),
+    )
 
     await expect
       .poll(() => page.getByRole('combobox', { name: 'DONE', exact: true }).count())

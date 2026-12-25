@@ -14,16 +14,17 @@ import {
   goTo,
   launch,
 } from './app'
+import { EACH, eachReady, threeAccounts } from './each'
 import {
   AUG,
+  centreOf,
   changeSetup,
   confirm,
   confirmJuly,
   dropFile,
   dropTarget,
-  EACH,
-  eachReady,
   FORTY,
+  forward,
   IN,
   importsList,
   insideWindow,
@@ -31,14 +32,13 @@ import {
   keepNone,
   mapTo,
   onImport,
-  openGroups,
   pickColumn,
   region,
   rowsBox,
   seeRows,
   selectedOption,
+  stepHeading,
   table,
-  threeAccounts,
   toRows,
   toSetup,
   yes,
@@ -112,7 +112,7 @@ async function julyMappedOnSetup(page: Page): Promise<void> {
   await onImport(page)
   await dropFile(page, 'july.csv', JULY)
   await mapTo(page, 'wise:czk')
-  await toSetup(page)
+  await toSetup(page, seeRows(page))
   await seeRows(page).focus()
 }
 
@@ -148,11 +148,6 @@ async function misses(target: Locator, box: Box): Promise<boolean> {
   )
 }
 
-async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
-  const box = await boxOf(target)
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-}
-
 async function rowsWithChoosers(
   page: Page,
 ): Promise<{ at: { x: number; y: number }; choosers: () => number }> {
@@ -186,7 +181,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     }
     await expect.poll(() => table(page).count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await expect.poll(() => seeRows(page).count()).toBe(1)
+    await expect.poll(() => forward(page).count()).toBe(1)
   })
 
   test('puts the cursor on the first missing picker after a drop', async () => {
@@ -197,24 +192,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect.poll(() => focusedId(page)).toBe('import-date')
   })
 
-  test('names what is still to pick and keeps the setup when See the rows is pressed', async () => {
-    const { page } = await launch(aHome())
-    await onImport(page)
-    await dropFile(page, 'july.csv', JULY)
-    await pickColumn(page, copy.imports.columns.date, 'Date')
-
-    const missing = copy.imports.setup.missing([
-      copy.imports.columns.amount,
-      copy.imports.columns.description,
-    ])
-    await expect.poll(() => page.getByText(missing).count()).toBe(1)
-    await seeRows(page).click()
-
-    await expect.poll(() => table(page).count()).toBe(0)
-    await expect.poll(() => focusedId(page)).toBe('import-amount')
-  })
-
-  test('says The fee is is still to pick and shows no rows when See the rows is pressed', async () => {
+  test('says The fee is is still to pick and shows no rows when Next is pressed', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'fee-missing.csv', FEE_MISSING)
@@ -224,8 +202,9 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect
       .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.fee.label])).count())
       .toBe(1)
-    await seeRows(page).click()
+    await forward(page).click()
     await expect.poll(() => table(page).count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe('import-fee-on')
   })
 
   test("shows the rows' screen with the file's name, where it goes and the rows alone", async () => {
@@ -255,7 +234,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await onImport(page)
     await dropFile(page, 'forty.csv', FORTY)
     await mapTo(page, 'wise:czk')
-    await toSetup(page)
+    await toSetup(page, seeRows(page))
     await seeRows(page).focus()
     await page.keyboard.press('Enter')
 
@@ -363,7 +342,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await onImport(page)
     await dropFile(page, 'in.csv', IN)
     await mapTo(page, 'wise:czk')
-    await toSetup(page)
+    await toSetup(page, seeRows(page))
     await seeRows(page).focus()
     await page.keyboard.down('Enter')
     await page.keyboard.down('Enter')
@@ -465,12 +444,8 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await goToCurrency.click()
     await expect.poll(() => focusedId(page)).toBe('import-currency')
     await expect
-      .poll(() =>
-        region(page)
-          .locator('details[open] > summary', { hasText: copy.imports.groups.currencies })
-          .count(),
-      )
-      .toBe(1)
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(3, 4, copy.imports.setup.steps.currencies))
   })
 
   test('goes to In or out from the money question', async () => {
@@ -487,6 +462,9 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect.poll(() => goToDirection.count()).toBe(1)
     await goToDirection.click()
     await expect.poll(() => focusedId(page)).toBe('import-direction')
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(2, 4, copy.imports.setup.steps.direction))
   })
 
   test("moves the cursor to the accounts line's words after answering the money question", async () => {
@@ -518,7 +496,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await pickColumn(page, copy.imports.columns.date, 'Date')
     await goTo(page, 'Ledger')
     await goTo(page, 'Import')
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await expect.poll(() => forward(page).isVisible()).toBe(true)
     await expect.poll(() => selectedOption(page, copy.imports.columns.date, 'Date').count()).toBe(1)
     await expect.poll(() => focusedId(page)).toBe('import-amount')
   })
@@ -556,7 +534,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
     await dropFile(page, 'aug.csv', AUG)
     await expect.poll(() => region(page).locator('h1').innerText()).toBe('aug.csv')
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await expect.poll(() => forward(page).isVisible()).toBe(true)
     await expect.poll(() => table(page).count()).toBe(0)
   })
 
@@ -595,16 +573,23 @@ describe('Import, the setup and the rows on screens of their own', () => {
         page.getByText(copy.imports.setup.missing([copy.imports.account.label])).isVisible(),
       )
       .toBe(true)
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(4, 4, copy.imports.setup.steps.status))
+    await expect.poll(() => focusedId(page)).toBe('import-status')
+    await seeRows(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(1, 4, copy.imports.setup.steps.basics))
     await expect.poll(() => focusedId(page)).toBe('import-account')
 
     await page
       .getByRole('combobox', { name: copy.imports.account.label })
       .selectOption({ label: 'wise:cad' })
 
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
     await expect.poll(() => table(page).count()).toBe(0)
     await expect.poll(() => focusedId(page)).toBe('import-account')
-    await seeRows(page).click()
+    await toRows(page)
     await rowsBox(page).waitFor({ state: 'visible' })
     await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
@@ -652,7 +637,6 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
     await pickColumn(page, copy.imports.to.row('EUR'), 'wise:eur')
     await pickColumn(page, copy.imports.to.row('USD'), 'wise:usd')
-    await openGroups(page)
     await toRows(page)
 
     await expect.poll(() => whollyInsideRows(page)).toBeGreaterThanOrEqual(10)
@@ -663,7 +647,6 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await accountsAtWindow(page)
     await dropFile(page, 'four.csv', FOUR)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await openGroups(page)
     await toRows(page)
 
     const sideWords = copy.imports.waits.side(false, 12)
@@ -774,7 +757,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await accountsAtWindow(page)
     await dropFile(page, 'four.csv', FOUR)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await toSetup(page)
+    await toSetup(page, seeRows(page))
     const seeFour = await boxOf(seeRows(page))
     await toRows(page)
     const goTo = (label: string) =>
@@ -789,7 +772,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
     await dropFile(page, 'mixed.csv', MIXED)
     await mapTo(page, 'wise:czk')
-    await toSetup(page)
+    await toSetup(page, seeRows(page))
     const seeMixed = await boxOf(seeRows(page))
     await toRows(page)
     for (const target of [keepNone(page), goTo(copy.imports.columns.currency)]) {
@@ -801,7 +784,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     const { page } = await launch(aHome())
     const { at, choosers } = await rowsWithChoosers(page)
     await page.mouse.click(at.x, at.y)
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await expect.poll(() => forward(page).isVisible()).toBe(true)
     await page.mouse.move(at.x + 20, at.y)
     await page.mouse.move(at.x, at.y)
     await page.mouse.click(at.x, at.y)
@@ -813,7 +796,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     const { page } = await launch(aHome())
     const { at, choosers } = await rowsWithChoosers(page)
     await page.mouse.click(at.x, at.y)
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await expect.poll(() => forward(page).isVisible()).toBe(true)
     await page.keyboard.press('Shift')
     await page.mouse.click(at.x, at.y)
 
@@ -834,7 +817,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     const { page } = await launch(aHome())
     const { at, choosers } = await rowsWithChoosers(page)
     await page.mouse.click(at.x, at.y)
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await expect.poll(() => forward(page).isVisible()).toBe(true)
     await page.mouse.click(at.x, at.y)
 
     await expect.poll(() => focusedId(page)).toBe('import-account')
@@ -855,22 +838,10 @@ describe('Import, the setup and the rows on screens of their own', () => {
     )
     await page.mouse.dblclick(at.x, at.y)
 
-    await expect.poll(() => seeRows(page).isVisible()).toBe(true)
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(2, 4, copy.imports.setup.steps.direction))
     await expect.poll(() => focusedId(page)).toBe('import-direction')
-  })
-
-  test('keeps See the rows and what it waits on inside the window with every group open', async () => {
-    const { page } = await launch(aHome())
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await threeAccounts(page)
-    await dropFile(page, 'each.csv', EACH)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await pickColumn(page, copy.imports.columns.fee, 'Charge')
-    await openGroups(page)
-
-    await insideWindow(seeRows(page))
-    const missing = page.getByText(copy.imports.setup.missing([copy.imports.fee.label]))
-    await insideWindow(missing)
   })
 
   test("keeps the currency pickers' size and place when one has a note", async () => {
@@ -879,10 +850,9 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await threeAccounts(page)
     await dropFile(page, 'four.csv', FOUR)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await toSetup(page)
-
     const picker = (code: string) =>
       page.getByRole('combobox', { name: copy.imports.to.row(code), exact: true })
+    await toSetup(page, picker('USD'))
     await expect
       .poll(() => descriptionOf(picker('USD')))
       .toContain(copy.imports.to.noAccount('USD'))
@@ -915,8 +885,14 @@ describe('Import, the setup and the rows on screens of their own', () => {
       .getByRole('combobox', { name: copy.imports.columns.description, exact: true })
       .focus()
     await expect.poll(() => focusedId(page)).toBe('import-description')
-    for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.see)
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.setup.next)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => focusedId(page)).toBe('import-liability')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => focusedId(page)).toBe('import-status')
     await page.keyboard.press('Enter')
 
     await expect.poll(() => focusedLabel(page)).toBe(copy.imports.preview.label)
