@@ -40,9 +40,11 @@ async function stayedError(page: Page, heading: string): Promise<Error> {
   return new Error(`setup stayed on ${heading}${tail}`)
 }
 
-async function pressBack(page: Page, heading: Locator): Promise<void> {
+/** Presses Back or Next and waits for the heading to change, or throws with what the step says. */
+async function pressTo(page: Page, button: Locator): Promise<void> {
+  const heading = stepHeading(page)
   const before = await heading.innerText()
-  await backButton(page).click()
+  await button.click()
   const moved = await expect
     .poll(async () => (await heading.innerText()) !== before, { timeout: 3_000 })
     .toBe(true)
@@ -53,57 +55,33 @@ async function pressBack(page: Page, heading: Locator): Promise<void> {
 
 /** On the setup screen, at the chosen control when given, else on the first step. */
 export async function toSetup(page: Page, shown?: Locator): Promise<void> {
-  if (await changeSetup(page).isVisible()) {
-    await changeSetup(page).click()
-    await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
-  }
-  const heading = stepHeading(page)
+  if (await changeSetup(page).isVisible()) await changeSetup(page).click()
+  await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
   if (shown === undefined) {
-    while (await backButton(page).isVisible()) await pressBack(page, heading)
+    while (await backButton(page).isVisible()) await pressTo(page, backButton(page))
     return
   }
   if (await shown.isVisible()) return
   while (await backButton(page).isVisible()) {
-    await pressBack(page, heading)
+    await pressTo(page, backButton(page))
     if (await shown.isVisible()) return
   }
-  for (;;) {
-    if (await shown.isVisible()) return
-    const before = await heading.innerText()
-    if (!(await nextButton(page).isVisible())) throw await stayedError(page, before)
-    await nextButton(page).click()
-    const moved = await expect
-      .poll(async () => (await shown.isVisible()) || (await heading.innerText()) !== before, {
-        timeout: 3_000,
-      })
-      .toBe(true)
-      .then(() => true)
-      .catch(() => false)
-    if (!moved) throw await stayedError(page, await heading.innerText())
+  while (!(await shown.isVisible())) {
+    if (!(await nextButton(page).isVisible()))
+      throw await stayedError(page, await stepHeading(page).innerText())
+    await pressTo(page, nextButton(page))
   }
 }
 
 /** On the rows: Next while nothing is missing, then See the rows. */
 export async function toRows(page: Page): Promise<void> {
   if (await rowsBox(page).isVisible()) return
-  const heading = stepHeading(page)
-  if ((await stillToPick(page).count()) > 0)
-    throw await stayedError(page, await heading.innerText())
-  while (await nextButton(page).isVisible()) {
-    const before = await heading.innerText()
-    await nextButton(page).click()
-    const moved = await expect
-      .poll(async () => (await heading.innerText()) !== before, { timeout: 3_000 })
-      .toBe(true)
-      .then(() => true)
-      .catch(() => false)
-    if (!moved) throw await stayedError(page, await heading.innerText())
-    if ((await stillToPick(page).count()) > 0) {
-      throw await stayedError(page, await heading.innerText())
-    }
+  for (;;) {
+    if ((await stillToPick(page).count()) > 0)
+      throw await stayedError(page, await stepHeading(page).innerText())
+    if (!(await nextButton(page).isVisible())) break
+    await pressTo(page, nextButton(page))
   }
-  if ((await stillToPick(page).count()) > 0)
-    throw await stayedError(page, await heading.innerText())
   await seeRows(page).click()
   await rowsBox(page).waitFor({ state: 'visible' })
 }

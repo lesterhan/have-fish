@@ -8,6 +8,7 @@ import {
   addAccount,
   aHome,
   focusedId,
+  focusedIn,
   focusedLabel,
   focusedText,
   goTo,
@@ -70,55 +71,37 @@ const current = (page: Page) =>
   page.locator('nav[aria-label=Places] [aria-current=page]').innerText()
 const picker = (page: Page, label: string) =>
   page.getByRole('combobox', { name: label, exact: true })
+const focusedTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName)
 const heading = (at: number, of: number, name: string) =>
   copy.imports.setup.steps.title(at, of, name)
 
+const listOpen = (pick: Locator) => pick.evaluate((element) => element.matches(':open'))
+
 /** Opens a picker's native list through the real keys; retries only a key the page never saw. */
-async function openList(
-  page: Page,
-  press: (keys: string) => void,
-  pick: Locator,
-  keys: string,
-): Promise<void> {
+async function openList(page: Page, press: (keys: string) => void, pick: Locator): Promise<void> {
   await page.evaluate(() => {
-    const seen = window as unknown as { listKeySeen?: boolean }
-    seen.listKeySeen = false
-    window.addEventListener(
-      'keydown',
-      () => {
-        seen.listKeySeen = true
-      },
-      true,
-    )
+    const seen = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown') return
+      document.documentElement.dataset.listKey = 'seen'
+      window.removeEventListener('keydown', seen, true)
+    }
+    window.addEventListener('keydown', seen, true)
   })
+  const arrived = () => page.evaluate(() => document.documentElement.dataset.listKey === 'seen')
   for (let tries = 1; tries <= 3; tries++) {
-    await page.evaluate(() => {
-      const seen = window as unknown as { listKeySeen?: boolean }
-      seen.listKeySeen = false
-    })
-    press(keys)
+    press('alt+Down')
     const reached = await expect
-      .poll(
-        async () => {
-          const open = await pick.evaluate((element) =>
-            (element as HTMLSelectElement).matches(':open'),
-          )
-          if (open) return true
-          return await page.evaluate(() =>
-            Boolean((window as unknown as { listKeySeen?: boolean }).listKeySeen),
-          )
-        },
-        { timeout: 1_500 },
-      )
+      .poll(async () => (await listOpen(pick)) || (await arrived()), { timeout: 1_500 })
       .toBe(true)
       .then(() => true)
       .catch(() => false)
     if (!reached) continue
-    const open = await pick.evaluate((element) => (element as HTMLSelectElement).matches(':open'))
-    if (open) return
-    throw new Error(`the key ${keys} reached the page but the picker's list did not open`)
+    await expect
+      .poll(() => listOpen(pick), { message: 'Alt+Down reached the page, but no list opened' })
+      .toBe(true)
+    return
   }
-  throw new Error(`the key ${keys} never reached the page in three presses`)
+  throw new Error('Alt+Down never reached the page in three presses')
 }
 
 describe('Import, the setup’s steps', () => {
@@ -534,6 +517,67 @@ describe('Import, the setup’s steps', () => {
     await expect.poll(() => region(page).locator('h1').innerText()).toBe('chequing.csv')
   })
 
+  test('leaves Escape to the rows’ screen, which puts a file with nothing new away', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await confirmJuly(page)
+    await dropFile(page, 'july.csv', JULY)
+    await mapTo(page, 'wise:czk')
+    await expect
+      .poll(() => page.getByText(copy.imports.preview.nothingNew('july.csv', 2)).count())
+      .toBe(1)
+    await region(page).locator('h1').click()
+    await expect.poll(() => focusedTag(page)).toBe('BODY')
+    await page.keyboard.press('Escape')
+
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
+  })
+
+  test('keeps the step when Escape is pressed on nothing in another place', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'july.csv', JULY)
+    await pickBasics(page, 'wise:czk')
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+
+    await goTo(page, 'Ledger')
+    await expect.poll(() => current(page)).toMatch(/^Ledger/)
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    })
+    await expect.poll(() => focusedTag(page)).toBe('BODY')
+    await page.keyboard.press('Escape')
+    await goTo(page, 'Import')
+
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+  })
+
+  test('closes the palette on Escape and keeps the step', async () => {
+    const { page, press } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'july.csv', JULY)
+    await pickBasics(page, 'wise:czk')
+    await forward(page).click()
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+
+    press('ctrl+k')
+    await expect.poll(() => focusedIn(page)).toBe(`${copy.palette.label} palette`)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => page.getByRole('dialog', { name: copy.palette.label }).count()).toBe(0)
+
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(heading(2, 4, copy.imports.setup.steps.direction))
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
+  })
+
   test('goes back once for a held Escape and never puts the file away', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
@@ -598,12 +642,7 @@ describe('Import, the setup’s steps', () => {
     await description.focus()
     await expect.poll(() => focusedId(page)).toBe('import-description')
 
-    await openList(page, press, description, 'alt+Down')
-    await expect
-      .poll(() =>
-        description.evaluate((element) => (element as HTMLSelectElement).matches(':open')),
-      )
-      .toBe(true)
+    await openList(page, press, description)
     press('Down')
     press('Down')
     press('Down')
@@ -615,11 +654,7 @@ describe('Import, the setup’s steps', () => {
     await expect
       .poll(() => selectedOption(page, copy.imports.columns.description, 'Description').count())
       .toBe(1)
-    await expect
-      .poll(() =>
-        description.evaluate((element) => (element as HTMLSelectElement).matches(':open')),
-      )
-      .toBe(false)
+    await expect.poll(() => listOpen(description)).toBe(false)
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(1, 4, copy.imports.setup.steps.basics))
@@ -636,14 +671,9 @@ describe('Import, the setup’s steps', () => {
     await direction.focus()
     await expect.poll(() => focusedId(page)).toBe('import-direction')
 
-    await openList(page, press, direction, 'alt+Down')
-    await expect
-      .poll(() => direction.evaluate((element) => (element as HTMLSelectElement).matches(':open')))
-      .toBe(true)
+    await openList(page, press, direction)
     press('Escape')
-    await expect
-      .poll(() => direction.evaluate((element) => (element as HTMLSelectElement).matches(':open')))
-      .toBe(false)
+    await expect.poll(() => listOpen(direction)).toBe(false)
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(2, 4, copy.imports.setup.steps.direction))
@@ -651,13 +681,9 @@ describe('Import, the setup’s steps', () => {
 
     const at = await centreOf(direction)
     await page.mouse.click(at.x, at.y)
-    await expect
-      .poll(() => direction.evaluate((element) => (element as HTMLSelectElement).matches(':open')))
-      .toBe(true)
+    await expect.poll(() => listOpen(direction)).toBe(true)
     press('Escape')
-    await expect
-      .poll(() => direction.evaluate((element) => (element as HTMLSelectElement).matches(':open')))
-      .toBe(false)
+    await expect.poll(() => listOpen(direction)).toBe(false)
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(2, 4, copy.imports.setup.steps.direction))
@@ -874,9 +900,9 @@ describe('Import, the setup’s steps', () => {
     await page.mouse.move(500, 300)
     await goToFeeIn.click()
     await expect
-      .poll(() => stepHeading(page).innerText(), { timeout: 5_000 })
+      .poll(() => stepHeading(page).innerText())
       .toBe(heading(3, 4, copy.imports.setup.steps.currencies))
-    await expect.poll(() => focusedId(page), { timeout: 5_000 }).toBe('import-fee-in')
+    await expect.poll(() => focusedId(page)).toBe('import-fee-in')
   })
 
   test('moves on from unpicked accounts to their wait on the rows', async () => {
@@ -895,6 +921,7 @@ describe('Import, the setup’s steps', () => {
     await expect
       .poll(() => stepHeading(page).innerText())
       .toBe(heading(5, 5, copy.imports.setup.steps.accounts))
+    await expect.poll(() => page.getByText(copy.imports.to.label, { exact: true }).count()).toBe(0)
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),

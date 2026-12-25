@@ -349,22 +349,6 @@ describe('the statements profile', () => {
     )
     const line = `5. wise.csv (simplified) into ${into.name}. Pick Date, Amount, Description and Currency. On ${importWords.setup.steps.accounts}, the setup's last step, pick ${importWords.accounts(picked)} before ${importWords.setup.see}. The app says "${written}". Balances after: ${importWords.accounts(balances)}.`
     expect(guide).toContain(line)
-  })
-
-  test('says to pick each currency’s account on the setup’s last step before See the rows', () => {
-    const where = seeded()
-    const { ctx } = ledgerIn(where)
-    const accounts = accountsIn(ctx)
-    const { walked } = walkData(where, accounts)
-    const guide = guideOf(where)
-    const step = walked[4]
-    if (step === undefined) throw new Error('no wise step')
-    const picked = step.accounts
-      .slice(1)
-      .map((account) => `${importWords.to.row(account.currency)} ${account.name}`)
-    expect(guide).toContain(
-      `On ${importWords.setup.steps.accounts}, the setup's last step, pick ${importWords.accounts(picked)} before ${importWords.setup.see}.`,
-    )
     expect(guide).not.toContain('Where the button was')
   })
 
