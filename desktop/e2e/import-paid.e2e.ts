@@ -17,6 +17,7 @@ import {
   rowAt,
   selectedOption,
   table,
+  toSetup,
 } from './statement'
 
 const PAID = [
@@ -97,6 +98,7 @@ describe('Import, a file that says what each row paid in another currency', () =
           .count(),
       )
       .toBe(1)
+    await toSetup(page)
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.columns.paidIn, copy.imports.columns.noPaidIn).count(),

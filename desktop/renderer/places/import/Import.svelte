@@ -28,6 +28,7 @@
   let dismissed = $state<string | null>(null)
   /** The import opened to sort, by id; null on the list. */
   let openedId = $state<string | null>(null)
+  let reading = $state<string | null>(null)
   let held: HeldSpends | undefined = $state()
   let statement: Statement | undefined
   let picker: ImportList | undefined
@@ -143,7 +144,7 @@
 <main class="import" {hidden}>
   <section class="place" aria-label={copy.imports.title}>
     <div class="top">
-      <Header title={opened?.file ?? copy.imports.title} {line} />
+      <Header title={opened?.file ?? reading ?? copy.imports.title} {line} />
       {#if notice}<Notice words={notice} ondismiss={dismiss} />{/if}
       <RemoveImport
         bind:this={remover}
@@ -155,6 +156,7 @@
     <div class="reading" hidden={openedId !== null}>
       <Statement
         bind:this={statement}
+        bind:file={reading}
         {ledger}
         onrefused={refused}
         hidden={hidden || openedId !== null}

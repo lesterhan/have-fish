@@ -14,9 +14,9 @@ import {
   owedSwitch,
   pickColumn,
   region,
-  rowSelect,
   selectedOption,
   threeAccounts,
+  toSetup,
 } from './statement'
 
 const CHEQUING = [
@@ -98,6 +98,7 @@ describe('Import, the pickers in groups', () => {
     const { page } = await launch(aHome())
     await threeAccounts(page)
     await eachReady(page)
+    await toSetup(page)
     await toggleLine(page, copy.imports.groups.currencies)
     await toggleLine(page, copy.imports.groups.direction)
     await expect.poll(() => isOpen(page, copy.imports.groups.currencies)).toBe(false)
@@ -123,7 +124,7 @@ describe('Import, the pickers in groups', () => {
       .toBe(
         copy.imports.groups.picked(copy.imports.groups.direction, [copy.imports.columns.direction]),
       )
-    await rowSelect(page, 'CAD').selectOption({ label: 'wise:cad' })
+    await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
     await expect
       .poll(async () => (await cellsAt(page, 'Museum'))[1] ?? '')
       .toContain(copy.imports.preview.paid)
@@ -138,6 +139,7 @@ describe('Import, the pickers in groups', () => {
     await onImport(page)
     await dropFile(page, 'fee.csv', FEE)
     await mapTo(page, 'wise:czk')
+    await toSetup(page)
     await toggleLine(page, copy.imports.groups.currencies)
     await pickColumn(page, copy.imports.columns.fee, 'Charge')
     await expect
@@ -246,6 +248,7 @@ describe('Import, the pickers in groups', () => {
     await onImport(page)
     await dropFile(page, 'chequing.csv', CHEQUING)
     await mapTo(page, 'wise:czk')
+    await toSetup(page)
     await toggleLine(page, copy.imports.groups.currencies)
     await expect
       .poll(() =>
@@ -278,6 +281,7 @@ describe('Import, the pickers in groups', () => {
     await onImport(page)
     await dropFile(page, 'chequing.csv', CHEQUING)
     await mapTo(page, 'wise:czk')
+    await toSetup(page)
     await page.getByRole('combobox', { name: copy.imports.columns.date, exact: true }).focus()
     await expect.poll(() => focusedId(page)).toBe('import-date')
 
@@ -295,6 +299,7 @@ describe('Import, the pickers in groups', () => {
     await onImport(page)
     await dropFile(page, 'chequing.csv', CHEQUING)
     await mapTo(page, 'wise:czk')
+    await toSetup(page)
     await toggleLine(page, copy.imports.groups.currencies)
     await page.getByRole('combobox', { name: copy.imports.columns.currency, exact: true }).focus()
     await expect.poll(() => focusedId(page)).toBe('import-currency')
@@ -313,6 +318,7 @@ describe('Import, the pickers in groups', () => {
     await page.setViewportSize({ width: 360, height: 700 })
     await threeAccounts(page)
     await eachReady(page)
+    await toSetup(page)
     await toggleLine(page, copy.imports.groups.currencies)
 
     const text = copy.imports.groups.picked(copy.imports.groups.currencies, [

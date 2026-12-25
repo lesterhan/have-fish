@@ -12,6 +12,7 @@ import {
   JULY,
   mapTo,
   onImport,
+  pickColumn,
   region,
   table,
   yes,
@@ -205,9 +206,7 @@ describe('Import, a statement already imported', () => {
       .toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
 
-    await page
-      .getByRole('combobox', { name: copy.imports.account.label })
-      .selectOption({ label: 'savings' })
+    await pickColumn(page, copy.imports.account.label, 'savings')
     await expect
       .poll(() => page.getByText(copy.imports.preview.someKnown('july.csv', 2, 1)).count())
       .toBe(1)

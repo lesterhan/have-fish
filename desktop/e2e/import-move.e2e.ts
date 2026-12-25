@@ -27,6 +27,8 @@ import {
   rowAt,
   selectedOption,
   table,
+  toRows,
+  toSetup,
 } from './statement'
 
 const MOVE = [
@@ -134,6 +136,7 @@ describe('Import, a move out of my account into another of mine', () => {
   test('starts the move word at None with the file’s words in order and asks for no other account', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
+    await toSetup(page)
 
     await expect
       .poll(() =>
@@ -153,6 +156,7 @@ describe('Import, a move out of my account into another of mine', () => {
         page.getByRole('combobox', { name: copy.imports.to.row('CAD'), exact: true }).count(),
       )
       .toBe(0)
+    await toRows(page)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .toContain(copy.imports.preview.neither('NEUTRAL'))
@@ -162,6 +166,7 @@ describe('Import, a move out of my account into another of mine', () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
     await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
+    await toSetup(page)
 
     await expect
       .poll(() =>
@@ -189,6 +194,7 @@ describe('Import, a move out of my account into another of mine', () => {
           .allTextContents(),
       )
       .toEqual([copy.imports.account.choose])
+    await toRows(page)
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(4)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
@@ -322,11 +328,13 @@ describe('Import, a move out of my account into another of mine', () => {
     await moveReady(page)
 
     await pickColumn(page, copy.imports.account.label, 'wise:cad')
+    await toSetup(page)
     await expect
       .poll(() =>
         page.getByRole('combobox', { name: copy.imports.to.row('CAD'), exact: true }).count(),
       )
       .toBe(0)
+    await toRows(page)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .toContain(copy.imports.preview.moveWithin('CAD'))
@@ -334,6 +342,7 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(async () => (await cellsAt(page, 'To my euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
+    await toSetup(page)
     await expect
       .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
       .toBe(1)
@@ -354,6 +363,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(async () => (await cellsAt(page, 'Dollars to euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
+    await toSetup(page)
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('EUR'), copy.imports.account.choose).count(),
@@ -374,11 +384,13 @@ describe('Import, a move out of my account into another of mine', () => {
       .poll(async () => (await accountLines(page)).some((line) => line.includes(':cad')))
       .toBe(false)
     await goTo(page, 'Import')
+    await toSetup(page)
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
       )
       .toBe(1)
+    await toRows(page)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .toContain(copy.imports.preview.moveNone('CAD'))
@@ -392,6 +404,7 @@ describe('Import, a move out of my account into another of mine', () => {
   test('reaches A move is, then the first currency’s account, by Tab and picks it by letter', async () => {
     const { page } = await launch(aHome())
     await moveReady(page, MOVE, false)
+    await toSetup(page)
 
     await page.getByRole('combobox', { name: copy.imports.direction.in, exact: true }).focus()
     await page.keyboard.press('Tab')
@@ -410,6 +423,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
       .toBe(1)
+    await toRows(page)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
       .toContain(copy.imports.preview.arrives)

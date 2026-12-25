@@ -98,6 +98,16 @@ export const imports = {
     status: 'Which rows count',
     picked: (group: string, labels: readonly string[]) => `${group}: ${joinNames(labels)}`,
   },
+  setup: {
+    see: 'See the rows',
+    missing: (labels: readonly string[]) => `Still to pick: ${joinNames(labels)}`,
+    word: (word: string) => `“${word}”`,
+  },
+  rows: {
+    into: (accounts: string) => `Into ${accounts}`,
+    change: 'Change setup',
+    goTo: (label: string) => `Go to ${label}`,
+  },
   direction: {
     out: 'Money out is',
     in: 'Money in is',

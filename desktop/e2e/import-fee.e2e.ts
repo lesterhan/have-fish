@@ -13,6 +13,7 @@ import {
   openGroups,
   pickColumn,
   region,
+  seeRows,
   selectedOption,
   table,
   yes,
@@ -53,8 +54,12 @@ describe('Import, a file with a fee beside each row', () => {
     await pickColumn(page, copy.imports.columns.fee, 'Charge')
 
     await expect
+      .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.fee.label])).count())
+      .toBe(1)
+    await expect
       .poll(() => selectedOption(page, copy.imports.fee.label, copy.imports.fee.choose).count())
       .toBe(1)
+    await seeRows(page).click()
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(0)
 

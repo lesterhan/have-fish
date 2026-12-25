@@ -23,14 +23,32 @@
     readAs: ReadonlyMap<number, string>
   }
   let { file, result, held, known, written, movesWaiting, readAs }: Props = $props()
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let box: HTMLDivElement | undefined
+
+  /** Puts the cursor on the rows' scroll box. */
+  export function focus() {
+    box?.focus()
+  }
 </script>
 
-{#if result.ok}
-  <section class="preview">
+<section class="preview">
+  {#if result.ok}
     <p class="summary">
       {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
     </p>
-    <div class="scroll">
+  {:else}
+    <p class="unread-words">{copy.imports.preview.unread(file)}</p>
+  {/if}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
+  <div
+    class="scroll"
+    bind:this={box}
+    tabindex="0"
+    role="region"
+    aria-label={copy.imports.preview.label}
+  >
+    {#if result.ok}
       <table aria-label={copy.imports.preview.label}>
         <thead>
           <tr>
@@ -115,26 +133,21 @@
           {/each}
         </tbody>
       </table>
-    </div>
-  </section>
-{:else}
-  <section class="preview">
-    <p class="unread-words">{copy.imports.preview.unread(file)}</p>
-    <div class="scroll">
+    {:else}
       <ul>
         {#each result.lines as problem (problem.line)}
           <li>{problemWords(problem, held)}</li>
         {/each}
       </ul>
-    </div>
-  </section>
-{/if}
+    {/if}
+  </div>
+</section>
 
 <style>
   .preview {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(7.5rem, 1fr);
     align-content: start;
     gap: var(--space-3);
   }
@@ -145,8 +158,9 @@
     color: var(--color-muted);
   }
 
+  /* Sized without its rows, so the place's shortest height is the summary's lines and 7.5rem. */
   .scroll {
-    min-height: 0;
+    contain: size;
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
@@ -154,6 +168,7 @@
 
   table {
     inline-size: 100%;
+    min-width: 26rem;
     border-collapse: collapse;
     font-size: var(--text-quiet);
   }

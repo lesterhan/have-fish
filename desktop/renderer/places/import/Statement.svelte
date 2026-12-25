@@ -1,16 +1,15 @@
 <script lang="ts">
-  // The statement being read: a file dropped, its columns mapped, its rows shown, and a confirm
-  // that writes them; while none is being read, what the place shows under the drop target.
+  // The statement being read: its setup, then its rows and the confirm that writes them; while
+  // none is being read, what the place shows under the drop target.
   import { tick, type Snippet } from 'svelte'
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
-  import Columns from './Columns.svelte'
+  import Button from '../../parts/Button.svelte'
   import Confirm from './Confirm.svelte'
+  import { askingOf, confirmingOf, holdsOf, nothingNewOf } from './confirming'
   import { listedTo, namesOf } from './currencies'
-  import Currencies from './Currencies.svelte'
   import DropTarget from './DropTarget.svelte'
-  import type { Group } from './fields'
-  import { knownQuery, linesFor, stateOf } from './known'
+  import { knownQuery, linesFor } from './known'
   import {
     asLiability,
     type Draft,
@@ -21,7 +20,9 @@
     stillOpen,
   } from './importing'
   import Preview from './Preview.svelte'
-  import { type Answer, answered, askOf, previewOf } from './preview'
+  import { type Answer, answered, previewOf } from './preview'
+  import { holdRepeats } from './repeat'
+  import Setup from './Setup.svelte'
 
   type Props = {
     /** The ledger's lists: its accounts to import into. */
@@ -32,15 +33,23 @@
     idle: Snippet
     /** The place hidden, or an import open over the statement: nothing is asked. */
     hidden: boolean
+    /** The file being read, for the place's title. */
+    file?: string | null
   }
-  let { ledger, onrefused, idle, hidden }: Props = $props()
+  let { ledger, onrefused, idle, hidden, file = $bindable(null) }: Props = $props()
 
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
   let mapping = $state<Draft>({})
   let lastWrite = $state<string | null>(null)
+  let screen = $state<'setup' | 'rows'>('setup')
   let drop: DropTarget | undefined
-  let currencies: Currencies | undefined = $state()
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let setup: Setup | undefined
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let rowsView: Preview | undefined
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let setupScreen: HTMLDivElement | undefined
   let area: HTMLDivElement
 
   const accounts = $derived(importable($ledger.accounts))
@@ -59,50 +68,46 @@
   $effect(() => known.start())
 
   const preview = $derived(previewOf(opened, draft, liability, held))
-
-  const asking = $derived.by(() => {
-    if (preview === null || !preview.result.ok || pickedId === null) return null
-    return {
-      file: preview.file,
-      bytes: preview.bytes,
-      accountId: pickedId,
-      mapping: preview.mapping,
-      ...(preview.byCurrency.length === 0 ? {} : { byCurrency: preview.byCurrency }),
-    }
+  const rowsShown = $derived(screen === 'rows' && preview !== null)
+  $effect(() => {
+    if (screen === 'rows' && preview === null) screen = 'setup'
   })
+
+  const asking = $derived(askingOf(preview, pickedId))
   $effect(() => {
     if (asking !== null) known.set(asking)
   })
   $effect(() => known.show(!hidden && asking !== null))
   const lines = $derived(linesFor($known.value, asking))
-  const nothingNew = $derived(
-    preview !== null &&
-      preview.result.ok &&
-      stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new',
+  const nothingNew = $derived(nothingNewOf(preview, lines))
+  const confirming = $derived(confirmingOf(asking, picked, nothingNew))
+  const holds = $derived(holdsOf(preview, confirming, lines))
+  const names = $derived(
+    picked === null || preview === null ? [] : namesOf(picked, preview.byCurrency, accounts),
   )
-  const confirming = $derived(
-    asking !== null && picked !== null && !nothingNew ? { asking, picked } : null,
-  )
-  const holds = $derived.by((): readonly Group[] => {
-    if (preview === null || confirming === null) return []
-    if (lines === null) return []
-    if (preview.stop !== null) {
-      return preview.stop.group === null ? [] : [preview.stop.group]
-    }
-    return preview.waits.flatMap((wait) => (wait.group === null ? [] : [wait.group]))
+
+  $effect(() => {
+    file = opened !== null && 'table' in opened ? opened.file : null
   })
 
   function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     opened = openFile(name, bytes)
     mapping = {}
     lastWrite = null
+    screen = 'setup'
+    void tick().then(() => {
+      if (opened === null || !('table' in opened)) return
+      if (setupScreen?.contains(document.activeElement) === true) return
+      setup?.focus()
+    })
   }
 
   /** Back to the drop target and the imports list. */
   function close() {
     opened = null
     mapping = {}
-    drop?.focus()
+    screen = 'setup'
+    void tick().then(() => drop?.focus())
   }
 
   function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
@@ -124,102 +129,139 @@
     accountId = id
   }
 
-  /** An answer under the rows, then the cursor on the first currency still waiting. */
   function answer(given: Answer) {
     mapping = answered(mapping, given)
-    void tick().then(() => {
-      if (preview === null) return
-      if (askOf(preview.stop, preview.waits) !== null) return
-      const code = preview.waiting[0]
-      if (code !== undefined) currencies?.focus(code)
-    })
   }
 
-  /** Coming here from another place, or from Ctrl+I: the cursor on the drop target. */
+  function showRows() {
+    screen = 'rows'
+    void tick().then(() => rowsView?.focus())
+  }
+
+  function goSetup(id: string) {
+    screen = 'setup'
+    void tick().then(() => setup?.focus(id))
+  }
+
+  /** Coming here from another place, or from Ctrl+I: the first thing to do on the screen drawn. */
   export function focus() {
-    drop?.focus()
+    if (opened === null || !('table' in opened)) drop?.focus()
+    else if (rowsShown) rowsView?.focus()
+    else setup?.focus()
   }
 </script>
 
 <svelte:window onkeydown={escapeAnywhere} />
 
-<div class="statement" bind:this={area} class:idle={!(opened !== null && 'table' in opened)}>
-  <DropTarget
-    bind:this={drop}
-    words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
-    refused={refusal !== null}
-    onfile={takeFile}
-  />
-  {#if opened !== null && 'table' in opened}
-    <div class="mapping">
-      <Columns
-        {accounts}
-        account={picked}
-        table={opened.table}
-        mapping={draft}
-        {liability}
-        {holds}
-        onaccount={changeAccount}
-        onmapping={(next) => (mapping = next)}
-      />
-      {#if preview !== null && preview.found.length > 0}
-        <Currencies
-          bind:this={currencies}
+<div class="statement" bind:this={area} class:rows={rowsShown} {@attach holdRepeats}>
+  <div hidden={rowsShown}>
+    <DropTarget
+      bind:this={drop}
+      words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
+      refused={refusal !== null}
+      onfile={takeFile}
+    />
+  </div>
+  <div class="body">
+    {#if opened !== null && 'table' in opened}
+      <div class="setup-screen" bind:this={setupScreen} hidden={rowsShown}>
+        <Setup
+          bind:this={setup}
           {accounts}
-          currencies={preview.found}
+          account={picked}
+          table={opened.table}
           mapping={draft}
+          {liability}
+          {holds}
+          found={preview?.found ?? []}
+          onaccount={changeAccount}
           onmapping={(next) => (mapping = next)}
+          onrows={showRows}
         />
-      {/if}
-    </div>
-    {#if preview !== null}
-      <Preview
-        file={preview.file}
-        result={preview.result}
-        held={preview.held}
-        known={lines}
-        written={preview.written}
-        movesWaiting={preview.movesWaiting}
-        readAs={preview.readAs}
-      />
-      {#if confirming !== null}
-        <Confirm
-          input={confirming.asking}
-          names={namesOf(confirming.picked, preview.byCurrency, accounts)}
-          ondone={wrote}
-          {onrefused}
-          stop={preview.stop}
-          waits={preview.waits}
-          onanswer={answer}
-        />
-      {/if}
+      </div>
+      <div class="rows-screen" hidden={!rowsShown}>
+        <div class="bar">
+          <p>{copy.imports.rows.into(copy.imports.accounts(names))}</p>
+          <Button data-swap onclick={() => goSetup('import-account')}>
+            {copy.imports.rows.change}
+          </Button>
+        </div>
+        {#if preview !== null}
+          <Preview
+            bind:this={rowsView}
+            file={preview.file}
+            result={preview.result}
+            held={preview.held}
+            known={lines}
+            written={preview.written}
+            movesWaiting={preview.movesWaiting}
+            readAs={preview.readAs}
+          />
+          {#if confirming !== null}
+            <Confirm
+              input={confirming.asking}
+              {names}
+              ondone={wrote}
+              {onrefused}
+              stop={preview.stop}
+              waits={preview.waits}
+              waiting={preview.waiting}
+              onanswer={answer}
+              onsetup={goSetup}
+            />
+          {/if}
+        {/if}
+      </div>
+    {:else}
+      {@render idle()}
     {/if}
-  {:else}
-    {@render idle()}
-  {/if}
+  </div>
 </div>
 
 <style>
   .statement {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, auto) minmax(7.5rem, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
     align-content: start;
     gap: var(--space-4);
   }
 
-  .statement.idle {
-    grid-template-rows: auto minmax(0, 1fr);
+  .statement.rows {
+    grid-template-rows: minmax(0, 1fr);
   }
 
-  .mapping {
-    min-width: 0;
+  .body {
     min-height: 0;
     display: grid;
-    align-content: start;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .setup-screen,
+  .rows-screen {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .rows-screen {
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
     gap: var(--space-4);
-    overflow-y: auto;
-    padding: var(--space-1);
-    margin: calc(-1 * var(--space-1));
+  }
+
+  .setup-screen[hidden],
+  .rows-screen[hidden] {
+    display: none;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .bar p {
+    margin: 0;
   }
 </style>

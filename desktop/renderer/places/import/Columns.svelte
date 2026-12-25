@@ -47,6 +47,7 @@
   const folds: Partial<Record<Group, Fold>> = {}
   let open = $state<Record<Group, boolean>>({ currencies: false, direction: false, status: false })
   let lastTable: CsvTable | undefined
+  let area: HTMLElement | undefined
 
   $effect(() => {
     for (const group of GROUPS) {
@@ -98,6 +99,11 @@
     const feeOn = event.currentTarget.value
     if (feeOn === 'top' || feeOn === 'part') onmapping({ ...mapping, feeOn })
   }
+
+  /** Puts the cursor on the picker with that id. */
+  export function focus(id: string): void {
+    area?.querySelector<HTMLElement>(`#${id}`)?.focus()
+  }
 </script>
 
 {#snippet picker(column: Column)}
@@ -121,7 +127,7 @@
   </div>
 {/snippet}
 
-<section class="columns">
+<section class="columns" bind:this={area}>
   {#if accounts.length === 0}
     <p class="none">{copy.imports.account.none}</p>
   {:else}
