@@ -149,7 +149,7 @@ async function rowsWithChoosers(
 }
 
 describe('Import, the setup and the rows on screens of their own', () => {
-  test('shows the setup with the file name and no rows for a dropped file', async () => {
+  test('shows the setup with the file name and no rows read for a dropped file', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'july.csv', JULY)
@@ -178,7 +178,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect.poll(() => focusedId(page)).toBe('import-date')
   })
 
-  test('says The fee is is still to pick and shows no rows when Next is pressed', async () => {
+  test('says The fee is is still to pick and reads no rows when Next is pressed', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'fee-missing.csv', FEE_MISSING)
