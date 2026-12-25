@@ -18,20 +18,18 @@ import {
   twoFrames,
 } from './app'
 import { EACH, eachReady, eachWritten, threeAccounts } from './each'
+import { centreOf, insideWindow, onTop } from './placed'
 import {
   cellsAt,
-  centreOf,
   changeSetup,
   confirm,
   confirmJuly,
   dropFile,
   dropTarget,
   forward,
-  insideWindow,
   JULY,
   mapTo,
   onImport,
-  onTop,
   owedSwitch,
   pickBasics,
   pickColumn,
@@ -186,7 +184,7 @@ describe('Import, the setup’s steps', () => {
       .toBe(heading(2, 4, copy.imports.setup.steps.direction))
     await expect.poll(() => owedSwitch(page).isVisible()).toBe(true)
     await expect.poll(() => picker(page, copy.imports.columns.direction).isVisible()).toBe(true)
-    await expect.poll(() => dropTarget(page).isVisible()).toBe(false)
+    await expect.poll(() => dropTarget(page).isVisible()).toBe(true)
     await expect.poll(() => back(page).isVisible()).toBe(true)
     await expect.poll(() => focusedId(page)).toBe('import-liability')
   })

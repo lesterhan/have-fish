@@ -16,9 +16,9 @@ import {
 } from './app'
 import { EACH, eachReady, threeAccounts } from './each'
 import { importsList } from './imports-list'
+import { centreOf, insideWindow, whollyInside } from './placed'
 import {
   AUG,
-  centreOf,
   changeSetup,
   confirm,
   confirmJuly,
@@ -27,7 +27,6 @@ import {
   FORTY,
   forward,
   IN,
-  insideWindow,
   JULY,
   keepNone,
   mapTo,
@@ -62,19 +61,6 @@ const UNREAD = 'Date,Amount,Description\n2026-13-40,-1.00,Coffee'
 
 const current = (page: Page) =>
   page.locator('nav[aria-label=Places] [aria-current=page]').innerText()
-
-/** Body rows wholly inside the rows' scroll box, read in one evaluate. */
-async function whollyInsideRows(page: Page): Promise<number> {
-  return await page.evaluate((label) => {
-    const box = document.querySelector(`[role="region"][aria-label="${label}"]`)
-    if (!(box instanceof HTMLElement)) return 0
-    const area = box.getBoundingClientRect()
-    return [...box.querySelectorAll('tbody tr')].filter((row) => {
-      const rect = row.getBoundingClientRect()
-      return rect.top >= area.top && rect.bottom <= area.bottom
-    }).length
-  }, copy.imports.preview.label)
-}
 
 /** Scrollers in the Import place, whether the one is The rows and whether the page scrolls. */
 async function importScrollers(page: Page) {
@@ -163,7 +149,7 @@ async function rowsWithChoosers(
 }
 
 describe('Import, the setup and the rows on screens of their own', () => {
-  test('shows the setup with the file name and no rows for a dropped file', async () => {
+  test('shows the setup with the file name, its pickers and Next for a dropped file', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'july.csv', JULY)
@@ -192,7 +178,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect.poll(() => focusedId(page)).toBe('import-date')
   })
 
-  test('says The fee is is still to pick and shows no rows when Next is pressed', async () => {
+  test('says The fee is is still to pick and stays on the setup when Next is pressed', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await dropFile(page, 'fee-missing.csv', FEE_MISSING)
@@ -639,7 +625,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await pickColumn(page, copy.imports.to.row('USD'), 'wise:usd')
     await toRows(page)
 
-    await expect.poll(() => whollyInsideRows(page)).toBeGreaterThanOrEqual(10)
+    await expect.poll(() => whollyInside(rowsBox(page))).toBeGreaterThanOrEqual(10)
   })
 
   test('shows ten rows and the questions inside the window at 1280 by 800', async () => {
@@ -653,7 +639,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     const accountsWords = copy.imports.waits.accounts(['CAD', 'EUR', 'USD'])
     await expect.poll(() => page.getByText(sideWords).count()).toBe(1)
     await expect.poll(() => page.getByText(accountsWords).count()).toBe(1)
-    await expect.poll(() => whollyInsideRows(page)).toBeGreaterThanOrEqual(10)
+    await expect.poll(() => whollyInside(rowsBox(page))).toBeGreaterThanOrEqual(10)
     for (const target of [
       yes(page),
       page.getByRole('button', {
@@ -698,7 +684,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect
       .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
       .toBeGreaterThanOrEqual(120)
-    await expect.poll(() => whollyInsideRows(page)).toBeGreaterThanOrEqual(1)
+    await expect.poll(() => whollyInside(rowsBox(page))).toBeGreaterThanOrEqual(1)
     await expect
       .poll(async () => {
         const box = await rowsBox(page).boundingBox()

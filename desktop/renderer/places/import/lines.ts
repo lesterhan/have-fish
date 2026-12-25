@@ -1,8 +1,21 @@
-// How the preview draws a read line: its sides, its order among the rows, and its words.
+// How the preview draws a read line: its sides, its order among the rows, its words, and how
+// many are drawn beside a step.
 
 import { cents, neg } from '@have-fish/core/money'
 import type { LineProblem, NeitherRow, StatementRow } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
+
+/** The most lines drawn beside a setup step. */
+export const BESIDE_LINES = 50
+
+/** The first `limit` items and how many are left; all and 0 when limit is null. */
+export function capped<T>(
+  items: readonly T[],
+  limit: number | null,
+): { shown: readonly T[]; more: number } {
+  if (limit === null) return { shown: items, more: 0 }
+  return { shown: items.slice(0, limit), more: Math.max(0, items.length - limit) }
+}
 
 export function problemWords(problem: LineProblem, held: string): string {
   switch (problem.why) {

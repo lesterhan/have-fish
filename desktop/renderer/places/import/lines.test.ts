@@ -1,7 +1,28 @@
 import type { NeitherRow, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import { inLineOrder, problemWords, sides } from './lines'
+import { capped, inLineOrder, problemWords, sides } from './lines'
+
+describe('capped', () => {
+  const fiftyOne = Array.from({ length: 51 }, (_, i) => i + 1)
+
+  test('shows the first limit items and counts how many are left', () => {
+    expect(capped(fiftyOne, 50)).toEqual({ shown: fiftyOne.slice(0, 50), more: 1 })
+  })
+
+  test('shows all the items when the list meets the limit', () => {
+    const fifty = fiftyOne.slice(0, 50)
+    expect(capped(fifty, 50)).toEqual({ shown: fifty, more: 0 })
+  })
+
+  test('shows every item and no more line when the limit is null', () => {
+    expect(capped(fiftyOne, null)).toEqual({ shown: fiftyOne, more: 0 })
+  })
+
+  test('shows all the items and no more when the list is under the limit', () => {
+    expect(capped([1, 2], 50)).toEqual({ shown: [1, 2], more: 0 })
+  })
+})
 
 describe('problemWords', () => {
   test('names each line problem with its copy', () => {

@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The rows read through the mapping, or every line that can't be read and why.
+  // The rows read through the mapping, or every line that can't be read and why; beside a setup
+  // step, only the first of them.
   import type { StatementRead } from '@have-fish/core/statement'
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
-  import { inLineOrder, problemWords, sides } from './lines'
+  import { BESIDE_LINES, capped, inLineOrder, problemWords, sides } from './lines'
   import { summaryOf } from './known'
   import { movesToNoAccount } from './preview'
 
@@ -23,8 +24,20 @@
     readAs: ReadonlyMap<number, string>
     /** Whether Target amount is read: false while it or Target currency is None. */
     paidRead: boolean
+    /** Beside a setup step: named for that, and only its first lines drawn. */
+    beside?: boolean
   }
-  let { file, result, held, known, written, movesWaiting, readAs, paidRead }: Props = $props()
+  let {
+    file,
+    result,
+    held,
+    known,
+    written,
+    movesWaiting,
+    readAs,
+    paidRead,
+    beside = false,
+  }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
 
@@ -34,7 +47,13 @@
   }
 </script>
 
-<section class="preview">
+{#snippet more(left: number)}
+  {#if left > 0}
+    <p>{copy.imports.beside.more(left)}</p>
+  {/if}
+{/snippet}
+
+<section class="preview" class:beside>
   {#if result.ok}
     <p class="summary">
       {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
@@ -48,10 +67,14 @@
     bind:this={box}
     tabindex="0"
     role="region"
-    aria-label={copy.imports.preview.label}
+    aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}
   >
     {#if result.ok}
-      <table aria-label={copy.imports.preview.label}>
+      {@const drawn = capped(
+        inLineOrder(result.rows, result.neither),
+        beside ? BESIDE_LINES : null,
+      )}
+      <table aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}>
         <thead>
           <tr>
             <th>{copy.imports.columns.date}</th>
@@ -61,7 +84,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each inLineOrder(result.rows, result.neither) as row (row.line)}
+          {#each drawn.shown as row (row.line)}
             {#if 'amount' in row}
               {@const side = sides(row.amount)}
               {@const knownRow = known?.has(row.line) ?? false}
@@ -92,7 +115,11 @@
                       >
                     {/if}
                     {#if !written.includes(row.currency)}
-                      <span class="other">{copy.imports.preview.other(row.currency, held)}</span>
+                      <span class="other"
+                        >{beside
+                          ? copy.imports.beside.other(row.currency)
+                          : copy.imports.preview.other(row.currency, held)}</span
+                      >
                     {/if}
                   </div>
                 </td>
@@ -120,7 +147,9 @@
                         {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
                       {:else if row.why === 'move'}
                         {movesToNoAccount(row, readAs, held)
-                          ? copy.imports.preview.moveNone(row.word)
+                          ? beside
+                            ? copy.imports.beside.moveNone(row.word)
+                            : copy.imports.preview.moveNone(row.word)
                           : paidRead
                             ? copy.imports.preview.moveWithin(row.word)
                             : copy.imports.preview.moveUnread}
@@ -137,12 +166,15 @@
           {/each}
         </tbody>
       </table>
+      {@render more(drawn.more)}
     {:else}
+      {@const drawn = capped(result.lines, beside ? BESIDE_LINES : null)}
       <ul>
-        {#each result.lines as problem (problem.line)}
+        {#each drawn.shown as problem (problem.line)}
           <li>{problemWords(problem, held)}</li>
         {/each}
       </ul>
+      {@render more(drawn.more)}
     {/if}
   </div>
 </section>
@@ -154,6 +186,10 @@
     grid-template-rows: auto minmax(7.5rem, 1fr);
     align-content: start;
     gap: var(--space-3);
+  }
+
+  .preview.beside {
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .summary {
@@ -168,6 +204,13 @@
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
+  }
+
+  .scroll > p {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-small);
+    color: var(--color-muted);
   }
 
   table {

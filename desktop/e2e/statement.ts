@@ -19,9 +19,10 @@ export const FORTY = [
 
 export const region = (page: Page) => page.getByRole('region', { name: copy.imports.title })
 export const dropTarget = (page: Page) => region(page).locator('button[aria-keyshortcuts="Enter"]')
-export const table = (page: Page) => page.getByRole('table', { name: copy.imports.preview.label })
+export const table = (page: Page) =>
+  page.getByRole('table', { name: copy.imports.preview.label, exact: true })
 export const rowsBox = (page: Page) =>
-  page.getByRole('region', { name: copy.imports.preview.label })
+  page.getByRole('region', { name: copy.imports.preview.label, exact: true })
 export const seeRows = (page: Page) =>
   page.getByRole('button', { name: copy.imports.setup.see, exact: true })
 export const changeSetup = (page: Page) =>
@@ -133,21 +134,16 @@ export async function pickBasics(
 }
 
 /**
- * Dispatch dragover then drop on the drop target with one file, as a person drops it. With
- * `button`, one evaluate clicks it just before the drop so both run in one page task.
+ * Dispatch dragover then drop on the drop target with one file, as a person drops it, wherever
+ * the setup stands. With `button`, one evaluate clicks it just before the drop so both run in
+ * one page task.
  */
-export async function dropFile(
+export async function dropHere(
   page: Page,
   name: string,
   text: string,
   button?: Locator,
 ): Promise<void> {
-  if (
-    button === undefined &&
-    ((await changeSetup(page).isVisible()) || (await backButton(page).isVisible()))
-  ) {
-    await toSetup(page)
-  }
   const pressed = button === undefined ? null : await button.elementHandle()
   try {
     await dropTarget(page).evaluate(
@@ -168,6 +164,24 @@ export async function dropFile(
   } finally {
     await pressed?.dispose()
   }
+}
+
+/**
+ * Drop one file on the Import place: back on step 1 first if the setup is further on, as on main.
+ */
+export async function dropFile(
+  page: Page,
+  name: string,
+  text: string,
+  button?: Locator,
+): Promise<void> {
+  if (
+    button === undefined &&
+    ((await changeSetup(page).isVisible()) || (await backButton(page).isVisible()))
+  ) {
+    await toSetup(page)
+  }
+  await dropHere(page, name, text, button)
 }
 
 /**
@@ -209,34 +223,6 @@ export async function pickColumn(page: Page, label: string, column: string): Pro
   await endOnRows(page)
 }
 
-/** Scrolls the target into view, then polls that its box's centre is on it. */
-export async function onTop(target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded()
-  await expect
-    .poll(() =>
-      target.evaluate((element) => {
-        const box = element.getBoundingClientRect()
-        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-        return hit !== null && (hit === element || element.contains(hit))
-      }),
-    )
-    .toBe(true)
-}
-
-/** Checks a reason and its button stay inside the window, on top at its centre. */
-export async function insideWindow(target: Locator): Promise<void> {
-  await expect.poll(() => target.count()).toBe(1)
-  await expect.poll(() => target.isVisible()).toBe(true)
-  const height = target.page().viewportSize()?.height ?? 800
-  await expect
-    .poll(async () => {
-      const box = await target.boundingBox()
-      return box !== null && box.y >= 0 && box.y + box.height <= height
-    })
-    .toBe(true)
-  await onTop(target)
-}
-
 /** One row of the preview, by its description. */
 export function rowAt(page: Page, description: string): Locator {
   return table(page)
@@ -249,13 +235,6 @@ export function rowAt(page: Page, description: string): Locator {
 export async function cellsAt(page: Page, description: string): Promise<string[]> {
   const [cells] = await cellsOf(rowAt(page, description))
   return cells ?? []
-}
-
-/** The centre of a locator's box, failing when it has none. */
-export async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
-  const box = await target.boundingBox()
-  if (box === null) throw new Error('expected a box')
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 /** The option a picker shows as selected. */
