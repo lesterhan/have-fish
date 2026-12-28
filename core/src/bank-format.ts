@@ -93,7 +93,7 @@ function holds(words: readonly string[], word: string): boolean {
   return words.some((one) => one.toLowerCase() === key)
 }
 
-/** The old words this file doesn't hold and this mapping doesn't give, where the old column places. */
+/** Old words this file doesn't hold and the mapping doesn't give, where the old column places. */
 function keptOf(
   oldHeader: readonly string[],
   oldColumn: string,
