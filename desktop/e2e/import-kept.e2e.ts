@@ -42,6 +42,8 @@ const NEXT_EACH = [
   '2026-08-17,12.00,EUR,Tram,OUT,,,',
 ].join('\n')
 
+const barAt = (page: Page, words: string) => region(page).locator('p').filter({ hasText: words })
+
 async function showsButton(page: Page, words: string): Promise<void> {
   await expect
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
@@ -69,7 +71,7 @@ describe('Import, a file set up as last time', () => {
 
     await expect.poll(() => region(page).locator('h1').innerText()).toBe('aug.csv')
     await expect.poll(() => stepHeading(page).isVisible()).toBe(false)
-    await expect.poll(() => page.getByText(BAR, { exact: true }).count()).toBe(1)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
     await expect.poll(() => rowAt(page, 'Tea').count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(1)
     await julyOnlyOnLedger(page)
@@ -90,13 +92,14 @@ describe('Import, a file set up as last time', () => {
     const { page } = await launch(aHome())
     await julyImported(page)
     await dropFile(page, 'aug.csv', AUG)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.imports.preview.label)
 
     await page.keyboard.press('Enter')
     for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
     await page.keyboard.up('Enter')
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter')
-    await expect.poll(() => page.getByText(BAR, { exact: true }).count()).toBe(1)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(1)
     await julyOnlyOnLedger(page)
   })
@@ -108,9 +111,10 @@ describe('Import, a file set up as last time', () => {
     if (box === null) throw new Error('expected a drop target box')
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     await dropFile(page, 'aug.csv', AUG)
+    await expect.poll(() => focusedLabel(page)).toBe(copy.imports.preview.label)
     await page.mouse.dblclick(at.x, at.y)
 
-    await expect.poll(() => page.getByText(BAR, { exact: true }).count()).toBe(1)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(1)
     await julyOnlyOnLedger(page)
   })
@@ -172,9 +176,7 @@ describe('Import, a file set up as last time', () => {
 
     await dropFile(page, 'next.csv', NEXT_EACH)
     const names = copy.imports.accounts(['wise:czk', 'wise:cad', 'wise:eur'])
-    await expect
-      .poll(() => page.getByText(copy.imports.kept.into(names), { exact: true }).count())
-      .toBe(1)
+    await expect.poll(() => barAt(page, copy.imports.kept.into(names)).count()).toBe(1)
     await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(1)
     await expect.poll(() => stepHeading(page).isVisible()).toBe(false)
   })
@@ -225,7 +227,8 @@ describe('Import, a file set up as last time', () => {
       .toBe(1)
     await expect
       .poll(() => dropTarget(page).innerText())
-      .toContain('. Status has a word not seen before: PENDING')
+      .toContain('Set up as last time, into wise:czk')
+    await expect.poll(() => dropTarget(page).innerText()).not.toContain('not seen before')
     await pickColumn(page, 'PENDING', copy.imports.status.out)
     await expect.poll(() => confirm(page).count()).toBe(1)
   })
@@ -299,13 +302,7 @@ describe('Import, a file set up as last time', () => {
       '2026-08-16,5.00,Swap,NEUTRAL',
     ].join('\n')
     await dropFile(page, 'next.csv', next)
-    await expect
-      .poll(() =>
-        page
-          .getByText(copy.imports.kept.into(copy.imports.accounts(['wise:czk'])), { exact: true })
-          .count(),
-      )
-      .toBe(1)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
     await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(0)
     await expect
       .poll(() => page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)).count())
@@ -445,7 +442,7 @@ describe('Import, a file set up as last time', () => {
 
     const sep = 'Date,Amount,Description\n2026-09-02,-4.00,Gift'
     await dropFile(page, 'sep.csv', sep)
-    const which = 'sep.csv: set up as last time for savings and wise:czk; pick one in Into'
+    const which = 'Set up as last time for savings and wise:czk; pick one in Into'
     await expect
       .poll(() =>
         selectedOption(page, copy.imports.account.label, copy.imports.account.choose).count(),
@@ -458,7 +455,245 @@ describe('Import, a file set up as last time', () => {
       .selectOption({ label: 'wise:czk' })
     await expect
       .poll(() => dropTarget(page).innerText())
-      .toContain('sep.csv: set up as last time, into wise:czk')
+      .toContain('Set up as last time, into wise:czk')
+  })
+
+  test('puts the prompt back when Into picks an account with no format of that layout', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'savings', 'bank', 'CZK')
+    await addAccount(page, 'spare', 'bank', 'CZK')
+    await onImport(page)
+    await confirmJuly(page)
+    await dropFile(page, 'aug.csv', AUG)
+    await mapTo(page, 'savings')
+    await expect.poll(() => confirm(page, ['savings']).count()).toBe(1)
+    await confirm(page, ['savings']).click()
+    await showsButton(
+      page,
+      copy.imports.written('aug.csv', 'savings', { written: 1, skipped: 0, other: 0 }),
+    )
+
+    const sep = 'Date,Amount,Description\n2026-09-02,-4.00,Gift'
+    await dropFile(page, 'sep.csv', sep)
+    await expect.poll(() => focusedId(page)).toBe('import-account')
+    await page
+      .getByRole('combobox', { name: copy.imports.account.label, exact: true })
+      .selectOption({ label: 'spare' })
+    await expect.poll(() => dropTarget(page).innerText()).toContain(copy.imports.drop.prompt)
+    await expect
+      .poll(() => selectedOption(page, copy.imports.account.label, 'spare').count())
+      .toBe(1)
+    for (const [label, option] of [
+      [copy.imports.columns.date, 'Date'],
+      [copy.imports.columns.amount, 'Amount'],
+      [copy.imports.columns.description, 'Description'],
+    ] as const) {
+      await expect.poll(() => selectedOption(page, label, option).count()).toBe(1)
+    }
+  })
+
+  test('keeps same-key amount columns in their own places whatever the order', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    const first = [
+      'Date,Description,Amount (CZK),Amount (EUR)',
+      '2026-07-14,Coffee,-12.50,-0.50',
+    ].join('\n')
+    await dropFile(page, 'crossed.csv', first)
+    await mapTo(page, 'wise:czk', { amount: 'Amount (CZK)' })
+    await expect.poll(() => confirm(page).count()).toBe(1)
+    await confirm(page).click()
+    await showsButton(
+      page,
+      copy.imports.written('crossed.csv', 'wise:czk', {
+        written: 1,
+        skipped: 0,
+        other: 0,
+      }),
+    )
+
+    const next = ['Date,Description,Amount (EUR),Amount (CZK)', '2026-08-02,Tea,-0.12,-3.00'].join(
+      '\n',
+    )
+    await dropFile(page, 'crossed-next.csv', next)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
+    await expect.poll(() => rowAt(page, 'Tea').count()).toBe(1)
+    await expect.poll(async () => await rowAt(page, 'Tea').innerText()).toContain('3.00')
+    expect(await rowAt(page, 'Tea').innerText()).not.toContain('0.12')
+  })
+
+  test('asks again for Amount when its bracket changed, and says which', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    const first = [
+      'Date,Description,Amount (CZK),Amount (EUR)',
+      '2026-07-14,Coffee,-12.50,-0.50',
+    ].join('\n')
+    await dropFile(page, 'crossed.csv', first)
+    await mapTo(page, 'wise:czk', { amount: 'Amount (CZK)' })
+    await confirm(page).click()
+    await showsButton(
+      page,
+      copy.imports.written('crossed.csv', 'wise:czk', {
+        written: 1,
+        skipped: 0,
+        other: 0,
+      }),
+    )
+
+    const next = ['Date,Description,Amount (USD),Amount (GBP)', '2026-08-02,Tea,-0.12,-3.00'].join(
+      '\n',
+    )
+    await dropFile(page, 'renamed.csv', next)
+    await expect
+      .poll(() => stepHeading(page).innerText())
+      .toBe(copy.imports.setup.steps.title(1, 4, copy.imports.setup.steps.basics))
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.columns.amount, copy.imports.columns.choose).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => focusedId(page)).toBe('import-amount')
+    await expect
+      .poll(() => page.getByText(copy.imports.setup.missing([copy.imports.columns.amount])).count())
+      .toBe(1)
+    await expect
+      .poll(() => dropTarget(page).innerText())
+      .toContain('Set up as last time, into wise:czk. Pick Amount again: its column has a new name')
+  })
+
+  test('keeps the drop target short and the forward button in the window at 360 by 400', async () => {
+    const LONG = 'wise statement of every currency for July 2026.csv'
+    const small = async (page: Page): Promise<void> => {
+      const box = await forward(page).boundingBox()
+      if (box === null) throw new Error('expected a forward button')
+      expect(box.y + box.height).toBeLessThanOrEqual(400)
+      const scrolls = await page.evaluate(() => {
+        const root = document.scrollingElement
+        return root !== null && root.scrollHeight > innerHeight
+      })
+      expect(scrolls).toBe(false)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await expect
+        .poll(async () => {
+          const at = await forward(page).boundingBox()
+          return at === null ? null : { x: Math.round(at.x), y: Math.round(at.y * 10) / 10 }
+        })
+        .toEqual({ x: 192, y: 754.4 })
+    }
+
+    const status = await launch(aHome())
+    await status.page.setViewportSize({ width: 360, height: 400 })
+    await onImport(status.page)
+    const statusFirst = [
+      'Date,Amount,Description,Status',
+      '2026-07-14,-1.00,Coffee,DONE',
+      '2026-07-15,-2.00,Tea,VOID',
+    ].join('\n')
+    await dropFile(status.page, LONG, statusFirst)
+    await mapTo(status.page, 'wise:czk')
+    await pickColumn(status.page, copy.imports.columns.status, 'Status')
+    await pickColumn(status.page, 'DONE', copy.imports.status.through)
+    await pickColumn(status.page, 'VOID', copy.imports.status.out)
+    await expect.poll(() => confirm(status.page).count()).toBe(1)
+    await confirm(status.page).click()
+    await showsButton(
+      status.page,
+      copy.imports.written(LONG, 'wise:czk', {
+        written: 1,
+        skipped: 0,
+        other: 0,
+        neither: 1,
+      }),
+    )
+    const statusNext = [
+      'Date,Amount,Description,Status',
+      '2026-08-14,-1.00,Coffee,DONE',
+      '2026-08-15,-2.00,Tea,PENDING',
+      '2026-08-16,-3.00,Bus,ON_HOLD',
+      '2026-08-17,-4.00,Tram,REVERSED',
+    ].join('\n')
+    await dropFile(status.page, LONG, statusNext)
+    await expect
+      .poll(() => stepHeading(status.page).innerText())
+      .toBe(copy.imports.setup.steps.title(4, 4, copy.imports.setup.steps.status))
+    await expect
+      .poll(() => dropTarget(status.page).innerText())
+      .toContain('Set up as last time, into wise:czk')
+    await small(status.page)
+
+    const direction = await launch(aHome())
+    await direction.page.setViewportSize({ width: 360, height: 400 })
+    await onImport(direction.page)
+    const directionFirst = [
+      'Date,Amount,Description,Type',
+      '2026-07-14,12.50,Coffee,OUT',
+      '2026-07-15,40.00,Gift,IN',
+    ].join('\n')
+    await dropFile(direction.page, LONG, directionFirst)
+    await mapTo(direction.page, 'wise:czk')
+    await pickColumn(direction.page, copy.imports.columns.direction, 'Type')
+    await pickColumn(direction.page, copy.imports.direction.out, 'OUT')
+    await expect.poll(() => confirm(direction.page).count()).toBe(1)
+    await confirm(direction.page).click()
+    await showsButton(
+      direction.page,
+      copy.imports.written(LONG, 'wise:czk', {
+        written: 2,
+        skipped: 0,
+        other: 0,
+      }),
+    )
+    const directionNext = [
+      'Date,Amount,Description,Type',
+      '2026-08-14,12.50,Coffee,OUT',
+      '2026-08-15,40.00,Gift,IN',
+      '2026-08-16,5.00,Swap,BACK',
+      '2026-08-17,6.00,Tea,HELD',
+      '2026-08-18,7.00,Bus,SWAP',
+    ].join('\n')
+    await dropFile(direction.page, LONG, directionNext)
+    await expect
+      .poll(() => stepHeading(direction.page).innerText())
+      .toBe(copy.imports.setup.steps.title(2, 4, copy.imports.setup.steps.direction))
+    await expect
+      .poll(() => dropTarget(direction.page).innerText())
+      .toContain(
+        'Set up as last time, into wise:czk. In or out has words not seen before: BACK, HELD and SWAP',
+      )
+    await small(direction.page)
+
+    const two = await launch(aHome())
+    await two.page.setViewportSize({ width: 360, height: 400 })
+    await addAccount(two.page, 'savings for the house', 'bank', 'CZK')
+    await onImport(two.page)
+    await dropFile(two.page, LONG, JULY)
+    await mapTo(two.page, 'wise:czk')
+    await confirm(two.page).click()
+    await showsButton(
+      two.page,
+      copy.imports.written(LONG, 'wise:czk', { written: 2, skipped: 0, other: 0 }),
+    )
+    await dropFile(two.page, LONG, AUG)
+    await mapTo(two.page, 'savings for the house')
+    await expect.poll(() => confirm(two.page, ['savings for the house']).count()).toBe(1)
+    await confirm(two.page, ['savings for the house']).click()
+    await showsButton(
+      two.page,
+      copy.imports.written(LONG, 'savings for the house', {
+        written: 1,
+        skipped: 0,
+        other: 0,
+      }),
+    )
+    const sep = 'Date,Amount,Description\n2026-09-02,-4.00,Gift'
+    await dropFile(two.page, LONG, sep)
+    await expect
+      .poll(() =>
+        selectedOption(two.page, copy.imports.account.label, copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await small(two.page)
   })
 
   test('opens a file of other columns on the setup as on main', async () => {
@@ -495,7 +730,7 @@ describe('Import, a file set up as last time', () => {
     await dropFile(again.page, 'aug.csv', AUG)
 
     await expect.poll(() => region(again.page).locator('h1').innerText()).toBe('aug.csv')
-    await expect.poll(() => again.page.getByText(BAR, { exact: true }).count()).toBe(1)
+    await expect.poll(() => barAt(again.page, BAR).count()).toBe(1)
     await expect.poll(() => confirm(again.page).count()).toBe(1)
   })
 
@@ -507,7 +742,7 @@ describe('Import, a file set up as last time', () => {
     await goTo(page, 'Import')
     await dropFile(page, 'july.csv', JULY)
 
-    await expect.poll(() => page.getByText(BAR, { exact: true }).count()).toBe(1)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
     await expect.poll(() => stepHeading(page).isVisible()).toBe(false)
     await expect.poll(() => confirm(page).count()).toBe(1)
   })
