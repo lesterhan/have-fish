@@ -10,15 +10,17 @@ import { copy } from '../../../copy'
 import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
-export type Answer =
+export type Reply =
   | { kind: 'keepNone'; held: string }
   | { kind: 'mixedFees'; column: string }
   | { kind: 'side'; amount: string; out: boolean }
   | { kind: 'noMoney'; word: string }
 
+export type Answer = Reply | { kind: 'movedTo'; line: number; accountId: string }
+
 export type Wait = {
   words: string
-  answer: { label: string; given: Answer } | null
+  answer: { label: string; given: Reply } | null
 }
 
 export type Mixed = { column: string; codes: string[]; fees: boolean }
@@ -82,6 +84,11 @@ export function answered(draft: Draft, given: Answer): Draft {
       return { ...draft, oneSide: { amount: given.amount, out: given.out } }
     case 'noMoney':
       return { ...draft, noMoney: [...(draft.noMoney ?? []), given.word] }
+    case 'movedTo':
+      return {
+        ...draft,
+        movedTo: { ...draft.movedTo, [given.line]: given.accountId },
+      }
   }
 }
 

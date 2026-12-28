@@ -44,13 +44,20 @@ const statement = z
       .array(z.strictObject({ currency: typed(3).min(3), accountId: z.uuid() }))
       .max(50)
       .exactOptional(),
+    /** Where each move within one currency went, by its line; import.write refuses one missing. */
+    movedTo: z
+      .array(z.strictObject({ line: z.number().int().min(1), accountId: z.uuid() }))
+      .max(10_000)
+      .exactOptional(),
   })
   .refine((value) => {
     const entries = value.byCurrency ?? []
+    const moved = value.movedTo ?? []
     return (
       new Set(entries.map((entry) => entry.currency)).size === entries.length &&
       new Set(entries.map((entry) => entry.accountId)).size === entries.length &&
-      entries.every((entry) => entry.accountId !== value.accountId)
+      entries.every((entry) => entry.accountId !== value.accountId) &&
+      new Set(moved.map((entry) => entry.line)).size === moved.length
     )
   })
 

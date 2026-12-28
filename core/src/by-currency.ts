@@ -34,16 +34,11 @@ export function readByCurrency(
   if (also.includes(held) || new Set(also).size !== also.length) {
     throw new RangeError('each currency is read once')
   }
-  const first = readStatement(table, mapping, held, also)
+  const first = readStatement(table, mapping, held, [held, ...also])
   if (also.length === 0) return first.ok ? { ...first, readAs: new Map() } : first
   const others = also.map((code) => ({
     code,
-    read: readStatement(
-      codeTable(table, mapping, code),
-      mapping,
-      code,
-      [held, ...also].filter((one) => one !== code),
-    ),
+    read: readStatement(codeTable(table, mapping, code), mapping, code, [held, ...also]),
   }))
   const lines: LineProblem[] = []
   const listed = new Set<number>()

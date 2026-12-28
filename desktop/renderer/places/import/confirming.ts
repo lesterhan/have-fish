@@ -27,6 +27,43 @@ export function nothingNewOf(preview: Preview | null, lines: ReadonlySet<number>
   return stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new'
 }
 
+/** The ask with where each move went, or the ask itself when none did. */
+export function withMovedTo(
+  asking: Asking | null,
+  movedTo: readonly { line: number; accountId: string }[],
+): Asking | null {
+  if (asking === null) return null
+  if (movedTo.length === 0) return asking
+  return { ...asking, movedTo: movedTo.map((entry) => ({ ...entry })) }
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** The last ask again while the new one asks the same, so a pick keeps main's known lines. */
+export function keepingAsk(): (asking: Asking | null) => Asking | null {
+  let last: Asking | null = null
+  return (asking) => {
+    if (asking === null) {
+      last = null
+      return null
+    }
+    if (
+      last !== null &&
+      last.file === asking.file &&
+      last.bytes === asking.bytes &&
+      last.accountId === asking.accountId &&
+      same(last.mapping, asking.mapping) &&
+      same(last.byCurrency ?? [], asking.byCurrency ?? [])
+    ) {
+      return last
+    }
+    last = asking
+    return asking
+  }
+}
+
 /** The confirm's input and account, or null when Import can't be offered. */
 export function confirmingOf(
   asking: Asking | null,

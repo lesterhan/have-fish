@@ -1,13 +1,13 @@
 <script lang="ts">
   // The rows read through the mapping, or every line that can't be read and why; beside a setup
   // step, only the first of them.
-  import type { StatementRead } from '@have-fish/core/statement'
+  import type { StatementRead, StatementRow } from '@have-fish/core/statement'
+  import type { Snippet } from 'svelte'
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
   import { BESIDE_LINES, capped, inLineOrder, problemWords, sides } from './lines'
   import { summaryOf } from './known'
-  import { movesToNoAccount } from './preview'
 
   type Props = {
     file: string
@@ -26,6 +26,8 @@
     paidRead: boolean
     /** Beside a setup step: named for that, and only its first lines drawn. */
     beside?: boolean
+    /** On the rows' screen: the picker for a move within one currency, drawn in its row. */
+    asked?: Snippet<[line: number]>
   }
   let {
     file,
@@ -37,9 +39,12 @@
     readAs,
     paidRead,
     beside = false,
+    asked,
   }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
+  const movesWithin = (row: StatementRow): boolean =>
+    row.move !== undefined && row.move.currency === row.currency
 
   /** Puts the cursor on the rows' scroll box. */
   export function focus() {
@@ -102,9 +107,21 @@
                       >
                     {/if}
                     {#if row.move !== undefined}
-                      <span class="move"
-                        >{copy.imports.preview.arrives} <Money of={row.move} code /></span
-                      >
+                      {#if movesWithin(row)}
+                        {#if paidRead}
+                          <span class="move"
+                            >{copy.imports.preview.arrives} <Money of={row.move} code /></span
+                          >
+                          <span class="other">{copy.imports.preview.moveWithin(row.currency)}</span>
+                          {@render asked?.(row.line)}
+                        {:else}
+                          <span class="other">{copy.imports.preview.moveUnread}</span>
+                        {/if}
+                      {:else}
+                        <span class="move"
+                          >{copy.imports.preview.arrives} <Money of={row.move} code /></span
+                        >
+                      {/if}
                     {/if}
                     {#if row.fee !== undefined}
                       <span class="fee"
@@ -146,13 +163,9 @@
                       {:else if row.why === 'fee'}
                         {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
                       {:else if row.why === 'move'}
-                        {movesToNoAccount(row, readAs, held)
-                          ? beside
-                            ? copy.imports.beside.moveNone(row.word)
-                            : copy.imports.preview.moveNone(row.word)
-                          : paidRead
-                            ? copy.imports.preview.moveWithin(row.word)
-                            : copy.imports.preview.moveUnread}
+                        {beside
+                          ? copy.imports.beside.moveNone(row.word)
+                          : copy.imports.preview.moveNone(row.word)}
                       {:else}
                         {copy.imports.preview.neither(row.word)}
                       {/if}</span

@@ -5,13 +5,16 @@
   import type { ListedAccount } from '../../../shared/commands'
   import Button from '../../parts/Button.svelte'
   import Confirm from './Confirm.svelte'
-  import { askingOf, confirmingOf, nothingNewOf } from './confirming'
+  import { askingOf, confirmingOf, keepingAsk, nothingNewOf, withMovedTo } from './confirming'
   import { knownQuery, linesFor } from './known'
+  import MovePicker from './MovePicker.svelte'
+  import Moves from './Moves.svelte'
   import Preview from './Preview.svelte'
   import type { Answer } from './preview'
   import type { Reading } from './suggest'
+  import { holdsImport, shownOf, waitingOf, type Within } from './within'
 
-  type PreviewData = NonNullable<Reading['preview']>
+  type PreviewData = NonNullable<Reading['preview']> & Within
 
   type Props = {
     /** The place hidden, or an import open over the statement: nothing is asked. */
@@ -36,14 +39,20 @@
   const known = knownQuery(window.haveFish)
   $effect(() => known.start())
 
-  const asking = $derived(askingOf(preview, pickedId))
+  const keepAsk = keepingAsk()
+  const asking = $derived(keepAsk(askingOf(preview, pickedId)))
   $effect(() => {
     if (asking !== null) known.set(asking)
   })
   $effect(() => known.show(!hidden && asking !== null))
   const lines = $derived(linesFor($known.value, asking))
+  const shown = $derived(shownOf(preview?.within ?? [], lines))
+  const waiting = $derived(waitingOf(shown, preview?.unread ?? false))
   const nothing = $derived(nothingNewOf(preview, lines))
-  const confirming = $derived(confirmingOf(asking, picked, nothing))
+  const holds = $derived(holdsImport(preview, waiting))
+  const confirming = $derived(
+    confirmingOf(withMovedTo(asking, preview?.movedTo ?? []), picked, nothing),
+  )
 
   /** Puts the cursor on the rows' list, as showRows does. */
   export function focus(): void {
@@ -66,6 +75,13 @@
   )
 </script>
 
+{#snippet asked(line: number)}
+  {@const move = shown.find((one) => one.line === line)}
+  {#if move !== undefined}
+    <MovePicker {move} {onanswer} />
+  {/if}
+{/snippet}
+
 <div class="rows-screen" hidden={screen === 'setup'}>
   <div class="bar">
     <p>{bar}</p>
@@ -85,9 +101,18 @@
         movesWaiting={preview.movesWaiting}
         readAs={preview.readAs}
         paidRead={preview.mapping.paid !== undefined}
+        {...(preview.unread ? {} : { asked })}
       />
+      {#if holds}
+        <Moves
+          waiting={waiting.length}
+          first={waiting[0]?.line ?? null}
+          unread={preview.unread}
+          {onsetup}
+        />
+      {/if}
     {/if}
-    {#if confirming !== null}
+    {#if confirming !== null && !holds}
       <Confirm
         input={confirming.asking}
         {names}
@@ -107,7 +132,7 @@
   .rows-screen {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(min-content, 1fr) auto;
+    grid-template-rows: auto minmax(min-content, 1fr) auto auto;
     gap: var(--space-4);
   }
 

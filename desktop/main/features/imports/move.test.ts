@@ -555,20 +555,6 @@ describe('writeImport writes a move into the other account', () => {
     expect(all(ledger)).toEqual([])
   })
 
-  test('leaves out a move within one currency and counts it', () => {
-    const { ledger, ctx, czk, czk2 } = withCzk2()
-    const answer = writeJuly(ctx, czk.id, {
-      file: 'move.csv',
-      bytes: TRANSFER,
-      mapping: movingTo(czk2).mapping,
-    })
-
-    expect(answer).toMatchObject({ written: 2, other: 0, neither: 1 })
-    expect(
-      all(ledger).some((doc) => doc.postings.some((posting) => posting.accountId === czk2.id)),
-    ).toBe(false)
-  })
-
   test('leaves a transfer within one currency written before as it is when its file comes again', () => {
     const { ledger, ctx, czk, czk2 } = withCzk2()
     const input = {
@@ -577,8 +563,34 @@ describe('writeImport writes a move into the other account', () => {
       accountId: czk.id,
       mapping: movingTo(czk2, 'top').mapping,
     }
-    const first = writeJuly(ctx, czk.id, input)
-    expect(first).toMatchObject({ written: 2, neither: 1 })
+    const withoutMove = bytesOf(
+      [
+        HEADER,
+        ...MOVE_TEXT.split('\n')
+          .slice(1)
+          .filter((line) => !line.includes('To my dollars')),
+      ].join('\n'),
+    )
+    const first = writeJuly(ctx, czk.id, { ...input, bytes: withoutMove })
+    expect(first).toMatchObject({ written: 2, skipped: 0, other: 0, neither: 0 })
+    expect([only(ledger, 'Coffee').id, only(ledger, 'Gift').id]).toEqual(
+      rowIds(czk.id, [
+        {
+          line: 2,
+          date: '2026-07-14',
+          amount: '-12.50',
+          description: 'Coffee',
+          currency: 'CZK',
+        },
+        {
+          line: 3,
+          date: '2026-07-16',
+          amount: '40.00',
+          description: 'Gift',
+          currency: 'CZK',
+        },
+      ]),
+    )
     const moveId = rowIds(
       czk.id,
       [
@@ -620,14 +632,14 @@ describe('writeImport writes a move into the other account', () => {
     expect(writeJuly(ctx, czk.id, input)).toEqual({
       id: null,
       written: 0,
-      skipped: 2,
+      skipped: 3,
       other: 0,
-      neither: 1,
+      neither: 0,
     })
     expect(all(ledger)).toEqual(before)
     expect(sumOn(ledger, czk.id)).toBe('-377.50')
     expect(sumOn(ledger, czk2.id)).toBe('400.00')
-    expect(knownOf(ctx, input)).toEqual([2, 4])
+    expect(knownOf(ctx, input)).toEqual([2, 3, 4])
   })
 
   test('gives the account a move reached no import of its own', () => {
