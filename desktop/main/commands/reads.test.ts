@@ -28,6 +28,7 @@ const SAMPLES: { [N in CommandName]?: InputOf<N> } = {
   'clipboard.copy': { text: 'Groceries 12.50' },
   'file.where': {},
   'file.backUp': {},
+  'import.formats': {},
 }
 
 const KINDS = Object.keys(DOCUMENT_TYPES) as DocumentTypeName[]

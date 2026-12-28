@@ -2,7 +2,7 @@
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { readByCurrency } from '@have-fish/core/by-currency'
-import { readCsv } from '@have-fish/core/csv'
+import { type CsvTable, readCsv } from '@have-fish/core/csv'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import type { InputOf } from '../../../shared/commands'
@@ -21,6 +21,10 @@ export type Reading = {
   neither: number
   /** Each currency a row is in or a move reaches that no account here holds, sorted. */
   missing: string[]
+  /** The file's table as parsed. */
+  table: CsvTable
+  /** Every currency a row is in or a move reached, as a list. */
+  currencies: string[]
 }
 
 function checkedAccount(ctx: Context, id: string, into?: string): Outcome<string> {
@@ -111,6 +115,13 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
   ]
   return {
     ok: true,
-    value: { accounts, other, neither: read.neither.length, missing },
+    value: {
+      accounts,
+      other,
+      neither: read.neither.length,
+      missing,
+      table: parsed.table,
+      currencies: [...currencies],
+    },
   }
 }

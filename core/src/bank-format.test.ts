@@ -1,0 +1,363 @@
+import { describe, expect, test } from 'vitest'
+import { columnIn, formatOf, formatsFor, sameLayout } from './bank-format'
+import type { CsvTable } from './csv'
+import type { BankFormatDoc } from './documents'
+import { MANUAL } from './documents.fixtures'
+import type { Mapping } from './statement'
+import { tableOf } from './statement.fixtures'
+
+const ACCOUNT = '00000000-0000-4000-8000-000000000002'
+const OTHER = '00000000-0000-4000-8000-000000000003'
+
+const JULY = tableOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,1500,Salary')
+const M: Mapping = {
+  date: 'Date',
+  amount: { kind: 'signed', column: 'Amount' },
+  description: 'Description',
+  currency: null,
+}
+
+const aFormat = (fields: Partial<BankFormatDoc> = {}): BankFormatDoc => ({
+  type: 'bankFormat',
+  id: '10000000-0000-4000-8000-000000000001',
+  accountId: ACCOUNT,
+  header: ['Date', 'Amount', 'Description'],
+  date: { kind: 'iso', column: 'Date' },
+  amount: { kind: 'signed', column: 'Amount' },
+  description: 'Description',
+  currency: null,
+  status: null,
+  paid: null,
+  fee: null,
+  byCurrency: [],
+  deletedAt: null,
+  origin: MANUAL,
+  ...fields,
+})
+
+const table = (header: string, rows: string[]): CsvTable => tableOf([header, ...rows].join('\n'))
+
+describe('sameLayout', () => {
+  test('matches a header in another order', () => {
+    expect(sameLayout(['Date', 'Amount', 'Description'], ['Description', 'Date', 'Amount'])).toBe(
+      true,
+    )
+  })
+
+  test('matches another case and spacing', () => {
+    expect(sameLayout(['Settled on', 'Amount'], ['settled  ON ', 'AMOUNT'])).toBe(true)
+  })
+
+  test('leaves out the bracketed part of a name', () => {
+    expect(
+      sameLayout(['Date', 'Amount (CAD)', 'Description'], ['Date', 'Amount (USD)', 'Description']),
+    ).toBe(true)
+  })
+
+  test('keeps an extra column another layout', () => {
+    expect(
+      sameLayout(['Date', 'Amount', 'Description'], ['Date', 'Amount', 'Description', 'Balance']),
+    ).toBe(false)
+  })
+
+  test('keeps a missing column another layout', () => {
+    expect(sameLayout(['Date', 'Amount', 'Description'], ['Date', 'Amount'])).toBe(false)
+  })
+
+  test('counts a name met twice twice', () => {
+    expect(sameLayout(['Amount (CAD)', 'Amount (USD)', 'Date'], ['Amount', 'Date', 'Date'])).toBe(
+      false,
+    )
+  })
+
+  test('ignores a blank name', () => {
+    expect(
+      sameLayout(['Date', 'Amount', 'Description', ''], ['Date', 'Amount', 'Description']),
+    ).toBe(true)
+  })
+
+  test('leaves out each bracketed part and keeps the words between them', () => {
+    expect(sameLayout(['Date', 'Paid (CAD) out (net)'], ['Date', 'Paid'])).toBe(false)
+  })
+})
+
+describe('columnIn', () => {
+  test('names the column in the file spelling', () => {
+    expect(
+      columnIn(['Date', 'Amount (CAD)', 'Description'], 'Amount (CAD)', [
+        'Date',
+        'Amount (USD)',
+        'Description',
+      ]),
+    ).toBe('Amount (USD)')
+  })
+
+  test('names the same occurrence of a repeated key', () => {
+    expect(
+      columnIn(['Amount (CAD)', 'Amount (USD)', 'Date'], 'Amount (USD)', [
+        'Amount (EUR)',
+        'Amount (GBP)',
+        'Date',
+      ]),
+    ).toBe('Amount (GBP)')
+  })
+})
+
+describe('formatsFor', () => {
+  test('lists the live formats of the same layout in the order given', () => {
+    const live = aFormat({ header: ['Date', 'Amount', 'Description'] })
+    const tombstoned = aFormat({
+      id: OTHER,
+      deletedAt: 10,
+      header: ['Date', 'Amount', 'Description'],
+    })
+    const other = aFormat({ id: OTHER, header: ['Date', 'Amount'] })
+    expect(formatsFor(['Date', 'Amount', 'Description'], [live, tombstoned, other])).toEqual([live])
+  })
+})
+
+describe('formatOf', () => {
+  test('reads a signed mapping into a format of the table', () => {
+    expect(formatOf(JULY, M, [], ['CZK'], null)).toEqual({
+      header: ['Date', 'Amount', 'Description'],
+      date: { kind: 'iso', column: 'Date' },
+      amount: { kind: 'signed', column: 'Amount' },
+      description: 'Description',
+      currency: null,
+      status: null,
+      paid: null,
+      fee: null,
+      byCurrency: [],
+    })
+  })
+
+  test('reads a liability mapping by its kind', () => {
+    const mapping: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
+    expect(formatOf(JULY, mapping, [], ['CZK'], null).amount).toEqual({
+      kind: 'liability',
+      column: 'Amount',
+    })
+  })
+
+  test('reads a direction mapping and the words its column left out', () => {
+    const source = table('Date,Amount,Way,Description', [
+      '2026-07-14,-1.00,SENT,Coffee',
+      '2026-07-15,2.00,GOT,Salary',
+      '2026-07-16,-3.00,SWAP,Bank',
+      '2026-07-17,-4.00,SENT,Tea',
+      '2026-07-18,-5.00,HELD,Coffee',
+    ])
+    const mapping: Mapping = {
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        move: { word: 'SWAP' },
+      },
+      description: 'Description',
+      currency: null,
+    }
+    expect(formatOf(source, mapping, [], ['CZK'], null).amount).toEqual({
+      kind: 'direction',
+      column: 'Amount',
+      direction: 'Way',
+      outWord: 'SENT',
+      inWord: 'GOT',
+      moveWord: 'SWAP',
+      leftOut: ['HELD'],
+    })
+  })
+
+  test('keeps an old direction word this file does not hold', () => {
+    const source = table('Date,Amount,Way,Description', [
+      '2026-07-14,-1.00,SENT,Coffee',
+      '2026-07-15,2.00,GOT,Salary',
+      '2026-07-16,-3.00,SWAP,Bank',
+    ])
+    const mapping: Mapping = {
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        move: { word: 'SWAP' },
+      },
+      description: 'Description',
+      currency: null,
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Way', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        moveWord: 'SWAP',
+        leftOut: ['HELD'],
+      },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).amount).toMatchObject({ leftOut: ['HELD'] })
+  })
+
+  test('lets this file’s answer win over the old left-out word', () => {
+    const source = table('Date,Amount,Way,Description', [
+      '2026-07-14,-1.00,SENT,Coffee',
+      '2026-07-15,2.00,HELD,Salary',
+    ])
+    const mapping: Mapping = {
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'HELD',
+      },
+      description: 'Description',
+      currency: null,
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Way', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        moveWord: null,
+        leftOut: ['HELD'],
+      },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).amount).toMatchObject({
+      inWord: 'HELD',
+      leftOut: [],
+    })
+  })
+
+  test('reads old direction words only from the same column key', () => {
+    const source = table('Date,Amount,Way,Description', [
+      '2026-07-14,-1.00,SENT,Coffee',
+      '2026-07-15,2.00,BACK,Salary',
+    ])
+    const mapping: Mapping = {
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+      },
+      description: 'Description',
+      currency: null,
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Type', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        moveWord: null,
+        leftOut: ['HELD'],
+      },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).amount).toMatchObject({
+      leftOut: ['BACK'],
+    })
+  })
+
+  test('merges a status column’s words with the old format’s', () => {
+    const source = table('Date,Amount,Description,State', [
+      '2026-07-14,-1.00,Coffee,DONE',
+      '2026-07-15,-2.00,Tea,PENDING',
+    ])
+    const mapping: Mapping = {
+      ...M,
+      status: { column: 'State', through: ['DONE'] },
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Description', 'State'],
+      status: { column: 'State', through: ['DONE'], leftOut: ['VOID'] },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).status).toEqual({
+      column: 'State',
+      through: ['DONE'],
+      leftOut: ['PENDING', 'VOID'],
+    })
+  })
+
+  test('keeps an old status word that went through and is absent this month', () => {
+    const source = table('Date,Amount,Description,State', [
+      '2026-07-14,-1.00,Coffee,DONE',
+      '2026-07-15,-2.00,Tea,PENDING',
+    ])
+    const mapping: Mapping = {
+      ...M,
+      status: { column: 'State', through: ['DONE'] },
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Description', 'State'],
+      status: { column: 'State', through: ['DONE', 'CLEARED'], leftOut: [] },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).status).toEqual({
+      column: 'State',
+      through: ['DONE', 'CLEARED'],
+      leftOut: ['PENDING'],
+    })
+  })
+
+  test('keeps one status word in this file’s spelling', () => {
+    const source = table('Date,Amount,Description,State', ['2026-07-14,-1.00,Coffee,DONE'])
+    const mapping: Mapping = {
+      ...M,
+      status: { column: 'State', through: ['DONE'] },
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Description', 'State'],
+      status: { column: 'State', through: ['Done'], leftOut: [] },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).status).toEqual({
+      column: 'State',
+      through: ['DONE'],
+      leftOut: [],
+    })
+  })
+
+  test('copies the mapping’s paid and fee columns as given', () => {
+    const source = table('Date,Amount,Description,Got,Got in,Fee', [
+      '2026-07-14,-1.00,Coffee,1.00,EUR,0.10',
+    ])
+    const mapping: Mapping = {
+      ...M,
+      paid: { amount: 'Got', currency: 'Got in' },
+      fee: { amount: 'Fee', currency: null, on: 'top' },
+    }
+    expect(formatOf(source, mapping, [], ['CZK'], null)).toMatchObject({
+      paid: { amount: 'Got', currency: 'Got in' },
+      fee: { amount: 'Fee', currency: null, on: 'top' },
+    })
+  })
+
+  test('keeps an old currency’s account this month’s file didn’t hold', () => {
+    const old = aFormat({
+      byCurrency: [
+        { currency: 'EUR', accountId: OTHER },
+        { currency: 'CZK', accountId: ACCOUNT },
+      ],
+    })
+    expect(
+      formatOf(JULY, M, [{ currency: 'EUR', accountId: OTHER }], ['CAD', 'EUR'], old).byCurrency,
+    ).toEqual([
+      { currency: 'EUR', accountId: OTHER },
+      { currency: 'CZK', accountId: ACCOUNT },
+    ])
+  })
+})
