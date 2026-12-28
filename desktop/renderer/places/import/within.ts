@@ -99,7 +99,7 @@ export function shownOf(
   return lines === null ? [...within] : within.filter((move) => !lines.has(move.line))
 }
 
-/** The moves still to place, in line order: every shown one while unread, else those chosen null. */
+/** The moves still to place, in line: every shown one while unread, else those chosen null. */
 export function waitingOf(shown: readonly WithinMove[], unread: boolean): WithinMove[] {
   return unread ? [...shown] : shown.filter((move) => move.chosen === null)
 }
