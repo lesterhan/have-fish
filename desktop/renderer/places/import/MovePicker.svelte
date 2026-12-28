@@ -42,14 +42,9 @@
 </div>
 
 <style>
-  .pick {
-    display: grid;
-    gap: var(--space-1);
-  }
-
   .pick :global(label),
   .pick :global(p) {
-    margin: 0;
+    font-family: var(--font);
     font-size: var(--text-small);
     color: var(--color-muted);
   }
