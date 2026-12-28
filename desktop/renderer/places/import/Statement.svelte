@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The statement being read: its setup, then its rows and the confirm that writes them; while
+  // The statement being read: its setup, or its rows when it is set up as last time; while
   // none is being read, what the place shows under the drop target.
   import { tick, type Snippet } from 'svelte'
   import { copy } from '../../../copy'
@@ -16,6 +16,7 @@
     refusalWords,
     stillOpen,
   } from './importing'
+  import { formatsQuery, recall, recallCaughtUp } from './kept'
   import { type Answer, answered, previewOf } from './preview'
   import { holdRepeats } from './repeat'
   import RowsScreen from './RowsScreen.svelte'
@@ -38,8 +39,8 @@
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
   let mapping = $state<Draft>({})
-  let lastWrite = $state<string | null>(null)
-  let screen = $state<'setup' | 'rows'>('setup')
+  let said = $state<string | null>(null)
+  let screen = $state<'setup' | 'rows' | 'kept'>('setup')
   let drop: DropTarget | undefined
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let setup: Setup | undefined
@@ -60,6 +61,10 @@
   const refusal = $derived(opened === null ? null : refusalWords(opened))
   const draft = $derived(listedTo(mapping, accounts))
 
+  const formats = formatsQuery(window.haveFish)
+  $effect(() => formats.start())
+  $effect(() => formats.show(!hidden))
+
   const preview = $derived(previewOf(opened, draft, liability, held))
   const rowsShown = $derived(screen !== 'setup' && preview !== null)
   $effect(() => {
@@ -74,16 +79,30 @@
     file = opened !== null && 'table' in opened ? opened.file : null
   })
 
-  function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
-    opened = openFile(name, bytes)
-    mapping = {}
-    lastWrite = null
-    screen = 'setup'
+  async function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
+    const fileOpened = openFile(name, bytes)
+    const recalled = await recallCaughtUp(formats, fileOpened, accounts)
+    mapping = recalled?.mapping ?? {}
+    if (recalled !== null) accountId = recalled.accountId
+    said = recalled?.said ?? null
+    screen = recalled !== null && recalled.ask === null ? 'kept' : 'setup'
+    opened = fileOpened
     void tick().then(() => {
       if (opened === null || !('table' in opened)) return
-      if (setupScreen?.contains(document.activeElement) === true) return
-      setup?.focus()
+      if (screen === 'kept') rowsView?.focus()
+      else if (recalled?.ask != null) setup?.focus(recalled.ask)
+      else if (setupScreen?.contains(document.activeElement) !== true) setup?.focus()
     })
+  }
+
+  function changeAccount(id: string) {
+    accountId = id
+    if (opened === null || !('table' in opened)) return
+    const recalled = recall(opened, $formats.value ?? [], accounts, id)
+    if (recalled !== null) {
+      mapping = recalled.mapping
+      said = recalled.said
+    }
   }
 
   /** Back to the drop target and the imports list. */
@@ -95,7 +114,7 @@
   }
 
   function wrote(words: string, bytes: Uint8Array<ArrayBuffer>) {
-    lastWrite = words
+    said = words
     if (stillOpen(opened, bytes)) close()
   }
 
@@ -106,6 +125,7 @@
     if (from !== document.body && !(from instanceof Node && area.contains(from))) return
     if (!(rowsView?.nothingNew() ?? false)) return
     event.preventDefault()
+    said = null
     close()
   }
 
@@ -137,7 +157,7 @@
   <div class="drop" hidden={rowsShown}>
     <DropTarget
       bind:this={drop}
-      words={refusal ?? lastWrite ?? copy.imports.drop.prompt}
+      words={refusal ?? said ?? copy.imports.drop.prompt}
       refused={refusal !== null}
       onfile={takeFile}
     />
@@ -153,7 +173,7 @@
           mapping={draft}
           {liability}
           found={preview?.found ?? []}
-          onaccount={(id) => (accountId = id)}
+          onaccount={changeAccount}
           onmapping={(next) => (mapping = next)}
           onrows={showRows}
         >

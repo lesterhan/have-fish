@@ -58,6 +58,16 @@ export const imports = {
         : `“${word}” moved no money`,
   },
   accounts: (names: readonly string[]) => joinNames(names),
+  kept: {
+    into: (accounts: string) => `Set up as last time, into ${accounts}`,
+    same: (file: string, account: string) => `${file}: set up as last time, into ${account}`,
+    which: (file: string, accounts: readonly string[]) =>
+      `${file}: set up as last time for ${joinNames(accounts)}; pick one in Into`,
+    gone: (file: string) =>
+      `${file}: set up as last time; its account is gone, so pick one in Into`,
+    fresh: (label: string, words: readonly string[]) =>
+      `${label} has ${words.length === 1 ? 'a word' : 'words'} not seen before: ${joinNames(words)}`,
+  },
   list: {
     label: 'Imports',
     left: (n: number) => `${n} left to sort`,

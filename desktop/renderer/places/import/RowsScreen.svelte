@@ -58,7 +58,11 @@
 
 <div class="rows-screen" hidden={!rowsShown}>
   <div class="bar">
-    <p>{copy.imports.rows.into(copy.imports.accounts(names))}</p>
+    <p>
+      {screen === 'kept'
+        ? copy.imports.kept.into(copy.imports.accounts(names))
+        : copy.imports.rows.into(copy.imports.accounts(names))}
+    </p>
     <Button data-swap onclick={() => onsetup('import-account')}>
       {copy.imports.rows.change}
     </Button>
