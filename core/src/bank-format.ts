@@ -26,6 +26,11 @@ function keyOf(name: string): string {
     .replace(/\s/g, '')
 }
 
+/** A column's own name: lowercase, spaces left out, bracketed parts kept. */
+function plainOf(name: string): string {
+  return name.toLowerCase().replace(/\s/g, '')
+}
+
 /** The keys of a header's named columns, sorted; a blank name left out. */
 function keysOf(header: readonly string[]): string[] {
   return header
@@ -41,26 +46,20 @@ export function sameLayout(a: readonly string[], b: readonly string[]): boolean 
   return left.length === right.length && left.every((name, i) => name === right[i])
 }
 
-/** The column a format's column names in the file: the same key's same occurrence. */
+/** The column a format's column names in the file, by name and never by position. */
 export function columnIn(
   formatHeader: readonly string[],
   column: string,
   fileHeader: readonly string[],
 ): string | null {
+  const own = plainOf(column)
+  const exact = fileHeader.filter((name) => plainOf(name) === own)
+  if (exact.length === 1) return exact[0] ?? null
   const key = keyOf(column)
-  let ordinal = -1
-  let seen = 0
-  for (const name of formatHeader) {
-    if (keyOf(name) !== key) continue
-    if (name === column) {
-      ordinal = seen
-      break
-    }
-    seen++
-  }
-  if (ordinal === -1) return null
-  const matches = fileHeader.filter((name) => keyOf(name) === key)
-  return matches[ordinal] ?? null
+  const inFormat = formatHeader.filter((name) => keyOf(name) === key)
+  const inFile = fileHeader.filter((name) => keyOf(name) === key)
+  if (inFormat.length === 1 && inFile.length === 1) return inFile[0] ?? null
+  return null
 }
 
 /** The live formats whose layout matches `header`, in the order given. */
@@ -94,13 +93,20 @@ function holds(words: readonly string[], word: string): boolean {
   return words.some((one) => one.toLowerCase() === key)
 }
 
-/** The old words of a role, only when its column is the same key as this file's. */
-function oldColumnMatches(
-  old: BankFormatDoc | null,
-  formatColumn: string,
-  fileColumn: string,
-): boolean {
-  return old !== null && keyOf(formatColumn) === keyOf(fileColumn)
+/** The old words this file doesn't hold and this mapping doesn't give, where the old column places. */
+function keptOf(
+  oldHeader: readonly string[],
+  oldColumn: string,
+  oldWords: readonly (string | null)[],
+  fileHeader: readonly string[],
+  mappingColumn: string,
+  fileWords: readonly string[],
+  given: readonly string[],
+): string[] {
+  if (columnIn(oldHeader, oldColumn, fileHeader) !== mappingColumn) return []
+  return oldWords.filter((word): word is string => {
+    return word !== null && !holds(fileWords, word) && !holds(given, word)
+  })
 }
 
 /** The format a file was read with: this mapping's choices, and the old format's words kept. */
@@ -122,40 +128,91 @@ export function formatOf(
     )
     const isGiven = (word: string): boolean => holds(given, word)
     const leftOut = fileWords.filter((word) => !isGiven(word))
-    const oldLeft =
-      oldColumnMatches(
-        old,
-        old?.amount.kind === 'direction' ? old.amount.direction : '',
-        layout.direction,
-      ) && old?.amount.kind === 'direction'
-        ? old.amount.leftOut.filter((word) => !holds(fileWords, word) && !isGiven(word))
-        : []
+    const oldDirection =
+      old !== null && old.amount.kind === 'direction'
+        ? { header: old.header, amount: old.amount }
+        : null
+    const oldLeftOut =
+      oldDirection === null
+        ? []
+        : keptOf(
+            oldDirection.header,
+            oldDirection.amount.direction,
+            oldDirection.amount.leftOut,
+            table.header,
+            layout.direction,
+            fileWords,
+            given,
+          )
+    const oldMove =
+      oldDirection === null
+        ? []
+        : keptOf(
+            oldDirection.header,
+            oldDirection.amount.direction,
+            [oldDirection.amount.moveWord],
+            table.header,
+            layout.direction,
+            fileWords,
+            given,
+          )
+    const oldIn =
+      oldDirection === null
+        ? []
+        : keptOf(
+            oldDirection.header,
+            oldDirection.amount.direction,
+            [oldDirection.amount.inWord],
+            table.header,
+            layout.direction,
+            fileWords,
+            [layout.outWord, layout.move?.word ?? layout.inWord].filter(
+              (word): word is string => word !== null,
+            ),
+          )
     amount = {
       kind: 'direction',
       column: layout.column,
       direction: layout.direction,
       outWord: layout.outWord,
-      inWord: layout.inWord,
-      moveWord: layout.move?.word ?? null,
-      leftOut: [...leftOut, ...oldLeft],
+      inWord: layout.inWord ?? oldIn[0] ?? null,
+      moveWord: layout.move?.word ?? oldMove[0] ?? null,
+      leftOut: [...leftOut, ...oldLeftOut],
     }
   }
 
   let status: BankFormatReads['status'] = null
   if (mapping.status !== undefined) {
     const fileWords = wordsIn(table, mapping.status.column)
-    const oldStatus = oldColumnMatches(old, old?.status?.column ?? '', mapping.status.column)
-      ? (old?.status ?? null)
-      : null
-    const through = [
-      ...mapping.status.through,
-      ...(oldStatus?.through.filter((word) => !holds(fileWords, word)) ?? []),
-    ]
+    const oldStatus =
+      old !== null && old.status !== null ? { header: old.header, status: old.status } : null
+    const oldThrough =
+      oldStatus === null
+        ? []
+        : keptOf(
+            oldStatus.header,
+            oldStatus.status.column,
+            oldStatus.status.through,
+            table.header,
+            mapping.status.column,
+            fileWords,
+            mapping.status.through,
+          )
+    const through = [...mapping.status.through, ...oldThrough]
     const outside = new Set(through.map((word) => word.toLowerCase()))
-    const leftOut = [
-      ...fileWords.filter((word) => !outside.has(word.toLowerCase())),
-      ...(oldStatus?.leftOut.filter((word) => !holds(fileWords, word)) ?? []),
-    ]
+    const oldLeftOut =
+      oldStatus === null
+        ? []
+        : keptOf(
+            oldStatus.header,
+            oldStatus.status.column,
+            oldStatus.status.leftOut,
+            table.header,
+            mapping.status.column,
+            fileWords,
+            mapping.status.through,
+          )
+    const leftOut = [...fileWords.filter((word) => !outside.has(word.toLowerCase())), ...oldLeftOut]
     status = { column: mapping.status.column, through, leftOut }
   }
 

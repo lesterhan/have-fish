@@ -92,14 +92,34 @@ describe('columnIn', () => {
     ).toBe('Amount (USD)')
   })
 
-  test('names the same occurrence of a repeated key', () => {
+  test('keeps two same-key columns in their own places whatever the order', () => {
+    const format = ['Date', 'Amount (CAD)', 'Amount (USD)', 'Description']
+    const file = ['Date', 'Amount (USD)', 'Amount (CAD)', 'Description']
+    expect(columnIn(format, 'Amount (CAD)', file)).toBe('Amount (CAD)')
+    expect(columnIn(format, 'Amount (USD)', file)).toBe('Amount (USD)')
+  })
+
+  test('finds a column by its own name ignoring case and spaces', () => {
+    expect(
+      columnIn(['Amount (CAD)', 'Amount (USD)'], 'Amount (CAD)', ['amount (cad)', 'AMOUNT (USD)']),
+    ).toBe('amount (cad)')
+  })
+
+  test('asks the one of two same-key columns whose bracket changed', () => {
+    const format = ['Amount (CAD)', 'Amount (USD)', 'Date']
+    const file = ['Amount (USD)', 'Amount (EUR)', 'Date']
+    expect(columnIn(format, 'Amount (USD)', file)).toBe('Amount (USD)')
+    expect(columnIn(format, 'Amount (CAD)', file)).toBeNull()
+  })
+
+  test('leaves two same-key columns whose brackets both changed to pick', () => {
     expect(
       columnIn(['Amount (CAD)', 'Amount (USD)', 'Date'], 'Amount (USD)', [
         'Amount (EUR)',
         'Amount (GBP)',
         'Date',
       ]),
-    ).toBe('Amount (GBP)')
+    ).toBeNull()
   })
 })
 
@@ -328,6 +348,90 @@ describe('formatOf', () => {
       column: 'State',
       through: ['DONE'],
       leftOut: [],
+    })
+  })
+
+  test('keeps an old move word absent this month', () => {
+    const source = table('Date,Amount,Way,Description', [
+      '2026-07-14,-1.00,SENT,Coffee',
+      '2026-07-15,2.00,GOT,Salary',
+      '2026-07-16,-3.00,BACK,Tea',
+    ])
+    const mapping: Mapping = {
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+      },
+      description: 'Description',
+      currency: null,
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Way', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        moveWord: 'SWAP',
+        leftOut: [],
+      },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).amount).toMatchObject({
+      moveWord: 'SWAP',
+      leftOut: ['BACK'],
+    })
+  })
+
+  test('keeps an old in word absent this month when the column has one word', () => {
+    const source = table('Date,Amount,Way,Description', ['2026-07-14,-1.00,SENT,Coffee'])
+    const mapping: Mapping = {
+      date: 'Date',
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: null,
+      },
+      description: 'Description',
+      currency: null,
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Way', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        moveWord: null,
+        leftOut: [],
+      },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).amount).toMatchObject({ inWord: 'GOT' })
+  })
+
+  test('ignores old status words when the old column cannot be placed', () => {
+    const source = table('Date,Amount,Description,State (c),State (d)', [
+      '2026-07-14,-1.00,Coffee,DONE,',
+    ])
+    const mapping: Mapping = {
+      ...M,
+      status: { column: 'State (c)', through: [] },
+    }
+    const old = aFormat({
+      header: ['Date', 'Amount', 'Description', 'State (a)', 'State (b)'],
+      status: { column: 'State (a)', through: [], leftOut: ['VOID'] },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).status).toEqual({
+      column: 'State (c)',
+      through: [],
+      leftOut: ['DONE'],
     })
   })
 
