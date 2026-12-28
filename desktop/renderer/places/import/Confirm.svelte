@@ -9,7 +9,7 @@
   import { pickerOf, type PickerName } from './setup'
 
   type Props = {
-    /** What to write: the ask Statement sends import.known, byCurrency in it. */
+    /** What to write: the ask sent to import.known, byCurrency in it, and where each move went. */
     input: InputOf<'import.write'>
     /** Into's name, then each picked account's. */
     names: readonly string[]

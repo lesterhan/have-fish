@@ -2,7 +2,7 @@
 // input and account.
 
 import { describe, expect, test } from 'vitest'
-import { askingOf, confirmingOf, nothingNewOf } from './confirming'
+import { askingOf, confirmingOf, keepingAsk, nothingNewOf, withMovedTo } from './confirming'
 import { type Draft, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { previewOf } from './preview'
@@ -83,5 +83,58 @@ describe('confirmingOf', () => {
     expect(confirmingOf(asking, CZK, true)).toBeNull()
     expect(confirmingOf(null, CZK, false)).toBeNull()
     expect(confirmingOf(asking, null, false)).toBeNull()
+  })
+})
+
+describe('withMovedTo', () => {
+  test('adds where each move went when any, and answers the ask itself with none', () => {
+    const preview = previewFor()
+    const asking = askingOf(preview, CZK.id)
+    if (asking === null) throw new Error('expected an ask')
+
+    expect(withMovedTo(asking, [{ line: 4, accountId: 'b' }])).toEqual({
+      ...asking,
+      movedTo: [{ line: 4, accountId: 'b' }],
+    })
+    expect(withMovedTo(asking, [])).toBe(asking)
+    expect(withMovedTo(null, [{ line: 4, accountId: 'b' }])).toBeNull()
+  })
+})
+
+describe('keepingAsk', () => {
+  test('keeps the ask through a pick, answers a new one for another currency and null for none', () => {
+    const bytes = new TextEncoder().encode(JULY)
+    const opened = openFile('july.csv', bytes)
+    if (!('table' in opened)) throw new Error('expected a table')
+    const preview = previewOf(opened, DRAFT, false, 'CZK')
+    const reread = previewOf(opened, { ...DRAFT, movedTo: { 4: 'b' } }, false, 'CZK')
+    if (preview === null || reread === null) throw new Error('expected a preview')
+    const keep = keepingAsk()
+    const first = keep(askingOf(preview, CZK.id))
+
+    expect(first).not.toBeNull()
+    expect(keep(askingOf(reread, CZK.id))).toBe(first)
+    const mixedBytes = new TextEncoder().encode(MIXED)
+    const mixedOpened = openFile('mixed.csv', mixedBytes)
+    if (!('table' in mixedOpened)) throw new Error('expected a table')
+    const one = previewOf(
+      mixedOpened,
+      { ...DRAFT, currency: 'Currency', to: { EUR: 'wise:eur' } },
+      false,
+      'CZK',
+    )
+    const two = previewOf(
+      mixedOpened,
+      { ...DRAFT, currency: 'Currency', to: { EUR: 'wise:other' } },
+      false,
+      'CZK',
+    )
+    if (one === null || two === null) throw new Error('expected a preview')
+    const askOne = keep(askingOf(one, CZK.id))
+    const askTwo = keep(askingOf(two, CZK.id))
+
+    expect(askTwo).not.toBe(askOne)
+    expect(askTwo).toMatchObject({ byCurrency: [{ currency: 'EUR', accountId: 'wise:other' }] })
+    expect(keep(null)).toBeNull()
   })
 })

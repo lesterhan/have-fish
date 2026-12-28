@@ -128,6 +128,17 @@ export const imports = {
       title: (at: number, of: number, name: string) => `Step ${at} of ${of}: ${name}`,
     },
   },
+  moves: {
+    row: (description: string, day: string, amount: string) =>
+      `Where ${amount} on ${day}, “${description}”, went`,
+    waiting: (moves: number) =>
+      moves === 1 ? 'Say where 1 move went' : `Say where ${moves} moves went`,
+    unread: (moves: number) => (moves === 1 ? 'Can’t place 1 move' : `Can’t place ${moves} moves`),
+    first: 'Go to the first',
+    wentTo: 'Went to',
+    noOther: (currency: string) =>
+      `No other account holds ${currency} yet. Add one with Add account`,
+  },
   rows: {
     into: (accounts: string) => `Into ${accounts}`,
     suggested: (lines: readonly { currency: string; name: string }[]) =>
@@ -193,10 +204,8 @@ export const imports = {
         : `“${word}” didn’t go through: it won’t be written`,
     moveNone: (currency: string) =>
       `Moves to ${currency}, and no account is picked for ${currency}: it won’t be written`,
-    moveWithin: (currency: string) =>
-      `Moves to another account in ${currency}, which I can’t pick here: it won’t be written`,
-    moveUnread:
-      'A move, and Target amount isn’t read, so I can’t tell where it went: it won’t be written',
+    moveWithin: (currency: string) => `Moves to another account in ${currency}`,
+    moveUnread: 'A move, and Target amount isn’t read, so I can’t tell where it went',
     feeOther: (currency: string, held: string) =>
       `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
     withNeither: (summary: string, neither: number) =>

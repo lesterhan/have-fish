@@ -21,6 +21,7 @@
   import RowsScreen from './RowsScreen.svelte'
   import Setup from './Setup.svelte'
   import { ownPicks, suggesting } from './suggest'
+  import { keepingWithin } from './within'
 
   type Props = {
     /** The ledger's lists: its accounts to import into. */
@@ -59,6 +60,7 @@
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
   const suggest = suggesting()
+  const within = keepingWithin()
   const reading = $derived(suggest(opened, mapping, liability, picked, accounts))
   const draft = $derived(reading.draft)
 
@@ -66,7 +68,7 @@
   $effect(() => formats.start())
   $effect(() => formats.show(!hidden))
 
-  const preview = $derived(reading.preview)
+  const preview = $derived(within(reading, picked, accounts))
   const rowsShown = $derived(screen !== 'setup' && preview !== null)
   $effect(() => {
     if (screen !== 'setup' && preview === null) screen = 'setup'

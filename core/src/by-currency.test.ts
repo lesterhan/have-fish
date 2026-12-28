@@ -301,7 +301,7 @@ describe('readByCurrency', () => {
     })
   })
 
-  test('leaves out a move within the currency of the account that read it', () => {
+  test('reads a move within the currency of the account that read it', () => {
     expect(
       readEach(
         [
@@ -314,24 +314,46 @@ describe('readByCurrency', () => {
       ),
     ).toEqual({
       ok: true,
-      rows: [],
-      neither: [
+      rows: [
         {
           line: 2,
           date: '2026-07-17',
+          amount: '-50.00',
           description: 'To my savings',
-          word: 'CZK',
-          why: 'move',
+          currency: 'CZK',
+          move: { amount: '50.00', currency: 'CZK' },
         },
         {
           line: 3,
           date: '2026-07-18',
+          amount: '-10.00',
           description: 'To my jar',
-          word: 'CAD',
-          why: 'move',
+          currency: 'CAD',
+          move: { amount: '10.00', currency: 'CAD' },
         },
       ],
+      neither: [],
       readAs: new Map([[3, 'CAD']]),
+    })
+  })
+
+  test('reads a move within its own currency with no other currency picked', () => {
+    expect(
+      readEach([MOVE_HEADER, '2026-07-17,50.00,CZK,To my savings,NEUTRAL,,'], [], BY_MOVE),
+    ).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-17',
+          amount: '-50.00',
+          description: 'To my savings',
+          currency: 'CZK',
+          move: { amount: '50.00', currency: 'CZK' },
+        },
+      ],
+      neither: [],
+      readAs: new Map(),
     })
   })
 

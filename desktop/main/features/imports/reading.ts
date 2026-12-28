@@ -5,9 +5,26 @@ import { readByCurrency } from '@have-fish/core/by-currency'
 import { type CsvTable, readCsv } from '@have-fish/core/csv'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import type { Mapping, StatementRow } from '@have-fish/core/statement'
+import { asc, isNull } from 'drizzle-orm'
 import type { InputOf } from '../../../shared/commands'
 import type { Context } from '../../context'
+import { perConnection } from '../../db/prepared'
+import { accounts as accountRows } from '../../db/schema'
 import { getDocument } from '../../ledger/store'
+
+const statements = perConnection((orm) => ({
+  addables: orm
+    .select({
+      id: accountRows.id,
+      path: accountRows.path,
+      kind: accountRows.kind,
+      currency: accountRows.currency,
+    })
+    .from(accountRows)
+    .where(isNull(accountRows.deletedAt))
+    .orderBy(asc(accountRows.path))
+    .prepare(),
+}))
 
 export type AccountRead = {
   id: string
@@ -25,6 +42,11 @@ export type Reading = {
   table: CsvTable
   /** Every currency a row is in or a move reached, as a list. */
   currencies: string[]
+  /**
+   * Each move within one currency of an account written into, by its line, with the account
+   * given for it and the others of mine in its currency it may have reached.
+   */
+  within: ReadonlyMap<number, { to: string | null; others: readonly string[] }>
 }
 
 function checkedAccount(ctx: Context, id: string, into?: string): Outcome<string> {
@@ -64,6 +86,12 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
     }
     entries.push({ id: entry.accountId, currency: entry.currency })
   }
+  const moved: { line: number; accountId: string; currency: string }[] = []
+  for (const entry of input.movedTo ?? []) {
+    const checked = checkedAccount(ctx, entry.accountId, input.accountId)
+    if (!checked.ok) return checked
+    moved.push({ line: entry.line, accountId: entry.accountId, currency: checked.value })
+  }
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes)
@@ -95,6 +123,44 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
   )
   if (!read.ok) return failure('STATEMENT_UNREADABLE', { file: input.file })
   const written = new Set([locked, ...entries.map((entry) => entry.currency)])
+  const readBy = new Map<string, string>([
+    [locked, input.accountId],
+    ...entries.map((entry): [string, string] => [entry.currency, entry.id]),
+  ])
+  const withinRows = read.rows.filter(
+    (row) => written.has(row.currency) && row.move?.currency === row.currency,
+  )
+  for (const entry of moved) {
+    const row = withinRows.find((one) => one.line === entry.line)
+    if (row === undefined) {
+      return failure('INPUT_MALFORMED', { path: 'movedTo', issue: String(entry.line) })
+    }
+    if (entry.currency !== row.currency) {
+      return failure('ACCOUNT_CURRENCY_LOCKED', {
+        accountId: entry.accountId,
+        currency: row.currency,
+        locked: entry.currency,
+      })
+    }
+    if (entry.accountId === readBy.get(row.currency)) {
+      return failure('ACCOUNT_NOT_FOUND', { accountId: entry.accountId })
+    }
+  }
+  const within = new Map<number, { to: string | null; others: readonly string[] }>()
+  if (withinRows.length > 0) {
+    const live = statements(ctx.ledger.db)
+      .addables.all()
+      .filter((account) => isAddable(account.kind))
+    for (const row of withinRows) {
+      const reader = readBy.get(row.currency)
+      within.set(row.line, {
+        to: moved.find((entry) => entry.line === row.line)?.accountId ?? null,
+        others: live
+          .filter((account) => account.currency === row.currency && account.id !== reader)
+          .map((account) => account.id),
+      })
+    }
+  }
   const other = read.rows.filter((row) => !written.has(row.currency)).length
   const currencies = new Set([
     ...read.rows.map((row) => row.currency),
@@ -122,6 +188,7 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
       missing,
       table: parsed.table,
       currencies: [...currencies],
+      within,
     },
   }
 }

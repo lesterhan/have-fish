@@ -50,6 +50,7 @@ export type FileInput = {
   accountId: string
   mapping: Mapping
   byCurrency?: { currency: string; accountId: string }[]
+  movedTo?: { line: number; accountId: string }[]
 }
 
 export const inputOf = (accountId: string, fields: Partial<FileInput> = {}): FileInput => ({
@@ -191,7 +192,7 @@ export const WHOLE_TEXT = [
   '2026-07-06,15.00,CAD,Museum,OUT,10.00,EUR,0.40',
   '2026-07-07,4.00,EUR,Tram,OUT,,,',
   '2026-07-08,30.00,CAD,Gift,IN,,,',
-  '2026-07-11,50.00,CZK,To my savings,NEUTRAL,,,',
+  '2026-07-11,50.00,CZK,To my savings,HELD,,,',
 ].join('\n')
 
 export const WHOLE_M: Mapping = {

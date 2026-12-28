@@ -30,42 +30,53 @@ function sha256(parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex')
 }
 
+function identityOf(row: StatementRow): string {
+  return row.move === undefined
+    ? JSON.stringify([
+        'regular',
+        row.date,
+        row.amount,
+        row.currency,
+        normaliseDescription(row.description),
+      ])
+    : JSON.stringify([
+        'move',
+        row.date,
+        row.amount,
+        row.currency,
+        row.move.currency,
+        normaliseDescription(row.description),
+      ])
+}
+
+function rowKey(identity: string, occurrence: number): string {
+  return sha256([VERSION, identity, String(occurrence)])
+}
+
+/** Each row's id, or none for a move within one currency that no account was placed for. */
 function withRowIds(
   accountId: string,
   rows: readonly StatementRow[],
-  otherOf: (currency: string) => string | null,
+  otherOf: (row: StatementRow) => string | null,
 ): IdentifiedRow[] {
   const seen = new Map<string, number>()
-  return rows.map((row) => {
-    const identity =
-      row.move === undefined
-        ? JSON.stringify([
-            'regular',
-            row.date,
-            row.amount,
-            row.currency,
-            normaliseDescription(row.description),
-          ])
-        : JSON.stringify([
-            'move',
-            row.date,
-            row.amount,
-            row.currency,
-            row.move.currency,
-            normaliseDescription(row.description),
-          ])
+  const out: IdentifiedRow[] = []
+  for (const row of rows) {
+    const identity = identityOf(row)
     const occurrence = seen.get(identity) ?? 0
     seen.set(identity, occurrence + 1)
-    const key = sha256([VERSION, identity, String(occurrence)])
+    const key = rowKey(identity, occurrence)
     if (row.move !== undefined) {
-      const other = otherOf(row.move.currency)
-      if (other === null) throw new RangeError('a move needs its other account')
+      const other = otherOf(row)
+      if (other === null) continue
       const fingerprint = sha256([VERSION, accountId, other, key])
-      return { row, id: uuidV5(ID_NAMESPACE, fingerprint) }
+      out.push({ row, id: uuidV5(ID_NAMESPACE, fingerprint) })
+    } else {
+      const fingerprint = sha256([VERSION, accountId, key])
+      out.push({ row, id: uuidV5(ID_NAMESPACE, fingerprint) })
     }
-    const fingerprint = sha256([VERSION, accountId, key])
-    return { row, id: uuidV5(ID_NAMESPACE, fingerprint) }
-  })
+  }
+  return out
 }
 
 /** One id per statement row, in order, from its content and its account; a move's from both. */
@@ -74,7 +85,11 @@ export function rowIds(
   rows: readonly StatementRow[],
   other: string | null = null,
 ): string[] {
-  return withRowIds(accountId, rows, () => other).map(({ id }) => id)
+  return withRowIds(accountId, rows, (row) => {
+    if (row.move === undefined) return null
+    if (other === null) throw new RangeError('a move needs its other account')
+    return other
+  }).map(({ id }) => id)
 }
 
 /** A fee's id, from its purchase's id and nothing else. */
@@ -89,7 +104,9 @@ type IdentifiedAccount = {
 }
 type Identified = {
   accounts: IdentifiedAccount[]
-  otherOf: (currency: string) => string | null
+  /** The account a move reached: the one placed for its line, or its currency's account. */
+  otherOf: (row: StatementRow) => string | null
+  unplaced: number[]
   other: number
   neither: number
   missing: string[]
@@ -104,9 +121,44 @@ export function readAccountStatement(
 ): Outcome<Identified> {
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
-  const { accounts, other, neither, missing, table, currencies } = read.value
+  const { accounts, other, neither, missing, table, currencies, within } = read.value
   const accountOf = new Map(accounts.map((account) => [account.currency, account.id]))
-  const otherOf = (currency: string): string | null => accountOf.get(currency) ?? null
+  const candidates: { line: number; accountId: string; id: string }[] = []
+  const candidateRows: IdentifiedRowWithFee[] = []
+  const placed = new Map<number, string | null>()
+  for (const account of accounts) {
+    const seen = new Map<string, number>()
+    for (const row of account.rows) {
+      const identity = identityOf(row)
+      const occurrence = seen.get(identity) ?? 0
+      seen.set(identity, occurrence + 1)
+      if (row.move === undefined || row.move.currency !== row.currency) continue
+      const entry = within.get(row.line)
+      if (entry === undefined) continue
+      const key = rowKey(identity, occurrence)
+      for (const candidate of entry.others) {
+        const id = uuidV5(ID_NAMESPACE, sha256([VERSION, account.id, candidate, key]))
+        candidates.push({ line: row.line, accountId: candidate, id })
+        candidateRows.push({ row, id, feeId: row.fee === undefined ? null : feeIdOf(id) })
+      }
+      placed.set(row.line, null)
+    }
+  }
+  const known =
+    candidateRows.length === 0 ? new Set<string>() : heldOf(ctx.ledger.db, candidateRows).known
+  for (const [line, entry] of within) {
+    const first = candidates.find((one) => one.line === line && known.has(one.id))
+    placed.set(line, first?.accountId ?? entry.to)
+  }
+  const unplaced = [...placed.entries()]
+    .filter(([, accountId]) => accountId === null)
+    .map(([line]) => line)
+    .sort((a, b) => a - b)
+  const otherOf = (row: StatementRow): string | null => {
+    if (row.move === undefined) return null
+    if (row.move.currency === row.currency) return placed.get(row.line) ?? null
+    return accountOf.get(row.move.currency) ?? null
+  }
   return {
     ok: true,
     value: {
@@ -120,6 +172,7 @@ export function readAccountStatement(
         })),
       })),
       otherOf,
+      unplaced,
       other,
       neither,
       missing,
@@ -135,17 +188,21 @@ export function readAccountStatement(
  * holds is skipped, unless it was taken out with its import.
  * It keeps the format the file was read with, beside the imports, outside the undo step.
  * A move goes into the account of the currency it reached, under the import of the one it left.
- * It refuses a file with a row in, or a move into, a currency with no account here.
+ * A move within one currency goes into the account given for it, or the one the ledger already
+ * holds it under. It refuses a file with a row in, or a move into, a currency with no account here.
  */
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { accounts: identifiedAccounts, otherOf, other, neither, missing } = shared.value
+  const { accounts: identifiedAccounts, otherOf, unplaced, other, neither, missing } = shared.value
   if (missing.length > 0) {
     return failure('INPUT_MALFORMED', {
       path: 'byCurrency',
       issue: missing.join(', '),
     })
+  }
+  if (unplaced.length > 0) {
+    return failure('INPUT_MALFORMED', { path: 'movedTo', issue: unplaced.join(', ') })
   }
   const db = ctx.ledger.db
   const allRows = identifiedAccounts.flatMap((account) => account.rows)
@@ -209,7 +266,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   ): ReturnType<typeof legsOf> => {
     const reached = row.move
     if (reached === undefined) throw new RangeError('a move needs its other account')
-    const otherId = otherOf(reached.currency)
+    const otherId = otherOf(row)
     if (otherId === null) throw new RangeError('a move needs its other account')
     const amount = cents(row.amount)
     const fromCents = row.fee?.on === 'part' ? amount + fee : amount

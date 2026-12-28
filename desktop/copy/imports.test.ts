@@ -186,7 +186,7 @@ describe('the words for an import', () => {
     )
     expect(copy.imports.setup.everyRow).toBe('Every row counts')
     expect(copy.imports.preview.moveUnread).toBe(
-      'A move, and Target amount isn’t read, so I can’t tell where it went: it won’t be written',
+      'A move, and Target amount isn’t read, so I can’t tell where it went',
     )
   })
 
@@ -234,8 +234,21 @@ describe('the words for an import', () => {
     expect(copy.imports.preview.moveNone('USD')).toBe(
       'Moves to USD, and no account is picked for USD: it won’t be written',
     )
-    expect(copy.imports.preview.moveWithin('CZK')).toBe(
-      'Moves to another account in CZK, which I can’t pick here: it won’t be written',
+    expect(copy.imports.preview.moveWithin('CZK')).toBe('Moves to another account in CZK')
+    expect(copy.imports.preview.moveUnread).toBe(
+      'A move, and Target amount isn’t read, so I can’t tell where it went',
+    )
+    expect(copy.imports.moves.row('To savings', 'Sun 5 Jul', '200.00 CZK')).toBe(
+      'Where 200.00 CZK on Sun 5 Jul, “To savings”, went',
+    )
+    expect(copy.imports.moves.waiting(1)).toBe('Say where 1 move went')
+    expect(copy.imports.moves.waiting(2)).toBe('Say where 2 moves went')
+    expect(copy.imports.moves.unread(1)).toBe('Can’t place 1 move')
+    expect(copy.imports.moves.unread(3)).toBe('Can’t place 3 moves')
+    expect(copy.imports.moves.first).toBe('Go to the first')
+    expect(copy.imports.moves.wentTo).toBe('Went to')
+    expect(copy.imports.moves.noOther('CZK')).toBe(
+      'No other account holds CZK yet. Add one with Add account',
     )
     expect(copy.imports).not.toHaveProperty('move')
     expect(copy.imports.preview).not.toHaveProperty('moveOther')

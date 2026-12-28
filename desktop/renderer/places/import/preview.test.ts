@@ -637,4 +637,13 @@ describe('answered', () => {
       noMoney: ['NEUTRAL', 'HOLD'],
     })
   })
+
+  test('answered movedTo sets each line’s account and replaces an old pick', () => {
+    const first = answered(DRAFT, { kind: 'movedTo', line: 4, accountId: 'b' })
+    expect(first).toEqual({ ...DRAFT, movedTo: { 4: 'b' } })
+    const second = answered(first, { kind: 'movedTo', line: 5, accountId: 'c' })
+    expect(second.movedTo).toEqual({ 4: 'b', 5: 'c' })
+    const again = answered(second, { kind: 'movedTo', line: 4, accountId: 'd' })
+    expect(again.movedTo).toEqual({ 4: 'd', 5: 'c' })
+  })
 })

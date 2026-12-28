@@ -33,6 +33,7 @@
 - Set up an import on one screen, then check its rows on another that shows only the rows, any question about them, and Import.
 - Have a bank's next file set up as I imported its last one, its accounts included.
 - Have each currency's account suggested from the account I import into.
+- Say which of my accounts a move in the same currency went to, when I import it.
 
 ## [2.0.0] - 2026-12-22
 

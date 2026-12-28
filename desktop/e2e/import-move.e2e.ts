@@ -52,7 +52,6 @@ const WHOLE = [
   '2026-07-06,15.00,CAD,Museum,OUT,10.00,EUR,0.40',
   '2026-07-07,4.00,EUR,Tram,OUT,,,',
   '2026-07-08,30.00,CAD,Gift,IN,,,',
-  '2026-07-11,50.00,CZK,To my savings,NEUTRAL,,,',
 ].join('\n')
 
 async function twoAccounts(page: Page): Promise<void> {
@@ -116,7 +115,7 @@ async function importMove(
 async function importWhole(page: Page): Promise<void> {
   await importMove(
     page,
-    { written: 9, skipped: 0, other: 0, neither: 1, fees: 6, moves: 5 },
+    { written: 9, skipped: 0, other: 0, neither: 0, fees: 6, moves: 5 },
     ['wise:czk', 'wise:cad', 'wise:eur'],
     'whole.csv',
   )
@@ -321,7 +320,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await importMove(page, { written: 1, skipped: 2, other: 0, neither: 0, moves: 1 })
   })
 
-  test('says a move within the account’s own currency won’t be written', async () => {
+  test('asks where a move within the account’s own currency went', async () => {
     const { page } = await launch(aHome())
     await moveReady(page)
 
@@ -339,6 +338,19 @@ describe('Import, a move out of my account into another of mine', () => {
     await expect
       .poll(async () => (await cellsAt(page, 'To my euros'))[1])
       .toContain(copy.imports.preview.moveNone('EUR'))
+    const dollars = copy.imports.moves.row('To my dollars', shownDay('2026-07-15'), '400.00 CAD')
+    await expect
+      .poll(() => selectedOption(page, dollars, copy.imports.account.choose).count())
+      .toBe(1)
+    await expect
+      .poll(async () =>
+        page
+          .getByRole('combobox', { name: dollars, exact: true })
+          .getByRole('option')
+          .allTextContents(),
+      )
+      .toEqual([copy.imports.account.choose])
+    await expect.poll(() => confirm(page, ['wise:cad']).count()).toBe(0)
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
     await toSetup(
       page,
