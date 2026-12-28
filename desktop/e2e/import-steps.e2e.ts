@@ -929,7 +929,9 @@ describe('Import, the setup’s steps', () => {
 
   test('moves on from unpicked accounts to their wait on the rows', async () => {
     const { page } = await launch(aHome())
-    await threeAccounts(page)
+    await addAccount(page, 'jar:cad', 'bank', 'CAD')
+    await addAccount(page, 'jar:eur', 'bank', 'EUR')
+    await onImport(page)
     await dropFile(page, 'each.csv', EACH)
     await pickBasics(page, 'wise:czk')
     await forward(page).click()

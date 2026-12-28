@@ -16,6 +16,8 @@ export const EACH = [
   '2026-07-18,50.00,EUR,Prize,IN,,,',
 ].join('\n')
 
+export const EACH_USD = [EACH, '2026-07-19,30.00,USD,Souvenirs,OUT,,,'].join('\n')
+
 export async function threeAccounts(page: Page): Promise<void> {
   await addAccount(page, 'wise:cad', 'bank', 'CAD')
   await addAccount(page, 'wise:eur', 'bank', 'EUR')

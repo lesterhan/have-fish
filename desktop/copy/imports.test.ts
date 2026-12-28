@@ -63,6 +63,16 @@ describe('the words for an import', () => {
     )
   })
 
+  test('says a currency is suggested from the one account beside Into', () => {
+    expect(copy.imports.to.suggested('CAD')).toBe('Suggested: the one CAD account beside Into')
+    expect(
+      copy.imports.rows.suggested([
+        { currency: 'CAD', name: 'wise:cad' },
+        { currency: 'EUR', name: 'wise:eur' },
+      ]),
+    ).toBe('Suggested: CAD into wise:cad and EUR into wise:eur')
+  })
+
   test('names the confirm button with the account', () => {
     expect(copy.imports.confirm('wise:czk')).toBe('Import into wise:czk')
   })

@@ -5,7 +5,6 @@
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Beside from './Beside.svelte'
-  import { listedTo, namesOf } from './currencies'
   import DropTarget from './DropTarget.svelte'
   import {
     asLiability,
@@ -17,10 +16,11 @@
     stillOpen,
   } from './importing'
   import { formatsQuery, recall, recallCaughtUp } from './kept'
-  import { type Answer, answered, previewOf } from './preview'
+  import { type Answer, answered } from './preview'
   import { holdRepeats } from './repeat'
   import RowsScreen from './RowsScreen.svelte'
   import Setup from './Setup.svelte'
+  import { ownPicks, suggesting } from './suggest'
 
   type Props = {
     /** The ledger's lists: its accounts to import into. */
@@ -56,24 +56,23 @@
       (accounts.length === 1 ? accounts[0] : undefined) ??
       null,
   )
-  const held = $derived(picked?.currency ?? null)
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
-  const draft = $derived(listedTo(mapping, accounts))
+  const suggest = suggesting()
+  const suggested = $derived(suggest(opened, mapping, liability, picked, accounts))
+  const draft = $derived(suggested.draft)
 
   const formats = formatsQuery(window.haveFish)
   $effect(() => formats.start())
   $effect(() => formats.show(!hidden))
 
-  const preview = $derived(previewOf(opened, draft, liability, held))
+  const preview = $derived(suggested.preview)
   const rowsShown = $derived(screen !== 'setup' && preview !== null)
   $effect(() => {
     if (screen !== 'setup' && preview === null) screen = 'setup'
   })
 
-  const names = $derived(
-    picked === null || preview === null ? [] : namesOf(picked, preview.byCurrency, accounts),
-  )
+  const names = $derived(suggested.names)
 
   $effect(() => {
     file = opened !== null && 'table' in opened ? opened.file : null
@@ -83,7 +82,7 @@
     const fileOpened = openFile(name, bytes)
     const recalled = await recallCaughtUp(formats, fileOpened, accounts)
     mapping = recalled?.mapping ?? {}
-    if (recalled !== null) accountId = recalled.accountId
+    accountId = recalled?.accountId ?? null
     said = recalled?.said ?? null
     screen = recalled !== null && recalled.ask === null ? 'kept' : 'setup'
     opened = fileOpened
@@ -172,7 +171,7 @@
           {liability}
           found={preview?.found ?? []}
           onaccount={changeAccount}
-          onmapping={(next) => (mapping = next)}
+          onmapping={(next) => (mapping = ownPicks(next))}
           onrows={showRows}
         >
           {#snippet beside(waiting: boolean)}

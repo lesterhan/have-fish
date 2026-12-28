@@ -142,9 +142,16 @@ async function statusReady(page: Page): Promise<void> {
   await choose(page, 'DONE', copy.imports.status.through)
 }
 
+/** A home with EUR waiting: wise:czk and wise:cad, with jar:eur beyond Into's parent. */
+async function eurWaiting(page: Page): Promise<void> {
+  await addAccount(page, 'wise:cad', 'bank', 'CAD')
+  await addAccount(page, 'jar:eur', 'bank', 'EUR')
+  await onImport(page)
+}
+
 /** Runs the mixed-currency file to step 3 with Currency picked. */
 async function mixedWithCurrency(page: Page): Promise<void> {
-  await threeAccounts(page)
+  await eurWaiting(page)
   await stepThree(page, 'mixed.csv', MIXED)
   await choose(page, copy.imports.columns.currency, 'Currency')
   await atStep(page, 3, 5, copy.imports.setup.steps.currencies)
@@ -455,7 +462,7 @@ describe('Import, the rows beside each step', () => {
 
   test('keeps the stop file as it is, with no button, until step 3 is answered', async () => {
     const { page } = await launch(aHome())
-    await threeAccounts(page)
+    await eurWaiting(page)
     await dropFile(page, 'mixed.csv', MIXED)
     await pickBasics(page, 'wise:czk')
 
@@ -496,7 +503,7 @@ describe('Import, the rows beside each step', () => {
     await expect
       .poll(async () => (await cellsIn(readBox(page), 'Tea'))[1] ?? '')
       .toContain(copy.imports.beside.other('EUR'))
-    await choose(page, copy.imports.to.row('EUR'), 'wise:eur')
+    await choose(page, copy.imports.to.row('EUR'), 'jar:eur')
 
     await atStep(page, 5, 5, copy.imports.setup.steps.accounts)
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
@@ -514,7 +521,7 @@ describe('Import, the rows beside each step', () => {
       '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,CAD',
       '2026-07-16,1000.00,Salary,IN,,',
     ].join('\n')
-    await addAccount(page, 'wise:cad', 'bank', 'CAD')
+    await addAccount(page, 'jar:cad', 'bank', 'CAD')
     await onImport(page)
     await dropFile(page, 'moved.csv', MOVED)
     await pickBasics(page, 'wise:czk')
@@ -540,7 +547,7 @@ describe('Import, the rows beside each step', () => {
     await expect
       .poll(async () => (await cellsIn(readBox(page), 'To my dollars'))[1] ?? '')
       .toContain(copy.imports.beside.moveNone('CAD'))
-    await choose(page, copy.imports.to.row('CAD'), 'wise:cad')
+    await choose(page, copy.imports.to.row('CAD'), 'jar:cad')
 
     await expect
       .poll(async () => (await cellsIn(readBox(page), 'To my dollars'))[1] ?? '')

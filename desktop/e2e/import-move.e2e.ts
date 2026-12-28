@@ -157,7 +157,11 @@ describe('Import, a move out of my account into another of mine', () => {
 
   test('offers an account for each currency the moves reach, each waiting for one', async () => {
     const { page } = await launch(aHome())
-    await moveReady(page, MOVE, false)
+    await addAccount(page, 'jar:cad', 'bank', 'CAD')
+    await onImport(page)
+    await dropFile(page, 'move.csv', MOVE)
+    await mapTo(page, 'wise:czk')
+    await moveColumns(page)
     await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
     await toSetup(
       page,
@@ -181,7 +185,7 @@ describe('Import, a move out of my account into another of mine', () => {
           .getByRole('option')
           .allTextContents(),
       )
-      .toEqual([copy.imports.account.choose, 'wise:cad'])
+      .toEqual([copy.imports.account.choose, 'jar:cad'])
     await expect
       .poll(async () =>
         page
