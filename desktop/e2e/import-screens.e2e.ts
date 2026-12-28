@@ -14,7 +14,7 @@ import {
   goTo,
   launch,
 } from './app'
-import { EACH, eachReady, rowSelect, threeAccounts } from './each'
+import { EACH, eachReady, jarAccounts, rowSelect, threeAccounts } from './each'
 import { importsList } from './imports-list'
 import { centreOf, insideWindow, whollyInside } from './placed'
 import {
@@ -92,12 +92,6 @@ async function accountsAtWindow(page: Page): Promise<void> {
   await addAccount(page, 'wise:usd', 'bank', 'USD')
   await threeAccounts(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-}
-
-async function jarAccounts(page: Page): Promise<void> {
-  await addAccount(page, 'jar:cad', 'bank', 'CAD')
-  await addAccount(page, 'jar:eur', 'bank', 'EUR')
-  await onImport(page)
 }
 
 async function waitingAtWindow(page: Page): Promise<void> {

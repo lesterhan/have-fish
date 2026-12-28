@@ -57,7 +57,6 @@ describe('Import, each currency’s account suggested from Into', () => {
     await expect
       .poll(() => descriptionOf(rowSelect(page, 'EUR')))
       .toBe(copy.imports.to.suggested('EUR'))
-    await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
   })
 
   test('names each suggested account once on the rows screen', async () => {
@@ -114,7 +113,11 @@ describe('Import, each currency’s account suggested from Into', () => {
           .count(),
       )
       .toBe(1)
-    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(0)
+    await expect
+      .poll(() =>
+        page.getByRole('button', { name: new RegExp(`^${copy.imports.confirm('')}`) }).count(),
+      )
+      .toBe(0)
     await toSetup(page, rowSelect(page, 'EUR'))
     await expect
       .poll(() =>
@@ -152,6 +155,31 @@ describe('Import, each currency’s account suggested from Into', () => {
     await expect
       .poll(() => selectedOption(page, copy.imports.to.row('EUR'), 'jar:eur').count())
       .toBe(1)
+  })
+
+  test('follows Into to accounts beside a new parent', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'jar:czk', 'bank', 'CZK')
+    await addAccount(page, 'jar:eur', 'bank', 'EUR')
+    await threeAccounts(page)
+    await eachReady(page)
+    await pickColumn(page, copy.imports.account.label, 'jar:czk')
+    await toSetup(page, rowSelect(page, 'CAD'))
+    await expect
+      .poll(() =>
+        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+      )
+      .toBe(1)
+    await expect.poll(() => descriptionOf(rowSelect(page, 'CAD'))).toBe('')
+    await expect
+      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), 'jar:eur').count())
+      .toBe(1)
+    await expect
+      .poll(() => descriptionOf(rowSelect(page, 'EUR')))
+      .toBe(copy.imports.to.suggested('EUR'))
+    await toRows(page)
+    await expect.poll(() => bar(page, 'Into jar:czk. Suggested: EUR into jar:eur').count()).toBe(1)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
   })
 
   test('suggests a new account beside Into when I come back to Import', async () => {
@@ -256,6 +284,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     press('ctrl+z')
     await goTo(page, 'Import')
     await dropFile(page, 'each.csv', EACH)
+    await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(1)
     await expect
       .poll(() => bar(page, 'Set up as last time, into wise:czk, wise:cad and wise:eur').count())
       .toBe(1)

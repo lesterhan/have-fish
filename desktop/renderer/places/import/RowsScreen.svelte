@@ -9,9 +9,9 @@
   import { knownQuery, linesFor } from './known'
   import Preview from './Preview.svelte'
   import type { Answer } from './preview'
-  import type { Suggested } from './suggest'
+  import type { Reading } from './suggest'
 
-  type PreviewData = NonNullable<Suggested['preview']>
+  type PreviewData = NonNullable<Reading['preview']>
 
   type Props = {
     /** The place hidden, or an import open over the statement: nothing is asked. */

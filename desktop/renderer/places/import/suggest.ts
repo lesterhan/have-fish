@@ -6,7 +6,7 @@ import { listedTo, namesOf } from './currencies'
 import type { Draft, Opened } from './importing'
 import { previewOf } from './preview'
 
-export type Suggested = {
+export type Reading = {
   draft: Draft
   preview:
     | (NonNullable<ReturnType<typeof previewOf>> & {
@@ -57,7 +57,7 @@ export function suggestedPreview(
   liability: boolean,
   into: ListedAccount | null,
   accounts: readonly ListedAccount[],
-): Suggested {
+): Reading {
   const listed = listedTo(mapping, accounts)
   if (into === null) return { draft: listed, preview: null, names: [] }
   let draft = listed
@@ -97,7 +97,7 @@ export function ownPicks(next: Draft): Draft {
   return { ...rest, to: Object.fromEntries(kept) }
 }
 
-/** suggestedPreview, answering its last Suggested again while what it reads is the same. */
+/** suggestedPreview, answering its last Reading again while what it reads is the same. */
 export function suggesting(): typeof suggestedPreview {
   let last: {
     opened: Opened | null
@@ -105,7 +105,7 @@ export function suggesting(): typeof suggestedPreview {
     liability: boolean
     into: ListedAccount | null
     accounts: readonly ListedAccount[]
-    answer: Suggested
+    answer: Reading
   } | null = null
   const sameAccount = (one: ListedAccount | null, two: ListedAccount | null): boolean =>
     one === two ||

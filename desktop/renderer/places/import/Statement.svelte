@@ -59,20 +59,20 @@
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
   const suggest = suggesting()
-  const suggested = $derived(suggest(opened, mapping, liability, picked, accounts))
-  const draft = $derived(suggested.draft)
+  const reading = $derived(suggest(opened, mapping, liability, picked, accounts))
+  const draft = $derived(reading.draft)
 
   const formats = formatsQuery(window.haveFish)
   $effect(() => formats.start())
   $effect(() => formats.show(!hidden))
 
-  const preview = $derived(suggested.preview)
+  const preview = $derived(reading.preview)
   const rowsShown = $derived(screen !== 'setup' && preview !== null)
   $effect(() => {
     if (screen !== 'setup' && preview === null) screen = 'setup'
   })
 
-  const names = $derived(suggested.names)
+  const names = $derived(reading.names)
 
   $effect(() => {
     file = opened !== null && 'table' in opened ? opened.file : null

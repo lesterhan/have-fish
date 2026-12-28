@@ -24,6 +24,13 @@ export async function threeAccounts(page: Page): Promise<void> {
   await onImport(page)
 }
 
+/** jar:cad and jar:eur, then Import: CAD and EUR wait beside wise:czk. */
+export async function jarAccounts(page: Page): Promise<void> {
+  await addAccount(page, 'jar:cad', 'bank', 'CAD')
+  await addAccount(page, 'jar:eur', 'bank', 'EUR')
+  await onImport(page)
+}
+
 export async function eachReady(page: Page, into = 'wise:czk', text = EACH): Promise<void> {
   await dropFile(page, 'each.csv', text)
   await mapTo(page, into, { currency: 'Currency' })

@@ -159,9 +159,7 @@ describe('Import, a move out of my account into another of mine', () => {
     const { page } = await launch(aHome())
     await addAccount(page, 'jar:cad', 'bank', 'CAD')
     await onImport(page)
-    await dropFile(page, 'move.csv', MOVE)
-    await mapTo(page, 'wise:czk')
-    await moveColumns(page)
+    await movePicks(page, MOVE, false)
     await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
     await toSetup(
       page,

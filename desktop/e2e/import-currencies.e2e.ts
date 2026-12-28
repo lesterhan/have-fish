@@ -3,7 +3,16 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { accountLines, addAccount, aHome, focusedId, goTo, launch, rows } from './app'
+import {
+  accountLines,
+  addAccount,
+  aHome,
+  descriptionOf,
+  focusedId,
+  goTo,
+  launch,
+  rows,
+} from './app'
 import {
   EACH,
   EACH_USD,
@@ -341,9 +350,10 @@ describe('Import, each currency into its own account', () => {
 
   test('moves the list when Into changes to another currency', async () => {
     const { page } = await launch(aHome())
+    await addAccount(page, 'jar:cad', 'bank', 'CAD')
     await threeAccounts(page)
     await eachReady(page)
-    await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
+    await pickColumn(page, copy.imports.to.row('CAD'), 'jar:cad')
 
     await pickColumn(page, copy.imports.account.label, 'wise:cad')
     await toSetup(page, rowSelect(page, 'CZK'))
@@ -361,8 +371,9 @@ describe('Import, each currency into its own account', () => {
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
     await toSetup(page, rowSelect(page, 'CAD'))
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
+      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'jar:cad').count())
       .toBe(1)
+    await expect.poll(() => descriptionOf(rowSelect(page, 'CAD'))).toBe('')
   })
 
   test('forgets a picked account when its adding is undone while the file is open', async () => {
