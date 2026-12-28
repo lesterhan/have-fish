@@ -28,9 +28,16 @@
     {#each currencies as code (code)}
       {@const id = `import-to-${code.toLowerCase()}`}
       {@const holding = accounts.filter((one) => one.currency === code)}
+      {@const isSuggested =
+        mapping.suggested?.[code] !== undefined && mapping.suggested[code] === mapping.to?.[code]}
       {#snippet note()}{copy.imports.to.noAccount(code)}{' '}<Keys action="addAccount" />{copy.imports
           .to.picksStay}{/snippet}
-      <Field id={id} label={copy.imports.to.row(code)} note={holding.length === 0 ? note : undefined}>
+      {#snippet suggested()}{copy.imports.to.suggested(code)}{/snippet}
+      <Field
+        id={id}
+        label={copy.imports.to.row(code)}
+        note={holding.length === 0 ? note : isSuggested ? suggested : undefined}
+      >
         {#snippet children(describedby)}
           <select
             {id}

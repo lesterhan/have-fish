@@ -32,6 +32,7 @@ export const imports = {
     row: (currency: string) => `${currency} into`,
     noAccount: (currency: string) => `No account holds ${currency} yet. Add one with Add account`,
     picksStay: ', and what you picked here stays',
+    suggested: (currency: string) => `Suggested: the one ${currency} account beside Into`,
   },
   yes: 'Yes, that’s right',
   waits: {
@@ -129,6 +130,8 @@ export const imports = {
   },
   rows: {
     into: (accounts: string) => `Into ${accounts}`,
+    suggested: (lines: readonly { currency: string; name: string }[]) =>
+      `Suggested: ${joinNames(lines.map((line) => `${line.currency} into ${line.name}`))}`,
     change: 'Change setup',
     goTo: (label: string) => `Go to ${label}`,
   },

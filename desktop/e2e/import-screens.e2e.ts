@@ -14,7 +14,7 @@ import {
   goTo,
   launch,
 } from './app'
-import { EACH, eachReady, threeAccounts } from './each'
+import { EACH, eachReady, jarAccounts, rowSelect, threeAccounts } from './each'
 import { importsList } from './imports-list'
 import { centreOf, insideWindow, whollyInside } from './placed'
 import {
@@ -91,6 +91,12 @@ async function importScrollers(page: Page) {
 async function accountsAtWindow(page: Page): Promise<void> {
   await addAccount(page, 'wise:usd', 'bank', 'USD')
   await threeAccounts(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+}
+
+async function waitingAtWindow(page: Page): Promise<void> {
+  await addAccount(page, 'jar:usd', 'bank', 'USD')
+  await jarAccounts(page)
   await page.setViewportSize({ width: 1280, height: 800 })
 }
 
@@ -314,7 +320,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
   test("tabs from the rows' box to the accounts line's Go to", async () => {
     const { page } = await launch(aHome())
-    await threeAccounts(page)
+    await jarAccounts(page)
     await eachReady(page)
     await expect.poll(() => focusedLabel(page)).toBe(copy.imports.preview.label)
     await page.keyboard.press('Tab')
@@ -399,7 +405,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
   test("goes to the first waiting currency's picker from the accounts line", async () => {
     const { page } = await launch(aHome())
-    await threeAccounts(page)
+    await jarAccounts(page)
     await eachReady(page)
     await toRows(page)
     await expect
@@ -455,7 +461,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
   test("moves the cursor to the accounts line's words after answering the money question", async () => {
     const { page } = await launch(aHome())
-    await threeAccounts(page)
+    await jarAccounts(page)
     await dropFile(page, 'each.csv', EACH)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 6)).count()).toBe(1)
@@ -630,7 +636,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
   test('shows ten rows and the questions inside the window at 1280 by 800', async () => {
     const { page } = await launch(aHome())
-    await accountsAtWindow(page)
+    await waitingAtWindow(page)
     await dropFile(page, 'four.csv', FOUR)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
     await toRows(page)
@@ -694,6 +700,31 @@ describe('Import, the setup and the rows on screens of their own', () => {
       .toBe(true)
   })
 
+  test('keeps the forward button and Import in place at 360 by 400 with every account suggested', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 360, height: 400 })
+    await addAccount(page, 'wise:usd', 'bank', 'USD')
+    await threeAccounts(page)
+    await eachReady(page, 'wise:czk', FOUR)
+    await toSetup(page)
+    const first = await forward(page).boundingBox()
+    if (first === null) throw new Error('expected a box')
+    await toSetup(page, rowSelect(page, 'CAD'))
+    await expect
+      .poll(() => descriptionOf(rowSelect(page, 'CAD')))
+      .toBe(copy.imports.to.suggested('CAD'))
+    const fifth = await forward(page).boundingBox()
+    if (fifth === null) throw new Error('expected a box')
+    expect(Math.abs(fifth.x - first.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(fifth.y - first.y)).toBeLessThanOrEqual(1)
+    await toRows(page)
+    await insideWindow(confirm(page, ['wise:czk', 'wise:cad', 'wise:eur', 'wise:usd']))
+    await expect
+      .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(120)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(400)
+  })
+
   test('holds the point of two clicks on See the rows so they never import', async () => {
     const { page } = await launch(aHome())
     await julyMappedOnSetup(page)
@@ -740,7 +771,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
 
   test('keeps every question button clear of the See the rows box at 1280 by 800', async () => {
     const { page } = await launch(aHome())
-    await accountsAtWindow(page)
+    await waitingAtWindow(page)
     await dropFile(page, 'four.csv', FOUR)
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
     await toSetup(page, seeRows(page))

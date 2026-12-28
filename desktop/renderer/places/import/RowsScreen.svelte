@@ -8,9 +8,10 @@
   import { askingOf, confirmingOf, nothingNewOf } from './confirming'
   import { knownQuery, linesFor } from './known'
   import Preview from './Preview.svelte'
-  import { type Answer, type previewOf } from './preview'
+  import type { Answer } from './preview'
+  import type { Reading } from './suggest'
 
-  type PreviewData = NonNullable<ReturnType<typeof previewOf>>
+  type PreviewData = NonNullable<Reading['preview']>
 
   type Props = {
     /** The place hidden, or an import open over the statement: nothing is asked. */
@@ -53,15 +54,21 @@
   export function nothingNew(): boolean {
     return nothing
   }
+
+  const lineOf = (accounts: readonly string[]) =>
+    screen === 'kept'
+      ? copy.imports.kept.into(copy.imports.accounts(accounts))
+      : copy.imports.rows.into(copy.imports.accounts(accounts))
+  const bar = $derived(
+    preview === null || preview.suggested.length === 0
+      ? lineOf(names)
+      : `${lineOf(preview.own)}. ${copy.imports.rows.suggested(preview.suggested)}`,
+  )
 </script>
 
 <div class="rows-screen" hidden={screen === 'setup'}>
   <div class="bar">
-    <p>
-      {screen === 'kept'
-        ? copy.imports.kept.into(copy.imports.accounts(names))
-        : copy.imports.rows.into(copy.imports.accounts(names))}
-    </p>
+    <p>{bar}</p>
     <Button data-swap onclick={() => onsetup('import-account')}>
       {copy.imports.rows.change}
     </Button>

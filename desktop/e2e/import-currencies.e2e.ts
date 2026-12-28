@@ -3,8 +3,25 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { accountLines, addAccount, aHome, focusedId, goTo, launch, rows } from './app'
-import { EACH, eachReady, eachWritten, importEach, rowSelect, threeAccounts } from './each'
+import {
+  accountLines,
+  addAccount,
+  aHome,
+  descriptionOf,
+  focusedId,
+  goTo,
+  launch,
+  rows,
+} from './app'
+import {
+  EACH,
+  EACH_USD,
+  eachReady,
+  eachWritten,
+  importEach,
+  rowSelect,
+  threeAccounts,
+} from './each'
 import {
   cellsAt,
   confirm,
@@ -21,7 +38,6 @@ function theList(page: Page) {
   return page.getByRole('region', { name: copy.imports.to.label })
 }
 
-const EACH_USD = [EACH, '2026-07-19,30.00,USD,Souvenirs,OUT,,,'].join('\n')
 const CAD_ONLY = EACH.split('\n')
   .filter((line) => line.startsWith('Date,') || line.includes(',CAD,'))
   .join('\n')
@@ -97,18 +113,18 @@ describe('Import, each currency into its own account', () => {
 
     await dropFile(
       page,
-      'cad.csv',
-      'Date,Amount,Currency,Description\n2026-07-14,-20.00,CAD,Museum\n2026-07-15,-5.00,CAD,Tram',
+      'usd.csv',
+      'Date,Amount,Currency,Description\n2026-07-14,-20.00,USD,Museum\n2026-07-15,-5.00,USD,Tram',
     )
     await mapTo(page, 'wise:czk', { currency: 'Currency' })
 
-    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['USD'])).count()).toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
-    await toSetup(page, rowSelect(page, 'CAD'))
+    await toSetup(page, rowSelect(page, 'USD'))
     await expect.poll(() => theList(page).count()).toBe(1)
     await expect
       .poll(() =>
-        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
+        selectedOption(page, copy.imports.to.row('USD'), copy.imports.account.choose).count(),
       )
       .toBe(1)
   })
@@ -280,15 +296,12 @@ describe('Import, each currency into its own account', () => {
     })
 
     await eachReady(page)
-    await expect
-      .poll(() => page.getByText(copy.imports.waits.accounts(['CAD', 'EUR'])).count())
-      .toBe(1)
-    await expect.poll(() => confirm(page).count()).toBe(0)
     await toSetup(page, rowSelect(page, 'CAD'))
     await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.to.row('CAD'), copy.imports.account.choose).count(),
-      )
+      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
+      .toBe(1)
+    await expect
+      .poll(() => selectedOption(page, copy.imports.to.row('EUR'), 'wise:eur').count())
       .toBe(1)
     await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
     await pickColumn(page, copy.imports.to.row('EUR'), 'wise:eur')
@@ -337,28 +350,30 @@ describe('Import, each currency into its own account', () => {
 
   test('moves the list when Into changes to another currency', async () => {
     const { page } = await launch(aHome())
+    await addAccount(page, 'jar:cad', 'bank', 'CAD')
     await threeAccounts(page)
     await eachReady(page)
-    await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
+    await pickColumn(page, copy.imports.to.row('CAD'), 'jar:cad')
 
     await pickColumn(page, copy.imports.account.label, 'wise:cad')
     await toSetup(page, rowSelect(page, 'CZK'))
     await expect.poll(() => rowSelect(page, 'CAD').count()).toBe(0)
     await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.to.row('CZK'), copy.imports.account.choose).count(),
-      )
+      .poll(() => selectedOption(page, copy.imports.to.row('CZK'), 'wise:czk').count())
       .toBe(1)
     await toRows(page)
     await expect
       .poll(async () => (await cellsAt(page, 'Bakery'))[1])
-      .toContain(copy.imports.preview.other('CZK', 'CAD'))
+      .not.toContain(copy.imports.preview.other('CZK', 'CAD'))
+    await expect.poll(async () => (await cellsAt(page, 'Bakery'))[2]).toBe('250.00 CZK')
+    await expect.poll(() => confirm(page, ['wise:cad', 'wise:czk', 'wise:eur']).count()).toBe(1)
 
     await pickColumn(page, copy.imports.account.label, 'wise:czk')
     await toSetup(page, rowSelect(page, 'CAD'))
     await expect
-      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'wise:cad').count())
+      .poll(() => selectedOption(page, copy.imports.to.row('CAD'), 'jar:cad').count())
       .toBe(1)
+    await expect.poll(() => descriptionOf(rowSelect(page, 'CAD'))).toBe('')
   })
 
   test('forgets a picked account when its adding is undone while the file is open', async () => {

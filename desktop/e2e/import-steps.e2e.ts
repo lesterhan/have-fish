@@ -17,7 +17,7 @@ import {
   rows,
   twoFrames,
 } from './app'
-import { EACH, eachReady, eachWritten, threeAccounts } from './each'
+import { EACH, eachReady, eachWritten, jarAccounts, threeAccounts } from './each'
 import { centreOf, insideWindow, onTop } from './placed'
 import {
   cellsAt,
@@ -929,7 +929,7 @@ describe('Import, the setup’s steps', () => {
 
   test('moves on from unpicked accounts to their wait on the rows', async () => {
     const { page } = await launch(aHome())
-    await threeAccounts(page)
+    await jarAccounts(page)
     await dropFile(page, 'each.csv', EACH)
     await pickBasics(page, 'wise:czk')
     await forward(page).click()
