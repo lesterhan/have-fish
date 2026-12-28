@@ -2,6 +2,7 @@
 // with an import document for each account written into and one undo step.
 
 import { createHash, randomUUID } from 'node:crypto'
+import type { CsvTable } from '@have-fish/core/csv'
 import type { AccountDoc, ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
@@ -14,6 +15,7 @@ import { accountFor, outcomeOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { uuidV5 } from '../../ledger/uuid-v5'
 import { applyKeeping, record } from '../../undo/steps'
+import { keptFormat } from './formats'
 import { heldOf, type IdentifiedRow, type IdentifiedRowWithFee, writesFee } from './held'
 import { readAccounts } from './reading'
 
@@ -91,6 +93,8 @@ type Identified = {
   other: number
   neither: number
   missing: string[]
+  table: CsvTable
+  currencies: string[]
 }
 
 /** A statement read again in main: each account's rows with their ids and fee ids. */
@@ -100,7 +104,7 @@ export function readAccountStatement(
 ): Outcome<Identified> {
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
-  const { accounts, other, neither, missing } = read.value
+  const { accounts, other, neither, missing, table, currencies } = read.value
   const accountOf = new Map(accounts.map((account) => [account.currency, account.id]))
   const otherOf = (currency: string): string | null => accountOf.get(currency) ?? null
   return {
@@ -119,6 +123,8 @@ export function readAccountStatement(
       other,
       neither,
       missing,
+      table,
+      currencies,
     },
   }
 }
@@ -127,6 +133,7 @@ export function readAccountStatement(
  * Reads a statement again in main and writes its new rows into the account of each currency it
  * goes into, with an import document per account and one undo step. A row the ledger already
  * holds is skipped, unless it was taken out with its import.
+ * It keeps the format the file was read with, beside the imports, outside the undo step.
  * A move goes into the account of the currency it reached, under the import of the one it left.
  * It refuses a file with a row in, or a move into, a currency with no account here.
  */
@@ -297,8 +304,15 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     }
   }
 
+  const kept = keptFormat(db, input, shared.value, made)
   // Applied in reverse: one write's imports list newest version first, so Into's lists first.
-  const docs = [...madeAccounts, ...writtenRows, ...importDocs.toReversed()]
+  // The format the file was read with goes in the batch, outside the undo step, as made accounts do
+  const docs = [
+    ...madeAccounts,
+    ...writtenRows,
+    ...importDocs.toReversed().map((doc) => ({ ...doc, formatId: kept.id })),
+    ...(kept.doc === null ? [] : [kept.doc]),
+  ]
   const { applied, changes } = applyKeeping(ctx, docs, now, [...importDocs, ...writtenRows])
   record(ctx, { action: 'importFile', file: input.file }, changes)
   const first = importDocs[0]

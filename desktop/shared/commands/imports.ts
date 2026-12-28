@@ -1,6 +1,6 @@
 // What importing a bank statement asks of main, and what it answers.
 
-import type { ImportDoc } from '@have-fish/core/documents'
+import type { BankFormatDoc, ImportDoc } from '@have-fish/core/documents'
 import type { Mapping } from '@have-fish/core/statement'
 import { z } from 'zod'
 import { typed } from './wire'
@@ -59,6 +59,7 @@ export const importInputs = {
   'import.list': z.strictObject({}),
   'import.rows': z.strictObject({ id: z.uuid() }),
   'import.known': statement,
+  'import.formats': z.strictObject({}),
   /** An import's file taken out, if `changed` is how many of its rows were sorted or renamed. */
   'import.remove': z.strictObject({ id: z.uuid(), changed: z.number().int().min(0) }),
 }
@@ -105,6 +106,8 @@ export interface ImportValues {
   'import.rows': string[]
   /** The lines of its rows in a currency it goes into that writing it would skip. */
   'import.known': number[]
+  /** The live bank formats, newest first. */
+  'import.formats': BankFormatDoc[]
   /** What removing a file's import took. */
   'import.remove': ImportRemoved
 }

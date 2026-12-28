@@ -56,6 +56,7 @@ async function pressTo(page: Page, button: Locator): Promise<void> {
 
 /** On the setup screen, at the chosen control when given, else on the first step. */
 export async function toSetup(page: Page, shown?: Locator): Promise<void> {
+  await stepHeading(page).or(changeSetup(page)).waitFor()
   if (await changeSetup(page).isVisible()) await changeSetup(page).click()
   await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
   if (shown === undefined) {

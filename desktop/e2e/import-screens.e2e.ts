@@ -18,7 +18,6 @@ import { EACH, eachReady, threeAccounts } from './each'
 import { importsList } from './imports-list'
 import { centreOf, insideWindow, whollyInside } from './placed'
 import {
-  AUG,
   changeSetup,
   confirm,
   confirmJuly,
@@ -58,6 +57,7 @@ const REDO = 'Date,Amount,Gross,Description\n2026-07-14,5.00,6.00,Gift\n2026-07-
 const FEE_MISSING =
   'Date,Amount,Description,Charge\n2026-07-14,-12.50,Coffee,0.50\n2026-07-15,-3.00,Tea,'
 const UNREAD = 'Date,Amount,Description\n2026-13-40,-1.00,Coffee'
+const BALANCE = 'Date,Amount,Description,Balance\n2026-08-02,-3.00,Tea,10.00'
 
 const current = (page: Page) =>
   page.locator('nav[aria-label=Places] [aria-current=page]').innerText()
@@ -518,7 +518,7 @@ describe('Import, the setup and the rows on screens of their own', () => {
     await expect.poll(() => dropTarget(page).innerText()).toContain(words)
     await expect.poll(() => importsList(page).isVisible()).toBe(true)
     await expect.poll(() => region(page).locator('h1').innerText()).toBe(copy.imports.title)
-    await dropFile(page, 'aug.csv', AUG)
+    await dropFile(page, 'aug.csv', BALANCE)
     await expect.poll(() => region(page).locator('h1').innerText()).toBe('aug.csv')
     await expect.poll(() => forward(page).isVisible()).toBe(true)
     await expect.poll(() => table(page).count()).toBe(0)

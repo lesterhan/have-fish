@@ -97,6 +97,7 @@ const TRAITS = {
   'import.list': { writes: false, reads: ALL_TYPES },
   'import.rows': { writes: false, reads: ALL_TYPES },
   'import.known': { writes: false, reads: ALL_TYPES },
+  'import.formats': { writes: false, reads: ['bankFormat'] },
   'import.remove': { writes: true, reads: ALL_TYPES },
 } satisfies TraitsTable
 

@@ -816,9 +816,7 @@ describe('Import, the list of imports', () => {
     await confirmFile(page, 'aug.csv', AUG, augWords)
 
     await dropFile(page, 'july.csv', JULY)
-    await expect
-      .poll(() => page.getByRole('combobox', { name: copy.imports.columns.date }).count())
-      .toBe(1)
+    await expect.poll(() => region(page).locator('h1').innerText()).toBe('july.csv')
     expect(await importsList(page).count()).toBe(0)
 
     await mapTo(page, 'wise:czk')

@@ -12,6 +12,7 @@ import { nextSteps, redoLast, undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, count, LATE, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
+import { liveFormats } from './formats'
 import { rowIds } from './imports'
 import {
   all,
@@ -117,13 +118,15 @@ describe('writeImport writes the rows', () => {
   test('writes the import document and answer', () => {
     const { ledger, ctx, czk } = withCzk()
     const answer = writeJuly(ctx, czk.id)
+    const formats = liveFormats(ledger.db)
 
+    expect(formats).toHaveLength(1)
     expect(answer).toMatchObject({ written: 2, skipped: 0, other: 0 })
     expect(importDoc(ledger, answer.id)).toMatchObject({
       type: 'import',
       file: 'july.csv',
       accountId: czk.id,
-      formatId: null,
+      formatId: formats[0]?.id,
       from: '2026-07-14',
       to: '2026-07-15',
       written: 2,

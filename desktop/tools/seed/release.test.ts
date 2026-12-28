@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ACCOUNT_KINDS } from '@have-fish/core/account-kind'
 import { fitsCurrency } from '@have-fish/core/currencies'
-import { DOCUMENT_TYPES, DocumentSchema } from '@have-fish/core/documents'
+import { type BankFormatDoc, DOCUMENT_TYPES, DocumentSchema } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
+import { compareVersions } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
 import { describe, expect, onTestFinished, test } from 'vitest'
 import { z } from 'zod'
@@ -555,6 +556,43 @@ describe('keepRelease', () => {
       'expenses:unsorted',
       'income:unsorted',
     ])
+  })
+
+  test("the statement's write keeps formatWise's next version", () => {
+    const { folder, envelopes } = keptInto()
+    const deviceId = envelopes[0]?.version.deviceId
+    if (deviceId === undefined) throw new Error('expected kept envelopes')
+    const book = releaseBook({
+      seed: '1',
+      today: RELEASE_TODAY,
+      nowMs: noonOf(RELEASE_TODAY),
+      deviceId,
+    })
+    const wise = accountByPath(envelopes, 'assets:wise')
+    const bookFormats = book.others.flatMap((doc): BankFormatDoc[] =>
+      doc.type === 'bankFormat' ? [doc] : [],
+    )
+    const formatWise = bookFormats.find((format) => format.accountId === wise.id)
+    if (formatWise === undefined) throw new Error('expected formatWise')
+    const keptFormats = envelopes.flatMap((envelope) =>
+      envelope.doc.type === 'bankFormat' ? [envelope] : [],
+    )
+    expect(keptFormats.map((envelope) => envelope.doc.id).sort()).toEqual(
+      bookFormats.map((format) => format.id).sort(),
+    )
+    const kept = keptFormats.find((envelope) => envelope.doc.id === formatWise.id)
+    if (kept === undefined) throw new Error('expected the kept formatWise')
+    const header = (readFileSync(join(folder, 'statement.csv'), 'utf8').split('\n')[0] ?? '').split(
+      ',',
+    )
+    expect(kept.doc).toEqual({ ...formatWise, header })
+    for (const envelope of keptFormats) {
+      if (envelope.doc.id === formatWise.id) continue
+      expect(compareVersions(kept.version, envelope.version)).toBeGreaterThan(0)
+    }
+    const imports = importsOf(envelopes).filter((doc) => doc.file === 'wise-statement.csv')
+    expect(imports).toHaveLength(2)
+    for (const doc of imports) expect(doc.formatId).toBe(formatWise.id)
   })
 
   test('each kept import row names a kept import, and a live one moves its account', () => {
