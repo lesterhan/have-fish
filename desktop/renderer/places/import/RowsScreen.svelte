@@ -12,7 +12,7 @@
   import Preview from './Preview.svelte'
   import type { Answer } from './preview'
   import type { Reading } from './suggest'
-  import { holdsImport, shownOf, type Within } from './within'
+  import { holdsImport, shownOf, waitingOf, type Within } from './within'
 
   type PreviewData = NonNullable<Reading['preview']> & Within
 
@@ -47,11 +47,9 @@
   $effect(() => known.show(!hidden && asking !== null))
   const lines = $derived(linesFor($known.value, asking))
   const shown = $derived(shownOf(preview?.within ?? [], lines))
+  const waiting = $derived(waitingOf(shown, preview?.unread ?? false))
   const nothing = $derived(nothingNewOf(preview, lines))
-  const holds = $derived(holdsImport(preview, shown, preview?.unread ?? false))
-  const unanswered = $derived(
-    preview?.unread === true ? shown : shown.filter((move) => move.chosen === null),
-  )
+  const holds = $derived(holdsImport(preview, waiting))
   const confirming = $derived(
     confirmingOf(withMovedTo(asking, preview?.movedTo ?? []), picked, nothing),
   )
@@ -105,10 +103,10 @@
         paidRead={preview.mapping.paid !== undefined}
         {...(preview.unread ? {} : { asked })}
       />
-      {#if unanswered.length > 0}
+      {#if holds}
         <Moves
-          waiting={unanswered.length}
-          first={unanswered[0]?.line ?? null}
+          waiting={waiting.length}
+          first={waiting[0]?.line ?? null}
           unread={preview.unread}
           {onsetup}
         />

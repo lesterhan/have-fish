@@ -283,8 +283,27 @@ describe('writing moves within one currency', () => {
       month(set, [pick(4, set.czk), pick(5, set.trip)]),
       'ACCOUNT_NOT_FOUND',
     )
-
     expect(answer).toMatchObject({ detail: { accountId: set.czk.id } })
+
+    const JAR_CAD = bytesOf(
+      [
+        'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
+        '2026-07-10,10.00,CAD,To my dollar jar,NEUTRAL,,,',
+      ].join('\n'),
+    )
+    const reader = refused(
+      set.ctx,
+      inputOf(set.czk.id, {
+        file: 'jar.csv',
+        bytes: JAR_CAD,
+        mapping: MONTH_M,
+        byCurrency: [{ currency: 'CAD', accountId: set.cad.id }],
+        movedTo: [pick(2, set.cad)],
+      }),
+      'ACCOUNT_NOT_FOUND',
+    )
+    expect(reader).toMatchObject({ detail: { accountId: set.cad.id } })
+    expect(all(set.ledger)).toEqual([])
   })
 
   test('refuses an answer for a line that is not a move within one currency of a written account', () => {

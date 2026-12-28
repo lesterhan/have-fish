@@ -13,10 +13,9 @@ import { accounts as accountRows } from '../../db/schema'
 import { getDocument } from '../../ledger/store'
 
 const statements = perConnection((orm) => ({
-  addables: orm
+  liveAccounts: orm
     .select({
       id: accountRows.id,
-      path: accountRows.path,
       kind: accountRows.kind,
       currency: accountRows.currency,
     })
@@ -86,11 +85,11 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
     }
     entries.push({ id: entry.accountId, currency: entry.currency })
   }
-  const moved: { line: number; accountId: string; currency: string }[] = []
+  const moved = new Map<number, { accountId: string; currency: string }>()
   for (const entry of input.movedTo ?? []) {
     const checked = checkedAccount(ctx, entry.accountId, input.accountId)
     if (!checked.ok) return checked
-    moved.push({ line: entry.line, accountId: entry.accountId, currency: checked.value })
+    moved.set(entry.line, { accountId: entry.accountId, currency: checked.value })
   }
   let text: string
   try {
@@ -127,13 +126,16 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
     [locked, input.accountId],
     ...entries.map((entry): [string, string] => [entry.currency, entry.id]),
   ])
-  const withinRows = read.rows.filter(
-    (row) => written.has(row.currency) && row.move?.currency === row.currency,
-  )
-  for (const entry of moved) {
-    const row = withinRows.find((one) => one.line === entry.line)
+  const withinRows = new Map<number, StatementRow>()
+  for (const row of read.rows) {
+    if (written.has(row.currency) && row.move?.currency === row.currency) {
+      withinRows.set(row.line, row)
+    }
+  }
+  for (const [line, entry] of moved) {
+    const row = withinRows.get(line)
     if (row === undefined) {
-      return failure('INPUT_MALFORMED', { path: 'movedTo', issue: String(entry.line) })
+      return failure('INPUT_MALFORMED', { path: 'movedTo', issue: String(line) })
     }
     if (entry.currency !== row.currency) {
       return failure('ACCOUNT_CURRENCY_LOCKED', {
@@ -147,14 +149,14 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
     }
   }
   const within = new Map<number, { to: string | null; others: readonly string[] }>()
-  if (withinRows.length > 0) {
+  if (withinRows.size > 0) {
     const live = statements(ctx.ledger.db)
-      .addables.all()
+      .liveAccounts.all()
       .filter((account) => isAddable(account.kind))
-    for (const row of withinRows) {
+    for (const row of withinRows.values()) {
       const reader = readBy.get(row.currency)
       within.set(row.line, {
-        to: moved.find((entry) => entry.line === row.line)?.accountId ?? null,
+        to: moved.get(row.line)?.accountId ?? null,
         others: live
           .filter((account) => account.currency === row.currency && account.id !== reader)
           .map((account) => account.id),

@@ -13,28 +13,25 @@
     onsetup: (id: string) => void
   }
   let { waiting, first, unread, onsetup }: Props = $props()
+  const words = $derived(
+    unread ? copy.imports.moves.unread(waiting) : copy.imports.moves.waiting(waiting),
+  )
+  const label = $derived(
+    unread ? copy.imports.rows.goTo(copy.imports.columns.paid) : copy.imports.moves.first,
+  )
+  function press() {
+    if (unread) {
+      onsetup('import-paid')
+      return
+    }
+    if (first !== null) document.getElementById(`import-moved-${first}`)?.focus()
+  }
 </script>
 
-{#if unread}
-  <div class="wait">
-    <p>{copy.imports.moves.unread(waiting)}</p>
-    <Button data-swap onclick={() => onsetup('import-paid')}>
-      {copy.imports.rows.goTo(copy.imports.columns.paid)}
-    </Button>
-  </div>
-{:else}
-  <div class="wait">
-    <p>{copy.imports.moves.waiting(waiting)}</p>
-    <Button
-      data-swap
-      onclick={() => {
-        if (first !== null) document.getElementById(`import-moved-${first}`)?.focus()
-      }}
-    >
-      {copy.imports.moves.first}
-    </Button>
-  </div>
-{/if}
+<div class="wait">
+  <p>{words}</p>
+  <Button data-swap onclick={press}>{label}</Button>
+</div>
 
 <style>
   .wait {

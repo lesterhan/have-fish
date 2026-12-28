@@ -1,6 +1,6 @@
 // A move to another account of mine in the same currency: asked on the rows, by hand, each time.
 
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
@@ -117,18 +117,26 @@ async function jars(page: Page): Promise<void> {
   await onImport(page)
 }
 
-async function monthReady(page: Page, text = MONTH): Promise<void> {
-  await dropFile(page, 'month.csv', text)
+async function monthReady(
+  page: Page,
+  text = MONTH,
+  target: 'read' | 'none' = 'read',
+  cad = true,
+  file = 'month.csv',
+): Promise<void> {
+  await dropFile(page, file, text)
   await mapTo(page, 'wise:czk', { currency: 'Currency' })
   await pickColumn(page, copy.imports.columns.direction, 'Direction')
   await pickColumn(page, copy.imports.direction.out, 'OUT')
   await pickColumn(page, copy.imports.direction.in, 'IN')
-  await pickColumn(page, copy.imports.columns.paid, 'Got')
-  await pickColumn(page, copy.imports.columns.paidIn, 'Got in')
+  if (target === 'read') {
+    await pickColumn(page, copy.imports.columns.paid, 'Got')
+    await pickColumn(page, copy.imports.columns.paidIn, 'Got in')
+  }
   await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
   await pickColumn(page, copy.imports.columns.fee, 'Charge')
   await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
-  await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
+  if (cad) await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
 }
 
 async function answer(
@@ -142,11 +150,44 @@ async function answer(
   await page.getByRole('combobox', { name: label, exact: true }).selectOption({ label: name })
 }
 
+async function answerBoth(page: Page): Promise<void> {
+  await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
+  await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
+}
+
+async function importMonth(page: Page, beforeImport?: () => Promise<void>): Promise<void> {
+  await answerBoth(page)
+  if (beforeImport !== undefined) await beforeImport()
+  await confirm(page, ['wise:czk', 'wise:cad']).click()
+  const words = copy.imports.written('month.csv', copy.imports.accounts(['wise:czk', 'wise:cad']), {
+    written: 5,
+    skipped: 0,
+    other: 0,
+    neither: 0,
+    fees: 2,
+    moves: 3,
+  })
+  await expect
+    .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+    .toBe(1)
+}
+
 const inside = (
   box: { x: number; y: number; width: number; height: number },
   w: number,
   h: number,
 ) => box.x >= 0 && box.y >= 0 && box.x + box.width <= w && box.y + box.height <= h
+
+async function inView(page: Page, target: Locator): Promise<void> {
+  const viewport = page.viewportSize()
+  if (viewport === null) throw new Error('expected a viewport size')
+  await expect
+    .poll(async () => {
+      const rect = await target.boundingBox()
+      return rect !== null && inside(rect, viewport.width, viewport.height)
+    })
+    .toBe(true)
+}
 
 describe('Import, a move within one currency', () => {
   test('asks in each move’s row, with the accounts that hold its currency, and holds Import', async () => {
@@ -205,20 +246,10 @@ describe('Import, a move within one currency', () => {
     const { page } = await launch(aHome())
     await jars(page)
     await monthReady(page)
-    await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
-    await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
-    await expect.poll(() => page.getByText(copy.imports.moves.waiting(1)).count()).toBe(0)
-    await expect.poll(() => page.getByText(copy.imports.moves.waiting(2)).count()).toBe(0)
-
-    await confirm(page, ['wise:czk', 'wise:cad']).click()
-    const words = copy.imports.written(
-      'month.csv',
-      copy.imports.accounts(['wise:czk', 'wise:cad']),
-      { written: 5, skipped: 0, other: 0, neither: 0, fees: 2, moves: 3 },
-    )
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
+    await importMonth(page, async () => {
+      await expect.poll(() => page.getByText(copy.imports.moves.waiting(1)).count()).toBe(0)
+      await expect.poll(() => page.getByText(copy.imports.moves.waiting(2)).count()).toBe(0)
+    })
     await goTo(page, 'Accounts')
     await expect
       .poll(() => accountLines(page))
@@ -236,18 +267,7 @@ describe('Import, a move within one currency', () => {
     const { page } = await launch(aHome())
     await jars(page)
     await monthReady(page)
-    await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
-    await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
-    await confirm(page, ['wise:czk', 'wise:cad']).click()
-    const words = copy.imports.written(
-      'month.csv',
-      copy.imports.accounts(['wise:czk', 'wise:cad']),
-      { written: 5, skipped: 0, other: 0, neither: 0, fees: 2, moves: 3 },
-    )
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-
+    await importMonth(page)
     await monthReady(page)
     for (const description of ['To savings', 'To trip jar']) {
       await expect
@@ -276,18 +296,7 @@ describe('Import, a move within one currency', () => {
     const { page, press } = await launch(aHome())
     await jars(page)
     await monthReady(page)
-    await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
-    await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
-    await confirm(page, ['wise:czk', 'wise:cad']).click()
-    const words = copy.imports.written(
-      'month.csv',
-      copy.imports.accounts(['wise:czk', 'wise:cad']),
-      { written: 5, skipped: 0, other: 0, neither: 0, fees: 2, moves: 3 },
-    )
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
-
+    await importMonth(page)
     press('ctrl+z')
     await goTo(page, 'Import')
     await monthReady(page)
@@ -307,18 +316,7 @@ describe('Import, a move within one currency', () => {
     const { page } = await launch(aHome())
     await jars(page)
     await monthReady(page)
-    await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
-    await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
-    await confirm(page, ['wise:czk', 'wise:cad']).click()
-    const written = copy.imports.written(
-      'month.csv',
-      copy.imports.accounts(['wise:czk', 'wise:cad']),
-      { written: 5, skipped: 0, other: 0, neither: 0, fees: 2, moves: 3 },
-    )
-    await expect
-      .poll(() => region(page).getByRole('button', { name: written, exact: true }).count())
-      .toBe(1)
-
+    await importMonth(page)
     await dropFile(page, 'august.csv', AUGUST)
     const bar = copy.imports.kept.into(copy.imports.accounts(['wise:czk']))
     await expect.poll(() => region(page).locator('p').filter({ hasText: bar }).count()).toBe(1)
@@ -400,14 +398,7 @@ describe('Import, a move within one currency', () => {
   test('says Target amount is unread on every move and goes to it', async () => {
     const { page } = await launch(aHome())
     await jars(page)
-    await dropFile(page, 'month.csv', MONTH)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await pickColumn(page, copy.imports.columns.direction, 'Direction')
-    await pickColumn(page, copy.imports.direction.out, 'OUT')
-    await pickColumn(page, copy.imports.direction.in, 'IN')
-    await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
-    await pickColumn(page, copy.imports.columns.fee, 'Charge')
-    await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
+    await monthReady(page, MONTH, 'none', false)
 
     for (const description of ['To savings', 'To trip jar', 'Crowns to dollars']) {
       await expect
@@ -431,7 +422,7 @@ describe('Import, a move within one currency', () => {
     await jars(page)
     await monthReady(page, ONLY)
 
-    await expect.poll(() => page.getByRole('combobox', { name: /^Where / }).count()).toBe(0)
+    await expect.poll(() => table(page).getByRole('combobox').count()).toBe(0)
     await expect.poll(() => page.getByText(copy.imports.moves.waiting(1)).count()).toBe(0)
     await expect.poll(() => page.getByText(copy.imports.moves.waiting(2)).count()).toBe(0)
     await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad']).count()).toBe(1)
@@ -474,17 +465,7 @@ describe('Import, a move within one currency', () => {
     const { page } = await launch(aHome())
     await jars(page)
     await monthReady(page)
-    await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
-    await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
-    await confirm(page, ['wise:czk', 'wise:cad']).click()
-    const written = copy.imports.written(
-      'month.csv',
-      copy.imports.accounts(['wise:czk', 'wise:cad']),
-      { written: 5, skipped: 0, other: 0, neither: 0, fees: 2, moves: 3 },
-    )
-    await expect
-      .poll(() => region(page).getByRole('button', { name: written, exact: true }).count())
-      .toBe(1)
+    await importMonth(page)
 
     await dropFile(page, 'july-again.csv', JULY_AGAIN)
     await expect
@@ -493,30 +474,46 @@ describe('Import, a move within one currency', () => {
     await expect
       .poll(async () => (await cellsAt(page, 'To trip jar'))[1])
       .toContain(copy.imports.preview.known)
-    await page.evaluate(
-      (words) => {
-        const seen = { picker: false, confirm: false }
-        ;(window as unknown as { seen: typeof seen }).seen = seen
-        const check = () => {
-          for (const select of document.querySelectorAll('select[aria-label]')) {
-            if ((select.getAttribute('aria-label') ?? '').includes('200.00 CZK')) seen.picker = true
-          }
-          for (const button of document.querySelectorAll('button')) {
-            if (button.textContent?.trim() === words) seen.confirm = true
-          }
+    await page.evaluate(() => {
+      const seen = { picker: false }
+      ;(window as unknown as { seen: typeof seen }).seen = seen
+      const check = () => {
+        for (const select of document.querySelectorAll('select[aria-label]')) {
+          if ((select.getAttribute('aria-label') ?? '').includes('200.00 CZK')) seen.picker = true
         }
-        new MutationObserver(check).observe(document, { childList: true, subtree: true })
-        check()
-      },
-      copy.imports.confirm(copy.imports.accounts(['wise:czk', 'wise:cad'])),
-    )
+      }
+      new MutationObserver(check).observe(document, { childList: true, subtree: true })
+      check()
+    })
     await answer(page, '2026-07-20', '30.00 CZK', 'To savings', 'wise:czk-savings')
     await expect.poll(() => page.getByText(copy.imports.moves.waiting(1)).count()).toBe(1)
     expect(
+      await page.evaluate(() => (window as unknown as { seen: { picker: boolean } }).seen),
+    ).toEqual({ picker: false })
+
+    const manyWaiting = copy.imports.moves.waiting(2).replace('2', '\\d+')
+    await page.evaluate((pattern) => {
+      const seen = { picker: false, waiting: false }
+      ;(window as unknown as { seen: typeof seen }).seen = seen
+      const check = () => {
+        for (const select of document.querySelectorAll('select[aria-label]')) {
+          if ((select.getAttribute('aria-label') ?? '').includes('200.00 CZK')) seen.picker = true
+        }
+        if (new RegExp(pattern).test(document.body.textContent ?? '')) seen.waiting = true
+      }
+      new MutationObserver(check).observe(document, { childList: true, subtree: true })
+      check()
+    }, manyWaiting)
+    await answer(page, '2026-07-21', '20.00 CZK', 'To trip jar', 'wise:czk-trip')
+    const words = copy.imports.confirm(copy.imports.accounts(['wise:czk', 'wise:cad']))
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+    expect(
       await page.evaluate(
-        () => (window as unknown as { seen: { picker: boolean; confirm: boolean } }).seen,
+        () => (window as unknown as { seen: { picker: boolean; waiting: boolean } }).seen,
       ),
-    ).toEqual({ picker: false, confirm: false })
+    ).toEqual({ picker: false, waiting: false })
   })
 
   test('keeps the count and the way to the first in view at 1280 by 800 with twelve moves', async () => {
@@ -528,14 +525,8 @@ describe('Import, a move within one currency', () => {
     const first = page.getByRole('button', { name: copy.imports.moves.first, exact: true })
 
     await expect.poll(() => waiting.count()).toBe(1)
-    for (const target of [waiting, first]) {
-      await expect
-        .poll(async () => {
-          const box = await target.boundingBox()
-          return box !== null && inside(box, 1280, 800)
-        })
-        .toBe(true)
-    }
+    await inView(page, waiting)
+    await inView(page, first)
     for (let i = 0; i < 12; i++) {
       const date = `2026-07-${String(i + 4).padStart(2, '0')}`
       await answer(page, date, `${(i + 1) * 10}.00 CZK`, `To jar ${i + 1}`, 'wise:czk-savings')
@@ -552,7 +543,7 @@ describe('Import, a move within one currency', () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 1280, height: 800 })
     await jars(page)
-    await monthReady(page, MONTH14)
+    await monthReady(page, MONTH14, 'read', true, 'a-very-long-statement-name-for-two-moves.csv')
 
     await expect
       .poll(() =>
@@ -569,12 +560,7 @@ describe('Import, a move within one currency', () => {
       .toBeGreaterThanOrEqual(10)
     const waiting = page.getByText(copy.imports.moves.waiting(2))
     await expect.poll(() => waiting.count()).toBe(1)
-    await expect
-      .poll(async () => {
-        const box = await waiting.boundingBox()
-        return box !== null && inside(box, 1280, 800)
-      })
-      .toBe(true)
+    await inView(page, waiting)
   })
 
   test('keeps the layout at 360 by 400 with two and with twelve moves', async () => {
@@ -589,16 +575,9 @@ describe('Import, a move within one currency', () => {
     await expect.poll(() => waiting2.count()).toBe(1)
     const smallBox = await box.boundingBox()
     expect(smallBox?.height ?? 0).toBeGreaterThanOrEqual(120)
-    for (const target of [waiting2, first]) {
-      await expect
-        .poll(async () => {
-          const rect = await target.boundingBox()
-          return rect !== null && inside(rect, 360, 400)
-        })
-        .toBe(true)
-    }
-    await answer(page, '2026-07-05', '200.00 CZK', 'To savings', 'wise:czk-savings')
-    await answer(page, '2026-07-09', '50.00 CZK', 'To trip jar', 'wise:czk-trip')
+    await inView(page, waiting2)
+    await inView(page, first)
+    await answerBoth(page)
     const confirmBox = await confirm(page, ['wise:czk', 'wise:cad']).boundingBox()
     expect(confirmBox).not.toBeNull()
     expect((confirmBox?.y ?? 0) + (confirmBox?.height ?? 0)).toBeLessThanOrEqual(400)
@@ -608,43 +587,29 @@ describe('Import, a move within one currency', () => {
     await expect.poll(() => waiting12.count()).toBe(1)
     const manyBox = await box.boundingBox()
     expect(manyBox?.height ?? 0).toBeGreaterThanOrEqual(120)
-    for (const target of [waiting12, first]) {
-      await expect
-        .poll(async () => {
-          const rect = await target.boundingBox()
-          return rect !== null && inside(rect, 360, 400)
-        })
-        .toBe(true)
+    await inView(page, waiting12)
+    await inView(page, first)
+    for (let i = 0; i < 12; i++) {
+      const date = `2026-07-${String(i + 4).padStart(2, '0')}`
+      await answer(page, date, `${(i + 1) * 10}.00 CZK`, `To jar ${i + 1}`, 'wise:czk-savings')
     }
+    const manyConfirm = confirm(page, ['wise:czk', 'wise:cad'])
+    await expect.poll(() => manyConfirm.count()).toBe(1)
+    const manyConfirmBox = await manyConfirm.boundingBox()
+    expect(manyConfirmBox).not.toBeNull()
+    expect((manyConfirmBox?.y ?? 0) + (manyConfirmBox?.height ?? 0)).toBeLessThanOrEqual(400)
+    expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? -1)).toBe(0)
 
-    await dropFile(page, 'month14-unread.csv', MONTH14)
-    await mapTo(page, 'wise:czk', { currency: 'Currency' })
-    await pickColumn(page, copy.imports.columns.direction, 'Direction')
-    await pickColumn(page, copy.imports.direction.out, 'OUT')
-    await pickColumn(page, copy.imports.direction.in, 'IN')
-    await pickColumn(page, copy.imports.direction.move, 'NEUTRAL')
-    await pickColumn(page, copy.imports.columns.fee, 'Charge')
-    await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
-    await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
-    await expect
-      .poll(() => region(page).locator('p').filter({ hasText: 'Into wise:czk' }).count())
-      .toBe(1)
-    const barText = await region(page).innerText()
-    expect(barText).toContain('wise:czk')
-    expect(barText).toContain('wise:cad')
+    await monthReady(page, MONTH14, 'none')
+    const bar = `${copy.imports.rows.into(copy.imports.accounts(['wise:czk']))}. ${copy.imports.rows.suggested([{ currency: 'CAD', name: 'wise:cad' }])}`
+    await expect.poll(() => region(page).locator('p').filter({ hasText: bar }).count()).toBe(1)
     const unread = page.getByText(copy.imports.moves.unread(3))
     await expect.poll(() => unread.count()).toBe(1)
     const goTarget = page.getByRole('button', {
       name: copy.imports.rows.goTo(copy.imports.columns.paid),
       exact: true,
     })
-    for (const target of [unread, goTarget]) {
-      await expect
-        .poll(async () => {
-          const rect = await target.boundingBox()
-          return rect !== null && inside(rect, 360, 400)
-        })
-        .toBe(true)
-    }
+    await inView(page, unread)
+    await inView(page, goTarget)
   })
 })

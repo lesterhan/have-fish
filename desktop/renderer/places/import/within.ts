@@ -99,12 +99,16 @@ export function shownOf(
   return lines === null ? [...within] : within.filter((move) => !lines.has(move.line))
 }
 
-/** Whether a shown move holds Import in Moves' line, where the button would be. */
+/** The moves still to place, in line order: every shown one while unread, else those chosen null. */
+export function waitingOf(shown: readonly WithinMove[], unread: boolean): WithinMove[] {
+  return unread ? [...shown] : shown.filter((move) => move.chosen === null)
+}
+
+/** Whether waiting moves hold Import in Moves' line, where the button would be. */
 export function holdsImport(
   preview: { stop: Wait | null; waits: readonly Wait[] } | null,
-  shown: readonly WithinMove[],
-  unread: boolean,
+  waiting: readonly WithinMove[],
 ): boolean {
   if (preview === null || preview.stop !== null || preview.waits.length > 0) return false
-  return shown.length > 0 && (unread || shown.some((move) => move.chosen === null))
+  return waiting.length > 0
 }

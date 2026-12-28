@@ -7,7 +7,7 @@ import { type Draft, type Opened, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { previewOf } from './preview'
 import { suggestedPreview } from './suggest'
-import { holdsImport, keepingWithin, moveName, shownOf, type WithinMove, withinOf } from './within'
+import { holdsImport, keepingWithin, moveName, shownOf, waitingOf, withinOf } from './within'
 
 const MONTH_TEXT = [
   'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
@@ -165,7 +165,7 @@ describe('withinOf', () => {
     const within = withinOf(preview, paidDraft, czk, accounts)
 
     expect(within?.within).toEqual([])
-    expect(holdsImport(preview, [], false)).toBe(false)
+    expect(holdsImport(preview, [])).toBe(false)
   })
 
   test('answers null without a preview or Into', () => {
@@ -184,16 +184,33 @@ describe('the moves still shown', () => {
     expect(shownOf(listed, null).map((move) => move.line)).toEqual([4, 5])
   })
 
+  test('says which shown moves still wait, unread or not', () => {
+    const line4 = listed.find((move) => move.line === 4)
+    const line5 = listed.find((move) => move.line === 5)
+    if (line4 === undefined || line5 === undefined) throw new Error('expected two moves')
+    const mixed = [{ ...line4, chosen: savings.id }, line5]
+    const both = [
+      { ...line4, chosen: savings.id },
+      { ...line5, chosen: trip.id },
+    ]
+
+    expect(waitingOf(mixed, false).map((move) => move.line)).toEqual([5])
+    expect(waitingOf(both, false)).toEqual([])
+    expect(waitingOf(mixed, true).map((move) => move.line)).toEqual([4, 5])
+    expect(waitingOf([], true)).toEqual([])
+  })
+
   test('holds Import while a shown move waits, is unread, or nothing waits', () => {
     const open = { stop: null, waits: [] }
-    const chosen = listed.map((move) => ({ ...move, chosen: savings.id }))
-    const waits = [{ words: copy.imports.waits.accounts(['CAD']), answer: null }]
+    const line5 = listed.find((move) => move.line === 5)
+    if (line5 === undefined) throw new Error('expected the move on line 5')
+    const wait = { words: copy.imports.waits.accounts(['CAD']), answer: null }
+    const stop = { words: copy.imports.mixed.stop('Currency', ['CAD'], 'CZK'), answer: null }
 
-    expect(holdsImport(open, listed, false)).toBe(true)
-    expect(holdsImport(open, chosen, false)).toBe(false)
-    expect(holdsImport(open, chosen.slice(0, 1), true)).toBe(true)
-    expect(holdsImport(open, [], false)).toBe(false)
-    expect(holdsImport({ stop: null, waits }, listed, false)).toBe(false)
+    expect(holdsImport(open, [line5])).toBe(true)
+    expect(holdsImport(open, [])).toBe(false)
+    expect(holdsImport({ stop: null, waits: [wait] }, [line5])).toBe(false)
+    expect(holdsImport({ stop, waits: [] }, [line5])).toBe(false)
   })
 
   test('answers the same object while the reading is the same, and a new one with a pick', () => {
@@ -222,10 +239,14 @@ describe('the moves still shown', () => {
   })
 
   test('names a picker by its move’s amount that left, day and description', () => {
-    const move = listed[0] as WithinMove
+    const draft: Draft = { ...paidDraft, feeOn: 'part' }
+    const within = withinOf(monthPreview(draft), draft, czk, accounts)
+    const move = within?.within.find((one) => one.line === 5)
+    if (move === undefined) throw new Error('expected the move within one currency on line 5')
 
+    expect(move.amount).toBe('50.00')
     expect(moveName(move, '2026-12-28')).toBe(
-      copy.imports.moves.row('To savings', day('2026-07-05', '2026-12-28'), '200.00 CZK'),
+      copy.imports.moves.row('To trip jar', day('2026-07-09', '2026-12-28'), '50.00 CZK'),
     )
   })
 })

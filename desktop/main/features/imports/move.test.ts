@@ -563,12 +563,10 @@ describe('writeImport writes a move into the other account', () => {
       accountId: czk.id,
       mapping: movingTo(czk2, 'top').mapping,
     }
-    const text = MOVE_TEXT.replace('NEUTRAL,24.00,CAD,5.00', 'NEUTRAL,,,5.00')
     const withoutMove = bytesOf(
       [
         HEADER,
-        ...text
-          .split('\n')
+        ...MOVE_TEXT.split('\n')
           .slice(1)
           .filter((line) => !line.includes('To my dollars')),
       ].join('\n'),

@@ -31,26 +31,31 @@ function sha256(parts: string[]): string {
 }
 
 function identityOf(row: StatementRow): string {
-  return row.move === undefined
-    ? JSON.stringify([
-        'regular',
-        row.date,
-        row.amount,
-        row.currency,
-        normaliseDescription(row.description),
-      ])
-    : JSON.stringify([
-        'move',
-        row.date,
-        row.amount,
-        row.currency,
-        row.move.currency,
-        normaliseDescription(row.description),
-      ])
+  return JSON.stringify([
+    row.move === undefined ? 'regular' : 'move',
+    row.date,
+    row.amount,
+    row.currency,
+    ...(row.move === undefined ? [] : [row.move.currency]),
+    normaliseDescription(row.description),
+  ])
 }
 
-function rowKey(identity: string, occurrence: number): string {
-  return sha256([VERSION, identity, String(occurrence)])
+function idOf(accountId: string, key: string, other?: string): string {
+  const fingerprint = sha256(
+    other === undefined ? [VERSION, accountId, key] : [VERSION, accountId, other, key],
+  )
+  return uuidV5(ID_NAMESPACE, fingerprint)
+}
+
+function rowKeys(rows: readonly StatementRow[]): { row: StatementRow; key: string }[] {
+  const seen = new Map<string, number>()
+  return rows.map((row) => {
+    const identity = identityOf(row)
+    const occurrence = seen.get(identity) ?? 0
+    seen.set(identity, occurrence + 1)
+    return { row, key: sha256([VERSION, identity, String(occurrence)]) }
+  })
 }
 
 /** Each row's id, or none for a move within one currency that no account was placed for. */
@@ -59,24 +64,11 @@ function withRowIds(
   rows: readonly StatementRow[],
   otherOf: (row: StatementRow) => string | null,
 ): IdentifiedRow[] {
-  const seen = new Map<string, number>()
-  const out: IdentifiedRow[] = []
-  for (const row of rows) {
-    const identity = identityOf(row)
-    const occurrence = seen.get(identity) ?? 0
-    seen.set(identity, occurrence + 1)
-    const key = rowKey(identity, occurrence)
-    if (row.move !== undefined) {
-      const other = otherOf(row)
-      if (other === null) continue
-      const fingerprint = sha256([VERSION, accountId, other, key])
-      out.push({ row, id: uuidV5(ID_NAMESPACE, fingerprint) })
-    } else {
-      const fingerprint = sha256([VERSION, accountId, key])
-      out.push({ row, id: uuidV5(ID_NAMESPACE, fingerprint) })
-    }
-  }
-  return out
+  return rowKeys(rows).flatMap(({ row, key }) => {
+    if (row.move === undefined) return [{ row, id: idOf(accountId, key) }]
+    const other = otherOf(row)
+    return other === null ? [] : [{ row, id: idOf(accountId, key, other) }]
+  })
 }
 
 /** One id per statement row, in order, from its content and its account; a move's from both. */
@@ -85,8 +77,7 @@ export function rowIds(
   rows: readonly StatementRow[],
   other: string | null = null,
 ): string[] {
-  return withRowIds(accountId, rows, (row) => {
-    if (row.move === undefined) return null
+  return withRowIds(accountId, rows, () => {
     if (other === null) throw new RangeError('a move needs its other account')
     return other
   }).map(({ id }) => id)
@@ -97,11 +88,7 @@ export function feeIdOf(rowId: string): string {
   return uuidV5(ID_NAMESPACE, sha256([VERSION, 'fee', rowId]))
 }
 
-type IdentifiedAccount = {
-  id: string
-  currency: string
-  rows: IdentifiedRowWithFee[]
-}
+type IdentifiedAccount = { id: string; currency: string; rows: IdentifiedRowWithFee[] }
 type Identified = {
   accounts: IdentifiedAccount[]
   /** The account a move reached: the one placed for its line, or its currency's account. */
@@ -123,37 +110,32 @@ export function readAccountStatement(
   if (!read.ok) return read
   const { accounts, other, neither, missing, table, currencies, within } = read.value
   const accountOf = new Map(accounts.map((account) => [account.currency, account.id]))
-  const candidates: { line: number; accountId: string; id: string }[] = []
+  const candidates = new Map<number, { accountId: string; id: string }[]>()
   const candidateRows: IdentifiedRowWithFee[] = []
-  const placed = new Map<number, string | null>()
   for (const account of accounts) {
-    const seen = new Map<string, number>()
-    for (const row of account.rows) {
-      const identity = identityOf(row)
-      const occurrence = seen.get(identity) ?? 0
-      seen.set(identity, occurrence + 1)
+    for (const { row, key } of rowKeys(account.rows)) {
       if (row.move === undefined || row.move.currency !== row.currency) continue
       const entry = within.get(row.line)
       if (entry === undefined) continue
-      const key = rowKey(identity, occurrence)
+      const list: { accountId: string; id: string }[] = []
       for (const candidate of entry.others) {
-        const id = uuidV5(ID_NAMESPACE, sha256([VERSION, account.id, candidate, key]))
-        candidates.push({ line: row.line, accountId: candidate, id })
+        const id = idOf(account.id, key, candidate)
         candidateRows.push({ row, id, feeId: row.fee === undefined ? null : feeIdOf(id) })
+        list.push({ accountId: candidate, id })
       }
-      placed.set(row.line, null)
+      candidates.set(row.line, list)
     }
   }
   const known =
     candidateRows.length === 0 ? new Set<string>() : heldOf(ctx.ledger.db, candidateRows).known
+  const placed = new Map<number, string | null>()
+  const unplaced: number[] = []
   for (const [line, entry] of within) {
-    const first = candidates.find((one) => one.line === line && known.has(one.id))
-    placed.set(line, first?.accountId ?? entry.to)
+    const accountId = candidates.get(line)?.find((one) => known.has(one.id))?.accountId ?? entry.to
+    placed.set(line, accountId)
+    if (accountId === null) unplaced.push(line)
   }
-  const unplaced = [...placed.entries()]
-    .filter(([, accountId]) => accountId === null)
-    .map(([line]) => line)
-    .sort((a, b) => a - b)
+  unplaced.sort((a, b) => a - b)
   const otherOf = (row: StatementRow): string | null => {
     if (row.move === undefined) return null
     if (row.move.currency === row.currency) return placed.get(row.line) ?? null
