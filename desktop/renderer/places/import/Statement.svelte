@@ -99,10 +99,8 @@
     accountId = id
     if (opened === null || !('table' in opened)) return
     const recalled = recall(opened, $formats.value ?? [], accounts, id)
-    if (recalled !== null) {
-      mapping = recalled.mapping
-      said = recalled.said
-    }
+    if (recalled !== null) mapping = recalled.mapping
+    said = recalled?.said ?? null
   }
 
   /** Back to the drop target and the imports list. */
@@ -187,7 +185,7 @@
       <RowsScreen
         bind:this={rowsView}
         {hidden}
-        {screen}
+        screen={rowsShown ? screen : 'setup'}
         {preview}
         {picked}
         {names}

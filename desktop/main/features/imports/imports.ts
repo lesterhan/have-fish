@@ -297,9 +297,6 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     })
   }
 
-  const kept = keptFormat(db, input, shared.value, made)
-  for (const doc of importDocs) doc.formatId = kept.id
-
   if (importDocs.length === 0) {
     return {
       ok: true,
@@ -307,12 +304,13 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     }
   }
 
+  const kept = keptFormat(db, input, shared.value, made)
   // Applied in reverse: one write's imports list newest version first, so Into's lists first.
   // The format the file was read with goes in the batch, outside the undo step, as made accounts do
   const docs = [
     ...madeAccounts,
     ...writtenRows,
-    ...importDocs.toReversed(),
+    ...importDocs.toReversed().map((doc) => ({ ...doc, formatId: kept.id })),
     ...(kept.doc === null ? [] : [kept.doc]),
   ]
   const { applied, changes } = applyKeeping(ctx, docs, now, [...importDocs, ...writtenRows])

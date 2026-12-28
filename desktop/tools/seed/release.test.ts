@@ -560,16 +560,13 @@ describe('keepRelease', () => {
 
   test("the statement's write keeps formatWise's next version", () => {
     const { folder, envelopes } = keptInto()
-    const formatWiseId = envelopes.find((envelope) => {
-      const { doc } = envelope
-      return doc.type === 'bankFormat'
-    })
-    if (formatWiseId?.doc.type !== 'bankFormat') throw new Error('expected a bank format')
+    const deviceId = envelopes[0]?.version.deviceId
+    if (deviceId === undefined) throw new Error('expected kept envelopes')
     const book = releaseBook({
       seed: '1',
       today: RELEASE_TODAY,
       nowMs: noonOf(RELEASE_TODAY),
-      deviceId: formatWiseId.doc.origin.deviceId,
+      deviceId,
     })
     const wise = accountByPath(envelopes, 'assets:wise')
     const bookFormats = book.others.flatMap((doc): BankFormatDoc[] =>

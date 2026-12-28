@@ -74,7 +74,7 @@ describe('recall', () => {
       },
       accountId: CZK.id,
       ask: null,
-      said: 'aug.csv: set up as last time, into wise:czk',
+      said: 'Set up as last time, into wise:czk',
     })
   })
 
@@ -111,7 +111,7 @@ describe('recall', () => {
       mapping: { amount: 'Amount', liability: true },
       accountId: null,
       ask: 'import-account',
-      said: 'aug.csv: set up as last time for wise:usd and wise:czk; pick one in Into',
+      said: 'Set up as last time for wise:usd and wise:czk; pick one in Into',
     })
   })
 
@@ -123,7 +123,7 @@ describe('recall', () => {
       mapping: { liability: true },
       accountId: CZK.id,
       ask: null,
-      said: 'aug.csv: set up as last time, into wise:czk',
+      said: 'Set up as last time, into wise:czk',
     })
   })
 
@@ -134,7 +134,7 @@ describe('recall', () => {
       mapping: { date: 'Date', amount: 'Amount', description: 'Description' },
       accountId: null,
       ask: 'import-account',
-      said: 'aug.csv: set up as last time; its account is gone, so pick one in Into',
+      said: 'Set up as last time; its account is gone, so pick one in Into',
     })
   })
 
@@ -144,7 +144,7 @@ describe('recall', () => {
     expect(result).toMatchObject({
       accountId: null,
       ask: null,
-      said: 'aug.csv: set up as last time, into visa',
+      said: 'Set up as last time, into visa',
     })
   })
 
@@ -158,7 +158,7 @@ describe('recall', () => {
     const result = recall(openedOf('aug.csv'), [usd, czk], [USD, CZK], CZK.id)
     expect(result).toMatchObject({
       accountId: CZK.id,
-      said: 'aug.csv: set up as last time, into wise:czk',
+      said: 'Set up as last time, into wise:czk',
     })
     expect(result?.mapping.liability).toBeUndefined()
   })
@@ -244,7 +244,7 @@ describe('recall', () => {
       noMoney: ['HELD'],
     })
     expect(result.ask).toBeNull()
-    expect(result.said).toBe('aug.csv: set up as last time, into wise:czk')
+    expect(result.said).toBe('Set up as last time, into wise:czk')
   })
 
   test('leaves the direction words to pick when the file has a word never met', () => {
@@ -287,10 +287,10 @@ describe('recall', () => {
       { word: 'VOID', went: false },
     ])
     expect(result.ask).toBe('import-status-1')
-    expect(result.said.endsWith('. Status has a word not seen before: PENDING')).toBe(true)
+    expect(result.said).toBe('Set up as last time, into wise:czk')
   })
 
-  test('names In or out before Status when both columns have a word never met', () => {
+  test('names the direction’s word never met and not the status one', () => {
     const format = aFormat({
       header: ['Date', 'Amount', 'Way', 'Description', 'State'],
       amount: {
@@ -309,11 +309,95 @@ describe('recall', () => {
     const result = recall(openedOf('aug.csv', text), [format], [CZK])
     if (result === null) throw new Error('expected a recall')
     expect(result.ask).toBe('import-out')
+    expect(result.said).toBe(
+      'Set up as last time, into wise:czk. In or out has a word not seen before: BACK',
+    )
+  })
+
+  test('names at most three direction words never met and how many more', () => {
+    const format = aFormat({
+      header: ['Date', 'Amount', 'Way', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'OUT',
+        inWord: 'IN',
+        moveWord: null,
+        leftOut: [],
+      },
+    })
+    const text = [
+      'Date,Amount,Way,Description',
+      '2026-07-14,-1.00,OUT,Coffee',
+      '2026-07-15,2.00,IN,Tea',
+      '2026-07-16,-1.00,A1,Bus',
+      '2026-07-17,-1.00,A2,Bus',
+      '2026-07-18,-1.00,A3,Bus',
+      '2026-07-19,-1.00,A4,Bus',
+      '2026-07-20,-1.00,A5,Bus',
+    ].join('\n')
+    const result = recall(openedOf('aug.csv', text), [format], [CZK])
+    if (result === null) throw new Error('expected a recall')
     expect(
-      result.said.endsWith(
-        '. In or out has a word not seen before: BACK. Status has a word not seen before: PENDING',
-      ),
+      result.said.endsWith('. In or out has words not seen before: A1, A2, A3 and 2 more'),
     ).toBe(true)
+  })
+
+  test('keeps each same-key amount column in its own place whatever the order', () => {
+    const format = aFormat({
+      header: ['Date', 'Amount (CAD)', 'Amount (USD)', 'Description', 'Got in'],
+      amount: { kind: 'signed', column: 'Amount (CAD)' },
+      paid: { amount: 'Amount (USD)', currency: 'Got in' },
+    })
+    const text = [
+      'Date,Amount (USD),Amount (CAD),Description,Got in',
+      '2026-07-14,-0.50,-12.50,Coffee,EUR',
+    ].join('\n')
+    const result = recall(openedOf('aug.csv', text), [format], [CZK])
+    if (result === null) throw new Error('expected a recall')
+    expect(result.mapping).toMatchObject({
+      amount: 'Amount (CAD)',
+      paid: 'Amount (USD)',
+      paidIn: 'Got in',
+    })
+    expect(result.ask).toBeNull()
+  })
+
+  test('asks again for a column whose bracket changed and says which', () => {
+    const format = aFormat({
+      header: ['Date', 'Amount (CAD)', 'Amount (USD)', 'Description', 'Got in'],
+      amount: { kind: 'signed', column: 'Amount (CAD)' },
+      paid: { amount: 'Amount (USD)', currency: 'Got in' },
+    })
+    const text =
+      'Date,Amount (EUR),Amount (GBP),Description,Got in\n2026-07-14,-0.50,-12.50,Coffee,EUR'
+    const result = recall(openedOf('aug.csv', text), [format], [CZK])
+    if (result === null) throw new Error('expected a recall')
+    expect(result.mapping.amount).toBeUndefined()
+    expect(result.mapping.paid).toBeUndefined()
+    expect(result.mapping.paidIn).toBe('Got in')
+    expect(result.ask).toBe('import-amount')
+    expect(result.said).toBe(
+      'Set up as last time, into wise:czk. Pick Amount and Target amount again: their columns have new names',
+    )
+  })
+
+  test('leaves out a direction format whose In or out column cannot be placed', () => {
+    const format = aFormat({
+      header: ['Date', 'Amount', 'Type (a)', 'Type (b)', 'Description'],
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type (a)',
+        outWord: 'OUT',
+        inWord: 'IN',
+        moveWord: null,
+        leftOut: [],
+      },
+    })
+    const text = 'Date,Amount,Type (c),Type (d),Description\n2026-07-14,-1.00,OUT,,Coffee'
+    expect(recall(openedOf('aug.csv', text), [format], [CZK])).toBeNull()
   })
 
   test('leaves a status column of too many words for the Status picker', () => {
@@ -434,7 +518,7 @@ describe('recall', () => {
     const result = await pending
     expect(result).toMatchObject({
       accountId: CZK.id,
-      said: 'aug.csv: set up as last time, into wise:czk',
+      said: 'Set up as last time, into wise:czk',
     })
     stop()
   })

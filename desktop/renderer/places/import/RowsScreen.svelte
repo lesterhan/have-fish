@@ -43,7 +43,6 @@
   const lines = $derived(linesFor($known.value, asking))
   const nothing = $derived(nothingNewOf(preview, lines))
   const confirming = $derived(confirmingOf(asking, picked, nothing))
-  const rowsShown = $derived(screen !== 'setup' && preview !== null)
 
   /** Puts the cursor on the rows' list, as showRows does. */
   export function focus(): void {
@@ -56,7 +55,7 @@
   }
 </script>
 
-<div class="rows-screen" hidden={!rowsShown}>
+<div class="rows-screen" hidden={screen === 'setup'}>
   <div class="bar">
     <p>
       {screen === 'kept'
@@ -68,7 +67,7 @@
     </Button>
   </div>
   {#if preview !== null}
-    {#if rowsShown}
+    {#if screen !== 'setup'}
       <Preview
         bind:this={rowsView}
         file={preview.file}

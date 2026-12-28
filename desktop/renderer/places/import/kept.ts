@@ -7,9 +7,10 @@ import { copy } from '../../../copy'
 import type { Bridge, ListedAccount } from '../../../shared/commands'
 import { type Query, query } from '../../ledger/query'
 import { listedTo } from './currencies'
+import { COLUMNS } from './fields'
 import { byHand, type Draft, type Opened, pickNone } from './importing'
 import { missingTo } from './setup'
-import { MAX_WORDS } from './words'
+import { pickStatus, wordsOf } from './words'
 
 export type Recalled = {
   mapping: Draft
@@ -27,57 +28,52 @@ export function formatsQuery(
   return formats
 }
 
-/** A column's words as first written, each once ignoring case, in the order met. */
-function wordsIn(table: CsvTable, column: string): string[] {
-  const at = table.header.indexOf(column)
-  if (at === -1) return []
-  const words: string[] = []
-  const seen = new Set<string>()
-  for (const row of table.rows) {
-    const trimmed = (row.cells[at] ?? '').trim()
-    if (trimmed === '') continue
-    const key = trimmed.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    words.push(trimmed)
-  }
-  return words
-}
-
 /** The file's spelling of a word, when the file holds it. */
 function spellingIn(words: readonly string[], word: string): string | null {
   const key = word.toLowerCase()
   return words.find((one) => one.toLowerCase() === key) ?? null
 }
 
+type DraftOutcome = { draft: Draft; renamed: string[]; fresh: string[] }
+
 /** The draft the file opens with, read from `format`. */
-function draftOf(table: CsvTable, format: BankFormatDoc, account: ListedAccount | null): Draft {
+function draftOf(
+  table: CsvTable,
+  format: BankFormatDoc,
+  account: ListedAccount | null,
+): DraftOutcome {
   let draft: Draft = {}
-  const date = columnIn(format.header, format.date.column, table.header)
+  const unplaced = new Set<string>()
+  const placed = (role: string, column: string): string | null => {
+    const found = columnIn(format.header, column, table.header)
+    if (found === null) unplaced.add(role)
+    return found
+  }
+  const date = placed('date', format.date.column)
   if (date !== null) draft.date = date
-  const amount = columnIn(format.header, format.amount.column, table.header)
+  const amount = placed('amount', format.amount.column)
   if (amount !== null) draft.amount = amount
-  const description = columnIn(format.header, format.description, table.header)
+  const description = placed('description', format.description)
   if (description !== null) draft.description = description
   if (format.currency === null) draft = pickNone(draft, 'currency')
   else {
-    const column = columnIn(format.header, format.currency, table.header)
+    const column = placed('currency', format.currency)
     if (column !== null) draft.currency = column
   }
   if (format.paid === null) draft = pickNone(draft, 'paid')
   else {
-    const paid = columnIn(format.header, format.paid.amount, table.header)
-    const paidIn = columnIn(format.header, format.paid.currency, table.header)
+    const paid = placed('paid', format.paid.amount)
     if (paid !== null) draft.paid = paid
+    const paidIn = placed('paidIn', format.paid.currency)
     if (paidIn !== null) draft.paidIn = paidIn
   }
   if (format.fee === null) draft = pickNone(draft, 'fee')
   else {
-    const fee = columnIn(format.header, format.fee.amount, table.header)
+    const fee = placed('fee', format.fee.amount)
     if (fee !== null) draft.fee = fee
     if (format.fee.currency === null) draft = pickNone(draft, 'feeIn')
     else {
-      const feeIn = columnIn(format.header, format.fee.currency, table.header)
+      const feeIn = placed('feeIn', format.fee.currency)
       if (feeIn !== null) draft.feeIn = feeIn
     }
     draft.feeOn = format.fee.on
@@ -85,27 +81,25 @@ function draftOf(table: CsvTable, format: BankFormatDoc, account: ListedAccount 
   if (format.status === null) draft = pickNone(draft, 'status')
   else {
     const status = columnIn(format.header, format.status.column, table.header)
-    if (status !== null) {
-      draft.status = status
-      const words = wordsIn(table, status)
-      if (words.length <= MAX_WORDS) {
+    if (status === null) unplaced.add('status')
+    else {
+      draft = pickStatus(draft, table, status)
+      if (draft.sorts !== undefined) {
         const through = new Set(format.status.through.map((word) => word.toLowerCase()))
         const leftOut = new Set(format.status.leftOut.map((word) => word.toLowerCase()))
-        draft.sorts = words.map((word) => {
+        draft.sorts = draft.sorts.map(({ word }) => {
           const key = word.toLowerCase()
-          return {
-            word,
-            went: through.has(key) ? true : leftOut.has(key) ? false : null,
-          }
+          return { word, went: through.has(key) ? true : leftOut.has(key) ? false : null }
         })
       }
     }
   }
+  let fresh: string[] = []
   if (format.amount.kind === 'direction') {
     const direction = columnIn(format.header, format.amount.direction, table.header)
     if (direction !== null) {
       draft.direction = direction
-      const fileWords = wordsIn(table, direction)
+      const fileWords = wordsOf(table, direction, Infinity)
       const given = [
         format.amount.outWord,
         format.amount.inWord,
@@ -113,7 +107,7 @@ function draftOf(table: CsvTable, format: BankFormatDoc, account: ListedAccount 
         ...format.amount.leftOut,
       ].filter((word): word is string => word !== null)
       const seen = new Set(given.map((word) => word.toLowerCase()))
-      const fresh = fileWords.filter((word) => !seen.has(word.toLowerCase()))
+      fresh = fileWords.filter((word) => !seen.has(word.toLowerCase()))
       if (fresh.length === 0) {
         draft.outWord = spellingIn(fileWords, format.amount.outWord) ?? format.amount.outWord
         if (format.amount.inWord === null) draft.inWord = null
@@ -138,7 +132,10 @@ function draftOf(table: CsvTable, format: BankFormatDoc, account: ListedAccount 
       format.byCurrency.map((entry) => [entry.currency, entry.accountId]),
     )
   }
-  return draft
+  const renamed = COLUMNS.filter((column) => unplaced.has(column.role)).map(
+    (column) => column.label,
+  )
+  return { draft, renamed, fresh }
 }
 
 /** What the file was set up with, or null when no format matches it. */
@@ -149,8 +146,12 @@ export function recall(
   into: string | null = null,
 ): Recalled | null {
   if (!('table' in opened)) return null
-  const { table, file } = opened
-  const matches = formatsFor(table.header, formats)
+  const { table } = opened
+  const matches = formatsFor(table.header, formats).filter(
+    (format) =>
+      format.amount.kind !== 'direction' ||
+      columnIn(format.header, format.amount.direction, table.header) !== null,
+  )
   if (matches.length === 0) return null
 
   const recallWith = (
@@ -158,48 +159,20 @@ export function recall(
     accountId: string | null,
     account: ListedAccount | null,
     base: string,
-    fresh: string[],
   ): Recalled => {
-    const draft = draftOf(table, format, account)
-    const said = [base, ...fresh].join('. ')
+    const { draft, renamed, fresh } = draftOf(table, format, account)
+    const parts = [base]
+    if (renamed.length > 0) parts.push(copy.imports.kept.renamed(renamed))
+    if (fresh.length > 0) {
+      parts.push(copy.imports.kept.fresh(copy.imports.columns.direction, fresh))
+    }
+    const said = parts.join('. ')
     const ask = missingTo('accounts', listedTo(draft, accounts), account)[0]?.id ?? null
     return { mapping: draft, accountId, said, ask }
   }
 
-  const freshFor = (format: BankFormatDoc): string[] => {
-    const fresh: string[] = []
-    if (format.amount.kind === 'direction') {
-      const direction = columnIn(format.header, format.amount.direction, table.header)
-      if (direction !== null) {
-        const fileWords = wordsIn(table, direction)
-        const known = new Set(
-          [
-            format.amount.outWord,
-            format.amount.inWord,
-            format.amount.moveWord,
-            ...format.amount.leftOut,
-          ]
-            .filter((word): word is string => word !== null)
-            .map((word) => word.toLowerCase()),
-        )
-        const words = fileWords.filter((word) => !known.has(word.toLowerCase()))
-        if (words.length > 0)
-          fresh.push(copy.imports.kept.fresh(copy.imports.columns.direction, words))
-      }
-    }
-    if (format.status !== null) {
-      const status = columnIn(format.header, format.status.column, table.header)
-      if (status !== null) {
-        const known = new Set(
-          [...format.status.through, ...format.status.leftOut].map((word) => word.toLowerCase()),
-        )
-        const words = wordsIn(table, status).filter((word) => !known.has(word.toLowerCase()))
-        if (words.length > 0)
-          fresh.push(copy.imports.kept.fresh(copy.imports.columns.status, words))
-      }
-    }
-    return fresh
-  }
+  const intoName = (account: ListedAccount): string =>
+    copy.imports.kept.into(copy.imports.accounts([account.name]))
 
   if (into !== null) {
     const format = matches.find((one) => one.accountId === into)
@@ -209,8 +182,7 @@ export function recall(
       format,
       into,
       account,
-      copy.imports.kept.same(file, account?.name ?? ''),
-      freshFor(format),
+      account === null ? copy.imports.kept.gone() : intoName(account),
     )
   }
 
@@ -224,24 +196,14 @@ export function recall(
   }
   const first = listed[0]
   if (first !== undefined && listed.length === 1) {
-    return recallWith(
-      first.format,
-      first.account.id,
-      first.account,
-      copy.imports.kept.same(file, first.account.name),
-      freshFor(first.format),
-    )
+    return recallWith(first.format, first.account.id, first.account, intoName(first.account))
   }
   if (first !== undefined) {
     return recallWith(
       first.format,
       null,
       null,
-      copy.imports.kept.which(
-        file,
-        listed.map((entry) => entry.account.name),
-      ),
-      freshFor(first.format),
+      copy.imports.kept.which(listed.map((entry) => entry.account.name)),
     )
   }
   const firstMatch = matches[0]
@@ -251,8 +213,7 @@ export function recall(
     firstMatch,
     null,
     only ?? null,
-    only === undefined ? copy.imports.kept.gone(file) : copy.imports.kept.same(file, only.name),
-    freshFor(firstMatch),
+    only === undefined ? copy.imports.kept.gone() : intoName(only),
   )
 }
 

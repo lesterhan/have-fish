@@ -60,13 +60,15 @@ export const imports = {
   accounts: (names: readonly string[]) => joinNames(names),
   kept: {
     into: (accounts: string) => `Set up as last time, into ${accounts}`,
-    same: (file: string, account: string) => `${file}: set up as last time, into ${account}`,
-    which: (file: string, accounts: readonly string[]) =>
-      `${file}: set up as last time for ${joinNames(accounts)}; pick one in Into`,
-    gone: (file: string) =>
-      `${file}: set up as last time; its account is gone, so pick one in Into`,
+    which: (accounts: readonly string[]) =>
+      `Set up as last time for ${joinNames(accounts)}; pick one in Into`,
+    gone: () => 'Set up as last time; its account is gone, so pick one in Into',
     fresh: (label: string, words: readonly string[]) =>
-      `${label} has ${words.length === 1 ? 'a word' : 'words'} not seen before: ${joinNames(words)}`,
+      `${label} has ${words.length === 1 ? 'a word' : 'words'} not seen before: ${joinNames(
+        words.length > 3 ? [...words.slice(0, 3), `${words.length - 3} more`] : words,
+      )}`,
+    renamed: (labels: readonly string[]) =>
+      `Pick ${joinNames(labels)} again: ${labels.length === 1 ? 'its column has a new name' : 'their columns have new names'}`,
   },
   list: {
     label: 'Imports',

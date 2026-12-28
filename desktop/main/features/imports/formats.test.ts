@@ -5,7 +5,7 @@ import { applyLocal, applyReceived } from '../../ledger/apply'
 import { aBankFormat } from '../../ledger/bank-formats.fixtures'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
 import { getDocument } from '../../ledger/store'
-import { undoLast } from '../../undo/steps'
+import { redoLast, undoLast } from '../../undo/steps'
 import { liveFormats } from './formats'
 import {
   addBank,
@@ -165,7 +165,8 @@ describe('the format a write keeps', () => {
     ok(undoLast(ctx))
     expect(importDoc(ledger, answer.id).deletedAt).not.toBeNull()
     expect(versionOf(ledger, format.id)).toEqual(version)
-    ok(undoLast(ctx))
+    ok(redoLast(ctx))
+    expect(importDoc(ledger, answer.id).deletedAt).toBeNull()
     expect(versionOf(ledger, format.id)).toEqual(version)
   })
 
