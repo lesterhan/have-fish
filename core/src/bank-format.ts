@@ -52,9 +52,11 @@ export function columnIn(
   column: string,
   fileHeader: readonly string[],
 ): string | null {
+  if (fileHeader.includes(column)) return column
   const own = plainOf(column)
-  const exact = fileHeader.filter((name) => plainOf(name) === own)
-  if (exact.length === 1) return exact[0] ?? null
+  const ownInFormat = formatHeader.filter((name) => plainOf(name) === own)
+  const ownInFile = fileHeader.filter((name) => plainOf(name) === own)
+  if (ownInFormat.length === 1 && ownInFile.length === 1) return ownInFile[0] ?? null
   const key = keyOf(column)
   const inFormat = formatHeader.filter((name) => keyOf(name) === key)
   const inFile = fileHeader.filter((name) => keyOf(name) === key)
@@ -93,17 +95,12 @@ function holds(words: readonly string[], word: string): boolean {
   return words.some((one) => one.toLowerCase() === key)
 }
 
-/** Old words this file doesn't hold and the mapping doesn't give, where the old column places. */
+/** Old words this file doesn't hold and the mapping doesn't give. */
 function keptOf(
-  oldHeader: readonly string[],
-  oldColumn: string,
   oldWords: readonly (string | null)[],
-  fileHeader: readonly string[],
-  mappingColumn: string,
   fileWords: readonly string[],
   given: readonly string[],
 ): string[] {
-  if (columnIn(oldHeader, oldColumn, fileHeader) !== mappingColumn) return []
   return oldWords.filter((word): word is string => {
     return word !== null && !holds(fileWords, word) && !holds(given, word)
   })
@@ -129,47 +126,14 @@ export function formatOf(
     const isGiven = (word: string): boolean => holds(given, word)
     const leftOut = fileWords.filter((word) => !isGiven(word))
     const oldDirection =
-      old !== null && old.amount.kind === 'direction'
-        ? { header: old.header, amount: old.amount }
+      old !== null &&
+      old.amount.kind === 'direction' &&
+      columnIn(old.header, old.amount.direction, table.header) === layout.direction
+        ? old.amount
         : null
-    const oldLeftOut =
-      oldDirection === null
-        ? []
-        : keptOf(
-            oldDirection.header,
-            oldDirection.amount.direction,
-            oldDirection.amount.leftOut,
-            table.header,
-            layout.direction,
-            fileWords,
-            given,
-          )
-    const oldMove =
-      oldDirection === null
-        ? []
-        : keptOf(
-            oldDirection.header,
-            oldDirection.amount.direction,
-            [oldDirection.amount.moveWord],
-            table.header,
-            layout.direction,
-            fileWords,
-            given,
-          )
-    const oldIn =
-      oldDirection === null
-        ? []
-        : keptOf(
-            oldDirection.header,
-            oldDirection.amount.direction,
-            [oldDirection.amount.inWord],
-            table.header,
-            layout.direction,
-            fileWords,
-            [layout.outWord, layout.move?.word ?? layout.inWord].filter(
-              (word): word is string => word !== null,
-            ),
-          )
+    const oldLeftOut = oldDirection === null ? [] : keptOf(oldDirection.leftOut, fileWords, given)
+    const oldMove = oldDirection === null ? [] : keptOf([oldDirection.moveWord], fileWords, given)
+    const oldIn = oldDirection === null ? [] : keptOf([oldDirection.inWord], fileWords, given)
     amount = {
       kind: 'direction',
       column: layout.column,
@@ -185,33 +149,17 @@ export function formatOf(
   if (mapping.status !== undefined) {
     const fileWords = wordsIn(table, mapping.status.column)
     const oldStatus =
-      old !== null && old.status !== null ? { header: old.header, status: old.status } : null
+      old !== null &&
+      old.status !== null &&
+      columnIn(old.header, old.status.column, table.header) === mapping.status.column
+        ? old.status
+        : null
     const oldThrough =
-      oldStatus === null
-        ? []
-        : keptOf(
-            oldStatus.header,
-            oldStatus.status.column,
-            oldStatus.status.through,
-            table.header,
-            mapping.status.column,
-            fileWords,
-            mapping.status.through,
-          )
+      oldStatus === null ? [] : keptOf(oldStatus.through, fileWords, mapping.status.through)
     const through = [...mapping.status.through, ...oldThrough]
     const outside = new Set(through.map((word) => word.toLowerCase()))
     const oldLeftOut =
-      oldStatus === null
-        ? []
-        : keptOf(
-            oldStatus.header,
-            oldStatus.status.column,
-            oldStatus.status.leftOut,
-            table.header,
-            mapping.status.column,
-            fileWords,
-            mapping.status.through,
-          )
+      oldStatus === null ? [] : keptOf(oldStatus.leftOut, fileWords, mapping.status.through)
     const leftOut = [...fileWords.filter((word) => !outside.has(word.toLowerCase())), ...oldLeftOut]
     status = { column: mapping.status.column, through, leftOut }
   }

@@ -383,6 +383,45 @@ describe('recall', () => {
     )
   })
 
+  test('asks again for every column whose name changed, never answering None', () => {
+    const format = aFormat({
+      header: [
+        'Date',
+        'Amount',
+        'Description',
+        'Currency (a)',
+        'Currency (b)',
+        'Target (a)',
+        'Target (b)',
+        'Fee (a)',
+        'Fee (b)',
+        'Status (a)',
+        'Status (b)',
+      ],
+      currency: 'Currency (a)',
+      paid: { amount: 'Target (a)', currency: 'Currency (b)' },
+      fee: { amount: 'Fee (a)', currency: null, on: 'top' },
+      status: { column: 'Status (a)', through: ['DONE'], leftOut: [] },
+    })
+    const text = [
+      'Date,Amount,Description,Currency (c),Currency (b),Target (c),Target (b),Fee (c),Fee (b),Status (c),Status (b)',
+      '2026-07-14,-12.50,Coffee,CZK,EUR,0.50,0.10,0.20,0.00,DONE,PENDING',
+    ].join('\n')
+    const result = recall(openedOf('aug.csv', text), [format], [CZK])
+    if (result === null) throw new Error('expected a recall')
+    expect(unansweredOf(result.mapping).map((pick) => pick.label)).toEqual([
+      'Currency',
+      'Target amount',
+      'Fee',
+      'Status',
+    ])
+    expect(result.mapping.answeredNone).toEqual(['feeIn'])
+    expect(result.ask).toBe('import-currency')
+    expect(result.said).toBe(
+      'Set up as last time, into wise:czk. Pick Currency, Target amount, Fee and Status again: their columns have new names',
+    )
+  })
+
   test('leaves out a direction format whose In or out column cannot be placed', () => {
     const format = aFormat({
       header: ['Date', 'Amount', 'Type (a)', 'Type (b)', 'Description'],
@@ -512,10 +551,16 @@ describe('recall', () => {
     const held = answers.shift()
     if (held === undefined) throw new Error('expected the held load')
     const opened = openedOf('aug.csv')
-    const pending = recallCaughtUp(formats, opened, [CZK])
-    expect(recall(opened, [], [CZK])).toBeNull()
+    let settled = false
+    const pending = recallCaughtUp(formats, opened, [CZK]).then((result) => {
+      settled = true
+      return result
+    })
+    for (let i = 0; i < 3; i++) await Promise.resolve()
+    expect(settled).toBe(false)
     held({ ok: true, value: [aFormat({ id: E1, accountId: CZK.id })] })
     const result = await pending
+    expect(settled).toBe(true)
     expect(result).toMatchObject({
       accountId: CZK.id,
       said: 'Set up as last time, into wise:czk',

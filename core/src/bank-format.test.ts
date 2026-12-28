@@ -121,6 +121,62 @@ describe('columnIn', () => {
       ]),
     ).toBeNull()
   })
+
+  test('asks the second of two same-spelling columns', () => {
+    const format = ['Date', 'Amount', 'amount', 'Description', 'Got in']
+    const file = ['Date', 'Amount', 'Amount (x)', 'Description', 'Got in']
+    expect(columnIn(format, 'Amount', file)).toBe('Amount')
+    expect(columnIn(format, 'amount', file)).toBeNull()
+  })
+
+  test('leaves a column to pick when the file writes its spelling twice', () => {
+    expect(
+      columnIn(['Date', 'Amount (x)', 'Amount (y)'], 'Amount (x)', [
+        'Date',
+        'AMOUNT (x)',
+        'amount(x)',
+      ]),
+    ).toBeNull()
+  })
+
+  test('places no two of a format’s columns on one file column', () => {
+    const pairs: [string[], string[]][] = [
+      [
+        ['Date', 'Amount (CAD)', 'Description'],
+        ['Date', 'Amount (USD)', 'Description'],
+      ],
+      [
+        ['Date', 'Amount (CAD)', 'Amount (USD)', 'Description'],
+        ['Date', 'Amount (USD)', 'Amount (CAD)', 'Description'],
+      ],
+      [
+        ['Amount (CAD)', 'Amount (USD)'],
+        ['amount (cad)', 'AMOUNT (USD)'],
+      ],
+      [
+        ['Amount (CAD)', 'Amount (USD)', 'Date'],
+        ['Amount (USD)', 'Amount (EUR)', 'Date'],
+      ],
+      [
+        ['Amount (CAD)', 'Amount (USD)', 'Date'],
+        ['Amount (EUR)', 'Amount (GBP)', 'Date'],
+      ],
+      [
+        ['Date', 'Amount', 'amount', 'Description', 'Got in'],
+        ['Date', 'Amount', 'Amount (x)', 'Description', 'Got in'],
+      ],
+      [
+        ['Date', 'Amount (x)', 'Amount (y)'],
+        ['Date', 'AMOUNT (x)', 'amount(x)'],
+      ],
+    ]
+    for (const [format, file] of pairs) {
+      const placed = format
+        .map((column) => columnIn(format, column, file))
+        .filter((name): name is string => name !== null)
+      expect(new Set(placed).size, format.join(',')).toBe(placed.length)
+    }
+  })
 })
 
 describe('formatsFor', () => {

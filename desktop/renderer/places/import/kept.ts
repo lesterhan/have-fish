@@ -80,9 +80,8 @@ function draftOf(
   }
   if (format.status === null) draft = pickNone(draft, 'status')
   else {
-    const status = columnIn(format.header, format.status.column, table.header)
-    if (status === null) unplaced.add('status')
-    else {
+    const status = placed('status', format.status.column)
+    if (status !== null) {
       draft = pickStatus(draft, table, status)
       if (draft.sorts !== undefined) {
         const through = new Set(format.status.through.map((word) => word.toLowerCase()))
@@ -182,7 +181,7 @@ export function recall(
       format,
       into,
       account,
-      account === null ? copy.imports.kept.gone() : intoName(account),
+      account === null ? copy.imports.kept.gone : intoName(account),
     )
   }
 
@@ -213,7 +212,7 @@ export function recall(
     firstMatch,
     null,
     only ?? null,
-    only === undefined ? copy.imports.kept.gone() : intoName(only),
+    only === undefined ? copy.imports.kept.gone : intoName(only),
   )
 }
 

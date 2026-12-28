@@ -62,7 +62,7 @@ export const imports = {
     into: (accounts: string) => `Set up as last time, into ${accounts}`,
     which: (accounts: readonly string[]) =>
       `Set up as last time for ${joinNames(accounts)}; pick one in Into`,
-    gone: () => 'Set up as last time; its account is gone, so pick one in Into',
+    gone: 'Set up as last time; its account is gone, so pick one in Into',
     fresh: (label: string, words: readonly string[]) =>
       `${label} has ${words.length === 1 ? 'a word' : 'words'} not seen before: ${joinNames(
         words.length > 3 ? [...words.slice(0, 3), `${words.length - 3} more`] : words,
