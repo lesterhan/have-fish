@@ -1,0 +1,127 @@
+<script lang="ts">
+  // The rows' screen: the accounts written into, Change setup, the rows and the confirm that writes
+  // them, with main's answer of which rows it holds already.
+  import { copy } from '../../../copy'
+  import type { ListedAccount } from '../../../shared/commands'
+  import Button from '../../parts/Button.svelte'
+  import Confirm from './Confirm.svelte'
+  import { askingOf, confirmingOf, nothingNewOf } from './confirming'
+  import { knownQuery, linesFor } from './known'
+  import Preview from './Preview.svelte'
+  import { type Answer, type previewOf } from './preview'
+
+  type PreviewData = NonNullable<ReturnType<typeof previewOf>>
+
+  type Props = {
+    /** The place hidden, or an import open over the statement: nothing is asked. */
+    hidden: boolean
+    /** Which screen Statement shows: the rows' screen only when not the setup. */
+    screen: 'setup' | 'rows' | 'kept'
+    preview: PreviewData | null
+    picked: ListedAccount | null
+    names: readonly string[]
+    onanswer: (given: Answer) => void
+    onsetup: (id: string) => void
+    ondone: (words: string, bytes: Uint8Array<ArrayBuffer>) => void
+    onrefused: (words: string) => void
+    nothingNew?: boolean
+  }
+  let {
+    hidden,
+    screen,
+    preview,
+    picked,
+    names,
+    onanswer,
+    onsetup,
+    ondone,
+    onrefused,
+    nothingNew = $bindable(false),
+  }: Props = $props()
+
+  // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
+  let rowsView: Preview | undefined
+
+  const pickedId = $derived(picked?.id ?? null)
+  const known = knownQuery(window.haveFish)
+  $effect(() => known.start())
+
+  const asking = $derived(askingOf(preview, pickedId))
+  $effect(() => {
+    if (asking !== null) known.set(asking)
+  })
+  $effect(() => known.show(!hidden && asking !== null))
+  const lines = $derived(linesFor($known.value, asking))
+  const nothing = $derived(nothingNewOf(preview, lines))
+  $effect(() => {
+    nothingNew = nothing
+  })
+  const confirming = $derived(confirmingOf(asking, picked, nothing))
+  const rowsShown = $derived(screen !== 'setup' && preview !== null)
+
+  /** Puts the cursor on the rows' list, as showRows does. */
+  export function focus(): void {
+    rowsView?.focus()
+  }
+</script>
+
+<div class="rows-screen" hidden={!rowsShown}>
+  <div class="bar">
+    <p>{copy.imports.rows.into(copy.imports.accounts(names))}</p>
+    <Button data-swap onclick={() => onsetup('import-account')}>
+      {copy.imports.rows.change}
+    </Button>
+  </div>
+  {#if preview !== null}
+    {#if rowsShown}
+      <Preview
+        bind:this={rowsView}
+        file={preview.file}
+        result={preview.result}
+        held={preview.held}
+        known={lines}
+        written={preview.written}
+        movesWaiting={preview.movesWaiting}
+        readAs={preview.readAs}
+        paidRead={preview.mapping.paid !== undefined}
+      />
+    {/if}
+    {#if confirming !== null}
+      <Confirm
+        input={confirming.asking}
+        {names}
+        {ondone}
+        {onrefused}
+        stop={preview.stop}
+        waits={preview.waits}
+        waiting={preview.waiting}
+        {onanswer}
+        {onsetup}
+      />
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .rows-screen {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
+    gap: var(--space-4);
+  }
+
+  .rows-screen[hidden] {
+    display: none;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .bar p {
+    margin: 0;
+  }
+</style>
