@@ -491,6 +491,57 @@ describe('formatOf', () => {
     })
   })
 
+  test('keeps no words of an old column when another is picked', () => {
+    const source = table('Date,Amount,Way,Type,Description', [
+      '2026-07-14,-1.00,SENT,OUT,Coffee',
+      '2026-07-15,2.00,HELD,IN,Salary',
+    ])
+    const mapping: Mapping = {
+      ...M,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Type',
+        outWord: 'OUT',
+        inWord: 'IN',
+      },
+    }
+    const old = aFormat({
+      header: source.header,
+      amount: {
+        kind: 'direction',
+        column: 'Amount',
+        direction: 'Way',
+        outWord: 'SENT',
+        inWord: 'GOT',
+        moveWord: 'SWAP',
+        leftOut: ['VOID'],
+      },
+    })
+    expect(formatOf(source, mapping, [], ['CZK'], old).amount).toMatchObject({
+      direction: 'Type',
+      moveWord: null,
+      leftOut: [],
+    })
+  })
+
+  test('keeps no status words of an old column when another is picked', () => {
+    const source = table('Date,Amount,Way,Type,Description', [
+      '2026-07-14,-1.00,SENT,OUT,Coffee',
+      '2026-07-15,2.00,HELD,IN,Salary',
+    ])
+    const old = aFormat({
+      header: source.header,
+      status: { column: 'Way', through: ['SENT'], leftOut: ['VOID'] },
+    })
+    const mapping: Mapping = { ...M, status: { column: 'Type', through: ['OUT'] } }
+    expect(formatOf(source, mapping, [], ['CZK'], old).status).toEqual({
+      column: 'Type',
+      through: ['OUT'],
+      leftOut: ['IN'],
+    })
+  })
+
   test('copies the mapping’s paid and fee columns as given', () => {
     const source = table('Date,Amount,Description,Got,Got in,Fee', [
       '2026-07-14,-1.00,Coffee,1.00,EUR,0.10',
