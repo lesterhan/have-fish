@@ -308,7 +308,7 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   }
 
   // Applied in reverse: one write's imports list newest version first, so Into's lists first.
-  // The format the file was read with goes in the batch, outside the undo step, as made accounts do.
+  // The format the file was read with goes in the batch, outside the undo step, as made accounts do
   const docs = [
     ...madeAccounts,
     ...writtenRows,
