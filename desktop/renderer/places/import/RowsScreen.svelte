@@ -24,20 +24,9 @@
     onsetup: (id: string) => void
     ondone: (words: string, bytes: Uint8Array<ArrayBuffer>) => void
     onrefused: (words: string) => void
-    nothingNew?: boolean
   }
-  let {
-    hidden,
-    screen,
-    preview,
-    picked,
-    names,
-    onanswer,
-    onsetup,
-    ondone,
-    onrefused,
-    nothingNew = $bindable(false),
-  }: Props = $props()
+  let { hidden, screen, preview, picked, names, onanswer, onsetup, ondone, onrefused }: Props =
+    $props()
 
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let rowsView: Preview | undefined
@@ -53,15 +42,17 @@
   $effect(() => known.show(!hidden && asking !== null))
   const lines = $derived(linesFor($known.value, asking))
   const nothing = $derived(nothingNewOf(preview, lines))
-  $effect(() => {
-    nothingNew = nothing
-  })
   const confirming = $derived(confirmingOf(asking, picked, nothing))
   const rowsShown = $derived(screen !== 'setup' && preview !== null)
 
   /** Puts the cursor on the rows' list, as showRows does. */
   export function focus(): void {
     rowsView?.focus()
+  }
+
+  /** Whether the rows hold nothing new: Esc puts the preview away only then. */
+  export function nothingNew(): boolean {
+    return nothing
   }
 </script>
 

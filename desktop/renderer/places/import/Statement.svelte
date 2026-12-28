@@ -32,17 +32,8 @@
     hidden: boolean
     /** The file being read, for the place's title. */
     file?: string | null
-    /** Whether the rows hold nothing new: Esc puts the preview away only then. */
-    nothingNew?: boolean
   }
-  let {
-    ledger,
-    onrefused,
-    idle,
-    hidden,
-    file = $bindable(null),
-    nothingNew = $bindable(false),
-  }: Props = $props()
+  let { ledger, onrefused, idle, hidden, file = $bindable(null) }: Props = $props()
 
   let opened = $state<Opened | null>(null)
   let accountId = $state<string | null>(null)
@@ -113,7 +104,7 @@
     if (event.key !== 'Escape' || event.defaultPrevented || hidden) return
     const from = event.target
     if (from !== document.body && !(from instanceof Node && area.contains(from))) return
-    if (!nothingNew) return
+    if (!(rowsView?.nothingNew() ?? false)) return
     event.preventDefault()
     close()
   }
@@ -175,7 +166,6 @@
       </div>
       <RowsScreen
         bind:this={rowsView}
-        bind:nothingNew
         {hidden}
         {screen}
         {preview}
