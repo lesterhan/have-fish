@@ -20,7 +20,7 @@ import type { Made } from './ends'
 
 type Joined = { row: TransactionDoc; imp: ImportDoc; posting: PostingDoc }
 
-/** The edited transfer as written, and each row it leaves: its own, or out with a removed file. */
+/** The edited transfer as written; each row it leaves comes back, or stays out with its file. */
 export function joinedEdit(
   db: Database.Database,
   before: TransactionDoc,
