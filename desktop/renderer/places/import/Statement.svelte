@@ -5,6 +5,7 @@
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Beside from './Beside.svelte'
+  import { intoOf } from './carried'
   import DropTarget from './DropTarget.svelte'
   import {
     asLiability,
@@ -52,11 +53,7 @@
   let area: HTMLDivElement
 
   const accounts = $derived(importable($ledger.accounts))
-  const picked = $derived(
-    accounts.find((account) => account.id === accountId) ??
-      (accounts.length === 1 ? accounts[0] : undefined) ??
-      null,
-  )
+  const picked = $derived(intoOf(accounts, accountId))
   const liability = $derived(asLiability(mapping, picked))
   const refusal = $derived(opened === null ? null : refusalWords(opened))
   const suggest = suggesting()
