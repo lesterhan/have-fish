@@ -8,11 +8,17 @@ function joinNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 }
 
-function lineWords(lines: readonly number[]): string {
-  if (lines.length === 1) return `line ${lines[0]}`
-  const shown = lines.slice(0, 3).map(String)
-  if (lines.length <= 3) return `lines ${shown.join(', ')}`
-  return `lines ${shown.join(', ')} and ${lines.length - 3} more`
+/** The lines to cut, by whole rows until at least three show, then how many lines more. */
+function lineWords(rows: readonly (readonly number[])[]): string {
+  const all = rows.flat()
+  if (all.length === 1) return `line ${all[0]}`
+  const shown: number[] = []
+  for (const row of rows) {
+    if (shown.length >= 3) break
+    shown.push(...row)
+  }
+  const more = all.length - shown.length
+  return `lines ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
 }
 
 export const imports = {
@@ -66,10 +72,10 @@ export const imports = {
         : `“${word}” moved no money`,
   },
   accounts: (names: readonly string[]) => joinNames(names),
-  stops: (lines: readonly number[]) =>
-    lines.length === 1
-      ? `Can’t import: cut ${lineWords(lines)}; add it by hand`
-      : `Can’t import: cut ${lineWords(lines)}; add by hand`,
+  stops: (rows: readonly (readonly number[])[]) =>
+    rows.flat().length === 1
+      ? `Can’t import: cut ${lineWords(rows)}; add it by hand`
+      : `Can’t import: cut ${lineWords(rows)}; add by hand`,
   kept: {
     into: (accounts: string) => `Set up as last time, into ${accounts}`,
     which: (accounts: readonly string[]) =>

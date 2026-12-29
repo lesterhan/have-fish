@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { linesToCut, type Mapping, type NeitherRow, readStatement, stopsImport } from './statement'
+import { type Mapping, type NeitherRow, readStatement, rowsToCut, stopsImport } from './statement'
 import { OUT, problemsOf, readOf, rowsOf, tableOf } from './statement.fixtures'
 
 const OWED: Mapping = {
@@ -710,7 +710,7 @@ describe('readStatement with what a row paid in another currency', () => {
             line: 2,
             date: '2026-07-15',
             description: 'Refund',
-            word: code.trim().toUpperCase(),
+            word: code,
             why: 'arrived',
           },
         ],
@@ -853,17 +853,60 @@ describe('stopsImport', () => {
     }
   })
 
-  test('lists the lines that stop the import highest first, adjacent ones too', () => {
+  test('lists each row that stops the import as its lines, all highest first', () => {
     const rows: NeitherRow[] = [
       { line: 3, date: '2026-07-14', description: 'A', word: 'EUR', why: 'fee' },
-      { line: 4, date: '2026-07-14', description: 'B', word: 'EUR', why: 'arrived' },
-      { line: 5, date: '2026-07-14', description: 'C', word: 'NEUTRAL', why: 'zeroFee' },
+      { line: 4, last: 5, date: '2026-07-14', description: 'B', word: 'EUR', why: 'arrived' },
+      { line: 6, date: '2026-07-14', description: 'C', word: 'NEUTRAL', why: 'zeroFee' },
       { line: 8, date: '2026-07-14', description: 'D', word: 'NEUTRAL', why: 'zero' },
-      { line: 9, date: '2026-07-14', description: 'E', word: 'CAD', why: 'move' },
-      { line: 12, date: '2026-07-14', description: 'F', word: 'EUR', why: 'fee' },
+      { line: 9, last: 10, date: '2026-07-14', description: 'E', word: 'CAD', why: 'move' },
+      { line: 12, last: 14, date: '2026-07-14', description: 'F', word: 'EUR', why: 'fee' },
     ]
-    expect(linesToCut(rows)).toEqual([12, 5, 4, 3])
-    expect(linesToCut(rows.toReversed())).toEqual([12, 5, 4, 3])
-    expect(linesToCut([])).toEqual([])
+    expect(rowsToCut(rows)).toEqual([[14, 13, 12], [6], [5, 4], [3]])
+    expect(rowsToCut(rows.toReversed())).toEqual([[14, 13, 12], [6], [5, 4], [3]])
+    expect(rowsToCut([])).toEqual([])
+  })
+})
+
+describe('readStatement on a row that spans lines', () => {
+  const SPAN_FEE: Mapping = { ...OUT, fee: { amount: 'Charge', currency: 'Charge in', on: 'top' } }
+
+  test('carries the last line of a left-out row only when it spans lines', () => {
+    const read = readOf(
+      [
+        'Description,Date,Amount,Charge,Charge in',
+        '"Museum',
+        '",2026-07-04,-15.00,0.40,EUR',
+        'Gallery,2026-07-05,-20.00,0.50,EUR',
+      ],
+      SPAN_FEE,
+    )
+
+    expect(read).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, last: 3, date: '2026-07-04', description: 'Museum', word: 'EUR', why: 'fee' },
+        { line: 4, date: '2026-07-05', description: 'Gallery', word: 'EUR', why: 'fee' },
+      ],
+    })
+    if (!read.ok) throw new Error('expected neither rows')
+    expect('last' in (read.neither[1] ?? {})).toBe(false)
+  })
+
+  test('writes a row that spans lines with no last line in it', () => {
+    expect(readOf(['Description,Date,Amount', '"Museum', '",2026-07-04,-15.00'])).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-04',
+          amount: '-15.00',
+          description: 'Museum',
+          currency: 'CZK',
+        },
+      ],
+      neither: [],
+    })
   })
 })

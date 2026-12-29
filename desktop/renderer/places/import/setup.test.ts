@@ -173,7 +173,7 @@ describe('pickerOf', () => {
 
   test('answers no picker for a stop line', () => {
     const stop: Wait = {
-      words: copy.imports.stops([4, 7, 9]),
+      words: copy.imports.stops([[9], [7], [4]]),
       answer: null,
       inFile: true,
     }

@@ -73,6 +73,8 @@ export type LineProblem = {
  */
 export type NeitherRow = {
   line: number
+  /** The line its row ends on, only when the row spans lines: the stop line names each line. */
+  last?: number
   date: string
   description: string
   word: string
@@ -84,12 +86,16 @@ export function stopsImport(row: Pick<NeitherRow, 'why'>): boolean {
   return row.why === 'fee' || row.why === 'arrived' || row.why === 'zeroFee'
 }
 
-/** The lines that stop the import, highest first, so cutting them as read leaves each right. */
-export function linesToCut(neither: readonly NeitherRow[]): number[] {
+/** Each row that stops the import as its lines, rows and lines highest first, to cut as read. */
+export function rowsToCut(neither: readonly NeitherRow[]): number[][] {
   return neither
     .filter(stopsImport)
-    .map((row) => row.line)
-    .sort((a, b) => b - a)
+    .sort((a, b) => b.line - a.line)
+    .map((row) => {
+      const lines: number[] = []
+      for (let line = row.last ?? row.line; line >= row.line; line--) lines.push(line)
+      return lines
+    })
 }
 
 export type StatementRead =
@@ -208,7 +214,14 @@ export function readStatement(
     const rawDate = row.cells[dateAt] ?? ''
     const description = (row.cells[descriptionAt] ?? '').trim()
     const leaveOut = (word: string, why: NeitherRow['why']): void => {
-      neither.push({ line: row.line, date: readDate(rawDate) ?? '', description, word, why })
+      neither.push({
+        line: row.line,
+        ...(row.last === undefined ? {} : { last: row.last }),
+        date: readDate(rawDate) ?? '',
+        description,
+        word,
+        why,
+      })
     }
     if (status !== null) {
       const word = (row.cells[status.at] ?? '').trim()

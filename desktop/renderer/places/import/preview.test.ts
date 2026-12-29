@@ -479,6 +479,27 @@ const ADJACENT_TEXT = [
   '2026-07-11,0.00,CZK,Jar fee,NEUTRAL,,,1.00,CZK',
 ].join('\n')
 
+const CAP_SPAN_TEXT = [
+  'Description,Date,Amount,Currency,Direction,Got,Got in,Charge,Charge in',
+  'Salary,2026-07-01,900.00,CZK,IN,,,,',
+  'Museum,2026-07-04,15.00,CZK,OUT,,,0.40,EUR',
+  '"Gallery',
+  '",2026-07-05,20.00,CZK,OUT,,,0.50,EUR',
+  'From a friend,2026-07-09,10.00,EUR,IN,250.00,CZK,,',
+  'Jar fee,2026-07-11,0.00,CZK,NEUTRAL,,,1.00,CZK',
+].join('\n')
+
+const TWO_SPAN_TEXT = [
+  'Description,Date,Amount,Currency,Direction,Got,Got in,Charge,Charge in',
+  'Salary,2026-07-01,900.00,CZK,IN,,,,',
+  '"Museum',
+  '",2026-07-04,15.00,CZK,OUT,,,0.40,EUR',
+  '"Gallery',
+  '",2026-07-05,20.00,CZK,OUT,,,0.50,EUR',
+  'Tram,2026-07-06,50.00,CZK,OUT,,,,',
+  'Shop,2026-07-08,80.00,CZK,OUT,,,,',
+].join('\n')
+
 const keptLines = (text: string, lines: readonly number[]): string => {
   const all = text.split('\n')
   return [all[0] ?? '', ...lines.map((line) => all[line - 1] ?? '')].join('\n')
@@ -495,7 +516,7 @@ describe('the rows previewOf says hold the import', () => {
     const preview = previewOf(openedOf(MONTH_TEXT), monthDraft, false, 'CZK')
 
     expect(preview?.waits).toEqual([
-      { words: copy.imports.stops([9, 7, 4]), answer: null, inFile: true },
+      { words: copy.imports.stops([[9], [7], [4]]), answer: null, inFile: true },
     ])
   })
 
@@ -517,7 +538,7 @@ describe('the rows previewOf says hold the import', () => {
 
     expect(waits[0]?.words).toBe(copy.imports.waits.word('SWAP', 1, 0))
     expect(waits.at(-1)).toEqual({
-      words: copy.imports.stops([9, 7, 4]),
+      words: copy.imports.stops([[9], [7], [4]]),
       answer: null,
       inFile: true,
     })
@@ -530,7 +551,7 @@ describe('the rows previewOf says hold the import', () => {
 
     expect(preview?.waits).toEqual([
       { words: copy.imports.waits.accounts(['CAD']), answer: null },
-      { words: copy.imports.stops([9, 7]), answer: null, inFile: true },
+      { words: copy.imports.stops([[9], [7]]), answer: null, inFile: true },
     ])
     expect(preview?.holding).toEqual(new Set([5, 7, 9]))
   })
@@ -539,10 +560,39 @@ describe('the rows previewOf says hold the import', () => {
     const preview = previewOf(openedOf(ADJACENT_TEXT), monthDraft, false, 'CZK')
 
     expect(preview?.waits).toEqual([
-      { words: copy.imports.stops([6, 5, 4, 3]), answer: null, inFile: true },
+      { words: copy.imports.stops([[6], [5], [4], [3]]), answer: null, inFile: true },
     ])
     expect(preview?.waits[0]?.words).toBe('Can’t import: cut lines 6, 5, 4 and 1 more; add by hand')
     expect(preview?.holding).toEqual(new Set([3, 4, 5, 6]))
+  })
+
+  test('asks the stop line by whole rows, a row spanning lines crossing the cap', () => {
+    const preview = previewOf(openedOf(CAP_SPAN_TEXT), monthDraft, false, 'CZK')
+
+    expect(preview?.waits).toEqual([
+      { words: copy.imports.stops([[7], [6], [5, 4], [3]]), answer: null, inFile: true },
+    ])
+    expect(preview?.waits[0]?.words).toBe(
+      'Can’t import: cut lines 7, 6, 5, 4 and 1 more; add by hand',
+    )
+    expect(preview?.holding).toEqual(new Set([3, 4, 6, 7]))
+  })
+
+  test('asks the stop line with every line of two rows spanning lines', () => {
+    const preview = previewOf(openedOf(TWO_SPAN_TEXT), monthDraft, false, 'CZK')
+
+    expect(preview?.waits).toEqual([
+      {
+        words: copy.imports.stops([
+          [6, 5],
+          [4, 3],
+        ]),
+        answer: null,
+        inFile: true,
+      },
+    ])
+    expect(preview?.waits[0]?.words).toBe('Can’t import: cut lines 6, 5, 4, 3; add by hand')
+    expect(preview?.holding).toEqual(new Set([3, 5]))
   })
 
   test('drops a direction word said to have moved no money from holding, in any case', () => {

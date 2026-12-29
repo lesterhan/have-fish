@@ -126,13 +126,26 @@ describe('the words for an import', () => {
   })
 
   test('says which lines stop the import and what to do', () => {
-    expect(copy.imports.stops([14])).toBe('Can’t import: cut line 14; add it by hand')
-    expect(copy.imports.stops([9, 7, 4])).toBe('Can’t import: cut lines 9, 7, 4; add by hand')
-    expect(copy.imports.stops([139, 127, 114])).toBe(
+    expect(copy.imports.stops([[14]])).toBe('Can’t import: cut line 14; add it by hand')
+    expect(copy.imports.stops([[9], [7], [4]])).toBe('Can’t import: cut lines 9, 7, 4; add by hand')
+    expect(copy.imports.stops([[139], [127], [114]])).toBe(
       'Can’t import: cut lines 139, 127, 114; add by hand',
     )
-    expect(copy.imports.stops([6, 5, 4, 3, 2])).toBe(
+    expect(copy.imports.stops([[6], [5], [4], [3], [2]])).toBe(
       'Can’t import: cut lines 6, 5, 4 and 2 more; add by hand',
+    )
+  })
+
+  test('names every line of a row spanning lines, capping by whole rows', () => {
+    expect(copy.imports.stops([[5, 4]])).toBe('Can’t import: cut lines 5, 4; add by hand')
+    expect(copy.imports.stops([[12], [10], [8, 7], [3]])).toBe(
+      'Can’t import: cut lines 12, 10, 8, 7 and 1 more; add by hand',
+    )
+    expect(copy.imports.stops([[9, 8, 7, 6], [3]])).toBe(
+      'Can’t import: cut lines 9, 8, 7, 6 and 1 more; add by hand',
+    )
+    expect(copy.imports.stops([[7], [5, 4], [3, 2]])).toBe(
+      'Can’t import: cut lines 7, 5, 4 and 2 more; add by hand',
     )
   })
 

@@ -6,9 +6,9 @@ import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
 import { cents } from '@have-fish/core/money'
 import {
-  linesToCut,
   type Mapping,
   type NeitherRow,
+  rowsToCut,
   type StatementRead,
   stopsImport,
 } from '@have-fish/core/statement'
@@ -184,9 +184,9 @@ function wordWait(
 
 /** The line naming the rows to cut out of the file, highest first, or null when none stops. */
 function cutWait(neither: readonly NeitherRow[]): Wait | null {
-  const lines = linesToCut(neither)
-  if (lines.length === 0) return null
-  return { words: copy.imports.stops(lines), answer: null, inFile: true }
+  const rows = rowsToCut(neither)
+  if (rows.length === 0) return null
+  return { words: copy.imports.stops(rows), answer: null, inFile: true }
 }
 
 export function previewOf(

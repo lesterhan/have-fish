@@ -83,7 +83,7 @@ describe('readCsv', () => {
 
   test('counts physical lines across a quoted multiline cell', () => {
     expect(tableOf('A,B,C\n2026-07-14,"two\nlines",x\n2026-07-15,y,z').rows).toEqual([
-      { line: 2, cells: ['2026-07-14', 'two\nlines', 'x'] },
+      { line: 2, last: 3, cells: ['2026-07-14', 'two\nlines', 'x'] },
       { line: 4, cells: ['2026-07-15', 'y', 'z'] },
     ])
   })
@@ -207,6 +207,24 @@ describe('readCsv', () => {
       { line: 3, cells: ['3', '4', '5'] },
     ])
     expect(tableOf('A,B,C\n1,2,"abc"  ').rows).toEqual([{ line: 2, cells: ['1', '2', 'abc  '] }])
+  })
+
+  test('carries the line a record ends on only when it spans lines', () => {
+    expect(
+      tableOf(SPAN_TEXT)
+        .rows.filter((row) => 'last' in row)
+        .map((row) => [row.line, row.last]),
+    ).toEqual([[4, 5]])
+    expect(tableOf('A,B,C\n"Museum\n\n",1,2\n3,4,5').rows).toEqual([
+      { line: 2, last: 4, cells: ['Museum\n\n', '1', '2'] },
+      { line: 5, cells: ['3', '4', '5'] },
+    ])
+    for (const text of ['A,B,C\n1,2,3\n"Museum\n",4,5', 'A,B,C\n1,2,3\n"Museum\n",4,5\n']) {
+      expect(tableOf(text).rows).toEqual([
+        { line: 2, cells: ['1', '2', '3'] },
+        { line: 3, last: 4, cells: ['Museum\n', '4', '5'] },
+      ])
+    }
   })
 
   test('refuses a row spanning lines once only its first line is cut', () => {

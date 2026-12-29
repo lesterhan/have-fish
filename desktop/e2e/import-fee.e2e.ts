@@ -98,7 +98,7 @@ describe('Import, a file with a fee beside each row', () => {
       .toContain(copy.imports.preview.feeOther('EUR', 'CZK'))
     await expect.poll(async () => (await cellsAt(page, 'Museum'))[2]).toBe('')
     await expect
-      .poll(() => page.getByText(copy.imports.stops([4]), { exact: true }).count())
+      .poll(() => page.getByText(copy.imports.stops([[4]]), { exact: true }).count())
       .toBe(1)
     await expect.poll(() => confirm(page).count()).toBe(0)
   })

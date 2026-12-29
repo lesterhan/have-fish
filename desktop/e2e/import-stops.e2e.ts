@@ -55,6 +55,11 @@ const MONTH_LONG = [
   ...LONG.slice(8, 9),
 ].join('\n')
 
+const MONTH_LONG_SPAN = MONTH_LONG.replace(
+  '2026-07-04,15.00,CAD,Museum,OUT,10.00,EUR,0.40,EUR',
+  '2026-07-04,15.00,CAD,"Museum\n",OUT,10.00,EUR,0.40,EUR',
+)
+
 const NAMES = ['wise:czk', 'wise:cad']
 
 async function twoAccounts(page: Page): Promise<void> {
@@ -84,7 +89,7 @@ async function monthReady(page: Page, text = MONTH, name = 'month.csv'): Promise
 async function takenOut(page: Page): Promise<void> {
   await twoAccounts(page)
   await monthReady(page, TRIMMED)
-  await expect.poll(() => page.getByText(copy.imports.stops([9, 7, 4])).count()).toBe(0)
+  await expect.poll(() => page.getByText(copy.imports.stops([[9], [7], [4]])).count()).toBe(0)
   await confirm(page, NAMES).click()
   const words = copy.imports.written('month.csv', copy.imports.accounts(NAMES), {
     written: 4,
@@ -125,7 +130,7 @@ describe('Import, a file with rows that stop it', () => {
     await monthReady(page)
 
     await expect
-      .poll(() => page.getByText(copy.imports.stops([9, 7, 4]), { exact: true }).count())
+      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
       .toBe(1)
     await expect.poll(() => confirm(page, NAMES).count()).toBe(0)
   })
@@ -166,7 +171,7 @@ describe('Import, a file with rows that stop it', () => {
       .poll(async () => (await cellsAt(page, 'Salary'))[1])
       .toContain(copy.imports.preview.known)
     await expect
-      .poll(() => page.getByText(copy.imports.stops([9, 7, 4]), { exact: true }).count())
+      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
       .toBe(1)
     await expect.poll(() => confirm(page, NAMES).count()).toBe(0)
     await expect
@@ -206,7 +211,7 @@ describe('Import, a file with rows that stop it', () => {
     await monthReady(page, MONTH_SWAP)
 
     await noMoney(page, 'SWAP', 1).click()
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.stops([9, 7, 4]))
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.stops([[9], [7], [4]]))
   })
 
   test('moves the cursor to the stop line, not the accounts wait, once the word moved no money', async () => {
@@ -216,7 +221,7 @@ describe('Import, a file with rows that stop it', () => {
 
     await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
     await noMoney(page, 'SWAP', 1).click()
-    await expect.poll(() => focusedText(page)).toBe(copy.imports.stops([9, 7]))
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.stops([[9], [7]]))
   })
 
   test('shows a word not yet said beside the step as waiting', async () => {
@@ -270,7 +275,7 @@ describe('Import, a file with rows that stop it', () => {
         }),
       )
       .toBeGreaterThanOrEqual(10)
-    const stop = page.getByText(copy.imports.stops([9, 7, 4]), { exact: true })
+    const stop = page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true })
     await expect.poll(() => stop.count()).toBe(1)
     await expect
       .poll(async () => {
@@ -293,7 +298,7 @@ describe('Import, a file with rows that stop it', () => {
     await twoAccounts(page)
     await monthReady(page, MONTH_LONG)
 
-    const stop = page.getByText(copy.imports.stops([139, 127, 114]), { exact: true })
+    const stop = page.getByText(copy.imports.stops([[139], [127], [114]]), { exact: true })
     await expect.poll(() => stop.count()).toBe(1)
     await expect
       .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
@@ -311,6 +316,36 @@ describe('Import, a file with rows that stop it', () => {
           () =>
             (document.scrollingElement?.scrollHeight ?? 0) <=
             (document.scrollingElement?.clientHeight ?? 0),
+        ),
+      )
+      .toBe(true)
+  })
+
+  test('keeps a stop line naming a row spanning lines whole and in view at 360 by 400', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 360, height: 400 })
+    await twoAccounts(page)
+    await monthReady(page, MONTH_LONG_SPAN)
+
+    const stop = page.getByText(copy.imports.stops([[140], [128], [115, 114]]), { exact: true })
+    await expect.poll(() => stop.count()).toBe(1)
+    await expect
+      .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(120)
+    await stop.scrollIntoViewIfNeeded()
+    await expect
+      .poll(async () => {
+        const box = await stop.boundingBox()
+        if (box === null) return false
+        return box.x >= 0 && box.y >= 0 && box.x + box.width <= 360 && box.y + box.height <= 400
+      })
+      .toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (document.scrollingElement?.scrollWidth ?? 0) <=
+            (document.scrollingElement?.clientWidth ?? 0),
         ),
       )
       .toBe(true)
