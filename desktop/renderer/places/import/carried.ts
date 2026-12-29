@@ -6,11 +6,10 @@ import type { BankFormatDoc } from '@have-fish/core/documents'
 import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 import type { Query } from '../../ledger/query'
-import { listedTo } from './currencies'
-import { type Draft, type Opened, stillOpen } from './importing'
-import { type Recalled, recallCaughtUp } from './kept'
-import { missingTo } from './setup'
-import { pickStatus, wordsOf } from './words'
+import { COLUMNS } from './fields'
+import { type Draft, intoOf, type NoneRole, type Opened, stillOpen } from './importing'
+import { asLastTime, intoName, type Recalled, recallCaughtUp, sidedStatus, unseen } from './kept'
+import { wordsOf } from './words'
 
 /** A file's picks: its draft, and Into's id, null while Into follows the only account. */
 type Picks = { mapping: Draft; accountId: string | null }
@@ -21,15 +20,53 @@ type Leaving = Picks & { opened: Opened | null }
 /** The answers given under one file's rows, never carried to the next file. */
 const ONE_FILE = ['keepNone', 'oneSide', 'mostlyIn', 'mixedFees', 'noMoney', 'movedTo'] as const
 
-/** Into's account: the one picked while it is listed, else the only one listed. */
-export function intoOf(
-  accounts: readonly ListedAccount[],
-  id: string | null,
-): ListedAccount | null {
-  return (
-    accounts.find((account) => account.id === id) ??
-    (accounts.length === 1 ? accounts[0] : undefined) ??
-    null
+/** A column's cells trimmed, in lower case: '' while all are empty, else their one value, or null. */
+type Fact = string | null
+
+/** The columns a file's picks leave unpicked, by name, each with its fact over the files read. */
+type Facts = Readonly<Record<string, Fact>>
+
+/** The facts each None answer has stood beside, by its picker. */
+type Nones = Partial<Record<NoneRole, Facts>>
+
+/** The fact of every column named `name`: readCsv lets unnamed columns repeat. */
+function factOf(table: CsvTable, name: string): Fact {
+  const values = new Set<string>()
+  for (let at = 0; at < table.header.length; at += 1) {
+    if (table.header[at] !== name) continue
+    for (const row of table.rows) {
+      const cell = (row.cells[at] ?? '').trim().toLowerCase()
+      if (cell !== '') values.add(cell)
+    }
+  }
+  if (values.size === 0) return ''
+  if (values.size === 1) return [...values][0] ?? ''
+  return null
+}
+
+/** Two facts of one column read as one: one value only where both agree. */
+function joined(a: Fact, b: Fact): Fact {
+  if (a === null || b === null) return null
+  if (a === '') return b
+  if (b === '') return a
+  return a === b ? a : null
+}
+
+/** The facts of the columns `draft` leaves unpicked in `table`, each joined with `prior`'s. */
+function factsOf(table: CsvTable, draft: Draft, prior: Facts = {}): Facts {
+  const facts: [string, Fact][] = []
+  for (const name of new Set(table.header)) {
+    if (COLUMNS.some((column) => draft[column.role] === name)) continue
+    const fact = factOf(table, name)
+    facts.push([name, name in prior ? joined(prior[name] ?? null, fact) : fact])
+  }
+  return Object.fromEntries(facts)
+}
+
+/** Whether `table` holds, in a column a None answer stood beside, a value it never held there. */
+function asksAgain(nones: Nones, table: CsvTable): boolean {
+  return Object.values(nones).some((facts) =>
+    Object.entries(facts ?? {}).some(([name, fact]) => joined(fact, factOf(table, name)) !== fact),
   )
 }
 
@@ -57,31 +94,19 @@ export function carriedOf(
   let draft = withoutAnswers(picks.mapping)
   const status = draft.status
   if (status !== undefined) {
-    draft = pickStatus(draft, table, status)
-    if (draft.sorts !== undefined) {
-      draft = {
-        ...draft,
-        sorts: draft.sorts.map(({ word }) => {
-          const prior = picks.mapping.sorts?.find(
-            (one) => one.word.toLowerCase() === word.toLowerCase(),
-          )
-          return { word, went: prior === undefined ? null : prior.went }
-        }),
-      }
-    }
+    const sides = new Map(
+      (picks.mapping.sorts ?? []).map(({ word, went }) => [word.toLowerCase(), went]),
+    )
+    draft = sidedStatus(draft, table, status, (key) => sides.get(key) ?? null)
   }
   let fresh: string[] = []
   if (draft.direction !== undefined && draft.outWord !== undefined) {
-    const known = [
+    fresh = unseen(wordsOf(table, draft.direction, Infinity), [
       draft.outWord,
       draft.inWord,
       draft.moveWord,
       ...(picks.mapping.noMoney ?? []),
-    ].filter((word): word is string => typeof word === 'string')
-    const seen = new Set(known.map((word) => word.toLowerCase()))
-    fresh = wordsOf(table, draft.direction, Infinity).filter(
-      (word) => !seen.has(word.toLowerCase()),
-    )
+    ])
     if (fresh.length > 0) {
       delete draft.outWord
       delete draft.inWord
@@ -91,15 +116,14 @@ export function carriedOf(
   const account = intoOf(accounts, picks.accountId)
   const base =
     account !== null
-      ? copy.imports.kept.into(copy.imports.accounts([account.name]))
+      ? intoName(account)
       : picks.accountId !== null
         ? copy.imports.kept.gone
         : copy.imports.drop.prompt
-  const parts = [base]
-  if (fresh.length > 0) parts.push(copy.imports.kept.fresh(copy.imports.columns.direction, fresh))
-  const said = parts.join('. ')
-  const ask = missingTo('accounts', listedTo(draft, accounts), account)[0]?.id ?? null
-  return { mapping: draft, accountId: picks.accountId, said, ask }
+  return asLastTime(
+    { draft, accountId: picks.accountId, account, base, renamed: [], fresh },
+    accounts,
+  )
 }
 
 /** Whether two files' picks are alike, Into and draft, leaving out the answers under the rows. */
@@ -115,7 +139,8 @@ export function samePicks(a: Picks, b: Picks): boolean {
   return a.accountId === b.accountId && canonical(a) === canonical(b)
 }
 
-/** The setup a dropped file opens with: the picks held for its columns, else a saved setup. */
+/** The setup a dropped file opens with: the picks held for its columns, else a saved setup. A drop
+ * overtaken by a later one while it waits on the saved setups never answers. */
 export function carrying(
   formats: Query<Record<string, never>, BankFormatDoc[]>,
 ): (
@@ -123,34 +148,51 @@ export function carrying(
   accounts: readonly ListedAccount[],
   leaving: Leaving,
 ) => Promise<Recalled | null> {
-  let held: { header: readonly string[]; picks: Picks }[] = []
+  let held: { header: readonly string[]; picks: Picks; nones: Nones }[] = []
   let recalledAs: { bytes: Uint8Array<ArrayBuffer>; picks: Picks } | null = null
+  let carriedAs: { bytes: Uint8Array<ArrayBuffer>; nones: Nones } | null = null
+  let drops = 0
   return async (opened, accounts, leaving) => {
+    drops += 1
+    const drop = drops
     const left = leaving.opened
     if (left !== null && 'table' in left) {
       const prior = recalledAs
       const picks = { mapping: leaving.mapping, accountId: leaving.accountId }
       if (prior === null || !stillOpen(left, prior.bytes) || !samePicks(picks, prior.picks)) {
+        const carried = carriedAs
+        const before: Nones =
+          carried !== null && stillOpen(left, carried.bytes) ? carried.nones : {}
+        const nones: Nones = {}
+        for (const role of leaving.mapping.answeredNone ?? []) {
+          nones[role] = factsOf(left.table, leaving.mapping, before[role])
+        }
         held = held.filter((entry) => !sameColumns(entry.header, left.table.header))
-        held.push({ header: left.table.header, picks })
+        held.push({ header: left.table.header, picks, nones })
       }
     }
-    recalledAs = null
     const read = 'table' in opened ? opened : null
     if (read !== null) {
       const index = held.findIndex((entry) => sameColumns(entry.header, read.table.header))
       if (index !== -1) {
         const [entry] = held.splice(index, 1)
-        if (entry !== undefined) return carriedOf(entry.picks, read.table, accounts)
+        if (entry !== undefined) {
+          const again = asksAgain(entry.nones, read.table)
+          recalledAs = null
+          carriedAs = { bytes: read.bytes, nones: again ? {} : entry.nones }
+          const mapping = { ...entry.picks.mapping }
+          if (again) delete mapping.answeredNone
+          return carriedOf({ mapping, accountId: entry.picks.accountId }, read.table, accounts)
+        }
       }
     }
     const recalled = await recallCaughtUp(formats, opened, accounts)
-    if (recalled !== null && read !== null) {
-      recalledAs = {
-        bytes: read.bytes,
-        picks: { mapping: recalled.mapping, accountId: recalled.accountId },
-      }
-    }
+    if (drop !== drops) return new Promise<never>(() => {})
+    carriedAs = null
+    recalledAs =
+      recalled !== null && read !== null
+        ? { bytes: read.bytes, picks: { mapping: recalled.mapping, accountId: recalled.accountId } }
+        : null
     return recalled
   }
 }

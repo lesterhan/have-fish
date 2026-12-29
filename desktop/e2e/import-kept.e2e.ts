@@ -332,6 +332,27 @@ describe('Import, a file set up as last time', () => {
       .toBe(0)
   })
 
+  test('asks the None answers again when a column nobody picked says FAILED', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(
+      page,
+      's1.csv',
+      'Date,Amount,Description,Status\n2026-07-03,-120.00,Bakery,DONE\n2026-07-05,-40.00,Tram,DONE',
+    )
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => confirm(page).count()).toBe(1)
+
+    await dropFile(
+      page,
+      's2.csv',
+      'Date,Amount,Description,Status\n2026-07-03,-120.00,Bakery,DONE\n2026-07-05,-900.00,Rent,FAILED',
+    )
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+  })
+
   test('keeps the setup through a visit to another place', async () => {
     const { page } = await launch(aHome())
     await onImport(page)

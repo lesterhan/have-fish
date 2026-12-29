@@ -128,6 +128,19 @@ async function takenOut(page: Page): Promise<void> {
   await writeRest(page)
 }
 
+/** The month set up and stopped, then TRIMMED dropped and opened as last time. */
+async function trimmedDropped(): Promise<Page> {
+  const { page } = await launch(aHome())
+  await twoAccounts(page)
+  await monthReady(page)
+  await expect
+    .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
+    .toBe(1)
+  await dropFile(page, 'month.csv', TRIMMED)
+  await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
+  return page
+}
+
 describe('Import, a file with rows that stop it', () => {
   test('says on each row why it stops or is left out', async () => {
     const { page } = await launch(aHome())
@@ -376,14 +389,7 @@ describe('Import, a file with rows that stop it', () => {
   })
 
   test('opens the trimmed file on its rows with the setup kept', async () => {
-    const { page } = await launch(aHome())
-    await twoAccounts(page)
-    await monthReady(page)
-    await expect
-      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
-      .toBe(1)
-
-    await dropFile(page, 'month.csv', TRIMMED)
+    const page = await trimmedDropped()
     await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
     await expect.poll(() => stepHeading(page).isVisible()).toBe(false)
     await expect
@@ -393,15 +399,7 @@ describe('Import, a file with rows that stop it', () => {
   })
 
   test('writes the trimmed file’s rows with the setup kept', async () => {
-    const { page } = await launch(aHome())
-    await twoAccounts(page)
-    await monthReady(page)
-    await expect
-      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
-      .toBe(1)
-
-    await dropFile(page, 'month.csv', TRIMMED)
-    await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
+    const page = await trimmedDropped()
     await writeRest(page)
   })
 

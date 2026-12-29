@@ -5,12 +5,13 @@
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Beside from './Beside.svelte'
-  import { carrying, intoOf } from './carried'
+  import { carrying } from './carried'
   import DropTarget from './DropTarget.svelte'
   import {
     asLiability,
     type Draft,
     importable,
+    intoOf,
     openFile,
     type Opened,
     refusalWords,

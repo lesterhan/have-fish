@@ -3,7 +3,7 @@ import type { BankFormatDoc } from '@have-fish/core/documents'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { Bridge } from '../../../shared/commands'
-import { carriedOf, carrying, intoOf, sameColumns, samePicks } from './carried'
+import { carriedOf, carrying, sameColumns, samePicks } from './carried'
 import { type Draft, type Opened, openFile } from './importing'
 import { account, aFormat, DRAFT } from './importing.fixtures'
 import { formatsQuery } from './kept'
@@ -59,26 +59,25 @@ const openedOf = (name: string, text: string): OpenTable => {
   if (!('table' in opened)) throw new Error('expected a table')
   return opened
 }
+const B = openedOf('other.csv', 'Posted,Value,Payee\n2026-07-14,-3.00,Tea')
 const tableOf = (text: string): CsvTable => {
   const parsed = readCsv(text)
   if (!parsed.ok) throw new Error('expected a table')
   return parsed.table
 }
 
-describe('intoOf', () => {
-  test('finds Into by its id while it is listed', () => {
-    expect(intoOf([CZK, EUR], EUR.id)).toBe(EUR)
-  })
-
-  test('takes the only account listed when Into is not picked or is gone', () => {
-    expect(intoOf([CZK], null)).toBe(CZK)
-    expect(intoOf([CZK], 'wise:gone')).toBe(CZK)
-  })
-
-  test('finds no Into among several accounts when none is picked', () => {
-    expect(intoOf([CZK, EUR], null)).toBeNull()
-  })
-})
+function formatsAnswering(docs: BankFormatDoc[], until: Promise<unknown> = Promise.resolve()) {
+  const bridge = {
+    invoke: async () => {
+      await until
+      return { ok: true, value: docs }
+    },
+    onChanged: () => () => {},
+  } as unknown as Pick<Bridge, 'invoke' | 'onChanged'>
+  const formats = formatsQuery(bridge)
+  formats.show(true)
+  return formats
+}
 
 describe('sameColumns', () => {
   test('reads the same columns in another order as the same', () => {
@@ -286,21 +285,10 @@ describe('carriedOf', () => {
 })
 
 describe('carrying', () => {
-  function formatsAnswering(docs: BankFormatDoc[]) {
-    const bridge = {
-      invoke: async () => ({ ok: true, value: docs }),
-      onChanged: () => () => {},
-    } as unknown as Pick<Bridge, 'invoke' | 'onChanged'>
-    const formats = formatsQuery(bridge)
-    formats.show(true)
-    return formats
-  }
-
   const NONE = { opened: null, mapping: {}, accountId: null }
   const A = openedOf('july.csv', FIRST)
   const A2 = openedOf('july.csv', TRIMMED)
   const A3 = openedOf('july.csv', FIRST)
-  const B = openedOf('other.csv', 'Posted,Value,Payee\n2026-07-14,-3.00,Tea')
   const accounts = [CZK, CAD]
 
   test('opens a first file of new columns with nothing held', async () => {
@@ -446,5 +434,233 @@ describe('carrying', () => {
     })
     expect(result?.accountId).toBe(CZK.id)
     expect(result?.said).toBe(INTO)
+  })
+
+  test('opens the last file dropped while an earlier one waits on the saved setups', async () => {
+    let release: (() => void) | undefined
+    const until = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const carry = carrying(formatsAnswering([], until))
+    const waiting = carry(B, accounts, { opened: A, mapping: PICKS, accountId: CZK.id })
+    expect(
+      (await carry(A2, accounts, { opened: A, mapping: PICKS, accountId: CZK.id }))?.mapping,
+    ).toEqual(PICKS)
+    release?.()
+    const race = await Promise.race([
+      waiting.then(() => 'answered'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('waiting'), 50)),
+    ])
+    expect(race).toBe('waiting')
+    expect(
+      (await carry(A3, accounts, { opened: A2, mapping: PICKS, accountId: CZK.id }))?.mapping,
+    ).toEqual(PICKS)
+  })
+})
+
+describe('asking None again', () => {
+  const accounts = [CZK, EUR]
+  const NONES: Draft = {
+    date: 'Date',
+    amount: 'Amount',
+    description: 'Description',
+    currency: null,
+    answeredNone: ['currency', 'paid', 'fee', 'status'],
+  }
+  const STATE = 'Date,Amount,Description,Status'
+  const DONE = [STATE, '2026-07-03,-120.00,Bakery,DONE', '2026-07-05,-40.00,Tram,DONE'].join('\n')
+  const FAILED = [STATE, '2026-07-03,-120.00,Bakery,DONE', '2026-07-05,-900.00,Rent,FAILED'].join(
+    '\n',
+  )
+  const S1 = openedOf('s.csv', DONE)
+  const S2 = openedOf('s.csv', FAILED)
+  const S3 = openedOf('s.csv', DONE)
+  const LEFT = { opened: S1, mapping: NONES, accountId: CZK.id }
+  const NOTE = 'Date,Amount,Description,Note'
+  const N1 = [NOTE, '2026-07-01,-1.00,Tea,x', '2026-07-02,-2.00,Bun,x'].join('\n')
+  const N2 = [NOTE, '2026-08-01,-1.00,Tea,', '2026-08-02,-2.00,Bun,'].join('\n')
+  const N3 = [NOTE, '2026-09-01,-1.00,Tea,X', '2026-09-02,-2.00,Bun,'].join('\n')
+
+  test('asks every None again when a column nobody picked says what it never said', async () => {
+    const result = await carrying(formatsAnswering([]))(S2, accounts, LEFT)
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+    expect(result?.mapping.date).toBe('Date')
+    expect(result?.said).toBe(INTO)
+    expect(result?.ask).toBe('import-currency')
+  })
+
+  test('opens on the first None asked again in the setup’s order, not the answers’', async () => {
+    const result = await carrying(formatsAnswering([]))(S2, accounts, {
+      ...LEFT,
+      mapping: { ...NONES, answeredNone: ['status', 'fee', 'paid', 'currency'] },
+    })
+    expect(result?.ask).toBe('import-currency')
+  })
+
+  test('asks a new In or out word before the None answers asked again', async () => {
+    const first = [
+      'Date,Amount,Description,Type,Status',
+      '2026-07-03,-120.00,Bakery,OUT,DONE',
+      '2026-07-05,40.00,Gift,IN,DONE',
+    ].join('\n')
+    const next = `${first}\n2026-07-06,-9.00,Swap,SWAP,FAILED`
+    const result = await carrying(formatsAnswering([]))(openedOf('t.csv', next), accounts, {
+      opened: openedOf('t.csv', first),
+      mapping: { ...NONES, direction: 'Type', outWord: 'OUT', inWord: 'IN' },
+      accountId: CZK.id,
+    })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+    expect(result?.ask).toBe('import-out')
+    expect(result?.said).toBe(
+      `${INTO}. ${copy.imports.kept.fresh(copy.imports.columns.direction, ['SWAP'])}`,
+    )
+  })
+
+  test('asks again when an empty column nobody picked gains a value', async () => {
+    const CHARGE = 'Date,Amount,Description,Charge'
+    const left = [CHARGE, '2026-06-03,-120.00,Bakery,', '2026-06-05,-40.00,Tram,'].join('\n')
+    const dropped = [CHARGE, '2026-07-03,-120.00,Bakery,2.00', '2026-07-05,-40.00,Tram,'].join('\n')
+    const result = await carrying(formatsAnswering([]))(openedOf('c.csv', dropped), accounts, {
+      opened: openedOf('c.csv', left),
+      mapping: NONES,
+      accountId: CZK.id,
+    })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+    expect(result?.ask).toBe('import-currency')
+  })
+
+  test('asks again when a column of one currency nobody picked holds another', async () => {
+    const FEES = 'Date,Amount,Description,Charge,Charge in'
+    const left = [
+      FEES,
+      '2026-07-03,-120.00,Bakery,2.00,CZK',
+      '2026-07-05,-40.00,Tram,1.00,CZK',
+    ].join('\n')
+    const dropped = [
+      FEES,
+      '2026-07-03,-120.00,Bakery,2.00,CZK',
+      '2026-07-04,-15.00,Museum,0.40,EUR',
+    ].join('\n')
+    const result = await carrying(formatsAnswering([]))(openedOf('f.csv', dropped), accounts, {
+      opened: openedOf('f.csv', left),
+      mapping: {
+        ...NONES,
+        fee: 'Charge',
+        feeOn: 'top',
+        answeredNone: ['currency', 'paid', 'feeIn', 'status'],
+      },
+      accountId: CZK.id,
+    })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+    expect(result?.mapping.fee).toBe('Charge')
+    expect(result?.ask).toBe('import-currency')
+  })
+
+  test('asks nothing again when a column differs only by case, spaces or an empty cell', async () => {
+    const dropped = [STATE, '2026-07-08,-120.00,Bakery, done ', '2026-07-09,-40.00,Tram,'].join(
+      '\n',
+    )
+    const result = await carrying(formatsAnswering([]))(openedOf('s.csv', dropped), accounts, LEFT)
+    expect(result?.mapping.answeredNone).toEqual(LEFT.mapping.answeredNone)
+    expect(result?.ask).toBeNull()
+    expect(result?.said).toBe(INTO)
+  })
+
+  test('asks nothing again for the file with rows cut out', async () => {
+    const dropped = [STATE, '2026-07-03,-120.00,Bakery,DONE'].join('\n')
+    const result = await carrying(formatsAnswering([]))(openedOf('s.csv', dropped), accounts, LEFT)
+    expect(result?.mapping.answeredNone).toEqual(LEFT.mapping.answeredNone)
+    expect(result?.ask).toBeNull()
+  })
+
+  test('asks nothing again about a column that said two things already', async () => {
+    const varied = [STATE, '2026-07-03,-120.00,Bakery,DONE', '2026-07-05,-40.00,Tram,HELD'].join(
+      '\n',
+    )
+    const result = await carrying(formatsAnswering([]))(S2, accounts, {
+      ...LEFT,
+      opened: openedOf('s.csv', varied),
+    })
+    expect(result?.mapping.answeredNone).toEqual(NONES.answeredNone)
+  })
+
+  test('compares with the file left behind through a file of other columns', async () => {
+    const carry = carrying(formatsAnswering([]))
+    expect(await carry(B, accounts, LEFT)).toBeNull()
+    const result = await carry(S2, accounts, { opened: B, mapping: {}, accountId: null })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+  })
+
+  test('compares with every file the None answers stood for', async () => {
+    const carry = carrying(formatsAnswering([]))
+    const n1 = openedOf('n.csv', N1)
+    const n2 = openedOf('n.csv', N2)
+    const n3 = openedOf('n.csv', N3)
+    const r2 = await carry(n2, accounts, { opened: n1, mapping: NONES, accountId: CZK.id })
+    if (r2 === null) throw new Error('expected carried picks')
+    expect(r2.mapping.answeredNone).toEqual(NONES.answeredNone)
+    const r3 = await carry(n3, accounts, {
+      opened: n2,
+      mapping: r2.mapping,
+      accountId: CZK.id,
+    })
+    expect(r3?.mapping.answeredNone).toEqual(r2.mapping.answeredNone)
+  })
+
+  test('compares a None answered on the file left with that file alone', async () => {
+    const carry = carrying(formatsAnswering([]))
+    const n1 = openedOf('n.csv', N1)
+    const n2 = openedOf('n.csv', N2)
+    const r2 = await carry(n2, accounts, {
+      opened: n1,
+      mapping: { ...NONES, answeredNone: ['currency', 'paid', 'fee'] },
+      accountId: CZK.id,
+    })
+    expect(r2?.ask).toBe('import-status')
+    const r3 = await carry(openedOf('n.csv', N1), accounts, {
+      opened: n2,
+      mapping: NONES,
+      accountId: CZK.id,
+    })
+    expect(r3?.mapping).not.toHaveProperty('answeredNone')
+  })
+
+  test('asks the None answers again on the next file when they were asked and left', async () => {
+    const carry = carrying(formatsAnswering([]))
+    const r2 = await carry(S2, accounts, LEFT)
+    if (r2 === null) throw new Error('expected carried picks')
+    const result = await carry(S3, accounts, {
+      opened: S2,
+      mapping: r2.mapping,
+      accountId: CZK.id,
+    })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+    expect(result?.ask).toBe('import-currency')
+  })
+
+  test('compares a saved setup’s None answers, changed by hand, with the file left alone', async () => {
+    const carry = carrying(formatsAnswering([aFormat({ header: STATE.split(',') })]))
+    const R = await carry(S1, accounts, { opened: null, mapping: {}, accountId: null })
+    if (R === null) throw new Error('expected a recall')
+    expect(R.mapping.answeredNone).toContain('status')
+    const result = await carry(S2, accounts, {
+      opened: S1,
+      mapping: R.mapping,
+      accountId: EUR.id,
+    })
+    expect(result?.accountId).toBe(EUR.id)
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+  })
+
+  test('reads every unnamed column as one nobody picked', async () => {
+    const BLANK = 'Date,Amount,Description,,'
+    const left = [BLANK, '2026-07-01,-1.00,Tea,,', '2026-07-02,-2.00,Bun,,'].join('\n')
+    const dropped = [BLANK, '2026-08-01,-1.00,Tea,,', '2026-08-02,-2.00,Bun,,7'].join('\n')
+    const result = await carrying(formatsAnswering([]))(openedOf('b.csv', dropped), accounts, {
+      opened: openedOf('b.csv', left),
+      mapping: NONES,
+      accountId: CZK.id,
+    })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
   })
 })

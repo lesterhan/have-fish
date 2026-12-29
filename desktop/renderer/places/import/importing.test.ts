@@ -12,6 +12,7 @@ import {
   complete,
   type Draft,
   importable,
+  intoOf,
   loadWords,
   openedLine,
   openFile,
@@ -26,6 +27,7 @@ const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().enc
 
 const VISA = account('visa', 'CZK', 'card')
 const CZK = account('wise:czk', 'CZK')
+const EUR = account('wise:eur', 'EUR')
 
 describe('openFile', () => {
   test('refuses a file whose name is not a CSV, and reads one whose name is, in any case', () => {
@@ -686,5 +688,20 @@ describe('the fee columns', () => {
       currency: null,
     })
     expect(mapping).not.toHaveProperty('fee')
+  })
+})
+
+describe('intoOf', () => {
+  test('finds Into by its id while it is listed', () => {
+    expect(intoOf([CZK, EUR], EUR.id)).toBe(EUR)
+  })
+
+  test('takes the only account listed when Into is not picked or is gone', () => {
+    expect(intoOf([CZK], null)).toBe(CZK)
+    expect(intoOf([CZK], 'wise:gone')).toBe(CZK)
+  })
+
+  test('finds no Into among several accounts when none is picked', () => {
+    expect(intoOf([CZK, EUR], null)).toBeNull()
   })
 })
