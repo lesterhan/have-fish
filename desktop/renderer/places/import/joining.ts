@@ -32,7 +32,7 @@ function amongOf(candidates: ImportKnown['transfers'][number]['candidates']): st
   return candidates.map((candidate) => `${candidate.id}@${candidate.date}`).join(' ')
 }
 
-function nameOf(row: StatementRow): string {
+function fullAmountOf(row: StatementRow): string {
   return money(format(Math.abs(cents(row.amount))), row.currency, { code: true })
 }
 
@@ -48,6 +48,7 @@ export function joiningOf(
     result: StatementRead
     byCurrency: readonly { currency: string; accountId: string }[]
     named: ReadonlyMap<string, string>
+    owed: ReadonlySet<string>
   } | null,
   into: ListedAccount | null,
   given: ReadonlyMap<number, Given>,
@@ -56,16 +57,17 @@ export function joiningOf(
   if (listed === null || preview === null || into === null || !preview.result.ok) return null
   const rows = new Map(preview.result.rows.map((row) => [row.line, row]))
   const answers = new Map<number, Given>()
-  const claims: { line: number; id: string }[] = []
+  const claims = new Map<string, number>()
   for (const entry of listed) {
     const answer = given.get(entry.line)
     if (answer === undefined || answer.among !== amongOf(entry.candidates)) continue
     answers.set(entry.line, answer)
-    if (answer.id !== null) claims.push({ line: entry.line, id: answer.id })
+    if (answer.id !== null) claims.set(answer.id, entry.line)
   }
   const questions = new Map<number, JoinQuestion>()
   const waiting: number[] = []
   const joins: { line: number; id: string | null }[] = []
+  const drawnNames = new Map<string, number>()
   for (const entry of listed) {
     const row = rows.get(entry.line)
     if (row === undefined || row.move !== undefined) continue
@@ -74,10 +76,10 @@ export function joiningOf(
         ? into.id
         : preview.byCurrency.find((one) => one.currency === row.currency)?.accountId
     if (reader === undefined) continue
-    const offered = entry.candidates.filter(
-      (candidate) =>
-        !claims.some((claim) => claim.line !== entry.line && claim.id === candidate.id),
-    )
+    const offered = entry.candidates.filter((candidate) => {
+      const owner = claims.get(candidate.id)
+      return owner === undefined || owner === entry.line
+    })
     if (offered.length === 0) {
       joins.push({ line: entry.line, id: null })
       continue
@@ -102,13 +104,28 @@ export function joiningOf(
       const other =
         only === undefined ? null : (preview.named.get(only) ?? copy.imports.joins.another)
       const account = preview.named.get(reader) ?? copy.imports.joins.another
-      twice = incoming
-        ? copy.imports.joins.twiceIn(account, movedOf(row), other)
-        : copy.imports.joins.twiceOut(account, movedOf(row), other)
+      const amount = movedOf(row)
+      const owed = preview.owed.has(reader)
+      if (incoming) {
+        twice = owed
+          ? copy.imports.joins.twicePaid(account, amount, other)
+          : copy.imports.joins.twiceIn(account, amount, other)
+      } else {
+        twice = owed
+          ? copy.imports.joins.twiceCharged(account, amount, other)
+          : copy.imports.joins.twiceOut(account, amount, other)
+      }
     }
+    const baseName = copy.imports.joins.row(
+      row.description,
+      day(row.date, today),
+      fullAmountOf(row),
+    )
+    const n = (drawnNames.get(baseName) ?? 0) + 1
+    drawnNames.set(baseName, n)
     questions.set(entry.line, {
       line: entry.line,
-      name: copy.imports.joins.row(row.description, day(row.date, today), nameOf(row)),
+      name: n === 1 ? baseName : copy.imports.joins.again(baseName, n),
       options,
       chosen,
       twice,
@@ -134,6 +151,11 @@ export function answeredWith(
   listed: ImportKnown['transfers'],
 ): JoinAnswers {
   const by = new Map(answersFor(answers, asking))
+  if (id !== null) {
+    for (const [other, given] of by) {
+      if (other !== line && given.id === id) by.delete(other)
+    }
+  }
   const entry = listed.find((one) => one.line === line)
   by.set(line, { id, among: entry === undefined ? '' : amongOf(entry.candidates) })
   return { of: asking, by }

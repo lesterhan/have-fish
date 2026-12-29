@@ -121,7 +121,9 @@ describe('a yes written with the import', () => {
 
   test('a none writes its row as its own, beside the transfer', () => {
     const set = withBanks()
-    wiseSorted(set)
+    const W = wiseSorted(set)[0]
+    if (W === undefined) throw new Error('expected W')
+    const beforeW = getDocument(set.ledger.db, 'transaction', W.id)
     const answer = written(
       set.ctx,
       chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: null }] }),
@@ -134,6 +136,20 @@ describe('a yes written with the import', () => {
       other: 0,
       neither: 0,
     })
+    const income = accountAt(set.ledger, 'income:unsorted')
+    const row = getDocument(set.ledger.db, 'transaction', rowC(set))?.doc
+    expect(row).toMatchObject({
+      deletedAt: null,
+      postings: [
+        { accountId: set.chequing.id, amount: '500.00', currency: 'CAD' },
+        { accountId: income.id, amount: '-500.00', currency: 'CAD' },
+      ],
+    })
+    expect(row).not.toHaveProperty('joinedInto')
+    expect(getDocument(set.ledger.db, 'transaction', W.id)).toEqual(beforeW)
+    for (const posting of beforeW?.doc.postings ?? []) {
+      expect(posting).not.toHaveProperty('date')
+    }
     expect(balanceOn(set, set.chequing.id, '2026-07-05')).toBe('500.00')
     expect(balanceOn(set, set.chequing.id, '2026-07-06')).toBe('1000.00')
   })

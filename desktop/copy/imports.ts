@@ -180,6 +180,10 @@ export const imports = {
       `Then ${account} holds ${amount} twice: once from ${from === null ? 'the transfer' : `${from}’s transfer`}, once from this row`,
     twiceOut: (account: string, amount: string, to: string | null) =>
       `Then ${amount} leaves ${account} twice: once in the transfer${to === null ? '' : ` to ${to}`}, once in this row`,
+    twicePaid: (account: string, amount: string, from: string | null) =>
+      `Then ${account} is paid ${amount} twice: once by ${from === null ? 'the transfer' : `${from}’s transfer`}, once by this row`,
+    twiceCharged: (account: string, amount: string, to: string | null) =>
+      `Then ${account} is charged ${amount} twice: once in the transfer${to === null ? '' : ` to ${to}`}, once in this row`,
     waiting: (rows: number) =>
       rows === 1 ? '1 row may be a transfer' : `${rows} rows may be transfers`,
     first: 'Go to the first',
@@ -191,6 +195,7 @@ export const imports = {
       `Suggested: ${joinNames(lines.map((line) => `${line.currency} into ${line.name}`))}`,
     change: 'Change setup',
     goTo: (label: string) => `Go to ${label}`,
+    again: 'Try again',
   },
   direction: {
     out: 'Money out is',

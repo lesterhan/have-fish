@@ -2,6 +2,7 @@
   // The rows' screen: the accounts written into, Change setup, the rows and the confirm that writes
   // them, with main's answer of which rows it holds already, and asks in each row that could be a
   // transfer the ledger holds which one it is.
+  import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Button from '../../parts/Button.svelte'
@@ -79,6 +80,14 @@
     }
   }
 
+  async function answered(given: Answer): Promise<void> {
+    onanswer(given)
+    await tick()
+    if (under === 'joins' && joining !== null) {
+      document.getElementById(`import-joined-${joining.waiting[0]}`)?.focus()
+    }
+  }
+
   /** Puts the cursor on the rows' list, as showRows does. */
   export function focus(): void {
     rowsView?.focus()
@@ -141,7 +150,17 @@
       {:else if under === 'joins' && joining !== null}
         <Joins waiting={joining.waiting.length} first={joining.waiting[0] ?? null} />
       {:else if under === null && refused !== null}
-        <p class="refused">{refused}</p>
+        <div class="refused">
+          <p role="alert">{refused}</p>
+          <Button
+            data-swap
+            onclick={() => {
+              if (asking !== null) known.set(asking)
+            }}
+          >
+            {copy.imports.rows.again}
+          </Button>
+        </div>
       {/if}
     {/if}
     {#if confirming !== null && under === 'confirm'}
@@ -153,7 +172,7 @@
         stop={preview.stop}
         waits={preview.waits}
         waiting={preview.waiting}
-        {onanswer}
+        onanswer={answered}
         {onsetup}
       />
     {/if}
@@ -187,6 +206,13 @@
   }
 
   .refused {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .refused p {
     margin: 0;
   }
 </style>

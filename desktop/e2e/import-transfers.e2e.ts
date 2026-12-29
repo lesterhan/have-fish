@@ -76,6 +76,13 @@ const VISA = [
 
 const JAR = ['Date,Amount,Description', '2026-07-14,200.00,From Wise'].join('\n')
 
+const NARROW = [
+  'Date,Amount,Description',
+  '2026-07-06,500.00,WISE PAYMENTS',
+  '2026-07-07,-12.00,Coffee',
+  '2026-07-08,500.00,WISE PAYMENTS AGAIN',
+].join('\n')
+
 type World = {
   noWise?: boolean
   savings?: boolean
@@ -83,6 +90,7 @@ type World = {
   card?: boolean
   twins?: boolean
   many?: boolean
+  long?: boolean
 }
 
 /** The invented home: wise:cad, bank:chequing and visa, with the transfers a file may ask about. */
@@ -93,9 +101,14 @@ function homeOf({
   card = false,
   twins = false,
   many = false,
+  long = false,
 }: World = {}): string {
   const home = aHome()
-  const wise = anAccount({ path: 'assets:wise:cad', kind: 'bank', currency: 'CAD' })
+  const wise = anAccount({
+    path: long ? 'assets:wise:household-joint-everyday-cad' : 'assets:wise:cad',
+    kind: 'bank',
+    currency: 'CAD',
+  })
   const chequing = anAccount({ path: 'assets:bank:chequing', kind: 'bank', currency: 'CAD' })
   const visa = anAccount({ path: 'liabilities:visa', kind: 'card', currency: 'CAD' })
   const impWise = anImport({ accountId: wise.id, file: 'wise.csv', hash: 'b'.repeat(64) })
@@ -501,6 +514,16 @@ describe('Import, a row that could be a transfer', () => {
         copy.imports.joins.from('bank:chequing', shownDay('2026-07-15')),
         copy.imports.joins.none,
       ])
+    await picker.selectOption({ label: copy.imports.joins.none })
+    await expect
+      .poll(() =>
+        rowAt(page, 'Card paid')
+          .getByText(copy.imports.joins.twicePaid('visa', '300.00 CAD', 'bank:chequing'), {
+            exact: true,
+          })
+          .count(),
+      )
+      .toBe(1)
   })
 
   test('a jar’s own file asks about the move Wise’s file wrote into it', async () => {
@@ -517,6 +540,18 @@ describe('Import, a row that could be a transfer', () => {
         copy.imports.joins.from('wise:cad', shownDay('2026-07-14')),
         copy.imports.joins.none,
       ])
+  })
+
+  test('an answer in a wait leaves the cursor on the first picker still waiting', async () => {
+    const { page } = await launch(homeOf({ jar: true }))
+    await onRows(page, 'jar.csv', JAR, 'wise:jar')
+    const yes = page.getByRole('button', { name: copy.imports.yes, exact: true })
+    await expect.poll(() => yes.count()).toBe(1)
+    await yes.focus()
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => page.getByText(copy.imports.joins.waiting(1)).count()).toBe(1)
+    await expect.poll(() => focusedId(page)).toBe('import-joined-2')
   })
 
   test('a file with no transfer to ask about shows Import at once and writes as before', async () => {
@@ -539,12 +574,16 @@ describe('Import, a row that could be a transfer', () => {
   })
 
   test('keeps the rows’ box, the line and the button in view at 360 by 400', async () => {
-    const { page } = await launch(homeOf({ many: true }))
+    const { page } = await launch(homeOf({ long: true, twins: true, many: true }))
     await page.setViewportSize({ width: 360, height: 400 })
-    await onRows(page, 'chequing.csv', CHEQUING)
+    await onRows(page, 'chequing.csv', NARROW)
     const box = rowsBox(page)
     const first = page.getByRole('button', { name: copy.imports.joins.first, exact: true })
-    const waiting = page.getByText(copy.imports.joins.waiting(1))
+    const waiting = page.getByText(copy.imports.joins.waiting(2))
+    const longName = 'wise:household-joint-everyday-cad'
+    const mon6 = copy.imports.joins.row('WISE PAYMENTS', shownDay('2026-07-06'), '500.00 CAD')
+    const wed8 = copy.imports.joins.row('WISE PAYMENTS AGAIN', shownDay('2026-07-08'), '500.00 CAD')
+
     await expect.poll(() => waiting.count()).toBe(1)
     await expect
       .poll(async () => (await box.boundingBox())?.height ?? 0)
@@ -566,12 +605,33 @@ describe('Import, a row that could be a transfer', () => {
       .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
       .toBeLessThanOrEqual(360)
 
-    const name = pickerName()
     await page
-      .getByRole('combobox', { name, exact: true })
-      .selectOption({ label: copy.imports.joins.none })
-    const note = rowAt(page, 'WISE PAYMENTS').getByText(
-      copy.imports.joins.twiceIn('bank:chequing', '500.00 CAD', 'wise:cad'),
+      .getByRole('combobox', { name: mon6, exact: true })
+      .selectOption({ label: copy.imports.joins.from(longName, shownDay('2026-07-03')) })
+    const still = page.getByRole('combobox', { name: wed8, exact: true })
+    await expect.poll(() => selectedOption(page, wed8, copy.imports.joins.choose).count()).toBe(1)
+    await expect
+      .poll(() =>
+        still.evaluate((element) => {
+          const before = element.getBoundingClientRect().width
+          const prior = element.style.width
+          element.style.width = 'max-content'
+          const after = element.getBoundingClientRect().width
+          element.style.width = prior
+          return before >= after
+        }),
+      )
+      .toBe(true)
+    await expect
+      .poll(async () => (await box.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(120)
+    await expect
+      .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
+      .toBeLessThanOrEqual(360)
+
+    await still.selectOption({ label: copy.imports.joins.none })
+    const note = rowAt(page, 'WISE PAYMENTS AGAIN').getByText(
+      copy.imports.joins.twiceIn('bank:chequing', '500.00 CAD', longName),
     )
     await expect.poll(() => note.count()).toBe(1)
     await expect
@@ -615,10 +675,16 @@ describe('Import, a row that could be a transfer', () => {
           return rect.top >= outer.top && rect.bottom <= outer.bottom
         }).length
       })
-    // All 14 rows show whole at 1280 by 800 with two rows asked; 6 show with eight asked.
-    await expect.poll(wholeRows).toBeGreaterThanOrEqual(10)
     const waiting = page.getByText(copy.imports.joins.waiting(2))
     await expect.poll(() => waiting.count()).toBe(1)
+    await expect
+      .poll(() => pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD').count())
+      .toBe(1)
+    await expect
+      .poll(() => pickerFor(page, 'WISE PAYMENTS AGAIN', '2026-07-08', '500.00 CAD').count())
+      .toBe(1)
+    // All 14 rows show whole at 1280 by 800 with two rows asked; 6 show with eight asked.
+    await expect.poll(wholeRows).toBeGreaterThanOrEqual(10)
     await inView(page, waiting)
 
     await dropFile(page, 'chequing.csv', EIGHT)

@@ -51,6 +51,9 @@ const C8 = {
   date: '2026-07-08',
   description: 'To chequing',
 }
+const W30 = { ...W3, id: '00000000-0000-4000-8000-000000000006', date: '2026-06-30' }
+const C15 = { ...C8, id: '00000000-0000-4000-8000-000000000007', date: '2026-07-15' }
+const C17 = { ...C8, id: '00000000-0000-4000-8000-000000000008', date: '2026-07-17' }
 
 type Preview = NonNullable<Parameters<typeof joiningOf>[1]>
 type Candidate = ImportKnown['transfers'][number]['candidates'][number]
@@ -67,8 +70,13 @@ const readOf = (rows: StatementRow[]): StatementRead => ({ ok: true, rows, neith
 
 const previewOf = (
   result: StatementRead,
-  fields: Partial<Pick<Preview, 'byCurrency' | 'named'>> = {},
-): Preview => ({ result, byCurrency: fields.byCurrency ?? [], named: fields.named ?? NAMED })
+  fields: Partial<Pick<Preview, 'byCurrency' | 'named' | 'owed'>> = {},
+): Preview => ({
+  result,
+  byCurrency: fields.byCurrency ?? [],
+  named: fields.named ?? NAMED,
+  owed: fields.owed ?? new Set<string>(),
+})
 
 const listedOf = (...entries: ImportKnown['transfers']): ImportKnown['transfers'] => entries
 
@@ -383,6 +391,73 @@ describe('the question in each row that could be a transfer', () => {
     ])
   })
 
+  test('numbers twin rows’ names as it numbers twin transfers', () => {
+    const twinRows = readOf([
+      rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+      rowOf(3, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+    ])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3, W7] }, { line: 3, candidates: [W3, W7] }),
+      previewOf(twinRows),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.name).toBe(
+      'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have',
+    )
+    expect(result?.questions.get(3)?.name).toBe(
+      'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have (2)',
+    )
+  })
+
+  test('says an account owed on is paid twice in a No on a row in, and holds twice when not owed', () => {
+    const visa = account('v', 'CAD', 'card')
+    const named = new Map([...NAMED, ['v', 'visa']])
+    const row = readOf([rowOf(2, '2026-07-16', '300.00', 'Card paid')])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C15] }),
+      previewOf(row, { named, owed: new Set(['v']) }),
+      visa,
+      givenOf(2, null, [C15]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.twice).toBe(
+      'Then visa is paid 300.00 CAD twice: once by bank:chequing’s transfer, once by this row',
+    )
+    const owedEmpty = joiningOf(
+      listedOf({ line: 2, candidates: [C15] }),
+      previewOf(row, { named }),
+      visa,
+      givenOf(2, null, [C15]),
+      TODAY,
+    )
+    expect(owedEmpty?.questions.get(2)?.twice).toBe(
+      'Then visa holds 300.00 CAD twice: once from bank:chequing’s transfer, once from this row',
+    )
+  })
+
+  test('says an account owed on is charged twice in a No on a row out', () => {
+    const visa = account('v', 'CAD', 'card')
+    const named = new Map([...NAMED, ['v', 'visa']])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C17] }),
+      previewOf(readOf([rowOf(2, '2026-07-16', '-300.00', 'Cash out')]), {
+        named,
+        owed: new Set(['v']),
+      }),
+      visa,
+      givenOf(2, null, [C17]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.twice).toBe(
+      'Then visa is charged 300.00 CAD twice: once in the transfer to bank:chequing, once in this row',
+    )
+  })
+
   test('never asks a move row and never sends an answer for it', () => {
     const result = joiningOf(
       listedOf({ line: 4, candidates: [W3] }),
@@ -452,6 +527,37 @@ describe('the answers given under one ask', () => {
     )
 
     expect(result?.questions.get(2)?.chosen).toBe(W3.id)
+  })
+
+  test('drops another line’s kept yes when this line takes that transfer, and keeps it through undo', () => {
+    const ask = ASK
+    const first = listedOf({ line: 2, candidates: [W3, W30] }, { line: 3, candidates: [W3] })
+    const afterDelete = listedOf({ line: 2, candidates: [W3] }, { line: 3, candidates: [W3] })
+    const pair = previewOf(
+      readOf([
+        rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+        rowOf(3, '2026-07-09', '500.00', 'WISE PAYMENTS'),
+      ]),
+    )
+    let answers = answeredWith({ of: null, by: new Map() }, ask, 2, W3.id, first)
+    const deleted = joiningOf(afterDelete, pair, into, answersFor(answers, ask), TODAY)
+
+    expect(deleted?.questions.get(2)?.chosen).toBeUndefined()
+    expect(deleted?.questions.get(3)?.options).toEqual([
+      { id: W3.id, words: 'From wise:cad, Fri 3 Jul' },
+    ])
+    answers = answeredWith(answers, ask, 3, W3.id, afterDelete)
+    const back = joiningOf(first, pair, into, answersFor(answers, ask), TODAY)
+    const second = back?.questions.get(2)
+
+    expect(second?.chosen).toBeUndefined()
+    expect(second?.options).toEqual([{ id: W30.id, words: 'From wise:cad, Tue 30 Jun' }])
+    expect(back?.waiting).toEqual([2])
+    expect(back?.questions.get(3)?.chosen).toBe(W3.id)
+    expect(back?.joins).toEqual([{ line: 3, id: W3.id }])
+    expect(
+      [...answersFor(answers, ask).values()].filter((given) => given.id === W3.id),
+    ).toHaveLength(1)
   })
 })
 

@@ -51,5 +51,6 @@
 
   .pick :global(select) {
     font-family: var(--font);
+    min-width: max-content;
   }
 </style>

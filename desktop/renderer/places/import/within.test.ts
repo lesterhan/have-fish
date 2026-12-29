@@ -179,6 +179,15 @@ describe('withinOf', () => {
     expect(within?.named.get(savings.id)).toBe('wise:czk-savings')
     expect([...(within?.named.entries() ?? [])]).toHaveLength(accounts.length)
   })
+
+  test('names the accounts owed on among those passed, for the words a row’s No says', () => {
+    const card = account('visa', 'CAD', 'card')
+    const within = withinOf(monthPreview(), paidDraft, czk, [...accounts, card])
+
+    expect(within?.owed.has(card.id)).toBe(true)
+    expect(within?.owed.has(savings.id)).toBe(false)
+    expect(within?.owed.has(czk.id)).toBe(false)
+  })
 })
 
 describe('the moves still shown', () => {
