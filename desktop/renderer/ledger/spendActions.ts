@@ -1,9 +1,13 @@
 // What a place can do to a spend: write one, change one, refile one, remove one. Each sends its
-// command and says saved, or why not in the words its place shows. No place or part sends a spend
-// command itself.
+// command and says saved, or why not in the words its place shows. A transfer both banks' files
+// hold also says in a toast what removing or moving it did to the other bank's row. No place or
+// part sends a spend command itself.
 
 import { splitCode } from '@have-fish/core/money'
 import type { Bridge, InputOf, ListedTransaction, To } from '../../shared/commands'
+import { todayIn } from '../format'
+import { showToast } from '../parts/toast'
+import { backWords, removedWords } from './joined'
 import { composerWordsFor, type Field, fieldOf, spendWordsFor, wordsFor } from './refusals'
 import { changeOf, savedValues } from './sentence'
 
@@ -13,10 +17,17 @@ export type Refused = { ok: false; words: string }
 export type Done = { ok: true } | Refused
 
 export function spendActions(bridge: Pick<Bridge, 'invoke'>) {
-  /** A change `changeOf` worked out: the card's chips. */
-  async function edit(change: InputOf<'spend.edit'>): Promise<Done> {
+  /** A change `changeOf` worked out, and the row it changes: the card's chips. */
+  async function edit(change: InputOf<'spend.edit'>, t: ListedTransaction): Promise<Done> {
     const saved = await bridge.invoke('spend.edit', change)
-    return saved.ok ? { ok: true } : { ok: false, words: spendWordsFor(saved) }
+    if (!saved.ok) return { ok: false, words: spendWordsFor(saved) }
+    if (t.joined !== undefined) {
+      const read = await bridge.invoke('transaction.get', { ids: [t.id] })
+      const after = read.ok ? read.value[0] : undefined
+      const words = backWords(t, after, todayIn())
+      if (words !== null) showToast(words)
+    }
+    return { ok: true }
   }
 
   return {
@@ -39,12 +50,20 @@ export function spendActions(bridge: Pick<Bridge, 'invoke'>) {
     async refile(t: ListedTransaction, typed: string, toOf: (typed: string) => To): Promise<Done> {
       const saved = savedValues(t)
       const change = saved === null ? null : changeOf(t, saved, 'to', typed, toOf)
-      return change === null ? { ok: true } : edit(change)
+      return change === null ? { ok: true } : edit(change, t)
     },
 
     async remove(id: string): Promise<Done> {
+      // Read first: the words say what main holds as it removes, not the list's copy of the row.
+      const read = await bridge.invoke('transaction.get', { ids: [id] })
       const removed = await bridge.invoke('spend.remove', { id })
-      return removed.ok ? { ok: true } : { ok: false, words: wordsFor(removed) }
+      if (!removed.ok) return { ok: false, words: wordsFor(removed) }
+      const t = read.ok ? read.value[0] : undefined
+      if (t !== undefined) {
+        const words = removedWords(t)
+        if (words !== null) showToast(words)
+      }
+      return { ok: true }
     },
   }
 }

@@ -1,6 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test } from 'vitest'
 import { copy } from '../../copy'
 import type { Bridge, CommandName, ListedTransaction, WireFailure } from '../../shared/commands'
+import { day, todayIn } from '../format'
+import { type Ask, onToast } from '../parts/toast'
+import { aJoinedTransfer, unjoined } from './joined.fixtures'
 import { spendActions } from './spendActions'
 
 const spend: ListedTransaction = {
@@ -23,7 +26,30 @@ const YEN_SPEND: ListedTransaction = {
   simple: { amount: '1500.00', currency: 'JPY' },
   description: 'Ramen',
 }
+const movedToVisa: ListedTransaction = {
+  ...unjoined(aJoinedTransfer()),
+  to: 'visa',
+  toPath: 'liabilities:visa',
+  legs: [
+    { amount: '-500.00', currency: 'CAD', path: 'assets:wise:cad' },
+    { amount: '500.00', currency: 'CAD', path: 'liabilities:visa' },
+  ],
+}
+const VISA = '00000000-0000-4000-8000-000000000002'
 const toOf = (typed: string) => ({ category: typed })
+const backWordsNow = () =>
+  copy.spends.joined.back('bank:chequing', '500.00 CAD', day('2026-07-06', todayIn()))
+
+/** Hears each toast until the test finishes. */
+function heard() {
+  const words: (string | Ask)[] = []
+  onTestFinished(
+    onToast((shown) => {
+      words.push(shown)
+    }),
+  )
+  return words
+}
 
 /** A bridge that answers each command as told, `null` saved by default, and keeps what it sent. */
 function fakeBridge(answers: Partial<Record<CommandName, unknown>> = {}) {
@@ -41,19 +67,92 @@ const refusal = (failure: Omit<WireFailure, 'ok'>) => ({ ok: false, ...failure }
 
 describe('remove', () => {
   test('saved: it sends the spend by its id', async () => {
-    const { actions, sent } = fakeBridge()
+    const { actions, sent } = fakeBridge({
+      'transaction.get': { ok: true, value: [spend] },
+    })
     expect(await actions.remove('a')).toEqual({ ok: true })
-    expect(sent).toEqual([['spend.remove', { id: 'a' }]])
+    expect(sent).toEqual([
+      ['transaction.get', { ids: ['a'] }],
+      ['spend.remove', { id: 'a' }],
+    ])
   })
 
   test('refused: the words for why', async () => {
     const { actions } = fakeBridge({
+      'transaction.get': { ok: true, value: [] },
       'spend.remove': refusal({ error: 'TRANSACTION_NOT_FOUND', detail: { id: 'a' } }),
     })
     expect(await actions.remove('a')).toEqual({
       ok: false,
       words: copy.errors.codes.TRANSACTION_NOT_FOUND,
     })
+  })
+
+  test('saved: a joined transfer says what removing it took off both accounts', async () => {
+    const { actions, sent } = fakeBridge({
+      'transaction.get': { ok: true, value: [aJoinedTransfer()] },
+    })
+    const words = heard()
+    expect(await actions.remove('w')).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['transaction.get', { ids: ['w'] }],
+      ['spend.remove', { id: 'w' }],
+    ])
+    expect(words).toEqual([
+      'Removed 500.00 CAD from both wise:cad and bank:chequing. Undo puts it back.',
+    ])
+  })
+
+  test('saved: a plain spend hears nothing', async () => {
+    const { actions, sent } = fakeBridge({
+      'transaction.get': { ok: true, value: [spend] },
+    })
+    const words = heard()
+    expect(await actions.remove('a')).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['transaction.get', { ids: ['a'] }],
+      ['spend.remove', { id: 'a' }],
+    ])
+    expect(words).toEqual([])
+  })
+
+  test('refused: a joined transfer hears nothing', async () => {
+    const { actions } = fakeBridge({
+      'transaction.get': { ok: true, value: [aJoinedTransfer()] },
+      'spend.remove': refusal({ error: 'TRANSACTION_NOT_FOUND', detail: { id: 'w' } }),
+    })
+    const words = heard()
+    expect(await actions.remove('w')).toEqual({
+      ok: false,
+      words: copy.errors.codes.TRANSACTION_NOT_FOUND,
+    })
+    expect(words).toEqual([])
+  })
+
+  test('saved: removing a row main has already moved reads main and hears nothing', async () => {
+    const { actions, sent } = fakeBridge({
+      'transaction.get': { ok: true, value: [movedToVisa] },
+    })
+    const words = heard()
+    expect(await actions.remove('w')).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['transaction.get', { ids: ['w'] }],
+      ['spend.remove', { id: 'w' }],
+    ])
+    expect(words).toEqual([])
+  })
+
+  test('saved: a removal the read does not find still removes and hears nothing', async () => {
+    const { actions, sent } = fakeBridge({
+      'transaction.get': { ok: true, value: [] },
+    })
+    const words = heard()
+    expect(await actions.remove('w')).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['transaction.get', { ids: ['w'] }],
+      ['spend.remove', { id: 'w' }],
+    ])
+    expect(words).toEqual([])
   })
 })
 
@@ -98,6 +197,29 @@ describe('refile', () => {
       words: copy.spends.write.badCategory,
     })
   })
+
+  test('saved: moving a joined transfer to visa sends the change and says the row came back', async () => {
+    const w = aJoinedTransfer()
+    const { actions, sent } = fakeBridge({
+      'spend.edit': { ok: true, value: { id: w.id } },
+      'transaction.get': { ok: true, value: [movedToVisa] },
+    })
+    const words = heard()
+    expect(await actions.refile(w, 'visa', toOf)).toEqual({ ok: true })
+    expect(sent).toEqual([
+      [
+        'spend.edit',
+        {
+          id: w.id,
+          amount: '500.00',
+          description: w.description,
+          to: { category: 'visa' },
+        },
+      ],
+      ['transaction.get', { ids: [w.id] }],
+    ])
+    expect(words).toEqual([backWordsNow()])
+  })
 })
 
 describe('edit', () => {
@@ -105,7 +227,7 @@ describe('edit', () => {
 
   test('saved: it sends the change as given', async () => {
     const { actions, sent } = fakeBridge()
-    expect(await actions.edit(change)).toEqual({ ok: true })
+    expect(await actions.edit(change, spend)).toEqual({ ok: true })
     expect(sent).toEqual([['spend.edit', change]])
   })
 
@@ -113,10 +235,70 @@ describe('edit', () => {
     const { actions } = fakeBridge({
       'spend.edit': refusal({ error: 'DATE_INVALID', detail: { date: 'soon' } }),
     })
-    expect(await actions.edit({ ...change, date: 'soon' })).toEqual({
+    expect(await actions.edit({ ...change, date: 'soon' }, spend)).toEqual({
       ok: false,
       words: copy.spends.dateUnread,
     })
+  })
+
+  test('saved: moving a joined transfer reads it again and says the row came back', async () => {
+    const w = aJoinedTransfer()
+    const move = {
+      id: w.id,
+      amount: '500.00',
+      description: w.description,
+      to: { account: VISA },
+    }
+    const { actions, sent } = fakeBridge({
+      'spend.edit': { ok: true, value: { id: w.id } },
+      'transaction.get': { ok: true, value: [movedToVisa] },
+    })
+    const words = heard()
+    expect(await actions.edit(move, w)).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['spend.edit', move],
+      ['transaction.get', { ids: [w.id] }],
+    ])
+    expect(words).toEqual([backWordsNow()])
+  })
+
+  test('saved: an edit that keeps the join hears nothing', async () => {
+    const w = aJoinedTransfer()
+    const change = { id: w.id, amount: '500.00', description: 'Rent move' }
+    const { actions, sent } = fakeBridge({
+      'spend.edit': { ok: true, value: { id: w.id } },
+      'transaction.get': { ok: true, value: [{ ...w, description: 'Rent move' }] },
+    })
+    const words = heard()
+    expect(await actions.edit(change, w)).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['spend.edit', change],
+      ['transaction.get', { ids: [w.id] }],
+    ])
+    expect(words).toEqual([])
+  })
+
+  test('saved: a row with no joined sends only the edit and hears nothing', async () => {
+    const { actions, sent } = fakeBridge()
+    const words = heard()
+    expect(await actions.edit(change, spend)).toEqual({ ok: true })
+    expect(sent).toEqual([['spend.edit', change]])
+    expect(words).toEqual([])
+  })
+
+  test("refused: a joined transfer's new amount says why and reads nothing", async () => {
+    const w = aJoinedTransfer()
+    const change = { id: w.id, amount: '600.00', description: w.description }
+    const { actions, sent } = fakeBridge({
+      'spend.edit': refusal({ error: 'TRANSFER_JOINED', detail: { id: w.id } }),
+    })
+    const words = heard()
+    expect(await actions.edit(change, w)).toEqual({
+      ok: false,
+      words: "Both banks' files have this transfer, so its amount stays as they wrote it.",
+    })
+    expect(sent).toEqual([['spend.edit', change]])
+    expect(words).toEqual([])
   })
 })
 

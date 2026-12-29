@@ -165,6 +165,16 @@ export const spends = {
     /** What a posting calls an account that isn't in this ledger yet. */
     missingAccount: 'an account not here yet',
   },
+  /** Both banks' files hold a transfer: where it arrived, what removing it took, what came back. */
+  joined: {
+    arrived: (name: string, day: string) =>
+      `Both banks' files have it. It arrived in ${name} on ${day}.`,
+    left: (name: string, day: string) => `Both banks' files have it. It left ${name} on ${day}.`,
+    removed: (amount: string, from: string, to: string) =>
+      `Removed ${amount} from both ${from} and ${to}. Undo puts it back.`,
+    back: (name: string, amount: string, day: string) =>
+      `${name}'s ${amount} from ${day} is back as a row of its own, to sort.`,
+  },
   /** A transaction shown where I am, from a row that stands for it. */
   peek: { label: 'The transaction', ledger: 'Show in the Ledger' },
   /** A balance check against a statement: its form, and what a band says of one. */

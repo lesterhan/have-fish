@@ -92,6 +92,12 @@ const statements = perConnection((_, db) => ({
       FROM postings AS p LEFT JOIN accounts AS a ON a.id = p.accountId
       WHERE p.transactionId IN (SELECT value FROM json_each(?))`,
   ),
+  joined: db.prepare<[string], { transactionId: string; id: string; date: string; path: string }>(
+    `SELECT r.joinedInto AS transactionId, r.id, r.date, a.path FROM transactions AS r
+      CROSS JOIN imports AS i CROSS JOIN accounts AS a
+      WHERE r.joinedInto IN (SELECT value FROM json_each(?)) AND r.joinedInto IS NOT NULL
+      AND i.id = r.originImportId AND i.deletedAt IS NULL AND a.id = i.accountId`,
+  ),
 }))
 
 /** `limit` rows of the list from row `from`, and how many rows it has in all. */
@@ -203,12 +209,23 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 function listed(db: Database.Database, heads: readonly Head[]): ListedTransaction[] {
   if (heads.length === 0) return []
   const here = statements(db).device.get() ?? ''
+  const ids = JSON.stringify(heads.map((h) => h.id))
   const rowsOf = new Map<string, Row[]>(heads.map((h) => [h.id, []]))
-  for (const row of statements(db).postings.all(JSON.stringify(heads.map((h) => h.id)))) {
+  for (const row of statements(db).postings.all(ids)) {
     rowsOf.get(row.transactionId)?.push(row)
+  }
+  const joinsOf = new Map<string, { id: string; path: string; date: string }[]>(
+    heads.map((h) => [h.id, []]),
+  )
+  for (const row of statements(db).joined.all(ids)) {
+    joinsOf.get(row.transactionId)?.push(row)
   }
   return heads.map((head) => {
     const { id, date, description } = head
+    // By path, then id: a path's first row is the one whose day joinedEdit gives the posting.
+    const joined = (joinsOf.get(id) ?? [])
+      .sort((a, b) => compare(a.path, b.path) || compare(a.id, b.id))
+      .map((row) => ({ path: row.path, date: row.date }))
     const rows = (rowsOf.get(id) ?? []).sort((a, b) => a.position - b.position)
     const accounts = new Map(rows.map((r) => [r.accountId, r]))
     const shape = shapeOf(rows, (accountId) => accounts.get(accountId)?.kind ?? undefined)
@@ -250,6 +267,7 @@ function listed(db: Database.Database, heads: readonly Head[]): ListedTransactio
         file: head.originFile,
         line: head.originLine,
       },
+      ...(joined.length === 0 ? {} : { joined }),
     }
   })
 }
