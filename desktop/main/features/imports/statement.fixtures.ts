@@ -9,20 +9,9 @@ import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
 import { applyLocal } from '../../ledger/apply'
-import {
-  aLedgerOf,
-  anAccount,
-  aSpendIn,
-  NOW,
-  ok,
-  tempLedger,
-  withHome,
-} from '../../ledger/fixtures'
-import { anImport, importedFrom } from '../../ledger/imports.fixtures'
+import { aLedgerOf, anAccount, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { queued } from '../../ledger/outbox'
 import { getDocument } from '../../ledger/store'
-import { checkOn } from '../spends/checks.fixtures'
-import { editSpend } from '../spends/spends'
 import { setup, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 
@@ -274,94 +263,6 @@ export const YEAR = bytesOf(
     ...Array.from({ length: 3000 }, (_, i) => `2026-07-14,-${(i % 900) + 1}.00,Row ${i + 1}`),
   ].join('\n'),
 )
-
-export const WISE_TEXT = 'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing'
-export const CHEQUING_TEXT = 'Date,Amount,Description\n2026-07-06,500.00,Wise payments'
-
-export function withBanks() {
-  const set = setup(withHome(tempLedger(), 'CAD'))
-  const wise = addBank(set.ledger, 'assets:wise:cad', 'CAD')
-  const chequing = addBank(set.ledger, 'assets:chequing', 'CAD')
-  const visa = anAccount({ path: 'liabilities:visa', kind: 'card', currency: 'CAD' })
-  ok(applyLocal(set.ledger, [visa], NOW))
-  return { ...set, wise, chequing, visa }
-}
-
-export function sortedTo(
-  set: ReturnType<typeof withBanks>,
-  doc: TransactionDoc,
-  to: { id: string },
-): TransactionDoc {
-  if (doc.origin.source !== 'import') throw new Error('a sorted row came from an import')
-  const imp = getDocument(set.ledger.db, 'import', doc.origin.importId)?.doc
-  const posting = doc.postings.find((one) => one.accountId === imp?.accountId)
-  if (posting === undefined) throw new Error('a posting on its import account')
-  ok(
-    editSpend(set.ctx, {
-      id: doc.id,
-      amount: format(Math.abs(cents(posting.amount))),
-      description: doc.description,
-      to: { account: to.id },
-    }),
-  )
-  return spendOf(set.ledger, doc.id)
-}
-
-export function wiseSorted(set: ReturnType<typeof withBanks>, text = WISE_TEXT): TransactionDoc[] {
-  const answer = written(set.ctx, inputOf(set.wise.id, { file: 'wise.csv', bytes: bytesOf(text) }))
-  const rows = all(set.ledger)
-    .filter(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.description !== `Fee for ${doc.origin.text}` &&
-        doc.postings.some((posting) => posting.accountId === set.wise.id),
-    )
-    .sort((a, b) =>
-      a.origin.source === 'import' && b.origin.source === 'import'
-        ? a.origin.line - b.origin.line
-        : 0,
-    )
-  return rows.map((doc) => sortedTo(set, doc, set.chequing))
-}
-
-export function chequingHeld(
-  set: ReturnType<typeof withBanks>,
-  fields: Partial<TransactionDoc> = {},
-): TransactionDoc {
-  const imp = anImport({ accountId: set.chequing.id })
-  const doc = aSpendIn('CAD', set.wise.id, set.chequing.id, '500.00', {
-    date: '2026-07-06',
-    description: 'Wise payments',
-    origin: importedFrom(imp, 2),
-    ...fields,
-  })
-  ok(applyLocal(set.ledger, [imp, doc], NOW))
-  return spendOf(set.ledger, doc.id)
-}
-
-export function wiseToJar(
-  czkId: string,
-  jarId: string,
-  rows: readonly string[] = ['2026-07-14,200.00,CZK,To my jar,NEUTRAL,,,'],
-  on: 'top' | 'part' = 'top',
-): FileInput {
-  const header = WHOLE_TEXT.split('\n')[0] ?? ''
-  return inputOf(czkId, {
-    file: 'wise-czk.csv',
-    bytes: bytesOf([header, ...rows].join('\n')),
-    mapping: { ...WHOLE_M, fee: { amount: 'Charge', currency: null, on } },
-    movedTo: rows.map((_, index) => ({ line: index + 2, accountId: jarId })),
-  })
-}
-
-export function balanceOn(
-  set: ReturnType<typeof withBanks>,
-  accountId: string,
-  day: string,
-): string {
-  return checkOn(set.ctx, accountId, '0', day).held
-}
 
 export function ledgerWith(file: string, bytes: Uint8Array) {
   const set = setup(aLedgerOf(50_000))

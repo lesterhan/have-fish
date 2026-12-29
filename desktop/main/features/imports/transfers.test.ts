@@ -10,19 +10,21 @@ import {
   addBank,
   all,
   bytesOf,
-  CHEQUING_TEXT,
-  chequingHeld,
   inputOf,
   knownOf,
   M,
-  sortedTo,
   transfersOf,
+  written,
+} from './statement.fixtures'
+import {
+  CHEQUING_TEXT,
+  chequingHeld,
+  sortedTo,
   WISE_TEXT,
   wiseSorted,
   wiseToJar,
   withBanks,
-  written,
-} from './statement.fixtures'
+} from './transfers.fixtures'
 
 function chequingFile(set: ReturnType<typeof withBanks>, text = CHEQUING_TEXT, fields = {}) {
   return inputOf(set.chequing.id, { file: 'chequing.csv', bytes: bytesOf(text), ...fields })
