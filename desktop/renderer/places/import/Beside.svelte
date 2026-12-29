@@ -24,7 +24,7 @@
     held={preview.held}
     known={null}
     written={preview.written}
-    movesWaiting={preview.movesWaiting}
+    holding={preview.holding}
     readAs={preview.readAs}
     paidRead={preview.mapping.paid !== undefined}
   />

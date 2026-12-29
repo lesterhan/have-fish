@@ -64,15 +64,24 @@ export type LineProblem = {
 }
 
 /**
- * Left out by its word, its fee's currency, or a move into a currency it may not reach: shown,
- * never written; its day '' if unreadable.
+ * A row not written, shown in its place, its day '' if unreadable: left out by its status or word,
+ * as a move of no money, or as a move into a currency it may not reach; or, what stopsImport names,
+ * holding a fee in another currency, money in that arrived in another, or a move of no money with a
+ * fee. word is the status or in-or-out word as written for 'status', 'direction', 'zero' and
+ * 'zeroFee'; the fee's code for 'fee'; the code the move reached for 'move'; the code it arrived in
+ * for 'arrived'.
  */
 export type NeitherRow = {
   line: number
   date: string
   description: string
   word: string
-  why: 'direction' | 'status' | 'fee' | 'move'
+  why: 'direction' | 'status' | 'fee' | 'move' | 'arrived' | 'zero' | 'zeroFee'
+}
+
+/** A left-out row whose money can't be written nor left out unseen: it stops the import. */
+export function stopsImport(row: Pick<NeitherRow, 'why'>): boolean {
+  return row.why === 'fee' || row.why === 'arrived' || row.why === 'zeroFee'
 }
 
 export type StatementRead =
@@ -199,9 +208,10 @@ export function readStatement(
     }
     let sign: 1 | -1
     let rowMove: typeof moving = null
+    let word = ''
     if (layout.kind === 'direction') {
       const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
-      const word = rawWord.trim()
+      word = rawWord.trim()
       const lowered = word.toLowerCase()
       if (outWord !== null && lowered === outWord) sign = -1
       else if (inWord !== null && lowered === inWord) sign = 1
@@ -234,11 +244,38 @@ export function readStatement(
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
+    if (rowMove === null && paidAt !== null && cents > 0) {
+      const arrived = (row.cells[paidAt.code] ?? '').trim().toUpperCase()
+      if (arrived !== '' && arrived !== currency) {
+        leaveOut(arrived, 'arrived')
+        continue
+      }
+    }
     let paid: StatementRow['paid']
     let move: StatementRow['move']
     if (rowMove !== null && currency === held) {
       if (cents === 0) {
-        lines.push({ line: row.line, why: 'amount', text: rawAmount })
+        const read = readPaid(row, paidAt, held)
+        if (read.kind !== 'none') {
+          lines.push({ line: row.line, why: 'amount', text: rawAmount })
+          continue
+        }
+        if (feeAt !== null) {
+          const rawFee = row.cells[feeAt.amount] ?? ''
+          const trimmedFee = rawFee.trim()
+          if (trimmedFee !== '') {
+            const writtenFee = parseExact(trimmedFee)
+            if (writtenFee === null) {
+              lines.push({ line: row.line, why: 'amount', text: rawFee })
+              continue
+            }
+            if (writtenFee !== 0) {
+              leaveOut(word, 'zeroFee')
+              continue
+            }
+          }
+        }
+        leaveOut(word, 'zero')
         continue
       }
       const read = readPaid(row, paidAt, held)

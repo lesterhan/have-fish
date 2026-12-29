@@ -298,7 +298,7 @@ describe('Import, a bank statement before it is imported', () => {
     expect(await table(page).count()).toBe(0)
   })
 
-  test('a row in another currency says in its description it will not be written', async () => {
+  test('a row in another currency says in its description the import waits for its account', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
 

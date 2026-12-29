@@ -96,14 +96,25 @@
   <div class="waits">
     {#each reasons as wait, i (wait.words)}
       {@const reply = wait.answer}
-      {@const picker = pickerOf(wait, waiting)}
-      {#if wait === ask && reply !== null}
-        {@render answerRow(wait, stop !== null ? 'import-stop' : `import-wait-${i}`, reply, picker)}
-      {:else}
+      {#if wait.inFile}
         <div class="wait">
           <p tabindex="-1" bind:this={quiet}>{wait.words}</p>
-          {@render goTo(picker)}
         </div>
+      {:else}
+        {@const picker = pickerOf(wait, waiting)}
+        {#if wait === ask && reply !== null}
+          {@render answerRow(
+            wait,
+            stop !== null ? 'import-stop' : `import-wait-${i}`,
+            reply,
+            picker,
+          )}
+        {:else}
+          <div class="wait">
+            <p tabindex="-1" bind:this={quiet}>{wait.words}</p>
+            {@render goTo(picker)}
+          </div>
+        {/if}
       {/if}
     {/each}
   </div>

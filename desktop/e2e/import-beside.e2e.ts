@@ -369,7 +369,7 @@ describe('Import, the rows beside each step', () => {
     await expect.poll(() => readBox(page).isVisible()).toBe(true)
     await expect
       .poll(async () => (await cellsIn(readBox(page), 'Swap'))[1] ?? '')
-      .toContain(copy.imports.preview.neither('NEUTRAL'))
+      .toContain(copy.imports.beside.word('NEUTRAL'))
   })
 
   test('keeps the file as it is until the step 3 picks are all answered', async () => {

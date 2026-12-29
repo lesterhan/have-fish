@@ -125,6 +125,35 @@ describe('the words for an import', () => {
     )
   })
 
+  test('says which lines stop the import and what to do', () => {
+    expect(copy.imports.stops([4])).toBe('1 row stops importing: cut line 4; write it by hand')
+    expect(copy.imports.stops([4, 7, 9])).toBe(
+      '3 rows stop importing: cut lines 4, 7, 9; write by hand',
+    )
+    expect(copy.imports.stops([2, 3, 4, 5, 6])).toBe(
+      '5 rows stop importing: cut lines 2, 3, 4 and 2 more; write by hand',
+    )
+  })
+
+  test('says whether a row waits, stops the import or is left out', () => {
+    expect(copy.imports.preview.arrived('CZK')).toBe(
+      'Money in that arrived in CZK, not in what was sent: it stops the import',
+    )
+    expect(copy.imports.preview.zero).toBe('A move of no money: it won’t be written')
+    expect(copy.imports.preview.zeroFee).toBe('A move of no money with a fee: it stops the import')
+    expect(copy.imports.preview.wordWaits('NEUTRAL')).toBe(
+      '“NEUTRAL” is neither money out nor in: the import waits until it is answered',
+    )
+    expect(copy.imports.preview.wordWaits('')).toBe(
+      'No word for money out or in: the import waits until it is answered',
+    )
+    expect(copy.imports.beside.word('SWAP')).toBe('“SWAP” is neither money out nor in yet')
+    expect(copy.imports.beside.word('')).toBe('No word for money out or in yet')
+    expect(copy.imports.preview.other('EUR', 'CZK')).toBe(
+      'In EUR, and this account holds CZK: the import waits for an account in EUR',
+    )
+  })
+
   test('says how many rows were left out for their word', () => {
     expect(
       copy.imports.written('typed.csv', 'wise:czk', {
@@ -201,7 +230,7 @@ describe('the words for an import', () => {
     expect(copy.imports.fee.part).toBe('Part of the amount')
     expect(copy.imports.preview.fee).toBe('Fee')
     expect(copy.imports.preview.feeOther('EUR', 'CZK')).toBe(
-      'Its fee is in EUR, and this account holds CZK: it won’t be written',
+      'Its fee is in EUR, and this account holds CZK: it stops the import',
     )
     expect(copy.imports.lines.fee(5, '61.40')).toBe(
       'Line 5: the fee “61.40” isn’t less than the amount it is part of',
@@ -232,7 +261,7 @@ describe('the words for an import', () => {
     expect(copy.imports.direction.noMove).toBe('None, no row is a move')
     expect(copy.imports.preview.arrives).toBe('Arrives as')
     expect(copy.imports.preview.moveNone('USD')).toBe(
-      'Moves to USD, and no account is picked for USD: it won’t be written',
+      'Moves to USD, and no account is picked for USD: the import waits for one',
     )
     expect(copy.imports.preview.moveWithin('CZK')).toBe('Moves to another account in CZK')
     expect(copy.imports.preview.moveUnread).toBe(

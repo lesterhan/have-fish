@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import { assign, type Draft, type Opened, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
-import { answered, mixedColumn, previewOf } from './preview'
+import { answered, askOf, mixedColumn, previewOf } from './preview'
 
 const MIXED =
   'Date,Amount,Description,Currency\n2026-07-14,-10.00,Coffee,CZK\n2026-07-15,-20.00,Tea,EUR'
@@ -441,6 +441,93 @@ function eachDraft(withPick = true): Draft {
   }
 }
 
+const MONTH_TEXT = [
+  'Date,Amount,Currency,Description,Direction,Got,Got in,Charge,Charge in',
+  '2026-07-01,900.00,CZK,Salary,IN,,,,',
+  '2026-07-03,120.00,CZK,Bakery,OUT,,,2.00,CZK',
+  '2026-07-04,15.00,CAD,Museum,OUT,10.00,EUR,0.40,EUR',
+  '2026-07-06,400.00,CZK,Crowns to dollars,NEUTRAL,24.00,CAD,5.00,CZK',
+  '2026-07-08,30.00,CAD,Refund,IN,,,,',
+  '2026-07-09,10.00,EUR,From a friend,IN,250.00,CZK,,',
+  '2026-07-10,0.00,CZK,Card check,NEUTRAL,,,,',
+  '2026-07-11,0.00,CZK,Jar fee,NEUTRAL,,,1.00,CZK',
+].join('\n')
+
+const monthDraft: Draft = {
+  ...DRAFT,
+  currency: 'Currency',
+  direction: 'Direction',
+  outWord: 'OUT',
+  inWord: 'IN',
+  moveWord: 'NEUTRAL',
+  paid: 'Got',
+  paidIn: 'Got in',
+  fee: 'Charge',
+  feeIn: 'Charge in',
+  feeOn: 'top',
+  to: { CAD: CAD.id },
+}
+
+const withoutLines = (text: string, lines: readonly number[]): string => {
+  const all = text.split('\n')
+  return [all[0] ?? '', ...lines.map((line) => all[line - 1] ?? '')].join('\n')
+}
+
+describe('the rows previewOf says hold the import', () => {
+  test('holds the lines of a stop, a move waiting and a word not yet said, not the zero move', () => {
+    const preview = previewOf(openedOf(MONTH_TEXT), monthDraft, false, 'CZK')
+
+    expect(preview?.holding).toEqual(new Set([4, 7, 9]))
+  })
+
+  test('asks the stop line last and alone, with no accounts wait', () => {
+    const preview = previewOf(openedOf(MONTH_TEXT), monthDraft, false, 'CZK')
+
+    expect(preview?.waits).toEqual([
+      { words: copy.imports.stops([4, 7, 9]), answer: null, inFile: true },
+    ])
+  })
+
+  test('asks nothing and holds nothing once the stopping lines are taken out', () => {
+    const preview = previewOf(
+      openedOf(withoutLines(MONTH_TEXT, [2, 3, 5, 6, 8])),
+      monthDraft,
+      false,
+      'CZK',
+    )
+
+    expect(preview?.waits).toEqual([])
+    expect(preview?.holding).toEqual(new Set())
+  })
+
+  test('asks the stop line after the word wait, so the word’s yes stays first', () => {
+    const swap = '2026-07-12,5.00,CZK,Swap,SWAP,,,,'
+    const preview = previewOf(openedOf(`${MONTH_TEXT}\n${swap}`), monthDraft, false, 'CZK')
+    const waits = preview?.waits ?? []
+
+    expect(waits[0]?.words).toBe(copy.imports.waits.word('SWAP', 1, 0))
+    expect(waits.at(-1)).toEqual({
+      words: copy.imports.stops([4, 7, 9]),
+      answer: null,
+      inFile: true,
+    })
+    expect(askOf(null, waits)).toBe(waits[0])
+    expect(preview?.holding).toEqual(new Set([4, 7, 9, 10]))
+  })
+
+  test('drops a direction word said to have moved no money from holding, in any case', () => {
+    const swap = '2026-07-12,5.00,CZK,Swap,SWAP,,,,'
+    const preview = previewOf(
+      openedOf(`${MONTH_TEXT}\n${swap}`),
+      { ...monthDraft, noMoney: ['swap'] },
+      false,
+      'CZK',
+    )
+
+    expect(preview?.holding).toEqual(new Set([4, 7, 9]))
+  })
+})
+
 describe('previewOf in each currency', () => {
   test('waits for each currency found with no account picked', () => {
     const opened = openFile('each.csv', bytesOf(EACH.join('\n')))
@@ -521,11 +608,11 @@ describe('previewOf in each currency', () => {
 
     const picked = previewOf(opened, draft, false, 'CZK')
     expect(picked?.waiting).toEqual(['EUR'])
-    expect(picked?.movesWaiting).toBe(1)
+    expect(picked?.holding).toEqual(new Set([4]))
 
     const empty = previewOf(opened, { ...draft, to: {} }, false, 'CZK')
     expect(empty?.waiting).toEqual(['CAD', 'EUR'])
-    expect(empty?.movesWaiting).toBe(2)
+    expect(empty?.holding).toEqual(new Set([3, 4]))
   })
 
   test('shows the currencies found and the rows written for those picked', () => {

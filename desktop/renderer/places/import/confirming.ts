@@ -24,7 +24,7 @@ export function askingOf(preview: Preview | null, pickedId: string | null): Aski
 /** Whether main's answer leaves nothing new to write for the preview. */
 export function nothingNewOf(preview: Preview | null, lines: ReadonlySet<number> | null): boolean {
   if (preview === null || !preview.result.ok) return false
-  return stateOf(preview.result.rows, lines, preview.movesWaiting).state === 'nothing-new'
+  return stateOf(preview.result.rows, lines, preview.holding.size).state === 'nothing-new'
 }
 
 /** The ask with where each move went, or the ask itself when none did. */

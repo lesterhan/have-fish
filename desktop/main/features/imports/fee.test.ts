@@ -391,25 +391,20 @@ describe('writeImport writes the fee beside each row', () => {
     expect(descriptions).not.toContain('Fee for Bakery')
   })
 
-  test('leaves out a row whose fee is in a third currency and writes the rest', () => {
+  test('refuses a file with a row whose fee is in a third currency and writes nothing', () => {
     const { ledger, ctx, czk } = withCzk()
     const other = bytesOf(
       FEE_TEXT.replace(BAKERY_LINE, '2026-07-14,-61.40,Bakery,44.20,USD,0.42,EUR'),
     )
 
-    const answer = writeJuly(ctx, czk.id, { file: 'fee.csv', bytes: other, mapping: BY_FEE })
+    const answer = refused(
+      ctx,
+      inputOf(czk.id, { file: 'fee.csv', bytes: other, mapping: BY_FEE }),
+      'INPUT_MALFORMED',
+    )
 
-    expect(answer).toEqual({
-      id: expect.any(String),
-      written: 3,
-      skipped: 0,
-      other: 0,
-      neither: 1,
-      fees: 1,
-    })
-    const descriptions = all(ledger).map((doc) => doc.description)
-    expect(descriptions).not.toContain('Bakery')
-    expect(descriptions).not.toContain('Fee for Bakery')
+    expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '2' } })
+    expect(all(ledger)).toEqual([])
   })
 
   test('adds up a year of fees under the fees category of spending', () => {

@@ -8,6 +8,13 @@ function joinNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 }
 
+function lineWords(lines: readonly number[]): string {
+  if (lines.length === 1) return `line ${lines[0]}`
+  const shown = lines.slice(0, 3).map(String)
+  if (lines.length <= 3) return `lines ${shown.join(', ')}`
+  return `lines ${shown.join(', ')} and ${lines.length - 3} more`
+}
+
 export const imports = {
   title: 'Import',
   drop: {
@@ -59,6 +66,10 @@ export const imports = {
         : `“${word}” moved no money`,
   },
   accounts: (names: readonly string[]) => joinNames(names),
+  stops: (lines: readonly number[]) =>
+    lines.length === 1
+      ? `1 row stops importing: cut ${lineWords(lines)}; write it by hand`
+      : `${lines.length} rows stop importing: cut ${lineWords(lines)}; write by hand`,
   kept: {
     into: (accounts: string) => `Set up as last time, into ${accounts}`,
     which: (accounts: readonly string[]) =>
@@ -177,6 +188,8 @@ export const imports = {
     more: (n: number) => `${n} more after these`,
     other: (currency: string) => `In ${currency}, which has no account picked yet`,
     moveNone: (currency: string) => `Moves to ${currency}, which has no account picked yet`,
+    word: (word: string) =>
+      word === '' ? 'No word for money out or in yet' : `“${word}” is neither money out nor in yet`,
   },
   preview: {
     label: 'The rows',
@@ -193,7 +206,7 @@ export const imports = {
     nothingNew: (file: string, known: number) =>
       `${file}: nothing new, ${known === 1 ? '1 row was' : `${known} rows were`} imported before`,
     other: (currency: string, held: string) =>
-      `In ${currency}, and this account holds ${held}: it won’t be written`,
+      `In ${currency}, and this account holds ${held}: the import waits for an account in ${currency}`,
     neither: (word: string) =>
       word === ''
         ? 'No word for money out or in: it won’t be written'
@@ -203,11 +216,19 @@ export const imports = {
         ? 'No status: it won’t be written'
         : `“${word}” didn’t go through: it won’t be written`,
     moveNone: (currency: string) =>
-      `Moves to ${currency}, and no account is picked for ${currency}: it won’t be written`,
+      `Moves to ${currency}, and no account is picked for ${currency}: the import waits for one`,
+    arrived: (currency: string) =>
+      `Money in that arrived in ${currency}, not in what was sent: it stops the import`,
+    zero: 'A move of no money: it won’t be written',
+    zeroFee: 'A move of no money with a fee: it stops the import',
+    wordWaits: (word: string) =>
+      word === ''
+        ? 'No word for money out or in: the import waits until it is answered'
+        : `“${word}” is neither money out nor in: the import waits until it is answered`,
     moveWithin: (currency: string) => `Moves to another account in ${currency}`,
     moveUnread: 'A move, and Target amount isn’t read, so I can’t tell where it went',
     feeOther: (currency: string, held: string) =>
-      `Its fee is in ${currency}, and this account holds ${held}: it won’t be written`,
+      `Its fee is in ${currency}, and this account holds ${held}: it stops the import`,
     withNeither: (summary: string, neither: number) =>
       `${summary}. ${neither === 1 ? '1 row left out for what it says' : `${neither} rows left out for what they say`}`,
     unread: (file: string) => `${file} has lines I can’t read, so nothing in it can be imported`,

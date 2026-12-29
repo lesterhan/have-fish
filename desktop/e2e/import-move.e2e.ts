@@ -151,7 +151,7 @@ describe('Import, a move out of my account into another of mine', () => {
     await toRows(page)
     await expect
       .poll(async () => (await cellsAt(page, 'To my dollars'))[1])
-      .toContain(copy.imports.preview.neither('NEUTRAL'))
+      .toContain(copy.imports.preview.wordWaits('NEUTRAL'))
   })
 
   test('offers an account for each currency the moves reach, each waiting for one', async () => {

@@ -35,6 +35,10 @@
 - Have each currency's account suggested from the account I import into.
 - Say which of my accounts a move in the same currency went to, when I import it.
 
+### Changed
+
+- Stop an import at a row whose fee or money in is in a currency it can't write, and leave out a move of no money.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added
