@@ -4,12 +4,13 @@
   import type { Snippet } from 'svelte'
   import { copy } from '../../copy'
   import type { ListedTransaction } from '../../shared/commands'
-  import { rateText } from '../format'
+  import { rateText, todayIn } from '../format'
   import Chip from '../parts/Chip.svelte'
   import Day from '../parts/Day.svelte'
   import Money from '../parts/Money.svelte'
   import Path from '../parts/Path.svelte'
   import { canOpen } from './chips'
+  import { arrivalsOf } from './joined'
   import {
     type Changable,
     chipIdOf,
@@ -33,6 +34,7 @@
   /** A spend paid from more than one account, read only: each account it came from, and to. */
   const payments = $derived(paymentsOf(transaction.legs))
   const destination = $derived(destinationOf(transaction.legs))
+  const arrivals = $derived(arrivalsOf(transaction, todayIn()))
 </script>
 
 {#if values}
@@ -155,6 +157,7 @@
   {/if}
   <p class="note">{words.notSimple}</p>
 {/if}
+{#each arrivals as line (line)}<p class="note">{line}</p>{/each}
 
 <style>
   /* The sentence wraps; the plain words between chips are the leads. */

@@ -110,7 +110,7 @@
     }
     const part = chip.part
     chip = sending(chip)
-    const saved = await actions.edit(next.send)
+    const saved = await actions.edit(next.send, transaction)
     if (!saved.ok) {
       // The chip that was being changed stays open; focus stays in its editor to fix it.
       chip = refusing(chip, saved.words)
