@@ -42,6 +42,12 @@ describe('fieldOf', () => {
     expect(fieldOf(refused('INPUT_MALFORMED', { path: '', issue: 'invalid_type' }))).toBe('form')
   })
 
+  test('a joined transfer’s amount refused says both banks have it', () => {
+    expect(
+      spendWordsFor(refused('TRANSFER_JOINED', { id: '6f1d4b2e-3a71-4e8c-9da6-2b5a7c3f0e66' })),
+    ).toBe("Both banks' files have this transfer, so its amount stays as they wrote it.")
+  })
+
   test('an income source that can’t be a name is the From field’s, and says so', () => {
     const bad = refused('PATH_INVALID', { path: 'income:pay::day' })
     expect(fieldOf(bad)).toBe('from')

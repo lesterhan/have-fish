@@ -16,6 +16,7 @@ import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, type Change, record } from '../../undo/steps'
 import { arrivedOf, chargedOf, spendAmount, waits } from './amounts'
 import { destination, type End, namedFor, paidFrom, payer } from './ends'
+import { joinedEdit } from './joined'
 
 /**
  * A spend from the account that paid to its category, a transfer to another account of mine, or
@@ -141,6 +142,8 @@ export function assumedFrom(ctx: Context): { id: string | null } {
  * stay. A converted spend keeps its charge unless given a new one, and is a plain spend again in
  * the currency its account paid in.
  * Income given `from` comes from that source instead, found by its name or made in the batch.
+ * A bank row joined into a transfer stays joined while the edit keeps its account, refused unless
+ * at its amount between accounts of mine; moved off it, the row comes back as one of its own.
  */
 export function editSpend(ctx: Context, input: InputOf<'spend.edit'>): Outcome<{ id: string }> {
   const { edited, changes } = edit(ctx, input)
@@ -276,11 +279,19 @@ function edit(
   }
   const ruleId = moved.value.id === into && source.id === ends?.from.accountId ? doc.ruleId : null
   const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
+  const joined = joinedEdit(db, doc, edited, made)
+  if (!joined.ok) return refused(joined)
   const { applied, changes } = applyKeeping(
     ctx,
-    [...moved.value.made, ...source.made, edited],
+    [
+      ...moved.value.made,
+      ...source.made,
+      ...joined.value.accounts,
+      joined.value.transfer,
+      ...joined.value.back,
+    ],
     now,
-    [edited],
+    [joined.value.transfer, ...joined.value.back],
   )
   return { edited: idOf(applied, id), changes }
 }

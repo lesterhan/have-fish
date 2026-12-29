@@ -60,7 +60,10 @@ export interface FailureDetails {
   BACKUP_NOT_WRITTEN: undefined
   /** A rate written or fetched while the ledger has no home currency to hold it against. */
   HOME_NOT_CHOSEN: undefined
-  /** A command's input doesn't fit its schema: Zod's first issue, as `DOCUMENT_MALFORMED`. */
+  /**
+   * A command's input doesn't fit its schema, as Zod's first issue (as `DOCUMENT_MALFORMED`), or
+   * a statement import.write can't write as sent: `byCurrency`, `bytes` or `movedTo`, and what.
+   */
   INPUT_MALFORMED: { path: string; issue: string }
   /** The window asked for a command main doesn't have. */
   COMMAND_UNKNOWN: { name: string }
@@ -78,6 +81,8 @@ export interface FailureDetails {
   JOINED_NOT_TRANSFER: { id: string }
   /** A posting's own day on an account that isn't mine: a category, an income source or equity. */
   POSTING_DATE_NOT_MINE: { accountId: string }
+  /** An edit of a transfer's amount or currency while a bank row stays joined into it. */
+  TRANSFER_JOINED: { id: string }
   /** An undo or redo of a step whose document `id` has changed since. */
   CHANGED_SINCE: { id: string }
   /** An account added with no name, or only spaces. */

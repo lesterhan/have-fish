@@ -7,7 +7,7 @@ import { applyLocal } from '../../ledger/apply'
 import { anAccount, aSpendIn, MANUAL, NOW, ok } from '../../ledger/fixtures'
 import { aJoinedPair, anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { getDocument } from '../../ledger/store'
-import { redoLast, undoLast } from '../../undo/steps'
+import { applyKeeping, record, redoLast, undoLast } from '../../undo/steps'
 import { checksOn } from '../spends/checks'
 import { checkOn, setup } from '../spends/checks.fixtures'
 import { editSpend, removeSpend } from '../spends/spends'
@@ -42,6 +42,21 @@ function joinedSet(fields: Parameters<typeof aJoinedPair>[2], options: { oneFile
   if (storedW === undefined) throw new Error('applied W')
   made.clock.at = NOW + 60_000
   return { ...made, impW: pair.impW, W: storedW, impC, C: pair.C }
+}
+
+function writtenAsEdit(made: ReturnType<typeof joinedSet>, doc: TransactionDoc): void {
+  const { applied, changes } = applyKeeping(made.ctx, [doc], made.clock.at, [doc])
+  ok(applied)
+  record(made.ctx, { action: 'edit', description: doc.description }, changes)
+}
+
+function onVisa(made: ReturnType<typeof joinedSet>): TransactionDoc {
+  return {
+    ...made.W,
+    postings: made.W.postings.map((posting) =>
+      posting.accountId === made.chequing.id ? { ...posting, accountId: made.visa.id } : posting,
+    ),
+  }
 }
 
 function typedSet() {
@@ -542,7 +557,13 @@ describe('removing an import of a joined transfer', () => {
   test("removing the live row's file brings the hidden row back with an edited amount", () => {
     const made = joinedSet({ toDay: '2026-10-19' })
     made.clock.at = NOW + 30_000
-    ok(editSpend(made.ctx, { id: made.W.id, amount: '600.00', description: 'GROCER' }))
+    writtenAsEdit(made, {
+      ...made.W,
+      postings: made.W.postings.map((posting) => ({
+        ...posting,
+        amount: posting.amount.startsWith('-') ? '-600.00' : '600.00',
+      })),
+    })
     made.clock.at = NOW + 60_000
     ok(removeImport(made.ctx, { id: made.impW.id, changed: 0 }))
 
@@ -561,14 +582,7 @@ describe('removing an import of a joined transfer', () => {
   test("removing the live row's file brings the hidden row back on an edited account", () => {
     const made = joinedSet({ toDay: '2026-10-19' })
     made.clock.at = NOW + 30_000
-    ok(
-      editSpend(made.ctx, {
-        id: made.W.id,
-        amount: '500.00',
-        description: 'GROCER',
-        to: { account: made.visa.id },
-      }),
-    )
+    writtenAsEdit(made, onVisa(made))
     const editedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
     expect(editedW?.postings.find((posting) => posting.accountId === made.visa.id)).toMatchObject({
       date: '2026-10-19',
@@ -636,14 +650,7 @@ describe('removing an import of a joined transfer', () => {
   test("undoing the live row's file removal after an account edit is refused and the removal stands", () => {
     const made = joinedSet({ toDay: '2026-10-19' })
     made.clock.at = NOW + 30_000
-    ok(
-      editSpend(made.ctx, {
-        id: made.W.id,
-        amount: '500.00',
-        description: 'GROCER',
-        to: { account: made.visa.id },
-      }),
-    )
+    writtenAsEdit(made, onVisa(made))
     made.clock.at = NOW + 60_000
     ok(removeImport(made.ctx, { id: made.impW.id, changed: 0 }))
     const storedWBefore = getDocument(made.ledger.db, 'transaction', made.W.id)
@@ -679,14 +686,7 @@ describe('removing an import of a joined transfer', () => {
     checkOn(made.ctx, made.visa.id, '0', '2026-10-17')
     checkOn(made.ctx, made.visa.id, '0', '2026-10-19')
     made.clock.at = NOW + 30_000
-    ok(
-      editSpend(made.ctx, {
-        id: made.W.id,
-        amount: '500.00',
-        description: 'GROCER',
-        to: { account: made.visa.id },
-      }),
-    )
+    writtenAsEdit(made, onVisa(made))
     made.clock.at = NOW + 60_000
     ok(removeImport(made.ctx, { id: made.impC.id, changed: 0 }))
 
