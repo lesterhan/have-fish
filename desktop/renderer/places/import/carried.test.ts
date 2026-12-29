@@ -638,6 +638,29 @@ describe('asking None again', () => {
     expect(result?.ask).toBe('import-currency')
   })
 
+  test('compares a None asked again and answered again with that file alone', async () => {
+    const HEAD = 'Date,Amount,Description,Status,Note'
+    const rows = (status: string, note: string) =>
+      openedOf(
+        'n.csv',
+        [HEAD, `2026-07-01,-1.00,Tea,DONE,${note}`, `2026-07-02,-2.00,Bun,${status},${note}`].join(
+          '\n',
+        ),
+      )
+    const carry = carrying(formatsAnswering([]))
+    const failed = rows('FAILED', '')
+    const r2 = await carry(failed, accounts, { ...LEFT, opened: rows('DONE', 'x') })
+    if (r2 === null) throw new Error('expected carried picks')
+    expect(r2.mapping).not.toHaveProperty('answeredNone')
+    const result = await carry(rows('DONE', 'x'), accounts, {
+      opened: failed,
+      mapping: { ...r2.mapping, answeredNone: ['currency', 'paid', 'fee', 'status'] },
+      accountId: CZK.id,
+    })
+    expect(result?.mapping).not.toHaveProperty('answeredNone')
+    expect(result?.ask).toBe('import-currency')
+  })
+
   test('compares a saved setup’s None answers, changed by hand, with the file left alone', async () => {
     const carry = carrying(formatsAnswering([aFormat({ header: STATE.split(',') })]))
     const R = await carry(S1, accounts, { opened: null, mapping: {}, accountId: null })
