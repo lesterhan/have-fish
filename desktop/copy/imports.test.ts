@@ -264,6 +264,66 @@ describe('the words for an import', () => {
     ).toBe('f.csv: 3 rows written into wise:czk with 3 fees, 3 left to sort')
   })
 
+  test('says the rows written with one joined to a transfer', () => {
+    expect(
+      copy.imports.written('chequing.csv', 'bank:chequing', {
+        written: 2,
+        skipped: 0,
+        other: 0,
+        joined: 1,
+      }),
+    ).toBe(
+      'chequing.csv: 2 rows written into bank:chequing with 1 joined to a transfer, 1 left to sort',
+    )
+  })
+
+  test('says the rows written with two joined to transfers', () => {
+    expect(
+      copy.imports.written('chequing.csv', 'bank:chequing', {
+        written: 3,
+        skipped: 0,
+        other: 0,
+        joined: 2,
+      }),
+    ).toBe(
+      'chequing.csv: 3 rows written into bank:chequing with 2 joined to transfers, 1 left to sort',
+    )
+  })
+
+  test('says a move and a joined row together, and neither when joined is zero or left out', () => {
+    expect(
+      copy.imports.written('chequing.csv', 'bank:chequing', {
+        written: 3,
+        skipped: 0,
+        other: 0,
+        moves: 1,
+        joined: 1,
+      }),
+    ).toBe(
+      'chequing.csv: 3 rows written into bank:chequing with 1 move and 1 joined to a transfer, 1 left to sort',
+    )
+    const main = copy.imports.written('chequing.csv', 'bank:chequing', {
+      written: 3,
+      skipped: 0,
+      other: 0,
+      moves: 1,
+    })
+    expect(
+      copy.imports.written('chequing.csv', 'bank:chequing', {
+        written: 3,
+        skipped: 0,
+        other: 0,
+        moves: 1,
+        joined: 0,
+      }),
+    ).toBe(main)
+  })
+
+  test('says how many rows may be a transfer', () => {
+    expect(copy.imports.joins.waiting(1)).toBe('1 row may be a transfer')
+    expect(copy.imports.joins.waiting(8)).toBe('8 rows may be transfers')
+  })
+
   test('says one row with one fee written', () => {
     expect(
       copy.imports.written('f.csv', 'wise:czk', { written: 1, skipped: 0, other: 0, fees: 1 }),

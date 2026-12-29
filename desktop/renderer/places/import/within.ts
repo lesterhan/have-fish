@@ -1,5 +1,7 @@
-// Each move within one currency in a file: the accounts it may have gone to, and the one picked.
+// Each move within one currency in a file: the accounts it may have gone to, and the one picked;
+// and each account's name, for the accounts the rows' questions name.
 
+import { owes } from '@have-fish/core/account-kind'
 import { copy } from '../../../copy'
 import type { ListedAccount } from '../../../shared/commands'
 import { day, money } from '../../format'
@@ -22,6 +24,10 @@ export type Within = {
   within: WithinMove[]
   movedTo: { line: number; accountId: string }[]
   unread: boolean
+  /** Every account's name by its id, for what a row's question names. */
+  named: ReadonlyMap<string, string>
+  /** Every account passed that is owed on (a card or a loan), for the words a row's No says. */
+  owed: ReadonlySet<string>
 }
 
 /** The moves within one currency of a readable preview, with the accounts each may have gone to. */
@@ -62,7 +68,11 @@ export function withinOf<P extends NonNullable<ReturnType<typeof previewOf>>>(
     : within.flatMap((move) =>
         move.chosen === null ? [] : [{ line: move.line, accountId: move.chosen }],
       )
-  return { ...preview, within, movedTo, unread }
+  const named = new Map(accounts.map((account) => [account.id, account.name]))
+  const owed = new Set(
+    accounts.filter((account) => owes(account.kind)).map((account) => account.id),
+  )
+  return { ...preview, within, movedTo, unread, named, owed }
 }
 
 /** withinOf, answering its last answer again while the reading is the same object. */

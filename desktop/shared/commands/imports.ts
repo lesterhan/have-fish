@@ -49,9 +49,11 @@ const statement = z
       .array(z.strictObject({ line: z.number().int().min(1), accountId: z.uuid() }))
       .max(10_000)
       .exactOptional(),
-    /** Each row that is a transfer the ledger holds, by line; import.write checks each again. */
+    /** Each row import.known listed a transfer for, by line: the transfer it is, or null for a
+     * row of its own. import.write checks each yes again, and refuses a listed row with no
+     * answer, a move apart. */
     joins: z
-      .array(z.strictObject({ line: z.number().int().min(1), id: z.uuid() }))
+      .array(z.strictObject({ line: z.number().int().min(1), id: z.uuid().nullable() }))
       .max(10_000)
       .exactOptional(),
   })
@@ -59,13 +61,14 @@ const statement = z
     const entries = value.byCurrency ?? []
     const moved = value.movedTo ?? []
     const joins = value.joins ?? []
+    const yeses = joins.flatMap((entry) => (entry.id === null ? [] : [entry.id]))
     return (
       new Set(entries.map((entry) => entry.currency)).size === entries.length &&
       new Set(entries.map((entry) => entry.accountId)).size === entries.length &&
       entries.every((entry) => entry.accountId !== value.accountId) &&
       new Set(moved.map((entry) => entry.line)).size === moved.length &&
       new Set(joins.map((entry) => entry.line)).size === joins.length &&
-      new Set(joins.map((entry) => entry.id)).size === joins.length
+      new Set(yeses).size === yeses.length
     )
   })
 
@@ -108,7 +111,11 @@ export type KnownTransfer = {
 export type ImportKnown = {
   /** The lines of its rows in a currency it goes into that writing it would skip. */
   lines: number[]
-  /** Each other row that could be a transfer the ledger holds, by line, nearest day first. */
+  /**
+   * Each other row that could be a transfer the ledger holds, by line: one on the row's side of
+   * its day first (left on or before a row in, arrived on or after a row out), then the nearest,
+   * then by id.
+   */
   transfers: { line: number; candidates: KnownTransfer[] }[]
 }
 

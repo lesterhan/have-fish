@@ -3,13 +3,14 @@
   import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { InputOf } from '../../../shared/commands'
-  import { wordsFor } from '../../ledger/refusals'
   import Button from '../../parts/Button.svelte'
+  import { joinedOf, refusalOf } from './joining'
   import { type Answer, askOf, type Wait } from './preview'
   import { pickerOf, type PickerName } from './setup'
 
   type Props = {
-    /** What to write: the ask sent to import.known, byCurrency in it, and where each move went. */
+    /** What to write: the ask sent to import.known, byCurrency in it, where each move went and
+     * each row's answer whether it is a transfer the ledger holds. */
     input: InputOf<'import.write'>
     /** Into's name, then each picked account's. */
     names: readonly string[]
@@ -52,11 +53,14 @@
     const answer = await window.haveFish.invoke('import.write', sent)
     sending = false
     if (!answer.ok) {
-      refused(wordsFor(answer))
+      refused(refusalOf(answer))
       return
     }
     done(
-      copy.imports.written(sent.file, copy.imports.accounts(sentNames), answer.value),
+      copy.imports.written(sent.file, copy.imports.accounts(sentNames), {
+        ...answer.value,
+        joined: joinedOf(sent),
+      }),
       sent.bytes,
     )
   }

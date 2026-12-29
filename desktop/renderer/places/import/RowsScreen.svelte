@@ -1,12 +1,26 @@
 <script lang="ts">
   // The rows' screen: the accounts written into, Change setup, the rows and the confirm that writes
-  // them, with main's answer of which rows it holds already.
+  // them, with main's answer of which rows it holds already, and asks in each row that could be a
+  // transfer the ledger holds which one it is.
+  import { tick } from 'svelte'
   import { copy } from '../../../copy'
   import type { ListedAccount } from '../../../shared/commands'
   import Button from '../../parts/Button.svelte'
+  import { todayIn } from '../../format'
   import Confirm from './Confirm.svelte'
   import { askingOf, confirmingOf, keepingAsk, nothingNewOf, withMovedTo } from './confirming'
-  import { knownQuery, linesFor } from './known'
+  import JoinPicker from './JoinPicker.svelte'
+  import Joins from './Joins.svelte'
+  import {
+    answeredWith,
+    answersFor,
+    joiningOf,
+    landingOf,
+    underRows,
+    withJoins,
+    type JoinAnswers,
+  } from './joining'
+  import { knownQuery, linesFor, listedFor, refusedFor } from './known'
   import MovePicker from './MovePicker.svelte'
   import Moves from './Moves.svelte'
   import Preview from './Preview.svelte'
@@ -46,13 +60,49 @@
   })
   $effect(() => known.show(!hidden && asking !== null))
   const lines = $derived(linesFor($known.value, asking))
+  const listed = $derived(listedFor($known.value, asking))
+  const refused = $derived(refusedFor($known.value, asking))
+  let answers = $state.raw<JoinAnswers>({ of: null, by: new Map() })
+  const joining = $derived(
+    joiningOf(listed, preview, picked, answersFor(answers, asking), todayIn()),
+  )
   const shown = $derived(shownOf(preview?.within ?? [], lines))
   const waiting = $derived(waitingOf(shown, preview?.unread ?? false))
   const nothing = $derived(nothingNewOf(preview, lines))
   const holds = $derived(holdsImport(preview, waiting))
+  const under = $derived(underRows(holds, preview, joining))
   const confirming = $derived(
     confirmingOf(withMovedTo(asking, preview?.movedTo ?? []), picked, nothing),
   )
+
+  function answerJoin(line: number, id: string | null): void {
+    if (asking !== null && listed !== null) {
+      answers = answeredWith(answers, asking, line, id, listed)
+    }
+  }
+
+  /** After a press whose part may leave: once main has answered and the page is drawn, a cursor
+   * that fell to the page goes to the first row still waiting, else to the rows' list. */
+  async function land(): Promise<void> {
+    await known.caughtUp()
+    await tick()
+    const now = document.activeElement
+    if (now !== null && now !== document.body) return
+    const line = landingOf(under, joining)
+    if (line === null) rowsView?.focus()
+    else document.getElementById(`import-joined-${line}`)?.focus()
+  }
+
+  async function answered(given: Answer): Promise<void> {
+    onanswer(given)
+    await land()
+  }
+
+  function again(): void {
+    if (asking === null) return
+    known.set(asking)
+    void land()
+  }
 
   /** Puts the cursor on the rows' list, as showRows does. */
   export function focus(): void {
@@ -77,8 +127,11 @@
 
 {#snippet asked(line: number)}
   {@const move = shown.find((one) => one.line === line)}
+  {@const question = joining?.questions.get(line)}
   {#if move !== undefined}
     <MovePicker {move} {onanswer} />
+  {:else if question !== undefined}
+    <JoinPicker {question} onanswer={answerJoin} />
   {/if}
 {/snippet}
 
@@ -101,27 +154,34 @@
         holding={preview.holding}
         readAs={preview.readAs}
         paidRead={preview.mapping.paid !== undefined}
-        {...(preview.unread ? {} : { asked })}
+        {asked}
       />
-      {#if holds}
+      {#if under === 'moves'}
         <Moves
           waiting={waiting.length}
           first={waiting[0]?.line ?? null}
           unread={preview.unread}
           {onsetup}
         />
+      {:else if under === 'joins' && joining !== null}
+        <Joins waiting={joining.waiting.length} first={joining.waiting[0] ?? null} />
+      {:else if under === null && refused !== null}
+        <div class="refused">
+          {#key $known.value}<p role="alert">{refused}</p>{/key}
+          <Button data-swap onclick={again}>{copy.imports.rows.again}</Button>
+        </div>
       {/if}
     {/if}
-    {#if confirming !== null && !holds}
+    {#if confirming !== null && under === 'confirm'}
       <Confirm
-        input={confirming.asking}
+        input={withJoins(confirming.asking, joining)}
         {names}
         {ondone}
         {onrefused}
         stop={preview.stop}
         waits={preview.waits}
         waiting={preview.waiting}
-        {onanswer}
+        onanswer={answered}
         {onsetup}
       />
     {/if}
@@ -132,7 +192,10 @@
   .rows-screen {
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(min-content, 1fr) auto auto;
+    /* The third row keeps Import's height while main answers, so the rows' box doesn't jump. */
+    grid-template-rows:
+      auto minmax(min-content, 1fr)
+      minmax(calc(1lh + 2 * var(--space-1) + 2 * var(--border-width)), auto) auto;
     gap: var(--space-4);
   }
 
@@ -148,6 +211,17 @@
   }
 
   .bar p {
+    margin: 0;
+  }
+
+  .refused {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .refused p {
     margin: 0;
   }
 </style>

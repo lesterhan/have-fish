@@ -1,0 +1,646 @@
+// The rows that could be a transfer the ledger holds: the question in each row, the answers given
+// under one ask, and what shows under the rows.
+
+import type { StatementRead, StatementRow } from '@have-fish/core/statement'
+import { describe, expect, test } from 'vitest'
+import { copy } from '../../../copy'
+import type { ImportKnown, InputOf } from '../../../shared/commands'
+import { account } from './importing.fixtures'
+import {
+  answeredWith,
+  answersFor,
+  type Given,
+  type JoinAnswers,
+  type Joining,
+  joinedOf,
+  joiningOf,
+  landingOf,
+  refusalOf,
+  underRows,
+  withJoins,
+} from './joining'
+import type { Wait } from './preview'
+
+const TODAY = '2026-12-29'
+const NAMED = new Map([
+  ['w', 'wise:cad'],
+  ['c', 'bank:chequing'],
+  ['s', 'bank:savings'],
+])
+
+const into = account('c', 'CAD')
+const fromWise = account('w', 'CAD')
+const fromCzk = account('z', 'CZK')
+
+const W3 = {
+  id: '00000000-0000-4000-8000-000000000001',
+  accountId: 'w',
+  date: '2026-07-03',
+  description: 'To L. Example chequing',
+}
+const W7 = { ...W3, id: '00000000-0000-4000-8000-000000000002', date: '2026-07-07' }
+const S5 = {
+  id: '00000000-0000-4000-8000-000000000003',
+  accountId: 's',
+  date: '2026-07-05',
+  description: 'From savings',
+}
+const C3 = { ...W3, id: '00000000-0000-4000-8000-000000000004', accountId: 'c' }
+const C8 = {
+  id: '00000000-0000-4000-8000-000000000005',
+  accountId: 'c',
+  date: '2026-07-08',
+  description: 'To chequing',
+}
+const W30 = { ...W3, id: '00000000-0000-4000-8000-000000000006', date: '2026-06-30' }
+const C15 = { ...C8, id: '00000000-0000-4000-8000-000000000007', date: '2026-07-15' }
+const C17 = { ...C8, id: '00000000-0000-4000-8000-000000000008', date: '2026-07-17' }
+
+type Preview = NonNullable<Parameters<typeof joiningOf>[1]>
+type Candidate = ImportKnown['transfers'][number]['candidates'][number]
+
+const rowOf = (
+  line: number,
+  date: string,
+  amount: string,
+  description: string,
+  fields: Partial<StatementRow> = {},
+): StatementRow => ({ line, date, amount, description, currency: 'CAD', ...fields })
+
+const readOf = (rows: StatementRow[]): StatementRead => ({ ok: true, rows, neither: [] })
+
+const previewOf = (
+  result: StatementRead,
+  fields: Partial<Pick<Preview, 'byCurrency' | 'named' | 'owed'>> = {},
+): Preview => ({
+  result,
+  byCurrency: fields.byCurrency ?? [],
+  named: fields.named ?? NAMED,
+  owed: fields.owed ?? new Set<string>(),
+})
+
+const listedOf = (...entries: ImportKnown['transfers']): ImportKnown['transfers'] => entries
+
+const among = (...candidates: Candidate[]): string =>
+  candidates.map((candidate) => `${candidate.id}@${candidate.date}`).join(' ')
+
+const givenOf = (
+  line: number,
+  id: string | null,
+  candidates: Candidate[],
+): ReadonlyMap<number, Given> => new Map([[line, { id, among: among(...candidates) }]])
+
+const ONE = readOf([rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS')])
+const CHEQUING = readOf([
+  rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+  rowOf(3, '2026-07-07', '-12.00', 'Coffee'),
+])
+const TWO = readOf([
+  rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+  rowOf(3, '2026-07-08', '500.00', 'WISE PAYMENTS'),
+])
+
+const ASK: InputOf<'import.known'> = {
+  file: 'chequing.csv',
+  bytes: new Uint8Array(),
+  accountId: 'c',
+  mapping: {
+    date: 'Date',
+    amount: { kind: 'signed', column: 'Amount' },
+    description: 'Description',
+    currency: null,
+  },
+}
+
+const open = { stop: null, waits: [] }
+
+describe('the question in each row that could be a transfer', () => {
+  test('asks a row with one transfer from its other account, at Choose, and waits for its answer', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }),
+      previewOf(CHEQUING),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)).toEqual({
+      line: 2,
+      name: 'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have',
+      options: [{ id: W3.id, words: 'Fri 3 Jul, from wise:cad' }],
+      chosen: undefined,
+      twice: null,
+    })
+    expect(result?.waiting).toEqual([2])
+    expect(result?.joins).toEqual([])
+  })
+
+  test('asks nothing of a row the ledger lists no transfer for', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }),
+      previewOf(CHEQUING),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.has(3)).toBe(false)
+  })
+
+  test('asks nothing and joins nothing for a file main lists no transfers for, and returns the ask itself', () => {
+    const result = joiningOf([], previewOf(ONE), into, new Map(), TODAY)
+
+    expect(result?.questions.size).toBe(0)
+    expect(result?.waiting).toEqual([])
+    expect(result?.joins).toEqual([])
+    expect(withJoins(ASK, result)).toBe(ASK)
+  })
+
+  test('answers nothing until main has listed the transfers', () => {
+    expect(joiningOf(null, previewOf(ONE), into, new Map(), TODAY)).toBeNull()
+    expect(underRows(false, open, null)).toBeNull()
+  })
+
+  test('sends a yes with the import, and draws nothing twice', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }),
+      previewOf(CHEQUING),
+      into,
+      givenOf(2, W3.id, [W3]),
+      TODAY,
+    )
+    const question = result?.questions.get(2)
+
+    expect(question?.chosen).toBe(W3.id)
+    expect(question?.twice).toBeNull()
+    expect(result?.waiting).toEqual([])
+    expect(result?.joins).toEqual([{ line: 2, id: W3.id }])
+    expect(withJoins(ASK, result)).toEqual({ ...ASK, joins: [{ line: 2, id: W3.id }] })
+  })
+
+  test('shows the words of a no under the picker and sends it with the import', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }),
+      previewOf(CHEQUING),
+      into,
+      givenOf(2, null, [W3]),
+      TODAY,
+    )
+    const question = result?.questions.get(2)
+
+    expect(question?.chosen).toBeNull()
+    expect(question?.twice).toBe(
+      'Then bank:chequing holds 500.00 CAD twice: once from wise:cad’s transfer, once from this row',
+    )
+    expect(result?.joins).toEqual([{ line: 2, id: null }])
+  })
+
+  test('offers two transfers from one account in main’s order', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3, W7] }),
+      previewOf(ONE),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.options.map((option) => option.words)).toEqual([
+      'Fri 3 Jul, from wise:cad',
+      'Tue 7 Jul, from wise:cad',
+    ])
+  })
+
+  test('names the transfer generically in a no when two accounts are offered', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3, S5] }),
+      previewOf(ONE),
+      into,
+      givenOf(2, null, [W3, S5]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.twice).toBe(
+      'Then bank:chequing holds 500.00 CAD twice: once from the transfer, once from this row',
+    )
+  })
+
+  test('takes the transfer another row picked out of this row’s options', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3, W7] }, { line: 3, candidates: [W3, W7] }),
+      previewOf(TWO),
+      into,
+      givenOf(2, W3.id, [W3, W7]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(3)?.options).toEqual([
+      { id: W7.id, words: 'Tue 7 Jul, from wise:cad' },
+    ])
+    expect(result?.waiting).toEqual([3])
+  })
+
+  test('stops asking a row whose every transfer another row picked, and sends it as its own', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }, { line: 3, candidates: [W3] }),
+      previewOf(TWO),
+      into,
+      givenOf(2, W3.id, [W3]),
+      TODAY,
+    )
+
+    expect(result?.questions.has(3)).toBe(false)
+    expect(result?.waiting).toEqual([])
+    expect(result?.joins).toEqual([
+      { line: 2, id: W3.id },
+      { line: 3, id: null },
+    ])
+  })
+
+  test('asks that row again, from Choose, when the other row stops taking its transfer', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }, { line: 3, candidates: [W3] }),
+      previewOf(TWO),
+      into,
+      givenOf(2, null, [W3]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(3)?.options).toEqual([
+      { id: W3.id, words: 'Fri 3 Jul, from wise:cad' },
+    ])
+    expect(result?.questions.get(3)?.chosen).toBeUndefined()
+    expect(result?.waiting).toEqual([3])
+  })
+
+  test('names only the transfer its row still offers in a no after another row took one', () => {
+    const given = new Map<number, Given>([
+      [2, { id: S5.id, among: among(W3, S5) }],
+      [3, { id: null, among: among(W3, S5) }],
+    ])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3, S5] }, { line: 3, candidates: [W3, S5] }),
+      previewOf(TWO),
+      into,
+      given,
+      TODAY,
+    )
+    const question = result?.questions.get(3)
+
+    expect(question?.options).toEqual([{ id: W3.id, words: 'Fri 3 Jul, from wise:cad' }])
+    expect(question?.twice).toBe(
+      'Then bank:chequing holds 500.00 CAD twice: once from wise:cad’s transfer, once from this row',
+    )
+  })
+
+  test('words a row out to the account its transfer arrived in, and its no the other way', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C8] }),
+      previewOf(readOf([rowOf(2, '2026-07-06', '-500.00', 'To L. Example chequing')])),
+      fromWise,
+      givenOf(2, null, [C8]),
+      TODAY,
+    )
+    const question = result?.questions.get(2)
+
+    expect(question?.options).toEqual([{ id: C8.id, words: 'Wed 8 Jul, to bank:chequing' }])
+    expect(question?.twice).toBe(
+      'Then 500.00 CAD leaves wise:cad twice: once in the transfer to bank:chequing, once in this row',
+    )
+  })
+
+  test('names a row out by its full amount and its no by what the transfer moved', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C8] }),
+      previewOf(
+        readOf([
+          rowOf(2, '2026-07-06', '-501.50', 'To L. Example chequing', {
+            fee: { amount: '1.50', on: 'part' },
+          }),
+        ]),
+      ),
+      fromWise,
+      givenOf(2, null, [C8]),
+      TODAY,
+    )
+    const question = result?.questions.get(2)
+
+    expect(question?.name).toBe(
+      'Is 501.50 CAD on Mon 6 Jul, “To L. Example chequing”, a transfer you have',
+    )
+    expect(question?.twice).toBe(
+      'Then 500.00 CAD leaves wise:cad twice: once in the transfer to bank:chequing, once in this row',
+    )
+  })
+
+  test('names the account a currency’s own row is read into, and the other account in its no', () => {
+    const named = new Map([...NAMED, ['z', 'wise:czk']])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C3] }),
+      previewOf(readOf([rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS')]), {
+        byCurrency: [{ currency: 'CAD', accountId: 'w' }],
+        named,
+      }),
+      fromCzk,
+      givenOf(2, null, [C3]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.twice).toBe(
+      'Then wise:cad holds 500.00 CAD twice: once from bank:chequing’s transfer, once from this row',
+    )
+  })
+
+  test('names an account the named list lacks as another account', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [{ ...W3, accountId: 'u' }] }),
+      previewOf(ONE),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.options[0]?.words).toBe('Fri 3 Jul, from another account')
+  })
+
+  test('writes the year of a day outside today’s', () => {
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3] }),
+      previewOf(ONE),
+      into,
+      new Map(),
+      '2027-01-04',
+    )
+
+    expect(result?.questions.get(2)?.options[0]?.words).toBe('Fri 3 Jul 2026, from wise:cad')
+  })
+
+  test('tells apart two transfers from one account on one day', () => {
+    const result = joiningOf(
+      listedOf({
+        line: 2,
+        candidates: [W3, { ...W3, id: '00000000-0000-4000-8000-000000000006' }],
+      }),
+      previewOf(ONE),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.options.map((option) => option.words)).toEqual([
+      'Fri 3 Jul, from wise:cad',
+      'Fri 3 Jul, from wise:cad (2)',
+    ])
+  })
+
+  test('numbers twin rows’ names as it numbers twin transfers', () => {
+    const twinRows = readOf([
+      rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+      rowOf(3, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+    ])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [W3, W7] }, { line: 3, candidates: [W3, W7] }),
+      previewOf(twinRows),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.name).toBe(
+      'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have',
+    )
+    expect(result?.questions.get(3)?.name).toBe(
+      'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have (2)',
+    )
+  })
+
+  test('keeps each twin row’s name when another twin stops asking', () => {
+    const name = 'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have'
+    const threeRows = readOf([
+      rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+      rowOf(3, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+      rowOf(4, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+    ])
+    const given = new Map([
+      [3, { id: W3.id, among: among(W3, W7) }],
+      [4, { id: W7.id, among: among(W3, W7) }],
+    ])
+    const result = joiningOf(
+      listedOf(
+        { line: 2, candidates: [W3, W7] },
+        { line: 3, candidates: [W3, W7] },
+        { line: 4, candidates: [W3, W7] },
+      ),
+      previewOf(threeRows),
+      into,
+      given,
+      TODAY,
+    )
+
+    expect(result?.questions.has(2)).toBe(false)
+    expect(result?.questions.get(3)?.name).toBe(`${name} (2)`)
+    expect(result?.questions.get(4)?.name).toBe(`${name} (3)`)
+  })
+
+  test('says an account owed on is paid twice in a No on a row in, and holds twice when not owed', () => {
+    const visa = account('v', 'CAD', 'card')
+    const named = new Map([...NAMED, ['v', 'visa']])
+    const row = readOf([rowOf(2, '2026-07-16', '300.00', 'Card paid')])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C15] }),
+      previewOf(row, { named, owed: new Set(['v']) }),
+      visa,
+      givenOf(2, null, [C15]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.twice).toBe(
+      'Then visa is paid 300.00 CAD twice: once by bank:chequing’s transfer, once by this row',
+    )
+    const owedEmpty = joiningOf(
+      listedOf({ line: 2, candidates: [C15] }),
+      previewOf(row, { named }),
+      visa,
+      givenOf(2, null, [C15]),
+      TODAY,
+    )
+    expect(owedEmpty?.questions.get(2)?.twice).toBe(
+      'Then visa holds 300.00 CAD twice: once from bank:chequing’s transfer, once from this row',
+    )
+  })
+
+  test('says an account owed on is charged twice in a No on a row out', () => {
+    const visa = account('v', 'CAD', 'card')
+    const named = new Map([...NAMED, ['v', 'visa']])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [C17] }),
+      previewOf(readOf([rowOf(2, '2026-07-16', '-300.00', 'Cash out')]), {
+        named,
+        owed: new Set(['v']),
+      }),
+      visa,
+      givenOf(2, null, [C17]),
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.twice).toBe(
+      'Then visa is charged 300.00 CAD twice: once in the transfer to bank:chequing, once in this row',
+    )
+  })
+
+  test('never asks a move row and never sends an answer for it', () => {
+    const result = joiningOf(
+      listedOf({ line: 4, candidates: [W3] }),
+      previewOf(
+        readOf([
+          rowOf(4, '2026-07-06', '-200.00', 'To savings', {
+            move: { amount: '200.00', currency: 'CAD' },
+          }),
+        ]),
+      ),
+      into,
+      new Map(),
+      TODAY,
+    )
+
+    expect(result?.questions.size).toBe(0)
+    expect(result?.waiting).toEqual([])
+    expect(result?.joins).toEqual([])
+  })
+})
+
+describe('the answers given under one ask', () => {
+  test('keeps an answer under its ask, and drops it for another file, account or mapping', () => {
+    const empty: JoinAnswers = { of: null, by: new Map() }
+    const listed = listedOf({ line: 2, candidates: [W3] })
+    const kept = answeredWith(empty, ASK, 2, W3.id, listed)
+
+    expect(answersFor(kept, ASK).get(2)?.id).toBe(W3.id)
+    const others: InputOf<'import.known'>[] = [
+      { ...ASK, bytes: new Uint8Array() },
+      { ...ASK, accountId: '00000000-0000-4000-8000-0000000000d2' },
+      { ...ASK, mapping: { ...ASK.mapping, description: 'Memo' } },
+    ]
+    for (const other of others) expect(answersFor(kept, other).size).toBe(0)
+  })
+
+  test('drops an answer when its row’s listed transfers or days change', () => {
+    const given = givenOf(2, W3.id, [W3])
+    const more = joiningOf(
+      listedOf({ line: 2, candidates: [W3, W7] }),
+      previewOf(ONE),
+      into,
+      given,
+      TODAY,
+    )
+    const moved = joiningOf(
+      listedOf({ line: 2, candidates: [{ ...W3, date: '2026-07-02' }] }),
+      previewOf(ONE),
+      into,
+      given,
+      TODAY,
+    )
+
+    expect(more?.questions.get(2)?.chosen).toBeUndefined()
+    expect(more?.waiting).toEqual([2])
+    expect(moved?.questions.get(2)?.chosen).toBeUndefined()
+  })
+
+  test('keeps an answer when its row’s listed transfers come back as they were', () => {
+    const given = givenOf(2, W3.id, [W3])
+    const result = joiningOf(
+      listedOf({ line: 2, candidates: [{ ...W3 }] }),
+      previewOf(ONE),
+      into,
+      given,
+      TODAY,
+    )
+
+    expect(result?.questions.get(2)?.chosen).toBe(W3.id)
+  })
+
+  test('a yes drops another row’s waiting yes for that transfer, so an undo brings back only the row that took it', () => {
+    const first = listedOf({ line: 2, candidates: [W3, W30] }, { line: 3, candidates: [W3] })
+    const afterDelete = listedOf({ line: 2, candidates: [W3] }, { line: 3, candidates: [W3] })
+    const pair = previewOf(
+      readOf([
+        rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+        rowOf(3, '2026-07-09', '500.00', 'WISE PAYMENTS'),
+      ]),
+    )
+    let answers = answeredWith({ of: null, by: new Map() }, ASK, 2, W3.id, first)
+    const deleted = joiningOf(afterDelete, pair, into, answersFor(answers, ASK), TODAY)
+
+    expect(deleted?.questions.get(2)?.chosen).toBeUndefined()
+    expect(deleted?.questions.get(3)?.options).toEqual([
+      { id: W3.id, words: 'Fri 3 Jul, from wise:cad' },
+    ])
+    answers = answeredWith(answers, ASK, 3, W3.id, afterDelete)
+    const back = joiningOf(first, pair, into, answersFor(answers, ASK), TODAY)
+    const second = back?.questions.get(2)
+
+    expect(second?.chosen).toBeUndefined()
+    expect(second?.options).toEqual([{ id: W30.id, words: 'Tue 30 Jun, from wise:cad' }])
+    expect(back?.waiting).toEqual([2])
+    expect(back?.questions.get(3)?.chosen).toBe(W3.id)
+    expect(back?.joins).toEqual([{ line: 3, id: W3.id }])
+    expect(
+      [...answersFor(answers, ASK).values()].filter((given) => given.id === W3.id),
+    ).toHaveLength(1)
+  })
+})
+
+describe('what shows under the rows', () => {
+  const waiting: Joining = { questions: new Map(), waiting: [2], joins: [] }
+
+  test('shows the moves’ line while a move waits, the transfers’ line while a row waits, else Import', () => {
+    expect(underRows(true, open, null)).toBe('moves')
+    expect(underRows(false, open, waiting)).toBe('joins')
+    expect(underRows(false, open, { ...waiting, waiting: [] })).toBe('confirm')
+  })
+
+  test('shows a stop or a wait before main answers, without reading joining’s null first', () => {
+    const stop: Wait = { words: copy.imports.moves.waiting(1), answer: null }
+    const wait: Wait = { words: copy.imports.joins.waiting(1), answer: null }
+
+    expect(underRows(false, { stop, waits: [] }, null)).toBe('confirm')
+    expect(underRows(false, { stop: null, waits: [wait] }, null)).toBe('confirm')
+  })
+
+  test('puts the cursor on the first row still waiting, else leaves it to the rows’ list', () => {
+    const two: Joining = { questions: new Map(), waiting: [3, 5], joins: [] }
+
+    expect(landingOf('joins', two)).toBe(3)
+    expect(landingOf('confirm', two)).toBeNull()
+    expect(landingOf(null, null)).toBeNull()
+  })
+
+  test('says main changed the ledger on a refusal of the answers, else the failure’s own words', () => {
+    expect(
+      refusalOf({
+        ok: false,
+        error: 'INPUT_MALFORMED',
+        detail: { path: 'joins', issue: '2' },
+      }),
+    ).toBe(copy.imports.joins.changed)
+    expect(
+      refusalOf({
+        ok: false,
+        error: 'INPUT_MALFORMED',
+        detail: { path: 'movedTo', issue: '2' },
+      }),
+    ).toBe(copy.errors.codes.INPUT_MALFORMED)
+  })
+
+  test('counts the yeses a write will send, and none for a null', () => {
+    expect(
+      joinedOf({
+        ...ASK,
+        joins: [
+          { line: 2, id: W3.id },
+          { line: 3, id: null },
+        ],
+      }),
+    ).toBe(1)
+    expect(joinedOf(ASK)).toBe(0)
+  })
+})

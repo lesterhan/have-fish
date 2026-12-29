@@ -36,6 +36,7 @@
 - Say which of my accounts a move in the same currency went to, when I import it.
 - Be asked before a card's file goes in when most of its rows would read as money in.
 - Keep a file's setup, until it is imported, for the next file I drop with the same columns.
+- Be asked, when I import a bank's file, whether a row is a transfer I already have from another account of mine, so it counts once.
 
 ### Changed
 
