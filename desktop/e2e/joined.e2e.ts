@@ -26,7 +26,7 @@ const LIST = 'ol[aria-label=Ledger]'
 const AMOUNT = `${PANE} input[name=amount]`
 const W_ROW = 'To L. Example chequing'
 
-/** The home holding the note's world: wise and chequing, a joined pair, and optionally a plain one. */
+/** The home holding wise and chequing, a joined pair, and optionally a plain transfer. */
 function joinedHome(withPlain = false): string {
   const home = aHome()
   const wise = anAccount({ path: 'assets:wise:cad', kind: 'bank', currency: 'CAD' })
