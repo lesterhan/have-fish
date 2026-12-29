@@ -1,10 +1,20 @@
 import { describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'
-import { aLedgerOf, anAccount, NOW, ok } from '../../ledger/fixtures'
+import { aLedgerOf, anAccount, aSpendIn, NOW, ok } from '../../ledger/fixtures'
+import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { timedUnder } from '../../ledger/timed.fixtures'
 import { undoLast } from '../../undo/steps'
 import { setup } from '../spends/spends.fixtures'
-import { call, inputOf, knownOf, WARM, written, yearOf } from './statement.fixtures'
+import {
+  addBank,
+  call,
+  inputOf,
+  knownOf,
+  transfersOf,
+  WARM,
+  written,
+  yearOf,
+} from './statement.fixtures'
 
 describe('at ten years', { timeout: 120_000 }, () => {
   function czkAtTenYears() {
@@ -78,5 +88,40 @@ describe('at ten years', { timeout: 120_000 }, () => {
       expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
       return took
     })
+  })
+
+  test('answers the transfers of a year of 3,000 rows against 3,000 transfers, timed warm', () => {
+    const { ledger, ctx, czk } = czkAtTenYears()
+    const jar = addBank(ledger, 'assets:wise:jar', 'CZK')
+    const impJar = anImport({ accountId: jar.id })
+    const transfers = Array.from({ length: 3000 }, (_, index) => {
+      const n = index + 1
+      return aSpendIn('CZK', czk.id, jar.id, `${n}.00`, {
+        date: '2026-07-14',
+        origin: importedFrom(impJar, n),
+      })
+    })
+    ok(applyLocal(ledger, [impJar, ...transfers], NOW))
+    const year = yearOf(3000)
+    transfersOf(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+
+    const started = performance.now()
+    const found = transfersOf(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
+    const took = performance.now() - started
+
+    expect(found).toHaveLength(3000)
+    expect(found[0]).toEqual({
+      line: 2,
+      candidates: [
+        {
+          id: transfers[0]?.id,
+          accountId: jar.id,
+          date: '2026-07-14',
+          description: 'Groceries',
+        },
+      ],
+    })
+    // About 1,100 ms warm, bounded about twenty-five times over for a cold or busy runner.
+    expect(took).toBeLessThan(28_000)
   })
 })

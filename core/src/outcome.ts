@@ -62,7 +62,8 @@ export interface FailureDetails {
   HOME_NOT_CHOSEN: undefined
   /**
    * A command's input doesn't fit its schema, as Zod's first issue (as `DOCUMENT_MALFORMED`), or
-   * a statement import.write can't write as sent: `byCurrency`, `bytes` or `movedTo`, and what.
+   * a statement import.write can't write as sent: `byCurrency`, `bytes`, `movedTo` or `joins`,
+   * and what.
    */
   INPUT_MALFORMED: { path: string; issue: string }
   /** The window asked for a command main doesn't have. */

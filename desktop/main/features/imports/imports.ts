@@ -16,11 +16,13 @@ import { applyKeeping, record } from '../../undo/steps'
 import { keptFormat } from './formats'
 import { heldOf, writesFee } from './held'
 import { hashOf, type IdentifiedAccount, readAccountStatement } from './identified'
+import { centsOn, joinRow, joinsOf } from './transfers'
 
 /**
  * Reads a statement again in main and writes its new rows into the account of each currency it
  * goes into, with an import document per account and one undo step. A row the ledger already
  * holds is skipped, unless it was taken out with its import.
+ * A row `joins` names is written deleted, as part of its transfer, which then takes the row's day.
  * It keeps the format the file was read with, beside the imports, outside the undo step.
  * A move goes into the account of the currency it reached, under the import of the one it left.
  * A move within one currency goes into the account given for it, or the one the ledger already
@@ -55,9 +57,11 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   const db = ctx.ledger.db
   const allRows = identifiedAccounts.flatMap((account) => account.rows)
   const held = heldOf(db, allRows)
+  const hash = hashOf(input.bytes)
+  const yeses = joinsOf(db, shared.value, held, hash, input.joins ?? [])
+  if (!yeses.ok) return yeses
   const now = ctx.now()
   const made = { createdAt: now, deviceId: ctx.ledger.meta.deviceId }
-  const hash = hashOf(input.bytes)
   const madeAccounts: AccountDoc[] = []
   const writtenRows: TransactionDoc[] = []
   const importDocs: ImportDoc[] = []
@@ -78,26 +82,24 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
   const purchaseLegs = (
     account: IdentifiedAccount,
     row: StatementRow,
-    fee: number,
   ): ReturnType<typeof legsOf> => {
-    const amount = cents(row.amount)
-    const paidFrom = row.fee?.on === 'part' ? amount + fee : amount
-    if (amount >= 0) {
+    const on = centsOn(row)
+    if (on >= 0) {
       const income = own(UNSORTED_INCOME)
       return legsOf({
-        from: { accountId: income, cents: -amount, currency: account.currency },
-        to: { accountId: account.id, cents: amount, currency: account.currency },
+        from: { accountId: income, cents: -on, currency: account.currency },
+        to: { accountId: account.id, cents: on, currency: account.currency },
       })
     }
     const unsorted = own(UNSORTED)
     if (row.paid === undefined) {
       return legsOf({
-        from: { accountId: account.id, cents: paidFrom, currency: account.currency },
-        to: { accountId: unsorted, cents: -paidFrom, currency: account.currency },
+        from: { accountId: account.id, cents: on, currency: account.currency },
+        to: { accountId: unsorted, cents: -on, currency: account.currency },
       })
     }
     return legsOf({
-      from: { accountId: account.id, cents: paidFrom, currency: account.currency },
+      from: { accountId: account.id, cents: on, currency: account.currency },
       to: {
         accountId: unsorted,
         cents: cents(row.paid.amount),
@@ -107,18 +109,12 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
     })
   }
 
-  const moveLegs = (
-    account: IdentifiedAccount,
-    row: StatementRow,
-    fee: number,
-  ): ReturnType<typeof legsOf> => {
+  const moveLegs = (account: IdentifiedAccount, row: StatementRow): ReturnType<typeof legsOf> => {
     const reached = row.move
     if (reached === undefined) throw new RangeError('a move needs its other account')
     const otherId = otherOf(row)
     if (otherId === null) throw new RangeError('a move needs its other account')
-    const amount = cents(row.amount)
-    const fromCents = row.fee?.on === 'part' ? amount + fee : amount
-    const from = { accountId: account.id, cents: fromCents, currency: account.currency }
+    const from = { accountId: account.id, cents: centsOn(row), currency: account.currency }
     const to = {
       accountId: otherId,
       cents: cents(reached.amount),
@@ -162,12 +158,23 @@ export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outco
         deletedAt: null,
         origin,
       })
+      const joinedTo = yeses.value.get(id)
       if (held.known.has(id)) {
         skipped += 1
       } else {
-        const legs =
-          row.move === undefined ? purchaseLegs(account, row, fee) : moveLegs(account, row, fee)
-        writtenRows.push(transaction(id, row.description, legs))
+        if (joinedTo !== undefined) {
+          writtenRows.push(
+            ...joinRow(
+              joinedTo,
+              account.id,
+              { id, date: row.date, description: row.description, origin },
+              now,
+            ),
+          )
+        } else {
+          const legs = row.move === undefined ? purchaseLegs(account, row) : moveLegs(account, row)
+          writtenRows.push(transaction(id, row.description, legs))
+        }
         written += 1
         if (row.move !== undefined) moves += 1
       }

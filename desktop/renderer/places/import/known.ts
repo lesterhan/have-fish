@@ -18,7 +18,7 @@ export function knownQuery(
 ): Query<InputOf<'import.known'>, Known> {
   return query(bridge, ['import.known'], async (ask, asked) => {
     const answer = await ask('import.known', asked)
-    return answer.ok ? { ok: true, value: { asked, lines: new Set(answer.value) } } : answer
+    return answer.ok ? { ok: true, value: { asked, lines: new Set(answer.value.lines) } } : answer
   })
 }
 
