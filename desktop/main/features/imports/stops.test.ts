@@ -2,6 +2,7 @@
 
 import type { Mapping } from '@have-fish/core/statement'
 import { expect, test } from 'vitest'
+import type { Context } from '../../context'
 import {
   addBank,
   all,
@@ -133,6 +134,19 @@ function month(set: ReturnType<typeof withMonth>, bytes = bytesOf(MONTH_TEXT)) {
 
 function span(set: ReturnType<typeof withCzk>, bytes: Uint8Array) {
   return inputOf(set.czk.id, { file: 'span.csv', bytes, mapping: MONTH_M })
+}
+
+/** The file less the lines main's refusal names, cut in its order, once it names those lines. */
+function cutAsNamed(
+  ctx: Context,
+  send: (bytes: Uint8Array) => unknown,
+  text: string,
+  lines: string,
+): Uint8Array {
+  const answer = refused(ctx, send(bytesOf(text)), 'INPUT_MALFORMED')
+  if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
+  expect(answer).toMatchObject({ detail: { path: 'bytes', issue: lines } })
+  return bytesOf(cutInOrder(text, answer.detail.issue))
 }
 
 test('refuses a file with rows that stop it and writes nothing', () => {
@@ -284,10 +298,7 @@ test('refuses money in whose Target currency says N/A', () => {
 
 test('writes the rest once the lines named are cut in the order named', () => {
   const set = withMonth()
-  const answer = refused(set.ctx, month(set), 'INPUT_MALFORMED')
-  if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
-  expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '9, 7, 4' } })
-  const bytes = bytesOf(cutInOrder(MONTH_TEXT, answer.detail.issue))
+  const bytes = cutAsNamed(set.ctx, (sent) => month(set, sent), MONTH_TEXT, '9, 7, 4')
 
   expect(bytes).toEqual(TRIMMED)
   expect(written(set.ctx, month(set, bytes))).toEqual({
@@ -303,11 +314,7 @@ test('writes the rest once the lines named are cut in the order named', () => {
 
 test('names adjacent stopping rows highest first, every one of them', () => {
   const set = withMonth()
-  const answer = refused(set.ctx, month(set, bytesOf(ADJACENT_TEXT)), 'INPUT_MALFORMED')
-  if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
-
-  expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '6, 5, 4, 3' } })
-  const bytes = bytesOf(cutInOrder(ADJACENT_TEXT, answer.detail.issue))
+  const bytes = cutAsNamed(set.ctx, (sent) => month(set, sent), ADJACENT_TEXT, '6, 5, 4, 3')
   expect(written(set.ctx, month(set, bytes))).toEqual({
     id: expect.any(String),
     written: 1,
@@ -338,10 +345,7 @@ test('writes every other row with its money once each line named for a row spann
     [MONITOR_TEXT, 5, '588.00'],
   ] as const) {
     const set = withCzk()
-    const answer = refused(set.ctx, span(set, bytesOf(text)), 'INPUT_MALFORMED')
-    if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
-    expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '5, 4' } })
-    const bytes = bytesOf(cutInOrder(text, answer.detail.issue))
+    const bytes = cutAsNamed(set.ctx, (sent) => span(set, sent), text, '5, 4')
 
     expect(written(set.ctx, span(set, bytes))).toEqual({
       id: expect.any(String),
@@ -358,11 +362,7 @@ test('writes every other row with its money once each line named for a row spann
 
 test('names every line of every stopping row, a row spanning lines among them', () => {
   const set = withCzk()
-  const answer = refused(set.ctx, span(set, bytesOf(CAP_SPAN_TEXT)), 'INPUT_MALFORMED')
-  if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
-
-  expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '7, 6, 5, 4, 3' } })
-  const bytes = bytesOf(cutInOrder(CAP_SPAN_TEXT, answer.detail.issue))
+  const bytes = cutAsNamed(set.ctx, (sent) => span(set, sent), CAP_SPAN_TEXT, '7, 6, 5, 4, 3')
   expect(written(set.ctx, span(set, bytes))).toEqual({
     id: expect.any(String),
     written: 1,
@@ -375,11 +375,7 @@ test('names every line of every stopping row, a row spanning lines among them', 
 
 test('names two rows spanning lines next to each other, each by all its lines', () => {
   const set = withCzk()
-  const answer = refused(set.ctx, span(set, bytesOf(TWO_SPAN_TEXT)), 'INPUT_MALFORMED')
-  if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
-
-  expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '6, 5, 4, 3' } })
-  const bytes = bytesOf(cutInOrder(TWO_SPAN_TEXT, answer.detail.issue))
+  const bytes = cutAsNamed(set.ctx, (sent) => span(set, sent), TWO_SPAN_TEXT, '6, 5, 4, 3')
   expect(written(set.ctx, span(set, bytes))).toEqual({
     id: expect.any(String),
     written: 3,
@@ -393,11 +389,7 @@ test('names two rows spanning lines next to each other, each by all its lines', 
 test('names a row spanning the file’s last lines, with and without a final line end', () => {
   for (const text of [LAST_SPAN_TEXT, LAST_SPAN_NL]) {
     const set = withCzk()
-    const answer = refused(set.ctx, span(set, bytesOf(text)), 'INPUT_MALFORMED')
-    if (answer.ok || answer.error !== 'INPUT_MALFORMED') throw new Error('expected a bytes refusal')
-
-    expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '5, 4' } })
-    const bytes = bytesOf(cutInOrder(text, answer.detail.issue))
+    const bytes = cutAsNamed(set.ctx, (sent) => span(set, sent), text, '5, 4')
     expect(written(set.ctx, span(set, bytes))).toEqual({
       id: expect.any(String),
       written: 2,
