@@ -5,31 +5,16 @@ import { isAddable } from '@have-fish/core/account-kind'
 import { pathFor } from '@have-fish/core/account-path'
 import type { AccountDoc } from '@have-fish/core/documents'
 import { failure, type Outcome } from '@have-fish/core/outcome'
-import { type INCOME, UNSORTED, WALLET } from '@have-fish/core/own-accounts'
+import { type INCOME, UNSORTED } from '@have-fish/core/own-accounts'
 import type Database from 'better-sqlite3'
 import type { To } from '../../../shared/commands'
 import { accountFor } from '../../commands/applied'
-import type { Context } from '../../context'
 import { getDocument, liveAccountAt } from '../../ledger/store'
-import { assumedFrom } from './spends'
 
 /** An account in a spend: its currency if it's kept to one, and any docs it needs made. */
 export type End = { id: string; currency: string | null; made: AccountDoc[] }
 
 export type Made = { createdAt: number; deviceId: string }
-
-/** The account named, or the one assumed: the wallet, made in the same batch if it's new. */
-export function paidFrom(ctx: Context, named: string | null, made: Made): Outcome<End> {
-  const id = named ?? assumedFrom(ctx).id
-  if (id === null) {
-    const wallet = accountFor(ctx.ledger.db, WALLET, made)
-    return { ok: true, value: { ...wallet, currency: null } }
-  }
-  const account = payer(ctx.ledger.db, id)
-  return account.ok
-    ? { ok: true, value: { id, currency: account.value.currency, made: [] } }
-    : account
-}
 
 /**
  * A live account I added: what can pay, and what a transfer goes to. Never a category, nor an

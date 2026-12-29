@@ -15,7 +15,7 @@ import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, type Change, record } from '../../undo/steps'
 import { arrivedOf, chargedOf, spendAmount, waits } from './amounts'
-import { destination, type End, namedFor, paidFrom, payer } from './ends'
+import { destination, type End, type Made, namedFor, payer } from './ends'
 import { joinedEdit } from './joined'
 
 /**
@@ -134,6 +134,19 @@ export function assumedFrom(ctx: Context): { id: string | null } {
   if (last !== null && payer(ctx.ledger.db, last).ok) return { id: last }
   const wallet = liveAccountAt(ctx.ledger.db, WALLET.path)
   return { id: wallet !== undefined && payer(ctx.ledger.db, wallet).ok ? wallet : null }
+}
+
+/** The account named, or the one assumed: the wallet, made in the same batch if it's new. */
+function paidFrom(ctx: Context, named: string | null, made: Made): Outcome<End> {
+  const id = named ?? assumedFrom(ctx).id
+  if (id === null) {
+    const wallet = accountFor(ctx.ledger.db, WALLET, made)
+    return { ok: true, value: { ...wallet, currency: null } }
+  }
+  const account = payer(ctx.ledger.db, id)
+  return account.ok
+    ? { ok: true, value: { id, currency: account.value.currency, made: [] } }
+    : account
 }
 
 /**
