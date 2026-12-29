@@ -1,24 +1,32 @@
 // Which of a statement's rows the ledger holds already, as main answers it, and what the
-// preview says of them.
+// preview says of them; and the transfers main lists for the others.
 
 import type { StatementRow } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
-import type { Bridge, InputOf } from '../../../shared/commands'
+import type { Bridge, ImportKnown, InputOf, WireFailure } from '../../../shared/commands'
 import { type Query, query } from '../../ledger/query'
+import { wordsFor } from '../../ledger/refusals'
 
-/** The lines main says the ledger holds, for the exact input that was asked. */
-export type Known = {
-  asked: InputOf<'import.known'>
-  lines: ReadonlySet<number>
-}
+/** Main's answer for the exact input that was asked: the lines the ledger holds and the
+ * transfers each other row could be, or why it refused. */
+export type Known =
+  | {
+      asked: InputOf<'import.known'>
+      lines: ReadonlySet<number>
+      transfers: ImportKnown['transfers']
+    }
+  | { asked: InputOf<'import.known'>; refused: WireFailure }
 
-/** Main's answer for the statement the preview shows, keyed to the input it sent. */
+/** Main's answer or refusal for the statement the preview shows, keyed to the input it sent. */
 export function knownQuery(
   bridge: Pick<Bridge, 'invoke' | 'onChanged'>,
 ): Query<InputOf<'import.known'>, Known> {
   return query(bridge, ['import.known'], async (ask, asked) => {
     const answer = await ask('import.known', asked)
-    return answer.ok ? { ok: true, value: { asked, lines: new Set(answer.value.lines) } } : answer
+    const value: Known = answer.ok
+      ? { asked, lines: new Set(answer.value.lines), transfers: answer.value.transfers }
+      : { asked, refused: answer }
+    return { ok: true, value }
   })
 }
 
@@ -27,7 +35,27 @@ export function linesFor(
   answer: Known | null,
   asking: InputOf<'import.known'> | null,
 ): ReadonlySet<number> | null {
-  return answer !== null && answer.asked === asking ? answer.lines : null
+  return answer !== null && answer.asked === asking && 'lines' in answer ? answer.lines : null
+}
+
+/** The transfers to offer: the answer's own while its asked is the ask shown, else nothing yet. */
+export function listedFor(
+  answer: Known | null,
+  asking: InputOf<'import.known'> | null,
+): ImportKnown['transfers'] | null {
+  return answer !== null && answer.asked === asking && 'transfers' in answer
+    ? answer.transfers
+    : null
+}
+
+/** The words of main's refusal while its asked is the ask shown, else null. */
+export function refusedFor(
+  answer: Known | null,
+  asking: InputOf<'import.known'> | null,
+): string | null {
+  return answer !== null && answer.asked === asking && 'refused' in answer
+    ? wordsFor(answer.refused)
+    : null
 }
 
 /** How many rows are known, and how many fresh rows are left, whatever their currency, and

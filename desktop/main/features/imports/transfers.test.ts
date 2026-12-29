@@ -8,6 +8,7 @@ import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { writeSpend } from '../spends/spends'
 import { knownOf, M, transfersOf, written } from './statement.fixtures'
 import {
+  CHEQUING_TEXT,
   cardPaid,
   chequingFile,
   chequingHeld,
@@ -226,24 +227,39 @@ describe('the transfers a row could be', () => {
     const set = withBanks()
     wiseSorted(set)
     const chequing = chequingFile(set)
-    written(set.ctx, chequing)
+    written(set.ctx, chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: null }] }))
 
     expect(transfersOf(set.ctx, chequing)).toEqual([])
     expect(knownOf(set.ctx, chequing)).toEqual([2])
   })
 
-  test('two transfers a row could be are listed nearest day first', () => {
+  test('of two transfers a row in could be, the one that left on or before it is listed first', () => {
     const set = withBanks()
     wiseSorted(set, TWINS_TEXT)
     const found = transfersOf(set.ctx, chequingFile(set))
 
     expect(found[0]?.candidates.map((candidate) => candidate.date)).toEqual([
-      '2026-07-07',
       '2026-07-03',
+      '2026-07-07',
     ])
   })
 
-  test('two transfers a day either side are listed earlier first', () => {
+  test('of two transfers a row out could be, the one that arrived on or after it is listed first', () => {
+    const set = withBanks()
+    chequingHeld(set, { date: '2026-07-05' })
+    chequingHeld(set, { date: '2026-07-08' })
+    const found = transfersOf(
+      set.ctx,
+      wiseFile(set, 'Date,Amount,Description\n2026-07-06,-500.00,To L. Example chequing'),
+    )
+
+    expect(found[0]?.candidates.map((candidate) => candidate.date)).toEqual([
+      '2026-07-08',
+      '2026-07-05',
+    ])
+  })
+
+  test('of two transfers a day either side of a row in, the one that left before it is listed first', () => {
     const set = withBanks()
     wiseSorted(
       set,
@@ -290,12 +306,10 @@ describe('the transfers a row could be', () => {
     const found = transfersOf(set.ctx, chequingFile(set, text))
 
     expect(found.map((entry) => entry.line)).toEqual([2, 3])
-    for (const entry of found) {
-      expect(entry.candidates.map((candidate) => candidate.date)).toEqual([
-        '2026-07-07',
-        '2026-07-03',
-      ])
-    }
+    expect(found.map((entry) => entry.candidates.map((candidate) => candidate.date))).toEqual([
+      ['2026-07-03', '2026-07-07'],
+      ['2026-07-07', '2026-07-03'],
+    ])
   })
 
   test('a card’s file lists the payment sorted to the card', () => {

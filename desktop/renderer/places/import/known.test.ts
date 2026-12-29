@@ -3,7 +3,16 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { Bridge, ImportKnown, InputOf, Wire } from '../../../shared/commands'
 import type { QueryState } from '../../ledger/query'
-import { countKnown, type Known, knownQuery, linesFor, stateOf, summaryOf } from './known'
+import {
+  countKnown,
+  type Known,
+  knownQuery,
+  linesFor,
+  listedFor,
+  refusedFor,
+  stateOf,
+  summaryOf,
+} from './known'
 
 const ROWS: StatementRow[] = [
   {
@@ -139,17 +148,17 @@ describe('known rows in the preview', () => {
   })
 
   test('draws the very lines of the answer whose asked is this input', () => {
-    const answer: Known = { asked: ASKED, lines: new Set([2]) }
+    const answer: Known = { asked: ASKED, lines: new Set([2]), transfers: [] }
     expect(linesFor(answer, ASKED)).toBe(answer.lines)
   })
 
   test('draws no lines of an answer for another account', () => {
-    expect(linesFor({ asked: ASKED, lines: new Set([2]) }, OTHER)).toBeNull()
+    expect(linesFor({ asked: ASKED, lines: new Set([2]), transfers: [] }, OTHER)).toBeNull()
   })
 
   test('draws no lines with no answer or no ask', () => {
     expect(linesFor(null, ASKED)).toBeNull()
-    expect(linesFor({ asked: ASKED, lines: new Set([2]) }, null)).toBeNull()
+    expect(linesFor({ asked: ASKED, lines: new Set([2]), transfers: [] }, null)).toBeNull()
   })
 
   test('puts aside an answer for another account while the new one is asked', async () => {
@@ -205,6 +214,97 @@ describe('known rows in the preview', () => {
     await query.caughtUp()
 
     expect(latest.value?.asked).toBe(ASKED)
-    expect(latest.value?.lines).toEqual(new Set([2]))
+    if (latest.value === null || !('lines' in latest.value)) throw new Error('expected an answer')
+    expect(latest.value.lines).toEqual(new Set([2]))
+  })
+
+  test('keeps the transfers main listed for the answer’s ask, and offers none for another ask', async () => {
+    const { bridge, waiting } = heldBridge()
+    const query = knownQuery(bridge)
+    let latest: QueryState<Known> = { value: null, failure: null }
+    query.subscribe((state) => {
+      latest = state
+    })
+    const transfers: ImportKnown['transfers'] = [
+      {
+        line: 3,
+        candidates: [
+          {
+            id: '00000000-0000-4000-8000-0000000000c1',
+            accountId: '00000000-0000-4000-8000-0000000000c2',
+            date: '2026-07-03',
+            description: 'Transfer',
+          },
+        ],
+      },
+    ]
+
+    query.set(ASKED)
+    query.show(true)
+    waiting.shift()?.({ ok: true, value: { lines: [2], transfers } })
+    await query.caughtUp()
+
+    expect(listedFor(latest.value, ASKED)).toBe(transfers)
+    expect(listedFor(latest.value, OTHER)).toBeNull()
+  })
+
+  test('keeps main’s refusal with the ask it answered, and shows none of its words yet', async () => {
+    const { bridge, waiting } = heldBridge()
+    const query = knownQuery(bridge)
+    let latest: QueryState<Known> = { value: null, failure: null }
+    query.subscribe((state) => {
+      latest = state
+    })
+
+    query.set(ASKED)
+    query.show(true)
+    waiting.shift()?.({ ok: false, error: 'UNEXPECTED', detail: undefined })
+    await query.caughtUp()
+
+    expect(refusedFor(latest.value, ASKED)).toBe(copy.errors.codes.UNEXPECTED)
+    expect(linesFor(latest.value, ASKED)).toBeNull()
+    expect(listedFor(latest.value, ASKED)).toBeNull()
+  })
+
+  test('never shows an old refusal over a new ask on its way, and a good answer clears it', async () => {
+    const { bridge, waiting } = heldBridge()
+    const query = knownQuery(bridge)
+    let latest: QueryState<Known> = { value: null, failure: null }
+    query.subscribe((state) => {
+      latest = state
+    })
+
+    query.set(ASKED)
+    query.show(true)
+    waiting.shift()?.({ ok: false, error: 'UNEXPECTED', detail: undefined })
+    await query.caughtUp()
+
+    query.set(OTHER)
+    expect(refusedFor(latest.value, OTHER)).toBeNull()
+    waiting.shift()?.({ ok: true, value: { lines: [], transfers: [] } })
+    await query.caughtUp()
+    expect(refusedFor(latest.value, OTHER)).toBeNull()
+    expect(linesFor(latest.value, OTHER)).toEqual(new Set())
+  })
+
+  test('clears a refusal when the same ask is answered well after it', async () => {
+    const { bridge, waiting } = heldBridge()
+    const query = knownQuery(bridge)
+    let latest: QueryState<Known> = { value: null, failure: null }
+    query.subscribe((state) => {
+      latest = state
+    })
+
+    query.set(ASKED)
+    query.show(true)
+    waiting.shift()?.({ ok: false, error: 'UNEXPECTED', detail: undefined })
+    await query.caughtUp()
+    expect(refusedFor(latest.value, ASKED)).toBe(copy.errors.codes.UNEXPECTED)
+
+    query.set(ASKED)
+    waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [] } })
+    await query.caughtUp()
+    expect(refusedFor(latest.value, ASKED)).toBeNull()
+    expect(linesFor(latest.value, ASKED)).toEqual(new Set([2]))
   })
 })

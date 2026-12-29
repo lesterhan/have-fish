@@ -166,6 +166,25 @@ export const imports = {
     noOther: (currency: string) =>
       `No other account holds ${currency} yet. Add one with Add account`,
   },
+  joins: {
+    label: 'Is it a transfer you have?',
+    row: (description: string, day: string, amount: string) =>
+      `Is ${amount} on ${day}, “${description}”, a transfer you have`,
+    choose: 'Choose',
+    from: (name: string, day: string) => `From ${name}, ${day}`,
+    to: (name: string, day: string) => `To ${name}, ${day}`,
+    again: (words: string, n: number) => `${words} (${n})`,
+    another: 'another account',
+    none: 'No, a row of its own',
+    twiceIn: (account: string, amount: string, from: string | null) =>
+      `Then ${account} holds ${amount} twice: once from ${from === null ? 'the transfer' : `${from}’s transfer`}, once from this row`,
+    twiceOut: (account: string, amount: string, to: string | null) =>
+      `Then ${amount} leaves ${account} twice: once in the transfer${to === null ? '' : ` to ${to}`}, once in this row`,
+    waiting: (rows: number) =>
+      rows === 1 ? '1 row may be a transfer' : `${rows} rows may be transfers`,
+    first: 'Go to the first',
+    changed: 'The ledger changed while you answered, so the rows ask again',
+  },
   rows: {
     into: (accounts: string) => `Into ${accounts}`,
     suggested: (lines: readonly { currency: string; name: string }[]) =>
@@ -274,23 +293,28 @@ export const imports = {
     account: string,
     counts: Pick<ImportWritten, 'written' | 'skipped' | 'other' | 'fees' | 'moves'> & {
       neither?: number
+      joined?: number
     },
   ): string => {
-    const { written, skipped, other, neither, fees, moves } = counts
+    const { written, skipped, other, neither, fees, moves, joined } = counts
     const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
     const moveWords = (n: number) => (n === 1 ? '1 move' : `${n} moves`)
     const feeWords = (n: number) => (n === 1 ? '1 fee' : `${n} fees`)
     const moveCount = moves ?? 0
     const feeCount = fees ?? 0
+    const joinedCount = joined ?? 0
     const was = (n: number) => (n === 1 ? 'was' : 'were')
     const writtenAs =
       written === 0 ? (feeCount > 0 ? feeWords(feeCount) : 'nothing new') : rows(written)
     const withParts = [
       ...(moveCount > 0 ? [moveWords(moveCount)] : []),
       ...(feeCount > 0 ? [feeWords(feeCount)] : []),
+      ...(joinedCount > 0
+        ? [joinedCount === 1 ? '1 joined to a transfer' : `${joinedCount} joined to transfers`]
+        : []),
     ]
     const withClause = written > 0 && withParts.length > 0 ? ` with ${withParts.join(' and ')}` : ''
-    const sortClause = written > 0 ? `, ${written - moveCount} left to sort` : ''
+    const sortClause = written > 0 ? `, ${written - moveCount - joinedCount} left to sort` : ''
     const head = `${file}: ${writtenAs} written into ${account}${withClause}${sortClause}`
     const wasThere = skipped > 0 ? `. ${rows(skipped)} ${was(skipped)} there already` : ''
     const leftOut = other > 0 ? `. ${rows(other)} in another currency ${was(other)} left out` : ''

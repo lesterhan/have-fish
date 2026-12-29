@@ -1,6 +1,6 @@
 // A move to another account of mine in the same currency: asked on the rows, by hand, each time.
 
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import {
@@ -18,10 +18,12 @@ import {
   cellsAt,
   confirm,
   dropFile,
+  inView,
   mapTo,
   onImport,
   pickColumn,
   region,
+  scrolledTo,
   selectedOption,
   table,
   toSetup,
@@ -174,25 +176,6 @@ async function importAnswered(page: Page): Promise<void> {
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
     .toBe(1)
 }
-
-const inside = (
-  box: { x: number; y: number; width: number; height: number },
-  w: number,
-  h: number,
-) => box.x >= 0 && box.y >= 0 && box.x + box.width <= w && box.y + box.height <= h
-
-async function inView(page: Page, target: Locator): Promise<void> {
-  const viewport = page.viewportSize()
-  if (viewport === null) throw new Error('expected a viewport size')
-  await expect
-    .poll(async () => {
-      const rect = await target.boundingBox()
-      return rect !== null && inside(rect, viewport.width, viewport.height)
-    })
-    .toBe(true)
-}
-
-const scrolledTo = (page: Page) => page.evaluate(() => document.scrollingElement?.scrollTop ?? -1)
 
 type Seen = { picker: boolean; words: boolean }
 

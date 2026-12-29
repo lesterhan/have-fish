@@ -4,6 +4,7 @@ import { applyLocal } from '../../ledger/apply'
 import { aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { timedUnder } from '../../ledger/timed.fixtures'
+import { joinedRowsOf } from '../../ledger/transaction-rules'
 import { undoLast } from '../../undo/steps'
 import { accountAt, setup } from '../spends/spends.fixtures'
 import {
@@ -111,6 +112,27 @@ describe('at ten years', { timeout: 120_000 }, () => {
       const took = performance.now() - started
 
       expect(answer).toMatchObject({ ok: true, value: { written: 3000, skipped: 0 } })
+      return took
+    })
+  })
+
+  test('writes a year of 3,000 joined rows into an account ten years deep, timed warm', () => {
+    // About 580 ms warm, bounded about seven times over for a cold or busy runner.
+    timedUnder(4200, () => {
+      const { ctx, chequing, year, transfers } = chequingAtTenYears()
+      const joins = transfers.map((transfer, index) => ({ line: index + 2, id: transfer.id }))
+      transfersOf(ctx, inputOf(chequing.id, { file: 'warm.csv', bytes: WARM }))
+
+      const started = performance.now()
+      const answer = written(
+        ctx,
+        inputOf(chequing.id, { file: 'joined-year.csv', bytes: year, joins }),
+      )
+      const took = performance.now() - started
+
+      expect(answer).toMatchObject({ written: 3000, skipped: 0, other: 0 })
+      const joined = transfers.map((transfer) => joinedRowsOf(ctx.ledger.db, transfer.id).length)
+      expect(joined.every((count) => count === 1)).toBe(true)
       return took
     })
   })

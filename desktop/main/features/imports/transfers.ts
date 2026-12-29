@@ -45,7 +45,8 @@ export type Match = { transfer: TransactionDoc; accountId: string; date: string 
  * the transfers it could be: live, between the row's account and another of mine whose import
  * wrote it (not this file), in its currency, at what the row writes there, arriving 1 day before
  * to 7 after it left, with no row joined on the row's account yet, and for a move only one with
- * the account it reached. Nearest day first, then the earlier, then by id.
+ * the account it reached. One on the row's side of its day first (left on or before a row in,
+ * arrived on or after a row out), then the nearest, then by id.
  */
 export function matchesOf(
   db: Context['ledger']['db'],
@@ -101,10 +102,12 @@ export function matchesOf(
             : match.date >= addDays(row.date, -1) && match.date <= addDays(row.date, 7),
         )
         .sort((a, b) => {
+          const side = (match: Match) =>
+            on > 0 ? (match.date <= row.date ? 0 : 1) : match.date >= row.date ? 0 : 1
+          if (side(a) !== side(b)) return side(a) - side(b)
           const gapA = Math.abs(Date.parse(a.date) - Date.parse(row.date))
           const gapB = Math.abs(Date.parse(b.date) - Date.parse(row.date))
           if (gapA !== gapB) return gapA - gapB
-          if (a.date !== b.date) return a.date < b.date ? -1 : 1
           return a.transfer.id < b.transfer.id ? -1 : 1
         })
       if (candidates.length > 0) result.set(row.line, { rowId: id, matches: candidates })
@@ -113,19 +116,20 @@ export function matchesOf(
   return result
 }
 
-/** The transfer each line of `joins` names, by its row's id; refused if one isn't a candidate. */
+/** The transfer each yes of `joins` names, by its row's id. Refused, by line, where a yes isn't
+ * one of its row's candidates or a row with candidates, a move apart, has no answer. */
 export function joinsOf(
   db: Context['ledger']['db'],
   statement: Identified,
   held: Held,
   hash: string,
-  joins: readonly { line: number; id: string }[],
+  joins: readonly { line: number; id: string | null }[],
 ): Outcome<Map<string, TransactionDoc>> {
-  if (joins.length === 0) return { ok: true, value: new Map() }
   const matches = matchesOf(db, statement, held, hash)
   const result = new Map<string, TransactionDoc>()
   const missing: number[] = []
   for (const join of joins) {
+    if (join.id === null) continue
     const entry = matches.get(join.line)
     const candidate = entry?.matches.find((match) => match.transfer.id === join.id)
     if (entry === undefined || candidate === undefined) {
@@ -133,6 +137,17 @@ export function joinsOf(
       continue
     }
     result.set(entry.rowId, candidate.transfer)
+  }
+  const rows = new Map<number, StatementRow>()
+  for (const account of statement.accounts) {
+    for (const { row } of account.rows) rows.set(row.line, row)
+  }
+  const named = new Set(joins.map((join) => join.line))
+  for (const line of matches.keys()) {
+    if (named.has(line)) continue
+    const row = rows.get(line)
+    if (row === undefined || row.move !== undefined) continue
+    missing.push(line)
   }
   if (missing.length > 0) {
     return failure('INPUT_MALFORMED', {

@@ -241,6 +241,28 @@ export async function cellsAt(page: Page, description: string): Promise<string[]
   return cells ?? []
 }
 
+const inside = (
+  box: { x: number; y: number; width: number; height: number },
+  w: number,
+  h: number,
+) => box.x >= 0 && box.y >= 0 && box.x + box.width <= w && box.y + box.height <= h
+
+/** Whether all of `target` sits inside the viewport, polled until it does. */
+export async function inView(page: Page, target: Locator): Promise<void> {
+  const viewport = page.viewportSize()
+  if (viewport === null) throw new Error('expected a viewport size')
+  await expect
+    .poll(async () => {
+      const rect = await target.boundingBox()
+      return rect !== null && inside(rect, viewport.width, viewport.height)
+    })
+    .toBe(true)
+}
+
+/** The page's own vertical scroll, -1 when it has none. */
+export const scrolledTo = (page: Page) =>
+  page.evaluate(() => document.scrollingElement?.scrollTop ?? -1)
+
 /** The option a picker shows as selected. */
 export const selectedOption = (page: Page, label: string, option: string) =>
   page

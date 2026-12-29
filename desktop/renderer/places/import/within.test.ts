@@ -172,6 +172,13 @@ describe('withinOf', () => {
     expect(withinOf(null, paidDraft, czk, accounts)).toBeNull()
     expect(withinOf(monthPreview(), paidDraft, null, accounts)).toBeNull()
   })
+
+  test('names every account passed by its id, for the accounts the rows’ questions name', () => {
+    const within = withinOf(monthPreview(), paidDraft, czk, accounts)
+
+    expect(within?.named.get(savings.id)).toBe('wise:czk-savings')
+    expect([...(within?.named.entries() ?? [])]).toHaveLength(accounts.length)
+  })
 })
 
 describe('the moves still shown', () => {

@@ -29,7 +29,8 @@
     paidRead: boolean
     /** Beside a setup step: named for that, and only its first lines drawn. */
     beside?: boolean
-    /** On the rows' screen: the picker for a move within one currency, drawn in its row. */
+    /** On the rows' screen: what a row is asked, drawn in its row: where a move within one
+     * currency went, or whether a row is a transfer the ledger holds. */
     asked?: Snippet<[line: number]>
   }
   let {
@@ -140,6 +141,9 @@
                           ? copy.imports.beside.other(row.currency)
                           : copy.imports.preview.other(row.currency, held)}</span
                       >
+                    {/if}
+                    {#if row.move === undefined}
+                      {@render asked?.(row.line)}
                     {/if}
                   </div>
                 </td>

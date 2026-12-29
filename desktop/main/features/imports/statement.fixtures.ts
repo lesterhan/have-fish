@@ -51,7 +51,7 @@ export type FileInput = {
   mapping: Mapping
   byCurrency?: { currency: string; accountId: string }[]
   movedTo?: { line: number; accountId: string }[]
-  joins?: { line: number; id: string }[]
+  joins?: { line: number; id: string | null }[]
 }
 
 export const inputOf = (accountId: string, fields: Partial<FileInput> = {}): FileInput => ({

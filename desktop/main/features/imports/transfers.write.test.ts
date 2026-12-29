@@ -7,6 +7,7 @@ import { getDocument } from '../../ledger/store'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt } from '../spends/spends.fixtures'
 import { rowIds } from './identified'
+import { listImports } from './listing'
 import { all, M, only, refused, sumOn, transfersOf, written } from './statement.fixtures'
 import {
   balanceOn,
@@ -113,17 +114,18 @@ describe('a yes written with the import', () => {
 
     const plain = withBanks()
     wiseSorted(plain)
-    written(plain.ctx, chequingFile(plain))
+    written(plain.ctx, chequingFile(plain, CHEQUING_TEXT, { joins: [{ line: 2, id: null }] }))
     expect(balanceOn(plain, plain.chequing.id, '2026-07-05')).toBe('500.00')
     expect(balanceOn(plain, plain.chequing.id, '2026-07-06')).toBe('1000.00')
   })
 
-  test('a file sent with no yes writes its row as its own, as before', () => {
+  test('a none writes its row as its own, beside the transfer', () => {
     const set = withBanks()
-    const W = wiseSorted(set)[0]
-    if (W === undefined) throw new Error('expected W')
-    const beforeW = getDocument(set.ledger.db, 'transaction', W.id)
-    const answer = written(set.ctx, chequingFile(set))
+    wiseSorted(set)
+    const answer = written(
+      set.ctx,
+      chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: null }] }),
+    )
 
     expect(answer).toEqual({
       id: expect.any(String),
@@ -132,6 +134,87 @@ describe('a yes written with the import', () => {
       other: 0,
       neither: 0,
     })
+    expect(balanceOn(set, set.chequing.id, '2026-07-05')).toBe('500.00')
+    expect(balanceOn(set, set.chequing.id, '2026-07-06')).toBe('1000.00')
+  })
+
+  test('a file that leaves a listed row unanswered is refused, writing nothing', () => {
+    const set = withBanks()
+    wiseSorted(set)
+    const answer = refused(set.ctx, chequingFile(set), 'INPUT_MALFORMED')
+
+    expect(answer).toMatchObject({ detail: { path: 'joins', issue: '2' } })
+    expect(listImports(set.ledger.db).map((item) => item.account)).not.toContain('chequing')
+    expect(balanceOn(set, set.chequing.id, '2026-07-06')).toBe('500.00')
+  })
+
+  test('a two-row file with the second row unanswered is refused, naming its line', () => {
+    const set = withBanks()
+    const W = wiseSorted(set, TWINS_TEXT)[0]
+    if (W === undefined) throw new Error('expected W')
+    const text = [
+      'Date,Amount,Description',
+      '2026-07-06,500.00,Wise payments',
+      '2026-07-09,500.00,Wise payments',
+    ].join('\n')
+    const answer = refused(
+      set.ctx,
+      chequingFile(set, text, { joins: [{ line: 2, id: W.id }] }),
+      'INPUT_MALFORMED',
+    )
+
+    expect(answer).toMatchObject({ detail: { path: 'joins', issue: '3' } })
+  })
+
+  test('an unanswered row and a yes never listed are refused together, ascending', () => {
+    const set = withBanks()
+    wiseSorted(set, TWINS_TEXT)
+    const text = [
+      'Date,Amount,Description',
+      '2026-07-06,500.00,Wise payments',
+      '2026-07-09,500.00,Wise payments',
+    ].join('\n')
+    const answer = refused(
+      set.ctx,
+      chequingFile(set, text, {
+        joins: [{ line: 3, id: '00000000-0000-4000-8000-0000000000d1' }],
+      }),
+      'INPUT_MALFORMED',
+    )
+
+    expect(answer).toMatchObject({ detail: { path: 'joins', issue: '2, 3' } })
+  })
+
+  test('a none on each of two rows writes both as their own, beside the two transfers', () => {
+    const set = withBanks()
+    wiseSorted(set, TWINS_TEXT)
+    const text = [
+      'Date,Amount,Description',
+      '2026-07-06,500.00,Wise payments',
+      '2026-07-09,500.00,Wise payments',
+    ].join('\n')
+    const answer = written(
+      set.ctx,
+      chequingFile(set, text, {
+        joins: [
+          { line: 2, id: null },
+          { line: 3, id: null },
+        ],
+      }),
+    )
+
+    expect(answer).toMatchObject({ written: 2 })
+    expect(balanceOn(set, set.chequing.id, '2026-07-09')).toBe('2000.00')
+  })
+
+  test('a none for a row the ledger lists no transfer for writes its row as its own', () => {
+    const set = withBanks()
+    const answer = written(
+      set.ctx,
+      chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: null }] }),
+    )
+
+    expect(answer).toMatchObject({ written: 1 })
     const income = accountAt(set.ledger, 'income:unsorted')
     expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toMatchObject({
       deletedAt: null,
@@ -140,11 +223,7 @@ describe('a yes written with the import', () => {
         { accountId: income.id, amount: '-500.00', currency: 'CAD' },
       ],
     })
-    expect(getDocument(set.ledger.db, 'transaction', W.id)).toEqual(beforeW)
-    for (const posting of beforeW?.doc.postings ?? []) {
-      expect(posting).not.toHaveProperty('date')
-    }
-    expect(sumOn(set.ledger, set.chequing.id)).toBe('1000.00')
+    expect(balanceOn(set, set.chequing.id, '2026-07-06')).toBe('500.00')
   })
 
   test('a bank’s fee row beside a joined row goes in as its own', () => {
@@ -247,7 +326,7 @@ describe('a yes written with the import', () => {
     expect(balanceOn(set, set.wise.id, '2026-07-07')).toBe('-1000.00')
   })
 
-  test('of two rows and one transfer, the row with no yes goes in as its own', () => {
+  test('of two rows and one transfer, the row answered none goes in as its own', () => {
     const set = withBanks()
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
@@ -256,7 +335,15 @@ describe('a yes written with the import', () => {
       '2026-07-06,500.00,Wise payments',
       '2026-07-07,500.00,Wise payments',
     ].join('\n')
-    const answer = written(set.ctx, chequingFile(set, text, { joins: [{ line: 2, id: W.id }] }))
+    const answer = written(
+      set.ctx,
+      chequingFile(set, text, {
+        joins: [
+          { line: 2, id: W.id },
+          { line: 3, id: null },
+        ],
+      }),
+    )
 
     expect(answer).toMatchObject({ written: 2 })
     const row: StatementRow = {
@@ -303,7 +390,7 @@ describe('a yes written with the import', () => {
 
     const plain = withBanks()
     const moved = jarMoved(plain)
-    written(plain.ctx, moved.jarFile)
+    written(plain.ctx, { ...moved.jarFile, joins: [{ line: 2, id: null }] })
     expect(sumOn(plain.ledger, moved.jar.id)).toBe('400.00')
   })
 
@@ -407,7 +494,7 @@ describe('a yes written with the import', () => {
     const set = withBanks()
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
-    written(set.ctx, chequingFile(set))
+    written(set.ctx, chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: null }] }))
 
     expect(refused(set.ctx, yes(set, W), 'INPUT_MALFORMED')).toMatchObject({
       detail: { path: 'joins', issue: '2' },
