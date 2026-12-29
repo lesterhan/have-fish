@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { copy } from '../../../copy'
 import { type Draft, type Opened, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { ownPicks, suggestedPreview, suggestedTo, suggesting } from './suggest'
@@ -14,6 +15,12 @@ const THREE_TEXT = [
   '2026-07-16,-12.00,EUR,Tram',
 ].join('\n')
 const THREE = openFile('three.csv', new TextEncoder().encode(THREE_TEXT))
+const CARD_BELOW = openFile(
+  'card.csv',
+  new TextEncoder().encode(
+    'Date,Amount,Description\n2026-07-13,40.00,Payment\n2026-07-14,-12.50,Coffee\n2026-07-15,-3.00,Tea',
+  ),
+)
 const MAPPING: Draft = { ...DRAFT, currency: 'Currency' }
 
 describe('the suggestion beside Into', () => {
@@ -160,6 +167,20 @@ describe('the preview with suggestions', () => {
   test("names Into and each picked account in the file's order", () => {
     const result = suggestedPreview(THREE, MAPPING, false, CZK, [CZK, CAD, EUR])
     expect(result.names).toEqual(['wise:czk', 'wise:cad', 'wise:eur'])
+  })
+
+  test('asks the card question only when Into is a card or a loan', () => {
+    const card = account('visa', 'CZK', 'card')
+    const loan = account('car', 'CZK', 'loan')
+    const asked = [
+      {
+        words: copy.imports.waits.mostlyIn(2, 3, 'Coffee', '12.50 CZK'),
+        answer: { label: copy.imports.yes, given: { kind: 'mostlyIn', amount: 'Amount' } },
+      },
+    ]
+    expect(suggestedPreview(CARD_BELOW, DRAFT, true, card, [card]).preview?.waits).toEqual(asked)
+    expect(suggestedPreview(CARD_BELOW, DRAFT, true, loan, [loan]).preview?.waits).toEqual(asked)
+    expect(suggestedPreview(CARD_BELOW, DRAFT, true, CZK, [CZK]).preview?.waits).toEqual([])
   })
 })
 

@@ -153,6 +153,13 @@ describe('pickerOf', () => {
     })
   })
 
+  test('names the switch for the card question', () => {
+    expect(pickerOf(reason({ kind: 'mostlyIn', amount: 'Amount' }), [])).toEqual({
+      id: 'import-liability',
+      label: copy.imports.liability.label,
+    })
+  })
+
   test('names Money out is for a word with no meaning', () => {
     expect(pickerOf(reason({ kind: 'noMoney', word: 'NEUTRAL' }), [])).toEqual({
       id: 'import-out',

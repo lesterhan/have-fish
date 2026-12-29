@@ -384,6 +384,7 @@ describe('complete', () => {
       {
         ...DRAFT,
         oneSide: { amount: 'Amount', out: false },
+        mostlyIn: 'Amount',
         noMoney: ['NEUTRAL'],
         mixedFees: 'Charge in',
       },

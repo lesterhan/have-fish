@@ -466,7 +466,7 @@ describe('recall', () => {
     expect(result?.mapping.to).toEqual({ EUR: EUR.id, USD: USD.id })
   })
 
-  test('never keeps Keep None, the one-side yes or the Fee in yes', () => {
+  test('never keeps Keep None, a yes about the rows’ sides or the Fee in yes', () => {
     const format = aFormat({
       header: ['Date', 'Amount', 'Description', 'Charge'],
       fee: { amount: 'Charge', currency: null, on: 'top' },
@@ -476,6 +476,7 @@ describe('recall', () => {
     if (result === null) throw new Error('expected a recall')
     expect(result.mapping).not.toHaveProperty('keepNone')
     expect(result.mapping).not.toHaveProperty('oneSide')
+    expect(result.mapping).not.toHaveProperty('mostlyIn')
     expect(result.mapping).not.toHaveProperty('mixedFees')
   })
 

@@ -154,5 +154,7 @@ export function pickerOf(wait: Wait, waiting: readonly string[]): PickerName | n
       return pickerOfRole('direction')
     case 'noMoney':
       return { id: 'import-out', label: copy.imports.direction.out }
+    case 'mostlyIn':
+      return { id: 'import-liability', label: copy.imports.liability.label }
   }
 }

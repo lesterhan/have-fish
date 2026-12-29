@@ -17,6 +17,7 @@ import {
   owedSwitch,
   pickColumn,
   region,
+  rowsBox,
   stepHeading,
   toRows,
   toSetup,
@@ -57,6 +58,52 @@ async function inMapped(page: Page): Promise<void> {
 async function withYes(page: Page): Promise<void> {
   await yes(page).click()
   await expect.poll(() => confirm(page).count()).toBe(1)
+}
+
+/** A card's month: fifteen charges, a payment and a refund, written below or above zero. */
+const cardMonth = (month: string, below: boolean, first = 'Coffee'): string =>
+  [
+    'Date,Amount,Description',
+    ...Array.from(
+      { length: 15 },
+      (_, n) =>
+        `2026-${month}-${String(n + 1).padStart(2, '0')},${below ? '-' : ''}${n + 12}.50,${n === 0 ? first : `Shop ${n + 1}`}`,
+    ),
+    `2026-${month}-20,${below ? '' : '-'}400.00,Payment`,
+    `2026-${month}-21,${below ? '' : '-'}8.00,Refund`,
+  ].join('\n')
+
+const ASKED = copy.imports.waits.mostlyIn(15, 17, 'Coffee', '12.50 CZK')
+const MONTH_WRITTEN = copy.imports.written('month.csv', 'visa', {
+  written: 17,
+  skipped: 0,
+  other: 0,
+})
+const toSwitch = (page: Page) =>
+  page.getByRole('button', {
+    name: copy.imports.rows.goTo(copy.imports.liability.label),
+    exact: true,
+  })
+const barAt = (page: Page, words: string) => region(page).locator('p').filter({ hasText: words })
+
+/** Drops month.csv for visa, a card, with its charges below zero, and waits for the question. */
+async function backwardsMapped(page: Page, first = 'Coffee'): Promise<void> {
+  await addAccount(page, 'visa', 'card', 'CZK')
+  await onImport(page)
+  await dropFile(page, 'month.csv', cardMonth('07', true, first))
+  await mapTo(page, 'visa')
+  await expect
+    .poll(() => page.getByText(copy.imports.waits.mostlyIn(15, 17, first, '12.50 CZK')).count())
+    .toBe(1)
+}
+
+/** Clicks Import and waits for the month's written words. */
+async function wroteMonth(page: Page): Promise<void> {
+  await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
+  await confirm(page, ['visa']).click()
+  await expect
+    .poll(() => region(page).getByRole('button', { name: MONTH_WRITTEN, exact: true }).count())
+    .toBe(1)
 }
 
 describe('Import, asking before rows are read the wrong way', () => {
@@ -422,5 +469,139 @@ describe('Import, asking before rows are read the wrong way', () => {
     await expect
       .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
       .toBe(1)
+  })
+})
+
+describe('Import, asking when a card’s file reads backwards', () => {
+  test('asks how many rows would be money in under a card file written below zero', async () => {
+    const { page } = await launch(aHome())
+    await backwardsMapped(page)
+    await expect.poll(() => page.getByText(ASKED, { exact: true }).count()).toBe(1)
+    await expect.poll(() => yes(page).count()).toBe(1)
+    await expect.poll(() => toSwitch(page).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
+  })
+
+  test('goes to the switch from the card question', async () => {
+    const { page } = await launch(aHome())
+    await backwardsMapped(page)
+    await toSwitch(page).click()
+    await expect.poll(() => focusedId(page)).toBe('import-liability')
+    await expect.poll(() => owedSwitch(page).isChecked()).toBe(true)
+  })
+
+  test('takes the card question away when the switch is turned off', async () => {
+    const { page } = await launch(aHome())
+    await backwardsMapped(page)
+    await toSetup(page, owedSwitch(page))
+    await owedSwitch(page).click()
+    await toRows(page)
+    await expect.poll(() => page.getByText(ASKED).count()).toBe(0)
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
+  })
+
+  test('imports a card file read as mostly money in after the yes', async () => {
+    const { page } = await launch(aHome())
+    await backwardsMapped(page)
+    await yes(page).click()
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
+    await wroteMonth(page)
+  })
+
+  test('asks nothing under a card file written above zero', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await dropFile(page, 'month.csv', cardMonth('07', false))
+    await mapTo(page, 'visa')
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
+    await expect.poll(() => page.getByText(ASKED).count()).toBe(0)
+  })
+
+  test('asks the card question on the rows of a file set up as last time', async () => {
+    const { page } = await launch(aHome())
+    await addAccount(page, 'visa', 'card', 'CZK')
+    await onImport(page)
+    await dropFile(page, 'month.csv', cardMonth('07', false))
+    await mapTo(page, 'visa')
+    await wroteMonth(page)
+    await dropFile(page, 'august.csv', cardMonth('08', true))
+    await expect.poll(() => barAt(page, copy.imports.kept.into('visa')).count()).toBe(1)
+    await expect.poll(() => page.getByText(ASKED, { exact: true }).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
+    await toSwitch(page).click()
+    await expect.poll(() => focusedId(page)).toBe('import-liability')
+  })
+
+  test('asks nothing on a file set up as last time with the switch turned off', async () => {
+    const { page } = await launch(aHome())
+    await backwardsMapped(page)
+    await toSetup(page, owedSwitch(page))
+    await owedSwitch(page).click()
+    await toRows(page)
+    await wroteMonth(page)
+    await dropFile(page, 'august.csv', cardMonth('08', true))
+    await expect.poll(() => barAt(page, copy.imports.kept.into('visa')).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
+    await expect.poll(() => page.getByText(ASKED).count()).toBe(0)
+  })
+
+  test('asks the card question again on next month’s file after a yes', async () => {
+    const { page } = await launch(aHome())
+    await backwardsMapped(page)
+    await yes(page).click()
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
+    await wroteMonth(page)
+    await dropFile(page, 'august.csv', cardMonth('08', true))
+    await expect.poll(() => barAt(page, copy.imports.kept.into('visa')).count()).toBe(1)
+    await expect.poll(() => page.getByText(ASKED, { exact: true }).count()).toBe(1)
+  })
+
+  test('keeps ten rows in view under the card question at 1280 by 800', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const first = 'SQ COFFEE PLACE DOWNTOWN 0042 VANCOUVER'
+    await backwardsMapped(page, first)
+    const box = await rowsBox(page).boundingBox()
+    if (box === null) throw new Error('expected the rows box')
+    const rows = rowsBox(page).locator('tbody tr')
+    const count = await rows.count()
+    let whole = 0
+    for (let i = 0; i < count; i++) {
+      const row = await rows.nth(i).boundingBox()
+      if (
+        row !== null &&
+        row.x >= box.x &&
+        row.x + row.width <= box.x + box.width &&
+        row.y >= box.y &&
+        row.y + row.height <= box.y + box.height
+      ) {
+        whole += 1
+      }
+    }
+    expect(whole).toBeGreaterThanOrEqual(10)
+    const words = page.getByText(copy.imports.waits.mostlyIn(15, 17, first, '12.50 CZK'), {
+      exact: true,
+    })
+    for (const locator of [words, yes(page), toSwitch(page)]) {
+      const at = await locator.boundingBox()
+      if (at === null) throw new Error('expected a box inside the viewport')
+      expect(at.x).toBeGreaterThanOrEqual(0)
+      expect(at.y).toBeGreaterThanOrEqual(0)
+      expect(at.x + at.width).toBeLessThanOrEqual(1280)
+      expect(at.y + at.height).toBeLessThanOrEqual(800)
+    }
+  })
+
+  test('shows the card question’s words under the rows at 360 by 400', async () => {
+    const { page } = await launch(aHome())
+    await page.setViewportSize({ width: 360, height: 400 })
+    await backwardsMapped(page)
+    const box = await rowsBox(page).boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(120)
+    const words = await page.getByText(ASKED, { exact: true }).boundingBox()
+    if (words === null) throw new Error('expected the words in view')
+    expect(words.y).toBeGreaterThanOrEqual(0)
+    expect(words.y).toBeLessThan(400)
   })
 })

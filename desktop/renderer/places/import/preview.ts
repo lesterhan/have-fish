@@ -10,9 +10,11 @@ import {
   type NeitherRow,
   rowsToCut,
   type StatementRead,
+  type StatementRow,
   stopsImport,
 } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
+import { money } from '../../format'
 import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
@@ -21,6 +23,7 @@ export type Reply =
   | { kind: 'mixedFees'; column: string }
   | { kind: 'side'; amount: string; out: boolean }
   | { kind: 'noMoney'; word: string }
+  | { kind: 'mostlyIn'; amount: string }
 
 export type Answer = Reply | { kind: 'movedTo'; line: number; accountId: string }
 
@@ -92,6 +95,8 @@ export function answered(draft: Draft, given: Answer): Draft {
       return { ...draft, oneSide: { amount: given.amount, out: given.out } }
     case 'noMoney':
       return { ...draft, noMoney: [...(draft.noMoney ?? []), given.word] }
+    case 'mostlyIn':
+      return { ...draft, mostlyIn: given.amount }
     case 'movedTo':
       return {
         ...draft,
@@ -135,6 +140,38 @@ function sideWait(
     answer: {
       label: copy.imports.yes,
       given: { kind: 'side', amount: column, out },
+    },
+  }
+}
+
+/** The yes to rows read as what I owe on both sides, at least as many money in as out. */
+function mostlyInWait(
+  result: Extract<StatementRead, { ok: true }>,
+  column: string,
+  draft: Draft,
+): Wait | null {
+  const counted: StatementRow[] = []
+  const above: StatementRow[] = []
+  for (const row of result.rows) {
+    const amount = cents(row.amount)
+    if (amount === 0) continue
+    counted.push(row)
+    if (amount > 0) above.push(row)
+  }
+  const first = above[0]
+  const below = counted.length - above.length
+  if (first === undefined || below === 0 || above.length < below) return null
+  if (draft.mostlyIn === column) return null
+  return {
+    words: copy.imports.waits.mostlyIn(
+      above.length,
+      counted.length,
+      first.description,
+      money(first.amount, first.currency, { code: true }),
+    ),
+    answer: {
+      label: copy.imports.yes,
+      given: { kind: 'mostlyIn', amount: column },
     },
   }
 }
@@ -189,11 +226,13 @@ function cutWait(neither: readonly NeitherRow[]): Wait | null {
   return { words: copy.imports.stops(rows), answer: null, inFile: true }
 }
 
+/** The preview; owing is Into being a card or a loan, which can ask about mostly money in. */
 export function previewOf(
   opened: Opened | null,
   draft: Draft,
   liability: boolean,
   held: string | null,
+  owing = false,
 ): {
   file: string
   held: string
@@ -242,7 +281,11 @@ export function previewOf(
       const word = wordWait(result, said)
       if (word !== null) waits.push(word)
     } else {
-      const side = sideWait(result, done.amount.column, done.amount.kind === 'liability', draft)
+      const column = done.amount.column
+      const switched = done.amount.kind === 'liability'
+      const side =
+        sideWait(result, column, switched, draft) ??
+        (switched && owing ? mostlyInWait(result, column, draft) : null)
       if (side !== null) waits.push(side)
     }
   }

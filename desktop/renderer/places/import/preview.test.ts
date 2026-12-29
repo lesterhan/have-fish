@@ -796,6 +796,12 @@ describe('answered', () => {
     })
   })
 
+  test('answered mostlyIn keeps the Amount column and leaves the one side unset', () => {
+    const next = answered(DRAFT, { kind: 'mostlyIn', amount: 'Amount' })
+    expect(next).toEqual({ ...DRAFT, mostlyIn: 'Amount' })
+    expect(next).not.toHaveProperty('oneSide')
+  })
+
   test('answered noMoney collects each word answered', () => {
     const first = answered(DRAFT, { kind: 'noMoney', word: 'NEUTRAL' })
     expect(answered(first, { kind: 'noMoney', word: 'HOLD' })).toEqual({
