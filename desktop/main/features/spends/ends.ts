@@ -13,7 +13,7 @@ import type { Context } from '../../context'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { assumedFrom } from './spends'
 
-/** An account in a spend or transfer: its currency if it's kept to one, and any doc it needs made. */
+/** An account in a spend: its currency if it's kept to one, and any docs it needs made. */
 export type End = { id: string; currency: string | null; made: AccountDoc[] }
 
 export type Made = { createdAt: number; deviceId: string }
