@@ -9,7 +9,7 @@ export function aJoinedTransfer(
   return {
     id: 'w',
     date: '2026-07-03',
-    description: 'To L. Example chequing',
+    description: '',
     shape: 'transfer',
     amounts: [{ amount: '500.00', currency: 'CAD' }],
     simple: { amount: '500.00', currency: 'CAD' },
