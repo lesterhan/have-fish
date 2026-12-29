@@ -834,7 +834,7 @@ describe('listing a joined transfer', () => {
     ])
   })
 
-  test("lists one entry for an account with two rows joined, the first row's day by id", () => {
+  test('lists both rows joined on one account, ordered by id', () => {
     const made = lateWhole()
     const second = aJoinedPair(made.wise.id, made.chequing.id, { toDay: '2026-10-20' })
     const secondC: TransactionDoc = {
@@ -843,7 +843,25 @@ describe('listing a joined transfer', () => {
       joinedInto: made.W.id,
     }
     ok(applyLocal(made.ledger, [second.impC, secondC], NOW))
-    expect(rowOf(made, made.W.id).joined).toEqual([{ path: 'assets:chequing', date: '2026-10-20' }])
+    expect(rowOf(made, made.W.id).joined).toEqual([
+      { path: 'assets:chequing', date: '2026-10-20' },
+      { path: 'assets:chequing', date: '2026-10-19' },
+    ])
+  })
+
+  test('lists joins on both accounts in path order', () => {
+    const made = fromSide()
+    const second = aJoinedPair(made.wise.id, made.chequing.id, { toDay: '2026-10-19' })
+    const secondC: TransactionDoc = {
+      ...second.C,
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      joinedInto: made.W.id,
+    }
+    ok(applyLocal(made.ledger, [second.impC, secondC], NOW))
+    expect(rowOf(made, made.W.id).joined).toEqual([
+      { path: 'assets:chequing', date: '2026-10-19' },
+      { path: 'assets:wise', date: '2026-10-16' },
+    ])
   })
 
   test('leaves out joined after a move brings its bank row back', () => {

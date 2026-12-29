@@ -209,24 +209,23 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 function listed(db: Database.Database, heads: readonly Head[]): ListedTransaction[] {
   if (heads.length === 0) return []
   const here = statements(db).device.get() ?? ''
+  const ids = JSON.stringify(heads.map((h) => h.id))
   const rowsOf = new Map<string, Row[]>(heads.map((h) => [h.id, []]))
-  for (const row of statements(db).postings.all(JSON.stringify(heads.map((h) => h.id)))) {
+  for (const row of statements(db).postings.all(ids)) {
     rowsOf.get(row.transactionId)?.push(row)
   }
-  const joinsOf = new Map<string, { id: string; path: string; date: string }[]>()
-  for (const row of statements(db).joined.all(JSON.stringify(heads.map((h) => h.id)))) {
-    const joins = joinsOf.get(row.transactionId) ?? []
-    const at = joins.findIndex((one) => one.path === row.path)
-    const kept = joins[at]
-    if (kept === undefined) joins.push(row)
-    else if (row.id < kept.id) joins[at] = row
-    joinsOf.set(row.transactionId, joins)
+  const joinsOf = new Map<string, { id: string; path: string; date: string }[]>(
+    heads.map((h) => [h.id, []]),
+  )
+  for (const row of statements(db).joined.all(ids)) {
+    joinsOf.get(row.transactionId)?.push(row)
   }
   return heads.map((head) => {
     const { id, date, description } = head
-    const joins = (joinsOf.get(id) ?? [])
-      .sort((a, b) => compare(a.path, b.path))
-      .map(({ path, date }) => ({ path, date }))
+    // By path, then id: a path's first row is the one whose day joinedEdit gives the posting.
+    const joined = (joinsOf.get(id) ?? [])
+      .sort((a, b) => compare(a.path, b.path) || compare(a.id, b.id))
+      .map((row) => ({ path: row.path, date: row.date }))
     const rows = (rowsOf.get(id) ?? []).sort((a, b) => a.position - b.position)
     const accounts = new Map(rows.map((r) => [r.accountId, r]))
     const shape = shapeOf(rows, (accountId) => accounts.get(accountId)?.kind ?? undefined)
@@ -268,7 +267,7 @@ function listed(db: Database.Database, heads: readonly Head[]): ListedTransactio
         file: head.originFile,
         line: head.originLine,
       },
-      ...(joins.length === 0 ? {} : { joined: joins }),
+      ...(joined.length === 0 ? {} : { joined }),
     }
   })
 }

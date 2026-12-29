@@ -6,16 +6,25 @@ import { copy } from '../../copy'
 import type { ListedTransaction } from '../../shared/commands'
 import { day, money } from '../format'
 
+/** Says where each joined path's first row arrived or left, once per path; [] with none. */
 export function arrivalsOf(t: ListedTransaction, today: string): string[] {
-  return (t.joined ?? []).map((entry) => {
+  const seen = new Set<string>()
+  const lines: string[] = []
+  for (const entry of t.joined ?? []) {
+    if (seen.has(entry.path)) continue
+    seen.add(entry.path)
     const name = nameOf(entry.path)
     const when = day(entry.date, today)
-    return entry.path === t.fromPath
-      ? copy.spends.joined.left(name, when)
-      : copy.spends.joined.arrived(name, when)
-  })
+    lines.push(
+      entry.path === t.fromPath
+        ? copy.spends.joined.left(name, when)
+        : copy.spends.joined.arrived(name, when),
+    )
+  }
+  return lines
 }
 
+/** What removing it took off both accounts; null with nothing joined, no single amount or ends. */
 export function removedWords(t: ListedTransaction): string | null {
   if (t.joined === undefined || t.simple === null || t.fromPath === null || t.toPath === null) {
     return null
@@ -24,6 +33,7 @@ export function removedWords(t: ListedTransaction): string | null {
   return copy.spends.joined.removed(amount, nameOf(t.fromPath), nameOf(t.toPath))
 }
 
+/** Each row a move brought back, in order; null when none came back or after is undefined. */
 export function backWords(
   before: ListedTransaction,
   after: ListedTransaction | undefined,

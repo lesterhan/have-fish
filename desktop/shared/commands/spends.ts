@@ -163,7 +163,7 @@ export type ListedTransaction = {
   legs: ListedLeg[]
   /** Where it came from: by hand, an import, or the app; when; and on which computer. */
   origin: ListedOrigin
-  /** Each account's bank row joined into it, from an import still in; left out when none. */
+  /** Each bank row joined into it from an import still in, by path; left out when none. */
   joined?: ListedJoin[]
 }
 

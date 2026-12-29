@@ -53,11 +53,16 @@ export function spendActions(bridge: Pick<Bridge, 'invoke'>) {
       return change === null ? { ok: true } : edit(change, t)
     },
 
-    async remove(t: ListedTransaction): Promise<Done> {
-      const removed = await bridge.invoke('spend.remove', { id: t.id })
+    async remove(id: string): Promise<Done> {
+      // Read first: the words say what main holds as it removes, not the list's copy of the row.
+      const read = await bridge.invoke('transaction.get', { ids: [id] })
+      const removed = await bridge.invoke('spend.remove', { id })
       if (!removed.ok) return { ok: false, words: wordsFor(removed) }
-      const words = removedWords(t)
-      if (words !== null) showToast(words)
+      const t = read.ok ? read.value[0] : undefined
+      if (t !== undefined) {
+        const words = removedWords(t)
+        if (words !== null) showToast(words)
+      }
       return { ok: true }
     },
   }

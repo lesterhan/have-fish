@@ -10,6 +10,7 @@ import {
   aHome,
   chip,
   launch,
+  offeredPaths,
   openChip,
   openSelected,
   openSpend,
@@ -125,6 +126,33 @@ describe('a transfer both banks’ files hold', () => {
     await expect
       .poll(() => page.locator(PANE).getByText(arrival(), { exact: false }).count())
       .toBe(0)
+  })
+
+  test("says the other bank's row is back after refiling a joined transfer from the list", async () => {
+    const { page } = await launch(joinedHome())
+    await waitForW(page)
+    await page.locator(LIST).focus()
+    await page.keyboard.press('r')
+    const options = `${LIST} [role=listbox][aria-label="Your categories and accounts"]`
+    await expect.poll(() => page.locator(`${LIST} input[name=to]`).isVisible()).toBe(true)
+
+    await page.keyboard.type('visa')
+    await expect
+      .poll(() => offeredPaths(page.locator(`${options} [role=option]`)))
+      .toEqual(['liabilities:visa'])
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() => toastIn(page).innerText())
+      .toContain(copy.spends.joined.back('bank:chequing', '500.00 CAD', shownDay('2026-07-06')))
+    await expect
+      .poll(async () => {
+        const back = (await rows(page)).find((one) =>
+          one.startsWith(`${shownDay('2026-07-06')} | WISE PAYMENTS | `),
+        )
+        return back ?? ''
+      })
+      .toContain('500.00')
   })
 
   test("refuses a joined transfer's new amount under the chip", async () => {
