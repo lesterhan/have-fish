@@ -1,8 +1,8 @@
-// Test-only: the note's joined transfer as the Ledger lists it, for the window's tests.
+// Test-only: a transfer both banks' files hold, as the Ledger lists it, for the window's tests.
 
 import type { ListedJoin, ListedTransaction } from '../../shared/commands'
 
-/** The note's joined transfer W, with the rows joined into it; one entry per bank row. */
+/** 500.00 from Wise to chequing, with the rows joined into it: one entry per bank row. */
 export function aJoinedTransfer(
   joined: ListedJoin[] = [{ path: 'assets:bank:chequing', date: '2026-07-06' }],
 ): ListedTransaction {
