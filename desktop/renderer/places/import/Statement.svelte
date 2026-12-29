@@ -5,7 +5,7 @@
   import { copy } from '../../../copy'
   import type { LedgerStore } from '../../ledger/ledger'
   import Beside from './Beside.svelte'
-  import { intoOf } from './carried'
+  import { carrying, intoOf } from './carried'
   import DropTarget from './DropTarget.svelte'
   import {
     asLiability,
@@ -16,7 +16,7 @@
     refusalWords,
     stillOpen,
   } from './importing'
-  import { formatsQuery, recall, recallCaughtUp } from './kept'
+  import { formatsQuery, recall } from './kept'
   import { type Answer, answered } from './preview'
   import { holdRepeats } from './repeat'
   import RowsScreen from './RowsScreen.svelte'
@@ -62,6 +62,7 @@
   const draft = $derived(reading.draft)
 
   const formats = formatsQuery(window.haveFish)
+  const carry = carrying(formats)
   $effect(() => formats.start())
   $effect(() => formats.show(!hidden))
 
@@ -79,7 +80,7 @@
 
   async function takeFile(name: string, bytes: Uint8Array<ArrayBuffer>) {
     const fileOpened = openFile(name, bytes)
-    const recalled = await recallCaughtUp(formats, fileOpened, accounts)
+    const recalled = await carry(fileOpened, accounts, { opened, mapping, accountId })
     mapping = recalled?.mapping ?? {}
     accountId = recalled?.accountId ?? null
     said = recalled?.said ?? null

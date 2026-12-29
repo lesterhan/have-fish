@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 import type { Bridge, Changed, Wire } from '../../../shared/commands'
 import { listedTo } from './currencies'
 import { asLiability, complete, directionOf, type Opened, openFile } from './importing'
-import { account } from './importing.fixtures'
+import { account, aFormat } from './importing.fixtures'
 import { formatsQuery, recall, recallCaughtUp } from './kept'
 import { missingTo, unansweredOf } from './setup'
 
@@ -26,24 +26,6 @@ const openedOf = (name: string, text: string = JULY_TEXT): Opened => {
   if (!('table' in opened)) throw new Error('expected a table')
   return opened
 }
-
-const aFormat = (fields: Partial<BankFormatDoc> = {}): BankFormatDoc => ({
-  type: 'bankFormat',
-  id: '10000000-0000-4000-8000-000000000001',
-  accountId: CZK.id,
-  header: ['Date', 'Amount', 'Description'],
-  date: { kind: 'iso', column: 'Date' },
-  amount: { kind: 'signed', column: 'Amount' },
-  description: 'Description',
-  currency: null,
-  status: null,
-  paid: null,
-  fee: null,
-  byCurrency: [],
-  deletedAt: null,
-  origin: MANUAL,
-  ...fields,
-})
 
 const tableOf = (text: string) => {
   const parsed = readCsv(text)

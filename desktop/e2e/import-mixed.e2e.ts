@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { aHome, cellsOf, focusedText, goTo, launch, rows, shownDay } from './app'
 import {
+  barAt,
   confirm,
   dropFile,
   keepNone,
@@ -108,7 +109,10 @@ describe('Import, a file that mixes currencies', () => {
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
     await keepNone(page).click()
     await expect.poll(() => confirm(page).count()).toBe(1)
-    await dropMixed(page)
+    await dropFile(page, 'mixed.csv', MIXED)
+    await expect
+      .poll(() => barAt(page, copy.imports.kept.into(copy.imports.accounts(['wise:czk']))).count())
+      .toBe(1)
     await expect.poll(() => page.getByText(STOP).count()).toBe(1)
   })
 

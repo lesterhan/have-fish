@@ -243,7 +243,9 @@ describe('Import, asking before rows are read the wrong way', () => {
     await yes(page).click()
     await expect.poll(() => confirm(page).count()).toBe(1)
     await dropFile(page, 'in.csv', IN)
-    await mapTo(page, 'wise:czk')
+    await expect
+      .poll(() => barAt(page, copy.imports.kept.into(copy.imports.accounts(['wise:czk']))).count())
+      .toBe(1)
     await expect.poll(() => page.getByText(copy.imports.waits.side(false, 2)).count()).toBe(1)
     await expect.poll(() => yes(page).count()).toBe(1)
   })

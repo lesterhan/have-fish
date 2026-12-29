@@ -14,6 +14,7 @@ import {
   shownDay,
 } from './app'
 import {
+  barAt,
   cellsAt,
   confirm,
   dropFile,
@@ -79,6 +80,7 @@ const AUGUST = [
   '2026-08-09,50.00,CZK,To trip jar,NEUTRAL,,,',
 ].join('\n')
 
+const WITHIN_KEPT = copy.imports.kept.into(copy.imports.accounts(['wise:czk']))
 const ALIKE = [
   HEADER,
   '2026-07-12,400.00,CZK,Crowns to dollars,NEUTRAL,24.00,CAD,5.00',
@@ -479,7 +481,8 @@ describe('Import, a move within one currency', () => {
         .poll(() => page.getByRole('combobox', { name: label, exact: true }).count())
         .toBe(1)
     }
-    await monthReady(page, ALIKE_SAME)
+    await dropFile(page, 'month.csv', ALIKE_SAME)
+    await expect.poll(() => barAt(page, WITHIN_KEPT).count()).toBe(1)
     const same = copy.imports.moves.row('To savings', shownDay('2026-07-05'), '200.00 CZK')
     await expect.poll(() => page.getByRole('combobox', { name: same, exact: true }).count()).toBe(2)
     const ids = await page
@@ -577,7 +580,8 @@ describe('Import, a move within one currency', () => {
     await answerBoth(page)
     await inView(page, confirm(page, ['wise:czk', 'wise:cad']))
 
-    await monthReady(page, MANY)
+    await dropFile(page, 'month.csv', MANY)
+    await expect.poll(() => barAt(page, WITHIN_KEPT).count()).toBe(1)
     const waiting12 = page.getByText(copy.imports.moves.waiting(12))
     await expect.poll(() => waiting12.count()).toBe(1)
     await expect
@@ -592,7 +596,10 @@ describe('Import, a move within one currency', () => {
     await inView(page, confirm(page, ['wise:czk', 'wise:cad']))
     await expect.poll(() => scrolledTo(page)).toBe(0)
 
-    await monthReady(page, MONTH14, { target: 'none' })
+    await dropFile(page, 'month.csv', MONTH14)
+    await expect.poll(() => barAt(page, WITHIN_KEPT).count()).toBe(1)
+    await barAt(page, WITHIN_KEPT).hover()
+    await pickColumn(page, copy.imports.columns.paid, copy.imports.columns.noPaid)
     const bar = `${copy.imports.rows.into(copy.imports.accounts(['wise:czk']))}. ${copy.imports.rows.suggested([{ currency: 'CAD', name: 'wise:cad' }])}`
     await expect.poll(() => region(page).locator('p').filter({ hasText: bar }).count()).toBe(1)
     const unread = page.getByText(copy.imports.moves.unread(3))

@@ -4,17 +4,21 @@
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
-import { accountLines, addAccount, aHome, focusedText, goTo, launch } from './app'
+import { accountLines, addAccount, aHome, focusedId, focusedText, goTo, launch } from './app'
 import {
+  barAt,
   cellsAt,
   confirm,
   dropFile,
+  dropTarget,
   mapTo,
   noMoney,
   onImport,
   pickColumn,
   region,
   rowsBox,
+  selectedOption,
+  stepHeading,
   toSetup,
 } from './statement'
 
@@ -61,6 +65,22 @@ const MONTH_LONG_SPAN = MONTH_LONG.replace(
 )
 
 const NAMES = ['wise:czk', 'wise:cad']
+const KEPT = copy.imports.kept.into(copy.imports.accounts(['wise:czk']))
+const FEE_HEADER = 'Date,Amount,Currency,Description,Charge,Charge in'
+const JUNE = [FEE_HEADER, '2026-06-03,-120.00,CZK,Bakery,,', '2026-06-05,-40.00,CZK,Tram,,'].join(
+  '\n',
+)
+const JULY_FEES = [
+  FEE_HEADER,
+  '2026-07-03,-120.00,CZK,Bakery,2.00,CZK',
+  '2026-07-04,-15.00,CAD,Museum,0.40,EUR',
+  '2026-07-05,-40.00,CZK,Tram,,',
+].join('\n')
+const JULY_CUT = [
+  FEE_HEADER,
+  '2026-07-03,-120.00,CZK,Bakery,2.00,CZK',
+  '2026-07-05,-40.00,CZK,Tram,,',
+].join('\n')
 
 async function twoAccounts(page: Page): Promise<void> {
   await addAccount(page, 'wise:cad', 'bank', 'CAD')
@@ -86,10 +106,7 @@ async function monthReady(page: Page, text = MONTH, name = 'month.csv'): Promise
   await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
 }
 
-async function takenOut(page: Page): Promise<void> {
-  await twoAccounts(page)
-  await monthReady(page, TRIMMED)
-  await expect.poll(() => page.getByText(copy.imports.stops([[9], [7], [4]])).count()).toBe(0)
+async function writeRest(page: Page): Promise<void> {
   await confirm(page, NAMES).click()
   const words = copy.imports.written('month.csv', copy.imports.accounts(NAMES), {
     written: 4,
@@ -102,6 +119,13 @@ async function takenOut(page: Page): Promise<void> {
   await expect
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
     .toBe(1)
+}
+
+async function takenOut(page: Page): Promise<void> {
+  await twoAccounts(page)
+  await monthReady(page, TRIMMED)
+  await expect.poll(() => page.getByText(copy.imports.stops([[9], [7], [4]])).count()).toBe(0)
+  await writeRest(page)
 }
 
 describe('Import, a file with rows that stop it', () => {
@@ -349,5 +373,83 @@ describe('Import, a file with rows that stop it', () => {
         ),
       )
       .toBe(true)
+  })
+
+  test('opens the trimmed file on its rows with the setup kept', async () => {
+    const { page } = await launch(aHome())
+    await twoAccounts(page)
+    await monthReady(page)
+    await expect
+      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
+      .toBe(1)
+
+    await dropFile(page, 'month.csv', TRIMMED)
+    await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
+    await expect.poll(() => stepHeading(page).isVisible()).toBe(false)
+    await expect
+      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
+      .toBe(0)
+    await expect.poll(() => confirm(page, NAMES).count()).toBe(1)
+  })
+
+  test('writes the trimmed file’s rows with the setup kept', async () => {
+    const { page } = await launch(aHome())
+    await twoAccounts(page)
+    await monthReady(page)
+    await expect
+      .poll(() => page.getByText(copy.imports.stops([[9], [7], [4]]), { exact: true }).count())
+      .toBe(1)
+
+    await dropFile(page, 'month.csv', TRIMMED)
+    await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
+    await writeRest(page)
+  })
+
+  test('asks In or out again when the file dropped again holds a word not seen', async () => {
+    const { page } = await launch(aHome())
+    await twoAccounts(page)
+    await monthReady(page)
+
+    await dropFile(page, 'month.csv', MONTH_SWAP)
+    await expect.poll(() => focusedId(page)).toBe('import-out')
+    await expect
+      .poll(() => dropTarget(page).innerText())
+      .toContain(copy.imports.kept.fresh(copy.imports.columns.direction, ['SWAP']))
+  })
+
+  test('keeps Fee picked over the saved setup when the cut file is dropped again', async () => {
+    const { page } = await launch(aHome())
+    await twoAccounts(page)
+    await dropFile(page, 'june.csv', JUNE)
+    await mapTo(page, 'wise:czk', { currency: 'Currency' })
+    await confirm(page).click()
+    const words = copy.imports.written('june.csv', 'wise:czk', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+    })
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+
+    await dropFile(page, 'july.csv', JULY_FEES)
+    await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
+    await pickColumn(page, copy.imports.columns.fee, 'Charge')
+    await pickColumn(page, copy.imports.columns.feeIn, 'Charge in')
+    await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
+    await expect
+      .poll(() => page.getByText(copy.imports.stops([[3]]), { exact: true }).count())
+      .toBe(1)
+
+    await dropFile(page, 'july.csv', JULY_CUT)
+    await expect.poll(() => barAt(page, KEPT).count()).toBe(1)
+    await expect
+      .poll(() => page.getByText(copy.imports.stops([[3]]), { exact: true }).count())
+      .toBe(0)
+    await barAt(page, KEPT).hover()
+    await toSetup(page, page.getByRole('combobox', { name: copy.imports.columns.fee, exact: true }))
+    await expect
+      .poll(() => selectedOption(page, copy.imports.columns.fee, 'Charge').count())
+      .toBe(1)
   })
 })
