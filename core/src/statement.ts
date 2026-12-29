@@ -145,6 +145,9 @@ function moveOf(
   return { word: word.toLowerCase(), reach }
 }
 
+/** A cell some exports fill with dashes when it holds nothing: money in reads it as blank. */
+const DASHES = /^[-–—\s]+$/
+
 /** The rows read through the mapping; a move is read only into a currency of reach. */
 export function readStatement(
   table: CsvTable,
@@ -246,7 +249,7 @@ export function readStatement(
     }
     if (rowMove === null && paidAt !== null && cents > 0) {
       const arrived = (row.cells[paidAt.code] ?? '').trim().toUpperCase()
-      if (arrived !== '' && arrived !== currency) {
+      if (arrived !== '' && !DASHES.test(arrived) && arrived !== currency) {
         leaveOut(arrived, 'arrived')
         continue
       }

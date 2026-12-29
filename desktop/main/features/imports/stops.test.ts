@@ -159,3 +159,40 @@ test('skips every row of the trimmed month when it comes again', () => {
     neither: 1,
   })
 })
+
+test('writes a row whose Target currency is a dash as the same row with it empty', () => {
+  const set = withMonth()
+  const dashed = [
+    ...MONTH_TEXT.split('\n').slice(0, 1),
+    '2026-07-01,900.00,CZK,Salary,IN,,-,,',
+    ...MONTH_TEXT.split('\n').slice(2, 3),
+  ].join('\n')
+
+  expect(written(set.ctx, month(set, bytesOf(dashed)))).toMatchObject({
+    written: 2,
+    skipped: 0,
+    other: 0,
+    neither: 0,
+    fees: 1,
+  })
+  expect(sumOn(set.ledger, set.czk.id)).toBe('778.00')
+  expect(written(set.ctx, month(set, linesOf(MONTH_TEXT, [2, 3])))).toEqual({
+    id: null,
+    written: 0,
+    skipped: 2,
+    other: 0,
+    neither: 0,
+  })
+  expect(sumOn(set.ledger, set.czk.id)).toBe('778.00')
+})
+
+test('refuses money in whose Target currency says N/A', () => {
+  const set = withMonth()
+  const na = [...MONTH_TEXT.split('\n').slice(0, 1), '2026-07-01,900.00,CZK,Salary,IN,,N/A,,'].join(
+    '\n',
+  )
+  const answer = refused(set.ctx, month(set, bytesOf(na)), 'INPUT_MALFORMED')
+
+  expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '2' } })
+  expect(all(set.ledger)).toEqual([])
+})

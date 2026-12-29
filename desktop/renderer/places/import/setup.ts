@@ -137,8 +137,9 @@ export function holderOf(draft: Draft, role: Role, column: string): string | nul
   return null
 }
 
-/** The picker that changes a reason under the rows, by its answer's kind. */
-export function pickerOf(wait: Wait, waiting: readonly string[]): PickerName {
+/** The picker that changes a reason under the rows, by its answer’s kind; none for a stop. */
+export function pickerOf(wait: Wait, waiting: readonly string[]): PickerName | null {
+  if (wait.inFile) return null
   if (wait.answer === null) {
     const code = waiting[0]
     if (code === undefined) throw new Error('expected a waiting currency')

@@ -175,6 +175,13 @@ describe('readStatement with a move', () => {
     })
   })
 
+  test('refuses a move whose Target currency is a dash, as on main', () => {
+    expect(readMove([MOVE[0] ?? '', '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,-'])).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'currency', text: '-' }],
+    })
+  })
+
   test('reads the in word before the move word', () => {
     const read = readMove(MOVE, withWords({ inWord: 'NEUTRAL' }))
 

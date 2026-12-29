@@ -170,6 +170,23 @@ describe('pickerOf', () => {
       label: copy.imports.to.row('CAD'),
     })
   })
+
+  test('answers no picker for a stop line', () => {
+    const stop: Wait = {
+      words: copy.imports.stops([4, 7, 9]),
+      answer: null,
+      inFile: true,
+    }
+    expect(pickerOf(stop, ['CAD'])).toBeNull()
+    const accounts: Wait = {
+      words: copy.imports.waits.accounts(['CAD']),
+      answer: null,
+    }
+    expect(pickerOf(accounts, ['CAD'])).toEqual({
+      id: 'import-to-cad',
+      label: copy.imports.to.row('CAD'),
+    })
+  })
 })
 
 describe('the steps', () => {

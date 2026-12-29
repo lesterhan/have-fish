@@ -42,6 +42,19 @@ const MONTH14 = [
   ...Array.from({ length: 6 }, (_, i) => `2026-07-2${i + 1},${i + 1}.00,CZK,Tram ${i + 1},OUT,,,,`),
 ].join('\n')
 
+const LONG = MONTH.split('\n')
+const trams = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `2026-07-03,1.00,CZK,Tram ${from + i},OUT,,,,`)
+const MONTH_LONG = [
+  ...LONG.slice(0, 3),
+  ...trams(1, 110),
+  ...LONG.slice(3, 6),
+  ...trams(111, 120),
+  ...LONG.slice(6, 8),
+  ...trams(121, 130),
+  ...LONG.slice(8, 9),
+].join('\n')
+
 const NAMES = ['wise:czk', 'wise:cad']
 
 async function twoAccounts(page: Page): Promise<void> {
@@ -49,7 +62,7 @@ async function twoAccounts(page: Page): Promise<void> {
   await onImport(page)
 }
 
-async function monthReady(page: Page, text = MONTH, name = 'month.csv'): Promise<void> {
+async function monthMapped(page: Page, text = MONTH, name = 'month.csv'): Promise<void> {
   await dropFile(page, name, text)
   await mapTo(page, 'wise:czk', { currency: 'Currency' })
   await pickColumn(page, copy.imports.columns.direction, 'Direction')
@@ -61,12 +74,17 @@ async function monthReady(page: Page, text = MONTH, name = 'month.csv'): Promise
   await pickColumn(page, copy.imports.columns.fee, 'Charge')
   await pickColumn(page, copy.imports.columns.feeIn, 'Charge in')
   await pickColumn(page, copy.imports.fee.label, copy.imports.fee.top)
+}
+
+async function monthReady(page: Page, text = MONTH, name = 'month.csv'): Promise<void> {
+  await monthMapped(page, text, name)
   await pickColumn(page, copy.imports.to.row('CAD'), 'wise:cad')
 }
 
 async function takenOut(page: Page): Promise<void> {
   await twoAccounts(page)
   await monthReady(page, TRIMMED)
+  await expect.poll(() => page.getByText(copy.imports.stops([4, 7, 9])).count()).toBe(0)
   await confirm(page, NAMES).click()
   const words = copy.imports.written('month.csv', copy.imports.accounts(NAMES), {
     written: 4,
@@ -131,22 +149,8 @@ describe('Import, a file with rows that stop it', () => {
 
   test('writes the rest once the stopping lines are taken out', async () => {
     const { page } = await launch(aHome())
-    await twoAccounts(page)
-    await monthReady(page, TRIMMED)
+    await takenOut(page)
 
-    await expect.poll(() => page.getByText(copy.imports.stops([4, 7, 9])).count()).toBe(0)
-    await confirm(page, NAMES).click()
-    const words = copy.imports.written('month.csv', copy.imports.accounts(NAMES), {
-      written: 4,
-      skipped: 0,
-      other: 0,
-      neither: 1,
-      fees: 2,
-      moves: 1,
-    })
-    await expect
-      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
-      .toBe(1)
     await goTo(page, 'Accounts')
     await expect
       .poll(() => accountLines(page))
@@ -203,6 +207,16 @@ describe('Import, a file with rows that stop it', () => {
 
     await noMoney(page, 'SWAP', 1).click()
     await expect.poll(() => focusedText(page)).toBe(copy.imports.stops([4, 7, 9]))
+  })
+
+  test('moves the cursor to the stop line, not the accounts wait, once the word moved no money', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await monthMapped(page, MONTH_SWAP)
+
+    await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
+    await noMoney(page, 'SWAP', 1).click()
+    await expect.poll(() => focusedText(page)).toBe(copy.imports.stops([7, 9]))
   })
 
   test('shows a word not yet said beside the step as waiting', async () => {
@@ -273,13 +287,13 @@ describe('Import, a file with rows that stop it', () => {
       .toBe(true)
   })
 
-  test('keeps the rows’ box and the stop line in view at 360 by 400', async () => {
+  test('keeps the rows’ box and a stop line of three-digit lines in view at 360 by 400', async () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 360, height: 400 })
     await twoAccounts(page)
-    await monthReady(page)
+    await monthReady(page, MONTH_LONG)
 
-    const stop = page.getByText(copy.imports.stops([4, 7, 9]), { exact: true })
+    const stop = page.getByText(copy.imports.stops([114, 127, 139]), { exact: true })
     await expect.poll(() => stop.count()).toBe(1)
     await expect
       .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
@@ -291,6 +305,14 @@ describe('Import, a file with rows that stop it', () => {
         return box.x >= 0 && box.y >= 0 && box.x + box.width <= 360 && box.y + box.height <= 400
       })
       .toBe(true)
-    expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (document.scrollingElement?.scrollHeight ?? 0) <=
+            (document.scrollingElement?.clientHeight ?? 0),
+        ),
+      )
+      .toBe(true)
   })
 })

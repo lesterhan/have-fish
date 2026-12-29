@@ -68,8 +68,8 @@ export const imports = {
   accounts: (names: readonly string[]) => joinNames(names),
   stops: (lines: readonly number[]) =>
     lines.length === 1
-      ? `1 row stops importing: cut ${lineWords(lines)}; write it by hand`
-      : `${lines.length} rows stop importing: cut ${lineWords(lines)}; write by hand`,
+      ? `Can’t import: cut ${lineWords(lines)}; add it by hand`
+      : `Can’t import: cut ${lineWords(lines)}; add by hand`,
   kept: {
     into: (accounts: string) => `Set up as last time, into ${accounts}`,
     which: (accounts: readonly string[]) =>

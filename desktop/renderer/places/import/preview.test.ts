@@ -468,13 +468,15 @@ const monthDraft: Draft = {
   to: { CAD: CAD.id },
 }
 
-const withoutLines = (text: string, lines: readonly number[]): string => {
+const MONTH_SWAP = `${MONTH_TEXT}\n2026-07-12,5.00,CZK,Swap,SWAP,,,,`
+
+const keptLines = (text: string, lines: readonly number[]): string => {
   const all = text.split('\n')
   return [all[0] ?? '', ...lines.map((line) => all[line - 1] ?? '')].join('\n')
 }
 
 describe('the rows previewOf says hold the import', () => {
-  test('holds the lines of a stop, a move waiting and a word not yet said, not the zero move', () => {
+  test('holds the lines that stop the import, not the move of no money', () => {
     const preview = previewOf(openedOf(MONTH_TEXT), monthDraft, false, 'CZK')
 
     expect(preview?.holding).toEqual(new Set([4, 7, 9]))
@@ -490,7 +492,7 @@ describe('the rows previewOf says hold the import', () => {
 
   test('asks nothing and holds nothing once the stopping lines are taken out', () => {
     const preview = previewOf(
-      openedOf(withoutLines(MONTH_TEXT, [2, 3, 5, 6, 8])),
+      openedOf(keptLines(MONTH_TEXT, [2, 3, 5, 6, 8])),
       monthDraft,
       false,
       'CZK',
@@ -501,8 +503,7 @@ describe('the rows previewOf says hold the import', () => {
   })
 
   test('asks the stop line after the word wait, so the word’s yes stays first', () => {
-    const swap = '2026-07-12,5.00,CZK,Swap,SWAP,,,,'
-    const preview = previewOf(openedOf(`${MONTH_TEXT}\n${swap}`), monthDraft, false, 'CZK')
+    const preview = previewOf(openedOf(MONTH_SWAP), monthDraft, false, 'CZK')
     const waits = preview?.waits ?? []
 
     expect(waits[0]?.words).toBe(copy.imports.waits.word('SWAP', 1, 0))
@@ -515,10 +516,19 @@ describe('the rows previewOf says hold the import', () => {
     expect(preview?.holding).toEqual(new Set([4, 7, 9, 10]))
   })
 
+  test('asks the stop line after the accounts wait', () => {
+    const preview = previewOf(openedOf(MONTH_TEXT), { ...monthDraft, to: {} }, false, 'CZK')
+
+    expect(preview?.waits).toEqual([
+      { words: copy.imports.waits.accounts(['CAD']), answer: null },
+      { words: copy.imports.stops([7, 9]), answer: null, inFile: true },
+    ])
+    expect(preview?.holding).toEqual(new Set([5, 7, 9]))
+  })
+
   test('drops a direction word said to have moved no money from holding, in any case', () => {
-    const swap = '2026-07-12,5.00,CZK,Swap,SWAP,,,,'
     const preview = previewOf(
-      openedOf(`${MONTH_TEXT}\n${swap}`),
+      openedOf(MONTH_SWAP),
       { ...monthDraft, noMoney: ['swap'] },
       false,
       'CZK',

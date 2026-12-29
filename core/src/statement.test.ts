@@ -677,6 +677,46 @@ describe('readStatement with what a row paid in another currency', () => {
     })
   })
 
+  test('reads money in as on main when its Target currency holds only dashes', () => {
+    const row = {
+      line: 2,
+      date: '2026-07-15',
+      amount: '250.00',
+      description: 'Refund',
+      currency: 'CZK',
+    }
+    for (const [spent, code] of [
+      ['', '-'],
+      ['', '–'],
+      ['', '—'],
+      ['', '---'],
+      ['', ' - '],
+      ['', '- -'],
+      ['10.00', '-'],
+    ] as const) {
+      expect(readOf([PAID[0] ?? '', `2026-07-15,250.00,Refund,${spent},${code}`], BY_PAID)).toEqual(
+        { ok: true, rows: [row], neither: [] },
+      )
+    }
+  })
+
+  test('leaves money in out when its Target currency says N/A', () => {
+    expect(readOf([PAID[0] ?? '', '2026-07-15,250.00,Refund,,N/A'], BY_PAID)).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-15', description: 'Refund', word: 'N/A', why: 'arrived' },
+      ],
+    })
+  })
+
+  test('reads a dash in what money out paid as a currency it can’t read, as on main', () => {
+    expect(readOf([PAID[0] ?? '', '2026-07-14,-250.00,Bakery,10.00,-'], BY_PAID)).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'currency', text: '-' }],
+    })
+  })
+
   test('leaves a card’s money in out when it arrived in another currency', () => {
     expect(
       readOf([PAID[0] ?? '', '2026-07-15,-250.00,Refund,10.00,EUR'], {

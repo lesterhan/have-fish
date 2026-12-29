@@ -71,17 +71,19 @@
   }
 </script>
 
-{#snippet goTo(picker: PickerName)}
-  <Button data-swap onclick={() => onsetup(picker.id)}>
-    {copy.imports.rows.goTo(picker.label)}
-  </Button>
+{#snippet goTo(picker: PickerName | null)}
+  {#if picker !== null}
+    <Button data-swap onclick={() => onsetup(picker.id)}>
+      {copy.imports.rows.goTo(picker.label)}
+    </Button>
+  {/if}
 {/snippet}
 
 {#snippet answerRow(
   wait: Wait,
   id: string,
   reply: { label: string; given: Answer },
-  picker: PickerName,
+  picker: PickerName | null,
 )}
   <div class="wait">
     <p id={id} tabindex="-1" bind:this={words}>{wait.words}</p>
@@ -96,25 +98,19 @@
   <div class="waits">
     {#each reasons as wait, i (wait.words)}
       {@const reply = wait.answer}
-      {#if wait.inFile}
+      {@const picker = pickerOf(wait, waiting)}
+      {#if wait === ask && reply !== null}
+        {@render answerRow(
+          wait,
+          stop !== null ? 'import-stop' : `import-wait-${i}`,
+          reply,
+          picker,
+        )}
+      {:else}
         <div class="wait">
           <p tabindex="-1" bind:this={quiet}>{wait.words}</p>
+          {@render goTo(picker)}
         </div>
-      {:else}
-        {@const picker = pickerOf(wait, waiting)}
-        {#if wait === ask && reply !== null}
-          {@render answerRow(
-            wait,
-            stop !== null ? 'import-stop' : `import-wait-${i}`,
-            reply,
-            picker,
-          )}
-        {:else}
-          <div class="wait">
-            <p tabindex="-1" bind:this={quiet}>{wait.words}</p>
-            {@render goTo(picker)}
-          </div>
-        {/if}
       {/if}
     {/each}
   </div>

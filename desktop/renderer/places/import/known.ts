@@ -35,7 +35,7 @@ export function linesFor(
 export function countKnown(
   rows: readonly StatementRow[],
   lines: ReadonlySet<number>,
-  holding: number,
+  holdingCount: number,
 ): { known: number; fresh: number } {
   let known = 0
   let fresh = 0
@@ -43,17 +43,17 @@ export function countKnown(
     if (lines.has(row.line)) known += 1
     else fresh += 1
   }
-  return { known, fresh: fresh + holding }
+  return { known, fresh: fresh + holdingCount }
 }
 
 /** Which of the preview's states the rows and main's answer make. */
 export function stateOf(
   rows: readonly StatementRow[],
   lines: ReadonlySet<number> | null,
-  holding: number,
+  holdingCount: number,
 ): { state: 'unanswered' | 'none-known' | 'some-known' | 'nothing-new'; known: number } {
   if (lines === null) return { state: 'unanswered', known: 0 }
-  const { known, fresh } = countKnown(rows, lines, holding)
+  const { known, fresh } = countKnown(rows, lines, holdingCount)
   if (known === 0) return { state: 'none-known', known }
   if (fresh === 0) return { state: 'nothing-new', known }
   return { state: 'some-known', known }
@@ -65,10 +65,10 @@ export function summaryOf(
   rows: readonly StatementRow[],
   lines: ReadonlySet<number> | null,
   neither: number,
-  holding: number,
+  holdingCount: number,
 ): string {
-  const { state, known } = stateOf(rows, lines, holding)
-  const count = rows.length + holding
+  const { state, known } = stateOf(rows, lines, holdingCount)
+  const count = rows.length + holdingCount
   let summary: string
   if (state === 'unanswered' || state === 'none-known') {
     summary = copy.imports.preview.summary(file, count)
@@ -77,6 +77,6 @@ export function summaryOf(
   } else {
     summary = copy.imports.preview.someKnown(file, count, known)
   }
-  const leftOut = neither - holding
+  const leftOut = neither - holdingCount
   return leftOut > 0 ? copy.imports.preview.withNeither(summary, leftOut) : summary
 }

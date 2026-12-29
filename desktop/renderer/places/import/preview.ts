@@ -142,8 +142,25 @@ function saidOf(draft: Draft): Set<string> {
   return new Set((draft.noMoney ?? []).map((word) => word.toLowerCase()))
 }
 
+/** Whether a left-out line holds the import: a move waiting, a stop, or a word not yet said. */
+function holds(
+  row: NeitherRow,
+  readAs: ReadonlyMap<number, string>,
+  held: string,
+  said: ReadonlySet<string>,
+): boolean {
+  return (
+    movesToNoAccount(row, readAs, held) ||
+    stopsImport(row) ||
+    (row.why === 'direction' && !said.has(row.word.toLowerCase()))
+  )
+}
+
 /** The first word in the in or out column still to read, with how many wait after it. */
-function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): Wait | null {
+function wordWait(
+  result: Extract<StatementRead, { ok: true }>,
+  said: ReadonlySet<string>,
+): Wait | null {
   const grouped = new Map<string, { word: string; rows: number }>()
   for (const row of result.neither) {
     if (row.why !== 'direction') continue
@@ -152,7 +169,6 @@ function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): W
     if (found === undefined) grouped.set(key, { word: row.word, rows: 1 })
     else found.rows += 1
   }
-  const said = saidOf(draft)
   const words = [...grouped.values()].filter(({ word }) => !said.has(word.toLowerCase()))
   const first = words[0]
   if (first === undefined) return null
@@ -197,6 +213,7 @@ export function previewOf(
   if (done === null) return null
   const mixed = mixedColumn(opened.table, draft, held)
   const picked = pickedFor(draft, held)
+  const said = saidOf(draft)
   const read: ByCurrency = readByCurrency(opened.table, done, held, [...picked.keys()])
   const result: StatementRead = read.ok
     ? { ok: true, rows: read.rows, neither: read.neither }
@@ -220,7 +237,7 @@ export function previewOf(
   const waits: Wait[] = []
   if (result.ok) {
     if (done.amount.kind === 'direction') {
-      const word = wordWait(result, draft)
+      const word = wordWait(result, said)
       if (word !== null) waits.push(word)
     } else {
       const side = sideWait(result, done.amount.column, done.amount.kind === 'liability', draft)
@@ -233,16 +250,7 @@ export function previewOf(
   const stops = result.ok ? stopsWait(result.neither) : null
   if (stops !== null) waits.push(stops)
   const holding = result.ok
-    ? new Set(
-        result.neither
-          .filter(
-            (row) =>
-              movesToNoAccount(row, readAs, held) ||
-              stopsImport(row) ||
-              (row.why === 'direction' && !saidOf(draft).has(row.word.toLowerCase())),
-          )
-          .map((row) => row.line),
-      )
+    ? new Set(result.neither.filter((row) => holds(row, readAs, held, said)).map((row) => row.line))
     : new Set<number>()
   return {
     file: opened.file,
