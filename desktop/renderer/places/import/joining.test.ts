@@ -412,6 +412,34 @@ describe('the question in each row that could be a transfer', () => {
     )
   })
 
+  test('keeps each twin row’s name when another twin stops asking', () => {
+    const name = 'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have'
+    const threeRows = readOf([
+      rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+      rowOf(3, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+      rowOf(4, '2026-07-06', '500.00', 'WISE PAYMENTS'),
+    ])
+    const given = new Map([
+      [3, { id: W3.id, among: among(W3, W7) }],
+      [4, { id: W7.id, among: among(W3, W7) }],
+    ])
+    const result = joiningOf(
+      listedOf(
+        { line: 2, candidates: [W3, W7] },
+        { line: 3, candidates: [W3, W7] },
+        { line: 4, candidates: [W3, W7] },
+      ),
+      previewOf(threeRows),
+      into,
+      given,
+      TODAY,
+    )
+
+    expect(result?.questions.has(2)).toBe(false)
+    expect(result?.questions.get(3)?.name).toBe(`${name} (2)`)
+    expect(result?.questions.get(4)?.name).toBe(`${name} (3)`)
+  })
+
   test('says an account owed on is paid twice in a No on a row in, and holds twice when not owed', () => {
     const visa = account('v', 'CAD', 'card')
     const named = new Map([...NAMED, ['v', 'visa']])

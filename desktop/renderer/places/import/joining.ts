@@ -36,6 +36,16 @@ function fullAmountOf(row: StatementRow): string {
   return money(format(Math.abs(cents(row.amount))), row.currency, { code: true })
 }
 
+/** Words that tell alike ones apart: the first as they are, the nth with its number. */
+function numbered(): (words: string) => string {
+  const counts = new Map<string, number>()
+  return (words) => {
+    const n = (counts.get(words) ?? 0) + 1
+    counts.set(words, n)
+    return n === 1 ? words : copy.imports.joins.again(words, n)
+  }
+}
+
 function movedOf(row: StatementRow): string {
   const moved =
     row.fee?.on === 'part' ? cents(row.amount) + cents(row.fee.amount) : cents(row.amount)
@@ -67,7 +77,7 @@ export function joiningOf(
   const questions = new Map<number, JoinQuestion>()
   const waiting: number[] = []
   const joins: { line: number; id: string | null }[] = []
-  const drawnNames = new Map<string, number>()
+  const nameOf = numbered()
   for (const entry of listed) {
     const row = rows.get(entry.line)
     if (row === undefined || row.move !== undefined) continue
@@ -76,6 +86,9 @@ export function joiningOf(
         ? into.id
         : preview.byCurrency.find((one) => one.currency === row.currency)?.accountId
     if (reader === undefined) continue
+    const name = nameOf(
+      copy.imports.joins.row(row.description, day(row.date, today), fullAmountOf(row)),
+    )
     const offered = entry.candidates.filter((candidate) => {
       const owner = claims.get(candidate.id)
       return owner === undefined || owner === entry.line
@@ -85,15 +98,14 @@ export function joiningOf(
       continue
     }
     const incoming = cents(row.amount) > 0
-    const counts = new Map<string, number>()
+    const optionOf = numbered()
     const options = offered.map((candidate) => {
-      const name = preview.named.get(candidate.accountId) ?? copy.imports.joins.another
+      const account = preview.named.get(candidate.accountId) ?? copy.imports.joins.another
+      const when = day(candidate.date, today)
       const words = incoming
-        ? copy.imports.joins.from(name, day(candidate.date, today))
-        : copy.imports.joins.to(name, day(candidate.date, today))
-      const n = (counts.get(words) ?? 0) + 1
-      counts.set(words, n)
-      return { id: candidate.id, words: n === 1 ? words : copy.imports.joins.again(words, n) }
+        ? copy.imports.joins.from(account, when)
+        : copy.imports.joins.to(account, when)
+      return { id: candidate.id, words: optionOf(words) }
     })
     const answer = answers.get(entry.line)
     const chosen = answer === undefined ? undefined : answer.id
@@ -104,28 +116,14 @@ export function joiningOf(
       const other =
         only === undefined ? null : (preview.named.get(only) ?? copy.imports.joins.another)
       const account = preview.named.get(reader) ?? copy.imports.joins.another
-      const amount = movedOf(row)
       const owed = preview.owed.has(reader)
-      if (incoming) {
-        twice = owed
-          ? copy.imports.joins.twicePaid(account, amount, other)
-          : copy.imports.joins.twiceIn(account, amount, other)
-      } else {
-        twice = owed
-          ? copy.imports.joins.twiceCharged(account, amount, other)
-          : copy.imports.joins.twiceOut(account, amount, other)
-      }
+      const { twiceIn, twiceOut, twicePaid, twiceCharged } = copy.imports.joins
+      const wordsOf = incoming ? (owed ? twicePaid : twiceIn) : owed ? twiceCharged : twiceOut
+      twice = wordsOf(account, movedOf(row), other)
     }
-    const baseName = copy.imports.joins.row(
-      row.description,
-      day(row.date, today),
-      fullAmountOf(row),
-    )
-    const n = (drawnNames.get(baseName) ?? 0) + 1
-    drawnNames.set(baseName, n)
     questions.set(entry.line, {
       line: entry.line,
-      name: n === 1 ? baseName : copy.imports.joins.again(baseName, n),
+      name,
       options,
       chosen,
       twice,
