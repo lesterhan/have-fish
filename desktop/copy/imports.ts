@@ -171,8 +171,9 @@ export const imports = {
     row: (description: string, day: string, amount: string) =>
       `Is ${amount} on ${day}, “${description}”, a transfer you have`,
     choose: 'Choose',
-    from: (name: string, day: string) => `From ${name}, ${day}`,
-    to: (name: string, day: string) => `To ${name}, ${day}`,
+    // The day first, so a picker cut short in a narrow window still shows it (see #852).
+    from: (name: string, day: string) => `${day}, from ${name}`,
+    to: (name: string, day: string) => `${day}, to ${name}`,
     again: (words: string, n: number) => `${words} (${n})`,
     another: 'another account',
     none: 'No, a row of its own',

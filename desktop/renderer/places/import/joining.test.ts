@@ -126,7 +126,7 @@ describe('the question in each row that could be a transfer', () => {
     expect(result?.questions.get(2)).toEqual({
       line: 2,
       name: 'Is 500.00 CAD on Mon 6 Jul, “WISE PAYMENTS”, a transfer you have',
-      options: [{ id: W3.id, words: 'From wise:cad, Fri 3 Jul' }],
+      options: [{ id: W3.id, words: 'Fri 3 Jul, from wise:cad' }],
       chosen: undefined,
       twice: null,
     })
@@ -204,8 +204,8 @@ describe('the question in each row that could be a transfer', () => {
     )
 
     expect(result?.questions.get(2)?.options.map((option) => option.words)).toEqual([
-      'From wise:cad, Fri 3 Jul',
-      'From wise:cad, Tue 7 Jul',
+      'Fri 3 Jul, from wise:cad',
+      'Tue 7 Jul, from wise:cad',
     ])
   })
 
@@ -233,7 +233,7 @@ describe('the question in each row that could be a transfer', () => {
     )
 
     expect(result?.questions.get(3)?.options).toEqual([
-      { id: W7.id, words: 'From wise:cad, Tue 7 Jul' },
+      { id: W7.id, words: 'Tue 7 Jul, from wise:cad' },
     ])
     expect(result?.waiting).toEqual([3])
   })
@@ -265,7 +265,7 @@ describe('the question in each row that could be a transfer', () => {
     )
 
     expect(result?.questions.get(3)?.options).toEqual([
-      { id: W3.id, words: 'From wise:cad, Fri 3 Jul' },
+      { id: W3.id, words: 'Fri 3 Jul, from wise:cad' },
     ])
     expect(result?.questions.get(3)?.chosen).toBeUndefined()
     expect(result?.waiting).toEqual([3])
@@ -285,7 +285,7 @@ describe('the question in each row that could be a transfer', () => {
     )
     const question = result?.questions.get(3)
 
-    expect(question?.options).toEqual([{ id: W3.id, words: 'From wise:cad, Fri 3 Jul' }])
+    expect(question?.options).toEqual([{ id: W3.id, words: 'Fri 3 Jul, from wise:cad' }])
     expect(question?.twice).toBe(
       'Then bank:chequing holds 500.00 CAD twice: once from wise:cad’s transfer, once from this row',
     )
@@ -301,7 +301,7 @@ describe('the question in each row that could be a transfer', () => {
     )
     const question = result?.questions.get(2)
 
-    expect(question?.options).toEqual([{ id: C8.id, words: 'To bank:chequing, Wed 8 Jul' }])
+    expect(question?.options).toEqual([{ id: C8.id, words: 'Wed 8 Jul, to bank:chequing' }])
     expect(question?.twice).toBe(
       'Then 500.00 CAD leaves wise:cad twice: once in the transfer to bank:chequing, once in this row',
     )
@@ -358,7 +358,7 @@ describe('the question in each row that could be a transfer', () => {
       TODAY,
     )
 
-    expect(result?.questions.get(2)?.options[0]?.words).toBe('From another account, Fri 3 Jul')
+    expect(result?.questions.get(2)?.options[0]?.words).toBe('Fri 3 Jul, from another account')
   })
 
   test('writes the year of a day outside today’s', () => {
@@ -370,7 +370,7 @@ describe('the question in each row that could be a transfer', () => {
       '2027-01-04',
     )
 
-    expect(result?.questions.get(2)?.options[0]?.words).toBe('From wise:cad, Fri 3 Jul 2026')
+    expect(result?.questions.get(2)?.options[0]?.words).toBe('Fri 3 Jul 2026, from wise:cad')
   })
 
   test('tells apart two transfers from one account on one day', () => {
@@ -386,8 +386,8 @@ describe('the question in each row that could be a transfer', () => {
     )
 
     expect(result?.questions.get(2)?.options.map((option) => option.words)).toEqual([
-      'From wise:cad, Fri 3 Jul',
-      'From wise:cad, Fri 3 Jul (2)',
+      'Fri 3 Jul, from wise:cad',
+      'Fri 3 Jul, from wise:cad (2)',
     ])
   })
 
@@ -544,14 +544,14 @@ describe('the answers given under one ask', () => {
 
     expect(deleted?.questions.get(2)?.chosen).toBeUndefined()
     expect(deleted?.questions.get(3)?.options).toEqual([
-      { id: W3.id, words: 'From wise:cad, Fri 3 Jul' },
+      { id: W3.id, words: 'Fri 3 Jul, from wise:cad' },
     ])
     answers = answeredWith(answers, ask, 3, W3.id, afterDelete)
     const back = joiningOf(first, pair, into, answersFor(answers, ask), TODAY)
     const second = back?.questions.get(2)
 
     expect(second?.chosen).toBeUndefined()
-    expect(second?.options).toEqual([{ id: W30.id, words: 'From wise:cad, Tue 30 Jun' }])
+    expect(second?.options).toEqual([{ id: W30.id, words: 'Tue 30 Jun, from wise:cad' }])
     expect(back?.waiting).toEqual([2])
     expect(back?.questions.get(3)?.chosen).toBe(W3.id)
     expect(back?.joins).toEqual([{ line: 3, id: W3.id }])
