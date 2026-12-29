@@ -14,6 +14,7 @@ import {
   type Joining,
   joinedOf,
   joiningOf,
+  landingOf,
   refusalOf,
   underRows,
   withJoins,
@@ -604,6 +605,14 @@ describe('what shows under the rows', () => {
 
     expect(underRows(false, { stop, waits: [] }, null)).toBe('confirm')
     expect(underRows(false, { stop: null, waits: [wait] }, null)).toBe('confirm')
+  })
+
+  test('puts the cursor on the first row still waiting, else leaves it to the rows’ list', () => {
+    const two: Joining = { questions: new Map(), waiting: [3, 5], joins: [] }
+
+    expect(landingOf('joins', two)).toBe(3)
+    expect(landingOf('confirm', two)).toBeNull()
+    expect(landingOf(null, null)).toBeNull()
   })
 
   test('says main changed the ledger on a refusal of the answers, else the failure’s own words', () => {

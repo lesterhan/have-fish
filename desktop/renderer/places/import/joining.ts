@@ -176,6 +176,15 @@ export function underRows(
   return 'confirm'
 }
 
+/** Where the cursor goes when the part it was on leaves: the first row still waiting, or null
+ * for the rows' list. */
+export function landingOf(
+  under: 'moves' | 'joins' | 'confirm' | null,
+  joining: Joining | null,
+): number | null {
+  return under === 'joins' ? (joining?.waiting[0] ?? null) : null
+}
+
 export function joinedOf(sent: InputOf<'import.write'>): number {
   return (sent.joins ?? []).filter((entry) => entry.id !== null).length
 }

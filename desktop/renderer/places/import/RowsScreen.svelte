@@ -15,6 +15,7 @@
     answeredWith,
     answersFor,
     joiningOf,
+    landingOf,
     underRows,
     withJoins,
     type JoinAnswers,
@@ -80,12 +81,27 @@
     }
   }
 
+  /** After a press whose part may leave: once main has answered and the page is drawn, a cursor
+   * that fell to the page goes to the first row still waiting, else to the rows' list. */
+  async function land(): Promise<void> {
+    await known.caughtUp()
+    await tick()
+    const now = document.activeElement
+    if (now !== null && now !== document.body) return
+    const line = landingOf(under, joining)
+    if (line === null) rowsView?.focus()
+    else document.getElementById(`import-joined-${line}`)?.focus()
+  }
+
   async function answered(given: Answer): Promise<void> {
     onanswer(given)
-    await tick()
-    if (under === 'joins' && joining !== null) {
-      document.getElementById(`import-joined-${joining.waiting[0]}`)?.focus()
-    }
+    await land()
+  }
+
+  function again(): void {
+    if (asking === null) return
+    known.set(asking)
+    void land()
   }
 
   /** Puts the cursor on the rows' list, as showRows does. */
@@ -151,15 +167,8 @@
         <Joins waiting={joining.waiting.length} first={joining.waiting[0] ?? null} />
       {:else if under === null && refused !== null}
         <div class="refused">
-          <p role="alert">{refused}</p>
-          <Button
-            data-swap
-            onclick={() => {
-              if (asking !== null) known.set(asking)
-            }}
-          >
-            {copy.imports.rows.again}
-          </Button>
+          {#key $known.value}<p role="alert">{refused}</p>{/key}
+          <Button data-swap onclick={again}>{copy.imports.rows.again}</Button>
         </div>
       {/if}
     {/if}
