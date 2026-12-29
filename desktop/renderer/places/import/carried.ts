@@ -20,7 +20,8 @@ type Leaving = Picks & { opened: Opened | null }
 /** The answers given under one file's rows, never carried to the next file. */
 const ONE_FILE = ['keepNone', 'oneSide', 'mostlyIn', 'mixedFees', 'noMoney', 'movedTo'] as const
 
-/** A column's cells trimmed, in lower case: '' while all are empty, else their one value, or null. */
+/** A column's cells trimmed, in lower case: '' while all are empty, else their one value, or
+ * null. */
 type Fact = string | null
 
 /** The columns a file's picks leave unpicked, by name, each with its fact over the files read. */
