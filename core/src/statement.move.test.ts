@@ -175,21 +175,28 @@ describe('readStatement with a move', () => {
     })
   })
 
+  test('refuses a move whose Target currency is a dash, as on main', () => {
+    expect(readMove([MOVE[0] ?? '', '2026-07-15,400.00,To my dollars,NEUTRAL,24.00,-'])).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'currency', text: '-' }],
+    })
+  })
+
   test('reads the in word before the move word', () => {
     const read = readMove(MOVE, withWords({ inWord: 'NEUTRAL' }))
 
     expect(read).toEqual({
       ok: true,
-      rows: [
+      rows: [],
+      neither: [
         {
           line: 2,
           date: '2026-07-15',
-          amount: '400.00',
           description: 'To my dollars',
-          currency: 'CZK',
+          word: 'CAD',
+          why: 'arrived',
         },
       ],
-      neither: [],
     })
   })
 
@@ -361,12 +368,98 @@ describe('readStatement with a move', () => {
     })
   })
 
-  test('refuses a zero transfer row', () => {
+  test('leaves out a move of no money and counts it', () => {
     expect(
-      readMove([MOVE[0] ?? '', '2026-07-15,0.00,To my dollars,NEUTRAL,,'], BY_MOVE, ['CZK']),
+      readMove([MOVE[0] ?? '', '2026-07-15,0.00,To my jar,NEUTRAL,,'], BY_MOVE, ['CZK']),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-15', description: 'To my jar', word: 'NEUTRAL', why: 'zero' },
+      ],
+    })
+  })
+
+  test('leaves out a move of no money the same way with no paid columns', () => {
+    expect(
+      readMove([MOVE[0] ?? '', '2026-07-15,0.00,To my jar,NEUTRAL,,'], withoutPaid(BY_MOVE), [
+        'CZK',
+      ]),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-15', description: 'To my jar', word: 'NEUTRAL', why: 'zero' },
+      ],
+    })
+  })
+
+  test('stops a move of no money with a fee on top, leaving it out', () => {
+    expect(
+      readMove([`${MOVE[0]},Charge`, '2026-07-15,0.00,To my jar,NEUTRAL,,,1.00'], withFee('top'), [
+        'CZK',
+      ]),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        {
+          line: 2,
+          date: '2026-07-15',
+          description: 'To my jar',
+          word: 'NEUTRAL',
+          why: 'zeroFee',
+        },
+      ],
+    })
+  })
+
+  test('stops a move of no money with a part-of fee, not as a fee line problem', () => {
+    expect(
+      readMove([`${MOVE[0]},Charge`, '2026-07-15,0.00,To my jar,NEUTRAL,,,1.00'], withFee('part'), [
+        'CZK',
+      ]),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        {
+          line: 2,
+          date: '2026-07-15',
+          description: 'To my jar',
+          word: 'NEUTRAL',
+          why: 'zeroFee',
+        },
+      ],
+    })
+  })
+
+  test('leaves out a move of no money as zero when its fee is zero or blank', () => {
+    for (const charge of ['0.00', '']) {
+      expect(
+        readMove(
+          [`${MOVE[0]},Charge`, `2026-07-15,0.00,To my jar,NEUTRAL,,,${charge}`],
+          withFee('top'),
+          ['CZK'],
+        ),
+      ).toEqual({
+        ok: true,
+        rows: [],
+        neither: [
+          { line: 2, date: '2026-07-15', description: 'To my jar', word: 'NEUTRAL', why: 'zero' },
+        ],
+      })
+    }
+  })
+
+  test('refuses a move of no money whose fee cell is not an amount', () => {
+    expect(
+      readMove([`${MOVE[0]},Charge`, '2026-07-15,0.00,To my jar,NEUTRAL,,,abc'], withFee('top'), [
+        'CZK',
+      ]),
     ).toEqual({
       ok: false,
-      lines: [{ line: 2, why: 'amount', text: '0.00' }],
+      lines: [{ line: 2, why: 'amount', text: 'abc' }],
     })
   })
 

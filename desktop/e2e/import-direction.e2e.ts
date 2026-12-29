@@ -191,15 +191,28 @@ describe('Import, a file that says in or out in its own column', () => {
     await expect.poll(() => confirm(page).count()).toBe(0)
   })
 
-  test('shows a left-out row in its place with its reason and counts it', async () => {
+  test('shows a row whose word isn’t said yet as holding the import', async () => {
     const { page } = await launch(aHome())
     await leftOutReady(page)
     const [, , swap] = await cellsOf(table(page).locator('tbody tr'))
     if (swap === undefined) throw new Error('expected the swap row')
 
-    expect(swap[1]).toContain(copy.imports.preview.neither('NEUTRAL'))
+    expect(swap[1]).toContain(copy.imports.preview.wordWaits('NEUTRAL'))
     expect(swap[2]).toBe('')
     expect(swap[3]).toBe('')
+    await expect
+      .poll(() => page.getByText(copy.imports.preview.summary('typed.csv', 3)).count())
+      .toBe(1)
+  })
+
+  test('leaves out a row and counts it once its word moved no money', async () => {
+    const { page } = await launch(aHome())
+    await leftOutReady(page)
+    await noMoney(page, 'NEUTRAL', 1).click()
+    const [, , swap] = await cellsOf(table(page).locator('tbody tr'))
+    if (swap === undefined) throw new Error('expected the swap row')
+
+    expect(swap[1]).toContain(copy.imports.preview.neither('NEUTRAL'))
     await expect
       .poll(() =>
         page
@@ -211,7 +224,7 @@ describe('Import, a file that says in or out in its own column', () => {
       .toBe(1)
   })
 
-  test('gives a left-out row the same description colour as a written row', async () => {
+  test('gives a row whose word isn’t said yet the same description colour as a written row', async () => {
     const { page } = await launch(aHome())
     await leftOutReady(page)
     const swapDescription = table(page)

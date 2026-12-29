@@ -5,7 +5,13 @@ import { type ByCurrency, readByCurrency } from '@have-fish/core/by-currency'
 import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
 import { cents } from '@have-fish/core/money'
-import type { Mapping, NeitherRow, StatementRead } from '@have-fish/core/statement'
+import {
+  type Mapping,
+  type NeitherRow,
+  rowsToCut,
+  type StatementRead,
+  stopsImport,
+} from '@have-fish/core/statement'
 import { copy } from '../../../copy'
 import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
@@ -21,6 +27,8 @@ export type Answer = Reply | { kind: 'movedTo'; line: number; accountId: string 
 export type Wait = {
   words: string
   answer: { label: string; given: Reply } | null
+  /** Only taking rows out of the file answers it: no button and no picker. */
+  inFile?: true
 }
 
 export type Mixed = { column: string; codes: string[]; fees: boolean }
@@ -131,8 +139,29 @@ function sideWait(
   }
 }
 
+function saidOf(draft: Draft): Set<string> {
+  return new Set((draft.noMoney ?? []).map((word) => word.toLowerCase()))
+}
+
+/** Whether a left-out line holds the import: a move waiting, a row that stops it, a word unsaid. */
+function holds(
+  row: NeitherRow,
+  readAs: ReadonlyMap<number, string>,
+  held: string,
+  said: ReadonlySet<string>,
+): boolean {
+  return (
+    movesToNoAccount(row, readAs, held) ||
+    stopsImport(row) ||
+    (row.why === 'direction' && !said.has(row.word.toLowerCase()))
+  )
+}
+
 /** The first word in the in or out column still to read, with how many wait after it. */
-function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): Wait | null {
+function wordWait(
+  result: Extract<StatementRead, { ok: true }>,
+  said: ReadonlySet<string>,
+): Wait | null {
   const grouped = new Map<string, { word: string; rows: number }>()
   for (const row of result.neither) {
     if (row.why !== 'direction') continue
@@ -141,7 +170,6 @@ function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): W
     if (found === undefined) grouped.set(key, { word: row.word, rows: 1 })
     else found.rows += 1
   }
-  const said = new Set((draft.noMoney ?? []).map((word) => word.toLowerCase()))
   const words = [...grouped.values()].filter(({ word }) => !said.has(word.toLowerCase()))
   const first = words[0]
   if (first === undefined) return null
@@ -152,6 +180,13 @@ function wordWait(result: Extract<StatementRead, { ok: true }>, draft: Draft): W
       given: { kind: 'noMoney', word: first.word },
     },
   }
+}
+
+/** The line naming the rows to cut out of the file, highest first, or null when none stops. */
+function cutWait(neither: readonly NeitherRow[]): Wait | null {
+  const rows = rowsToCut(neither)
+  if (rows.length === 0) return null
+  return { words: copy.imports.stops(rows), answer: null, inFile: true }
 }
 
 export function previewOf(
@@ -171,7 +206,7 @@ export function previewOf(
   written: string[]
   waiting: string[]
   waits: Wait[]
-  movesWaiting: number
+  holding: ReadonlySet<number>
   readAs: ReadonlyMap<number, string>
 } | null {
   if (opened === null || !('table' in opened)) return null
@@ -180,6 +215,7 @@ export function previewOf(
   if (done === null) return null
   const mixed = mixedColumn(opened.table, draft, held)
   const picked = pickedFor(draft, held)
+  const said = saidOf(draft)
   const read: ByCurrency = readByCurrency(opened.table, done, held, [...picked.keys()])
   const result: StatementRead = read.ok
     ? { ok: true, rows: read.rows, neither: read.neither }
@@ -203,7 +239,7 @@ export function previewOf(
   const waits: Wait[] = []
   if (result.ok) {
     if (done.amount.kind === 'direction') {
-      const word = wordWait(result, draft)
+      const word = wordWait(result, said)
       if (word !== null) waits.push(word)
     } else {
       const side = sideWait(result, done.amount.column, done.amount.kind === 'liability', draft)
@@ -213,9 +249,11 @@ export function previewOf(
   if (waiting.length > 0) {
     waits.push({ words: copy.imports.waits.accounts(waiting), answer: null })
   }
-  const movesWaiting = result.ok
-    ? result.neither.filter((row) => movesToNoAccount(row, readAs, held)).length
-    : 0
+  const cut = result.ok ? cutWait(result.neither) : null
+  if (cut !== null) waits.push(cut)
+  const holding = result.ok
+    ? new Set(result.neither.filter((row) => holds(row, readAs, held, said)).map((row) => row.line))
+    : new Set<number>()
   return {
     file: opened.file,
     held,
@@ -228,7 +266,7 @@ export function previewOf(
     written: [held, ...byCurrency.map((entry) => entry.currency)],
     waiting,
     waits,
-    movesWaiting,
+    holding,
     readAs,
   }
 }

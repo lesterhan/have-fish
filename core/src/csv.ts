@@ -1,6 +1,7 @@
 // Reading a bank's CSV: its header names, and each row's cells and physical line.
 
-export type CsvRow = { line: number; cells: string[] }
+/** A record: its first line, the line it ends on only when it spans lines, and its cells. */
+export type CsvRow = { line: number; last?: number; cells: string[] }
 export type CsvTable = { header: string[]; rows: CsvRow[] }
 export type CsvRefusal =
   | { why: 'empty' }
@@ -58,9 +59,11 @@ function recordsOf(
   while (i < text.length) {
     const start = i
     const startLine = line
+    let lastLine = line
     const cells: string[] = []
     let field = ''
     let inQuotes = false
+    let closed = false
     let quoteLine = 0
     while (i < text.length) {
       const ch = text[i]
@@ -72,10 +75,23 @@ function recordsOf(
             continue
           }
           inQuotes = false
+          closed = true
           i++
           continue
         }
-        if (ch === '\n') line++
+        if (ch === '\n') {
+          line++
+          lastLine = line
+        }
+        field += ch
+        i++
+        continue
+      }
+      if (closed && ch !== delimiter && ch !== '\n') {
+        // Only spaces or tabs may follow a closing quote: anything else and the quotes don't pair.
+        if (ch !== ' ' && ch !== '\t') {
+          return { ok: false, refusal: { why: 'quote', line: quoteLine } }
+        }
         field += ch
         i++
         continue
@@ -89,6 +105,7 @@ function recordsOf(
       if (ch === delimiter) {
         cells.push(field)
         field = ''
+        closed = false
         i++
         continue
       }
@@ -103,7 +120,11 @@ function recordsOf(
     if (inQuotes) return { ok: false, refusal: { why: 'quote', line: quoteLine } }
     cells.push(field)
     if (text.slice(start, i).trim() === '') continue
-    records.push({ line: startLine, cells })
+    records.push({
+      line: startLine,
+      ...(lastLine > startLine ? { last: lastLine } : {}),
+      cells,
+    })
   }
   return { ok: true, records }
 }

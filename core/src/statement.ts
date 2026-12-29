@@ -64,15 +64,38 @@ export type LineProblem = {
 }
 
 /**
- * Left out by its word, its fee's currency, or a move into a currency it may not reach: shown,
- * never written; its day '' if unreadable.
+ * A row not written, shown in its place, its day '' if unreadable: left out by its status or word,
+ * as a move of no money, or as a move into a currency it may not reach; or, what stopsImport names,
+ * holding a fee in another currency, money in that arrived in another, or a move of no money with a
+ * fee. word is the status or in-or-out word as written for 'status', 'direction', 'zero' and
+ * 'zeroFee'; the fee's code for 'fee'; the code the move reached for 'move'; the code it arrived in
+ * for 'arrived'.
  */
 export type NeitherRow = {
   line: number
+  /** The line its row ends on, only when the row spans lines: the stop line names each line. */
+  last?: number
   date: string
   description: string
   word: string
-  why: 'direction' | 'status' | 'fee' | 'move'
+  why: 'direction' | 'status' | 'fee' | 'move' | 'arrived' | 'zero' | 'zeroFee'
+}
+
+/** A left-out row whose money can't be written nor left out unseen: it stops the import. */
+export function stopsImport(row: Pick<NeitherRow, 'why'>): boolean {
+  return row.why === 'fee' || row.why === 'arrived' || row.why === 'zeroFee'
+}
+
+/** Each row that stops the import as its lines, rows and lines highest first, to cut as read. */
+export function rowsToCut(neither: readonly NeitherRow[]): number[][] {
+  return neither
+    .filter(stopsImport)
+    .sort((a, b) => b.line - a.line)
+    .map((row) => {
+      const lines: number[] = []
+      for (let line = row.last ?? row.line; line >= row.line; line--) lines.push(line)
+      return lines
+    })
 }
 
 export type StatementRead =
@@ -136,6 +159,9 @@ function moveOf(
   return { word: word.toLowerCase(), reach }
 }
 
+/** A cell some exports fill with dashes when it holds nothing: money in reads it as blank. */
+const DASHES = /^[-–—\s]+$/
+
 /** The rows read through the mapping; a move is read only into a currency of reach. */
 export function readStatement(
   table: CsvTable,
@@ -188,7 +214,14 @@ export function readStatement(
     const rawDate = row.cells[dateAt] ?? ''
     const description = (row.cells[descriptionAt] ?? '').trim()
     const leaveOut = (word: string, why: NeitherRow['why']): void => {
-      neither.push({ line: row.line, date: readDate(rawDate) ?? '', description, word, why })
+      neither.push({
+        line: row.line,
+        ...(row.last === undefined ? {} : { last: row.last }),
+        date: readDate(rawDate) ?? '',
+        description,
+        word,
+        why,
+      })
     }
     if (status !== null) {
       const word = (row.cells[status.at] ?? '').trim()
@@ -199,9 +232,10 @@ export function readStatement(
     }
     let sign: 1 | -1
     let rowMove: typeof moving = null
+    let word = ''
     if (layout.kind === 'direction') {
       const rawWord = directionAt === null ? '' : (row.cells[directionAt] ?? '')
-      const word = rawWord.trim()
+      word = rawWord.trim()
       const lowered = word.toLowerCase()
       if (outWord !== null && lowered === outWord) sign = -1
       else if (inWord !== null && lowered === inWord) sign = 1
@@ -234,11 +268,38 @@ export function readStatement(
       lines.push({ line: row.line, why: 'fits', text: rawAmount })
       continue
     }
+    if (rowMove === null && paidAt !== null && cents > 0) {
+      const arrived = (row.cells[paidAt.code] ?? '').trim().toUpperCase()
+      if (arrived !== '' && !DASHES.test(arrived) && arrived !== currency) {
+        leaveOut(arrived, 'arrived')
+        continue
+      }
+    }
     let paid: StatementRow['paid']
     let move: StatementRow['move']
     if (rowMove !== null && currency === held) {
       if (cents === 0) {
-        lines.push({ line: row.line, why: 'amount', text: rawAmount })
+        const read = readPaid(row, paidAt, held)
+        if (read.kind !== 'none') {
+          lines.push({ line: row.line, why: 'amount', text: rawAmount })
+          continue
+        }
+        if (feeAt !== null) {
+          const rawFee = row.cells[feeAt.amount] ?? ''
+          const trimmedFee = rawFee.trim()
+          if (trimmedFee !== '') {
+            const writtenFee = parseExact(trimmedFee)
+            if (writtenFee === null) {
+              lines.push({ line: row.line, why: 'amount', text: rawFee })
+              continue
+            }
+            if (writtenFee !== 0) {
+              leaveOut(word, 'zeroFee')
+              continue
+            }
+          }
+        }
+        leaveOut(word, 'zero')
         continue
       }
       const read = readPaid(row, paidAt, held)

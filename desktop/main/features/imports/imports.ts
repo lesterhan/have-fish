@@ -96,6 +96,7 @@ type Identified = {
   unplaced: number[]
   other: number
   neither: number
+  stops: number[]
   missing: string[]
   table: CsvTable
   currencies: string[]
@@ -108,7 +109,7 @@ export function readAccountStatement(
 ): Outcome<Identified> {
   const read = readAccounts(ctx, input)
   if (!read.ok) return read
-  const { accounts, other, neither, missing, table, currencies, within } = read.value
+  const { accounts, other, neither, stops, missing, table, currencies, within } = read.value
   const accountOf = new Map(accounts.map((account) => [account.currency, account.id]))
   const candidates = new Map<number, { accountId: string; id: string }[]>()
   const candidateRows: IdentifiedRowWithFee[] = []
@@ -157,6 +158,7 @@ export function readAccountStatement(
       unplaced,
       other,
       neither,
+      stops,
       missing,
       table,
       currencies,
@@ -172,16 +174,29 @@ export function readAccountStatement(
  * A move goes into the account of the currency it reached, under the import of the one it left.
  * A move within one currency goes into the account given for it, or the one the ledger already
  * holds it under. It refuses a file with a row in, or a move into, a currency with no account here.
+ * It refuses a file with a row that stops it: a fee in another currency, money in that arrived
+ * in another, or a move of no money with a fee.
  */
 export function writeImport(ctx: Context, input: InputOf<'import.write'>): Outcome<ImportWritten> {
   const shared = readAccountStatement(ctx, input)
   if (!shared.ok) return shared
-  const { accounts: identifiedAccounts, otherOf, unplaced, other, neither, missing } = shared.value
+  const {
+    accounts: identifiedAccounts,
+    otherOf,
+    unplaced,
+    other,
+    neither,
+    stops,
+    missing,
+  } = shared.value
   if (missing.length > 0) {
     return failure('INPUT_MALFORMED', {
       path: 'byCurrency',
       issue: missing.join(', '),
     })
+  }
+  if (stops.length > 0) {
+    return failure('INPUT_MALFORMED', { path: 'bytes', issue: stops.join(', ') })
   }
   if (unplaced.length > 0) {
     return failure('INPUT_MALFORMED', { path: 'movedTo', issue: unplaced.join(', ') })

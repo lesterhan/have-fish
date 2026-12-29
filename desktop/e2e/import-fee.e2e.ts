@@ -81,21 +81,11 @@ describe('Import, a file with a fee beside each row', () => {
       .not.toContain(copy.imports.preview.fee)
   })
 
-  test('leaves out a row whose fee is in a third currency and says why', async () => {
+  test('stops at a row whose fee is in a third currency and says why', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await feeReady(page)
 
-    await expect
-      .poll(async () => (await cellsAt(page, 'Museum'))[1])
-      .toContain(copy.imports.preview.feeOther('EUR', 'CZK'))
-    await expect.poll(async () => (await cellsAt(page, 'Museum'))[2]).toBe('')
-  })
-
-  test('writes the fee as its own spend beside the purchase in the Ledger', async () => {
-    const { page, press } = await launch(aHome())
-    await onImport(page)
-    await feeReady(page)
     const stop = copy.imports.mixed.feeIn('Charge in', ['CZK', 'EUR'])
     await expect.poll(() => page.getByText(stop).count()).toBe(1)
     await expect.poll(() => yes(page).count()).toBe(1)
@@ -103,7 +93,21 @@ describe('Import, a file with a fee beside each row', () => {
       .poll(() => page.getByRole('button', { name: copy.imports.mixed.keep, exact: true }).count())
       .toBe(0)
     await yes(page).click()
-    await importFee(page, { written: 2, skipped: 0, other: 0, neither: 1, fees: 1 })
+    await expect
+      .poll(async () => (await cellsAt(page, 'Museum'))[1])
+      .toContain(copy.imports.preview.feeOther('EUR', 'CZK'))
+    await expect.poll(async () => (await cellsAt(page, 'Museum'))[2]).toBe('')
+    await expect
+      .poll(() => page.getByText(copy.imports.stops([[4]]), { exact: true }).count())
+      .toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+  })
+
+  test('writes the fee as its own spend beside the purchase in the Ledger', async () => {
+    const { page, press } = await launch(aHome())
+    await onImport(page)
+    await feeReady(page, FEE_KNOWN)
+    await importFee(page, { written: 2, skipped: 0, other: 0, fees: 1 })
     press('ctrl+1')
     const expected = [
       `${shownDay('2026-07-14')} | Bakery | 250.00 CZK`,

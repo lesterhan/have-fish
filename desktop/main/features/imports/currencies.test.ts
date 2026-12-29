@@ -198,19 +198,27 @@ describe('writeImport writes each currency into its own account', () => {
     expect(all(set.ledger)).toHaveLength(7)
   })
 
-  test('keeps a twin’s id when the other is left out for its fee', () => {
+  test('keeps a twin’s id when the other is taken out of the file for its fee', () => {
     const set = withThree()
     const text = EACH_TEXT.replace(
       '2026-07-15,-20.00,CAD,Museum,0.50,',
       '2026-07-15,-20.00,CAD,Museum,0.50,EUR',
     )
-    const bytes = bytesOf(text)
+    const answer = refused(
+      set.ctx,
+      eachInput(set, [], {
+        accountId: set.cad.id,
+        bytes: linesOf(text, [2, 4, 5]),
+      }),
+      'INPUT_MALFORMED',
+    )
+    expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '3' } })
     expect(
       written(
         set.ctx,
         eachInput(set, [], {
           accountId: set.cad.id,
-          bytes: linesOf(text, [2, 4, 5]),
+          bytes: linesOf(text, [2, 5]),
         }),
       ),
     ).toEqual({
@@ -218,17 +226,19 @@ describe('writeImport writes each currency into its own account', () => {
       written: 2,
       skipped: 0,
       other: 0,
-      neither: 1,
+      neither: 0,
       fees: 1,
     })
     const museumId = only(set.ledger, 'Museum').id
 
-    expect(written(set.ctx, eachInput(set, ['CAD', 'EUR'], { bytes }))).toEqual({
+    expect(
+      written(set.ctx, eachInput(set, ['CAD', 'EUR'], { bytes: linesOf(text, [2, 3, 5, 6]) })),
+    ).toEqual({
       id: expect.any(String),
       written: 2,
       skipped: 2,
       other: 0,
-      neither: 1,
+      neither: 0,
     })
     expect(only(set.ledger, 'Museum').id).toBe(museumId)
   })
@@ -467,7 +477,7 @@ describe('writeImport refuses a currency with no account', () => {
     })
   })
 
-  test('refuses a row a third-currency fee leaves out while its own currency has no account', () => {
+  test('asks for a row’s own currency account before stopping at its fee in a third currency', () => {
     const set = withThree()
     const text = EACH_TEXT.replace(
       '2026-07-15,-20.00,CAD,Museum,0.50,',
@@ -483,7 +493,7 @@ describe('writeImport refuses a currency with no account', () => {
     })
   })
 
-  test('needs no account for the currency of a fee it leaves out', () => {
+  test('asks no account for the currency of a fee it stops at', () => {
     const set = withThree()
     const text = EACH_TEXT.replace(
       '2026-07-15,-20.00,CAD,Museum,0.50,',
@@ -491,14 +501,9 @@ describe('writeImport refuses a currency with no account', () => {
     )
     const bytes = linesOf(text, [2, 3, 4, 5])
 
-    expect(written(set.ctx, eachInput(set, ['CAD'], { bytes }))).toEqual({
-      id: expect.any(String),
-      written: 3,
-      skipped: 0,
-      other: 0,
-      neither: 1,
-      fees: 1,
-    })
+    const answer = refused(set.ctx, eachInput(set, ['CAD'], { bytes }), 'INPUT_MALFORMED')
+
+    expect(answer).toMatchObject({ detail: { path: 'bytes', issue: '4' } })
   })
 
   test('needs no account for a currency only in rows the status leaves out', () => {

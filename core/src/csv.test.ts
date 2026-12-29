@@ -7,6 +7,33 @@ const tableOf = (text: string): CsvTable => {
   return result.table
 }
 
+const SPAN_TEXT = [
+  'Description,Date,Amount,Currency,Direction,Got,Got in,Charge,Charge in',
+  'Salary,2026-07-01,900.00,CZK,IN,,,,',
+  'Bakery,2026-07-03,120.00,CZK,OUT,,,2.00,CZK',
+  '"Museum',
+  '",2026-07-04,15.00,CZK,OUT,,,0.40,EUR',
+  'Tram,2026-07-05,50.00,CZK,OUT,,,,',
+  '"Hotel ""Old Town""",2026-07-06,60.00,CZK,OUT,,,,',
+  'Shop,2026-07-08,80.00,CZK,OUT,,,,',
+].join('\n')
+
+const SPAN_QUOTED = [
+  'Description,Date,Amount,Currency,Direction,Got,Got in,Charge,Charge in',
+  '"Salary",2026-07-01,900.00,CZK,IN,,,,',
+  '"Bakery",2026-07-03,120.00,CZK,OUT,,,2.00,CZK',
+  '"Museum',
+  '",2026-07-04,15.00,CZK,OUT,,,0.40,EUR',
+  '"Tram",2026-07-05,50.00,CZK,OUT,,,,',
+  '"Hotel ""Old Town""",2026-07-06,60.00,CZK,OUT,,,,',
+  '"Shop",2026-07-08,80.00,CZK,OUT,,,,',
+].join('\n')
+
+const cutLineFour = (text: string): string => {
+  const lines = text.split('\n')
+  return [...lines.slice(0, 3), ...lines.slice(4)].join('\n')
+}
+
 describe('readCsv', () => {
   test('reads a comma-delimited file', () => {
     expect(tableOf('Date,Amount,Description\n2026-07-14,-12.50,Coffee')).toEqual({
@@ -56,7 +83,7 @@ describe('readCsv', () => {
 
   test('counts physical lines across a quoted multiline cell', () => {
     expect(tableOf('A,B,C\n2026-07-14,"two\nlines",x\n2026-07-15,y,z').rows).toEqual([
-      { line: 2, cells: ['2026-07-14', 'two\nlines', 'x'] },
+      { line: 2, last: 3, cells: ['2026-07-14', 'two\nlines', 'x'] },
       { line: 4, cells: ['2026-07-15', 'y', 'z'] },
     ])
   })
@@ -147,6 +174,85 @@ describe('readCsv', () => {
     expect(readCsv('Date,Amount,Description\n2026-07-14,-1,a\n2026-07-15,-2')).toEqual({
       ok: false,
       refusal: { why: 'ragged', line: 3, cells: 2, columns: 3 },
+    })
+  })
+
+  test('refuses anything after a closing quote at the line the quote opened', () => {
+    expect(readCsv('A,B,C\n"abc"def,1,2')).toEqual({
+      ok: false,
+      refusal: { why: 'quote', line: 2 },
+    })
+    expect(readCsv('A,B,C\n1,"two\nlines"x,2')).toEqual({
+      ok: false,
+      refusal: { why: 'quote', line: 2 },
+    })
+  })
+
+  test('refuses a letter or a quote after a closed empty cell', () => {
+    expect(readCsv('A,B,C\n""x,1,2')).toEqual({
+      ok: false,
+      refusal: { why: 'quote', line: 2 },
+    })
+    expect(readCsv('A,B,C\n"" "x",1,2')).toEqual({
+      ok: false,
+      refusal: { why: 'quote', line: 2 },
+    })
+  })
+
+  test('keeps spaces or a tab after a closing quote in the cell', () => {
+    expect(tableOf('A,B,C\n"abc" ,1,2').rows).toEqual([{ line: 2, cells: ['abc ', '1', '2'] }])
+    expect(tableOf('A,B,C\n"abc"\t,1,2').rows).toEqual([{ line: 2, cells: ['abc\t', '1', '2'] }])
+    expect(tableOf('A,B,C\n1,2,"abc" \n3,4,5').rows).toEqual([
+      { line: 2, cells: ['1', '2', 'abc '] },
+      { line: 3, cells: ['3', '4', '5'] },
+    ])
+    expect(tableOf('A,B,C\n1,2,"abc"  ').rows).toEqual([{ line: 2, cells: ['1', '2', 'abc  '] }])
+  })
+
+  test('carries the line a record ends on only when it spans lines', () => {
+    expect(
+      tableOf(SPAN_TEXT)
+        .rows.filter((row) => 'last' in row)
+        .map((row) => [row.line, row.last]),
+    ).toEqual([[4, 5]])
+    expect(tableOf('A,B,C\n"Museum\n\n",1,2\n3,4,5').rows).toEqual([
+      { line: 2, last: 4, cells: ['Museum\n\n', '1', '2'] },
+      { line: 5, cells: ['3', '4', '5'] },
+    ])
+    for (const text of ['A,B,C\n1,2,3\n"Museum\n",4,5', 'A,B,C\n1,2,3\n"Museum\n",4,5\n']) {
+      expect(tableOf(text).rows).toEqual([
+        { line: 2, cells: ['1', '2', '3'] },
+        { line: 3, last: 4, cells: ['Museum\n', '4', '5'] },
+      ])
+    }
+  })
+
+  test('refuses a row spanning lines once only its first line is cut', () => {
+    const rowsOf = (text: string) =>
+      tableOf(text).rows.map((row) => [row.line, row.cells[0]] as const)
+    expect(rowsOf(SPAN_TEXT)).toEqual([
+      [2, 'Salary'],
+      [3, 'Bakery'],
+      [4, 'Museum\n'],
+      [6, 'Tram'],
+      [7, 'Hotel "Old Town"'],
+      [8, 'Shop'],
+    ])
+    expect(readCsv(cutLineFour(SPAN_TEXT))).toEqual({
+      ok: false,
+      refusal: { why: 'quote', line: 4 },
+    })
+    expect(rowsOf(SPAN_QUOTED)).toEqual([
+      [2, 'Salary'],
+      [3, 'Bakery'],
+      [4, 'Museum\n'],
+      [6, 'Tram'],
+      [7, 'Hotel "Old Town"'],
+      [8, 'Shop'],
+    ])
+    expect(readCsv(cutLineFour(SPAN_QUOTED))).toEqual({
+      ok: false,
+      refusal: { why: 'quote', line: 4 },
     })
   })
 })

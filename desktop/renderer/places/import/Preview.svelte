@@ -18,8 +18,11 @@
     known: ReadonlySet<number> | null
     /** The currencies written into. */
     written: readonly string[]
-    /** How many moves wait for their currency's account. */
-    movesWaiting: number
+    /**
+     * The lines left out that hold the import: a move waiting for an account, a word not yet
+     * said, or a row that stops it.
+     */
+    holding: ReadonlySet<number>
     /** The currency of the account that read each line, where not Into's. */
     readAs: ReadonlyMap<number, string>
     /** Whether Target amount is read: false while it or Target currency is None. */
@@ -35,7 +38,7 @@
     held,
     known,
     written,
-    movesWaiting,
+    holding,
     readAs,
     paidRead,
     beside = false,
@@ -61,7 +64,7 @@
 <section class="preview" class:beside>
   {#if result.ok}
     <p class="summary">
-      {summaryOf(file, result.rows, known, result.neither.length, movesWaiting)}
+      {summaryOf(file, result.rows, known, result.neither.length, holding.size)}
     </p>
   {:else}
     <p class="unread-words">{copy.imports.preview.unread(file)}</p>
@@ -162,12 +165,22 @@
                         {copy.imports.preview.notThrough(row.word)}
                       {:else if row.why === 'fee'}
                         {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
+                      {:else if row.why === 'arrived'}
+                        {copy.imports.preview.arrived(row.word)}
+                      {:else if row.why === 'zero'}
+                        {copy.imports.preview.zero}
+                      {:else if row.why === 'zeroFee'}
+                        {copy.imports.preview.zeroFee}
                       {:else if row.why === 'move'}
                         {beside
                           ? copy.imports.beside.moveNone(row.word)
                           : copy.imports.preview.moveNone(row.word)}
                       {:else}
-                        {copy.imports.preview.neither(row.word)}
+                        {holding.has(row.line)
+                          ? beside
+                            ? copy.imports.beside.word(row.word)
+                            : copy.imports.preview.wordWaits(row.word)
+                          : copy.imports.preview.neither(row.word)}
                       {/if}</span
                     >
                   </div>

@@ -98,7 +98,7 @@
         held={preview.held}
         known={lines}
         written={preview.written}
-        movesWaiting={preview.movesWaiting}
+        holding={preview.holding}
         readAs={preview.readAs}
         paidRead={preview.mapping.paid !== undefined}
         {...(preview.unread ? {} : { asked })}

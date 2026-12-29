@@ -4,7 +4,7 @@ import { isAddable } from '@have-fish/core/account-kind'
 import { readByCurrency } from '@have-fish/core/by-currency'
 import { type CsvTable, readCsv } from '@have-fish/core/csv'
 import { failure, type Outcome } from '@have-fish/core/outcome'
-import type { Mapping, StatementRow } from '@have-fish/core/statement'
+import { type Mapping, rowsToCut, type StatementRow } from '@have-fish/core/statement'
 import { asc, isNull } from 'drizzle-orm'
 import type { InputOf } from '../../../shared/commands'
 import type { Context } from '../../context'
@@ -35,6 +35,8 @@ export type Reading = {
   accounts: AccountRead[]
   other: number
   neither: number
+  /** Every line of each row that stops the import, highest first; import.write refuses any. */
+  stops: number[]
   /** Each currency a row is in or a move reaches that no account here holds, sorted. */
   missing: string[]
   /** The file's table as parsed. */
@@ -187,6 +189,7 @@ export function readAccounts(ctx: Context, input: InputOf<'import.write'>): Outc
       accounts,
       other,
       neither: read.neither.length,
+      stops: rowsToCut(read.neither).flat(),
       missing,
       table: parsed.table,
       currencies: [...currencies],

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Mapping, readStatement } from './statement'
+import { type Mapping, type NeitherRow, readStatement, rowsToCut, stopsImport } from './statement'
 import { OUT, problemsOf, readOf, rowsOf, tableOf } from './statement.fixtures'
 
 const OWED: Mapping = {
@@ -614,10 +614,130 @@ describe('readStatement with what a row paid in another currency', () => {
     expect('paid' in (rows[0] ?? {})).toBe(false)
   })
 
-  test('reads no paid amount for money in', () => {
-    const row = rowsOf([PAID[0] ?? '', '2026-07-15,250.00,Refund,10.00,EUR'], BY_PAID)[0]
-    expect(row?.amount).toBe('250.00')
-    expect('paid' in (row ?? {})).toBe(false)
+  test('leaves money in that arrived in another currency out, stopping the import', () => {
+    expect(readOf([PAID[0] ?? '', '2026-07-15,250.00,Refund,10.00,EUR'], BY_PAID)).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-15', description: 'Refund', word: 'EUR', why: 'arrived' },
+      ],
+    })
+  })
+
+  test('reads money in as on main when its Target currency is its own or blank', () => {
+    const row = {
+      line: 2,
+      date: '2026-07-15',
+      amount: '250.00',
+      description: 'Refund',
+      currency: 'CZK',
+    }
+    for (const [spent, code] of [
+      ['10.00', 'CZK'],
+      ['', ''],
+    ] as const) {
+      expect(readOf([PAID[0] ?? '', `2026-07-15,250.00,Refund,${spent},${code}`], BY_PAID)).toEqual(
+        { ok: true, rows: [row], neither: [] },
+      )
+    }
+  })
+
+  test('leaves money in out whatever its own currency and asks no account for it', () => {
+    const mapping: Mapping = { ...BY_PAID, currency: 'Currency' }
+    const header = 'Date,Amount,Description,Spent,Spent in,Currency'
+    expect(readOf([header, '2026-07-20,10.00,From a friend,250.00,CZK,EUR'], mapping)).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-20', description: 'From a friend', word: 'CZK', why: 'arrived' },
+      ],
+    })
+    expect(readOf([header, '2026-07-20,10.00,From a friend,250.00,EUR,EUR'], mapping)).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-20',
+          amount: '10.00',
+          description: 'From a friend',
+          currency: 'EUR',
+        },
+      ],
+      neither: [],
+    })
+  })
+
+  test('leaves money in out for an unreadable Target currency, with no line problem', () => {
+    expect(readOf([PAID[0] ?? '', '2026-07-15,250.00,Refund,,xyz'], BY_PAID)).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-15', description: 'Refund', word: 'XYZ', why: 'arrived' },
+      ],
+    })
+  })
+
+  test('reads money in as on main when its Target currency holds only dashes', () => {
+    const row = {
+      line: 2,
+      date: '2026-07-15',
+      amount: '250.00',
+      description: 'Refund',
+      currency: 'CZK',
+    }
+    for (const [spent, code] of [
+      ['', '-'],
+      ['', '–'],
+      ['', '—'],
+      ['', '---'],
+      ['', ' - '],
+      ['', '- -'],
+      ['10.00', '-'],
+    ] as const) {
+      expect(readOf([PAID[0] ?? '', `2026-07-15,250.00,Refund,${spent},${code}`], BY_PAID)).toEqual(
+        { ok: true, rows: [row], neither: [] },
+      )
+    }
+  })
+
+  test('leaves money in out for N/A, or a dash beside a word, in its Target currency', () => {
+    for (const code of ['N/A', '-EUR', 'N/A -'] as const) {
+      expect(readOf([PAID[0] ?? '', `2026-07-15,250.00,Refund,,${code}`], BY_PAID)).toEqual({
+        ok: true,
+        rows: [],
+        neither: [
+          {
+            line: 2,
+            date: '2026-07-15',
+            description: 'Refund',
+            word: code,
+            why: 'arrived',
+          },
+        ],
+      })
+    }
+  })
+
+  test('reads a dash in what money out paid as a currency it can’t read, as on main', () => {
+    expect(readOf([PAID[0] ?? '', '2026-07-14,-250.00,Bakery,10.00,-'], BY_PAID)).toEqual({
+      ok: false,
+      lines: [{ line: 2, why: 'currency', text: '-' }],
+    })
+  })
+
+  test('leaves a card’s money in out when it arrived in another currency', () => {
+    expect(
+      readOf([PAID[0] ?? '', '2026-07-15,-250.00,Refund,10.00,EUR'], {
+        ...BY_PAID,
+        amount: { kind: 'liability', column: 'Amount' },
+      }),
+    ).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, date: '2026-07-15', description: 'Refund', word: 'EUR', why: 'arrived' },
+      ],
+    })
   })
 
   test('decides a card row’s side before reading what it paid', () => {
@@ -720,5 +840,73 @@ describe('readStatement with what a row paid in another currency', () => {
     expect(() => readOf(PAID, mapping)).toThrow(
       new RangeError('a mapped column is not in the header'),
     )
+  })
+})
+
+describe('stopsImport', () => {
+  test('stops only for a fee or money in in another currency, or a move of no money with a fee', () => {
+    for (const why of ['fee', 'arrived', 'zeroFee'] as const) {
+      expect(stopsImport({ why })).toBe(true)
+    }
+    for (const why of ['direction', 'status', 'move', 'zero'] as const) {
+      expect(stopsImport({ why })).toBe(false)
+    }
+  })
+
+  test('lists each row that stops the import as its lines, all highest first', () => {
+    const rows: NeitherRow[] = [
+      { line: 3, date: '2026-07-14', description: 'A', word: 'EUR', why: 'fee' },
+      { line: 4, last: 5, date: '2026-07-14', description: 'B', word: 'EUR', why: 'arrived' },
+      { line: 6, date: '2026-07-14', description: 'C', word: 'NEUTRAL', why: 'zeroFee' },
+      { line: 8, date: '2026-07-14', description: 'D', word: 'NEUTRAL', why: 'zero' },
+      { line: 9, last: 10, date: '2026-07-14', description: 'E', word: 'CAD', why: 'move' },
+      { line: 12, last: 14, date: '2026-07-14', description: 'F', word: 'EUR', why: 'fee' },
+    ]
+    expect(rowsToCut(rows)).toEqual([[14, 13, 12], [6], [5, 4], [3]])
+    expect(rowsToCut(rows.toReversed())).toEqual([[14, 13, 12], [6], [5, 4], [3]])
+    expect(rowsToCut([])).toEqual([])
+  })
+})
+
+describe('readStatement on a row that spans lines', () => {
+  const SPAN_FEE: Mapping = { ...OUT, fee: { amount: 'Charge', currency: 'Charge in', on: 'top' } }
+
+  test('carries the last line of a left-out row only when it spans lines', () => {
+    const read = readOf(
+      [
+        'Description,Date,Amount,Charge,Charge in',
+        '"Museum',
+        '",2026-07-04,-15.00,0.40,EUR',
+        'Gallery,2026-07-05,-20.00,0.50,EUR',
+      ],
+      SPAN_FEE,
+    )
+
+    expect(read).toEqual({
+      ok: true,
+      rows: [],
+      neither: [
+        { line: 2, last: 3, date: '2026-07-04', description: 'Museum', word: 'EUR', why: 'fee' },
+        { line: 4, date: '2026-07-05', description: 'Gallery', word: 'EUR', why: 'fee' },
+      ],
+    })
+    if (!read.ok) throw new Error('expected neither rows')
+    expect('last' in (read.neither[1] ?? {})).toBe(false)
+  })
+
+  test('writes a row that spans lines with no last line in it', () => {
+    expect(readOf(['Description,Date,Amount', '"Museum', '",2026-07-04,-15.00'])).toEqual({
+      ok: true,
+      rows: [
+        {
+          line: 2,
+          date: '2026-07-04',
+          amount: '-15.00',
+          description: 'Museum',
+          currency: 'CZK',
+        },
+      ],
+      neither: [],
+    })
   })
 })
