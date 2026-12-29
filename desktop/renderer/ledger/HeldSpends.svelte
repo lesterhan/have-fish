@@ -114,12 +114,11 @@
 
   /** The selected spend, gone; selection moves to the next one listed. */
   export async function remove() {
-    const t = shown.find((one) => one.id === current)
-    if (t === undefined || removing) return
-    const id = t.id
+    const id = current
+    if (id === null || removing) return
     removing = true
     const next = afterRemoving(shown, id)
-    const removed = await actions.remove(t)
+    const removed = await actions.remove(id)
     removing = false
     if (!removed.ok) {
       onrefused(removed.words)

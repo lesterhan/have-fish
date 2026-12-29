@@ -234,20 +234,20 @@
 
   /** The selected spend, gone; selection moves to the next row. */
   export async function remove() {
-    const t = rowWithId($ledger, selectedId)
-    if (t === undefined || removing) return
+    const id = selectedId
+    if (id === null || removing) return
     removing = true
     // The row below it, else the one above: fetched now, since they may not be drawn.
-    const at = await ledger.locate(t.id)
+    const at = await ledger.locate(id)
     const next =
       at === null ? null : ((await ledger.rowAt(at + 1)) ?? (await ledger.rowAt(at - 1)))?.id ?? null
-    const removed = await actions.remove(t)
+    const removed = await actions.remove(id)
     removing = false
     if (!removed.ok) {
       refusal = removed.words
       return
     }
-    const wasOpen = opened === t.id
+    const wasOpen = opened === id
     selectedId = next
     await ledger.caughtUp()
     // Removed from its card, the cursor goes back to the list; with nothing left, to the line.
