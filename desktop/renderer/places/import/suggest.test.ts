@@ -208,6 +208,23 @@ describe('the preview with suggestions', () => {
     )
     expect(suggestedPreview(CARD_ABOVE, DRAFT, false, CZK, [CZK]).preview?.waits).toEqual([])
   })
+
+  test('still asks the card question once a second currency has its suggested account', () => {
+    const czk = account('visa:czk', 'CZK', 'card')
+    const eur = account('visa:eur', 'EUR', 'card')
+    const file = openFile(
+      'card.csv',
+      new TextEncoder().encode(
+        'Date,Amount,Currency,Description\n2026-07-13,40.00,CZK,Payment\n2026-07-14,-12.50,CZK,Coffee\n2026-07-15,-3.00,EUR,Tea',
+      ),
+    )
+    const draft: Draft = { ...DRAFT, currency: 'Currency' }
+    const result = suggestedPreview(file, draft, true, czk, [czk, eur])
+    expect(result.draft.suggested).toEqual({ EUR: eur.id })
+    expect(result.preview?.waits.map((wait) => wait.words)).toEqual([
+      copy.imports.waits.mostlyIn(2, 3, 'Coffee', '12.50 CZK'),
+    ])
+  })
 })
 
 describe('ownPicks', () => {

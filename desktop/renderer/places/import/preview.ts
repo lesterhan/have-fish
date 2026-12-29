@@ -163,8 +163,7 @@ function sideWait(sides: Sides, column: string, liability: boolean, draft: Draft
 function mostlyInWait(sides: Sides, column: string, liability: boolean, draft: Draft): Wait | null {
   const { above, below, first } = sides
   if (first === undefined || below === 0 || above < below) return null
-  const yes = draft.mostlyIn
-  if (yes !== undefined && yes.amount === column && yes.liability === liability) return null
+  if (draft.mostlyIn?.amount === column && draft.mostlyIn.liability === liability) return null
   return {
     words: copy.imports.waits.mostlyIn(
       above,

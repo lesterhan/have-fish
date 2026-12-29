@@ -96,6 +96,11 @@ describe('the waits previewOf asks', () => {
     expect(previewOf(openedOf(file), DRAFT, false, 'CZK')?.waits).toEqual([sideWait(false, 1)])
   })
 
+  test('says the one row for a card file with one charge above zero', () => {
+    const file = 'Date,Amount,Description\n2026-07-14,12.50,Coffee'
+    expect(previewOf(openedOf(file), DRAFT, true, 'CZK', true)?.waits).toEqual([sideWait(true, 1)])
+  })
+
   test('counts only the rows that are not 0.00', () => {
     const file =
       'Date,Amount,Description\n2026-07-14,0.00,Coffee\n2026-07-15,5.00,Tea\n2026-07-16,6.00,Gift'
