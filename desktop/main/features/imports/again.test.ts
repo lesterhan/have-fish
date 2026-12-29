@@ -9,7 +9,7 @@ import { ok, tombstoneOf } from '../../ledger/fixtures'
 import { nextSteps, redoLast, undoLast } from '../../undo/steps'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, setup, spendOf } from '../spends/spends.fixtures'
-import { feeIdOf } from './imports'
+import { feeIdOf } from './identified'
 import { listImports } from './listing'
 import {
   all,

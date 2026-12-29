@@ -3,7 +3,7 @@
 
 import { cents } from '@have-fish/core/money'
 import type { StatementRow } from '@have-fish/core/statement'
-import { rowIds } from '../../main/features/imports/imports'
+import { rowIds } from '../../main/features/imports/identified'
 
 export type WalkAccount = {
   id: string

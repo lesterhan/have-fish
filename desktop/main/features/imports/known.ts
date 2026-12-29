@@ -4,7 +4,7 @@ import type { Outcome } from '@have-fish/core/outcome'
 import type { InputOf } from '../../../shared/commands'
 import type { Context } from '../../context'
 import { heldOf, writesFee } from './held'
-import { readAccountStatement } from './imports'
+import { readAccountStatement } from './identified'
 
 /** The lines of a statement's rows, in a currency it goes into, that writing it would skip. */
 export function knownLines(ctx: Context, input: InputOf<'import.known'>): Outcome<number[]> {

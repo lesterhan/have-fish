@@ -13,7 +13,7 @@ import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt, count, LATE, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
 import { liveFormats } from './formats'
-import { rowIds } from './imports'
+import { rowIds } from './identified'
 import {
   all,
   bytesOf,
