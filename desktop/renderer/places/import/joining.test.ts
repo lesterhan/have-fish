@@ -558,8 +558,7 @@ describe('the answers given under one ask', () => {
     expect(result?.questions.get(2)?.chosen).toBe(W3.id)
   })
 
-  test('drops another line’s kept yes when this line takes that transfer, and keeps it through undo', () => {
-    const ask = ASK
+  test('a yes drops another row’s waiting yes for that transfer, so an undo brings back only the row that took it', () => {
     const first = listedOf({ line: 2, candidates: [W3, W30] }, { line: 3, candidates: [W3] })
     const afterDelete = listedOf({ line: 2, candidates: [W3] }, { line: 3, candidates: [W3] })
     const pair = previewOf(
@@ -568,15 +567,15 @@ describe('the answers given under one ask', () => {
         rowOf(3, '2026-07-09', '500.00', 'WISE PAYMENTS'),
       ]),
     )
-    let answers = answeredWith({ of: null, by: new Map() }, ask, 2, W3.id, first)
-    const deleted = joiningOf(afterDelete, pair, into, answersFor(answers, ask), TODAY)
+    let answers = answeredWith({ of: null, by: new Map() }, ASK, 2, W3.id, first)
+    const deleted = joiningOf(afterDelete, pair, into, answersFor(answers, ASK), TODAY)
 
     expect(deleted?.questions.get(2)?.chosen).toBeUndefined()
     expect(deleted?.questions.get(3)?.options).toEqual([
       { id: W3.id, words: 'Fri 3 Jul, from wise:cad' },
     ])
-    answers = answeredWith(answers, ask, 3, W3.id, afterDelete)
-    const back = joiningOf(first, pair, into, answersFor(answers, ask), TODAY)
+    answers = answeredWith(answers, ASK, 3, W3.id, afterDelete)
+    const back = joiningOf(first, pair, into, answersFor(answers, ASK), TODAY)
     const second = back?.questions.get(2)
 
     expect(second?.chosen).toBeUndefined()
@@ -585,7 +584,7 @@ describe('the answers given under one ask', () => {
     expect(back?.questions.get(3)?.chosen).toBe(W3.id)
     expect(back?.joins).toEqual([{ line: 3, id: W3.id }])
     expect(
-      [...answersFor(answers, ask).values()].filter((given) => given.id === W3.id),
+      [...answersFor(answers, ASK).values()].filter((given) => given.id === W3.id),
     ).toHaveLength(1)
   })
 })
