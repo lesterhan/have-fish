@@ -99,6 +99,18 @@ export function stillOpen(opened: Opened | null, bytes: Uint8Array<ArrayBuffer>)
   return opened !== null && 'table' in opened && opened.bytes === bytes
 }
 
+/** Into's account: the one picked while it is listed, else the only one listed. */
+export function intoOf(
+  accounts: readonly ListedAccount[],
+  id: string | null,
+): ListedAccount | null {
+  return (
+    accounts.find((account) => account.id === id) ??
+    (accounts.length === 1 ? accounts[0] : undefined) ??
+    null
+  )
+}
+
 export function importable(accounts: readonly ListedAccount[]): ListedAccount[] {
   return accounts.filter((account) => account.currency !== null)
 }

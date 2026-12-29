@@ -24,6 +24,7 @@ import {
   pickColumn,
   region,
   rowAt,
+  rowsBox,
   selectedOption,
   stepHeading,
   table,
@@ -36,6 +37,18 @@ const WRITTEN_JULY = copy.imports.written('july.csv', 'wise:czk', {
   skipped: 0,
   other: 0,
 })
+const SWAP_FIRST = [
+  'Date,Amount,Description,Type',
+  '2026-07-14,12.50,Coffee,OUT',
+  '2026-07-15,40.00,Gift,IN',
+  '2026-07-16,5.00,Swap,NEUTRAL',
+].join('\n')
+const SWAP_NEXT = [
+  'Date,Amount,Description,Type',
+  '2026-08-14,12.50,Coffee,OUT',
+  '2026-08-15,40.00,Gift,IN',
+  '2026-08-16,5.00,Swap,NEUTRAL',
+].join('\n')
 const NEXT_EACH = [
   'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
   '2026-08-13,100.00,CAD,Gift,IN,,,',
@@ -52,6 +65,28 @@ async function showsButton(page: Page, words: string): Promise<void> {
 async function julyImported(page: Page): Promise<void> {
   await onImport(page)
   await confirmJuly(page)
+}
+
+/** Sets up and imports swap.csv with its one NEUTRAL word answered. */
+async function swapImported(page: Page): Promise<void> {
+  await dropFile(page, 'swap.csv', SWAP_FIRST)
+  await mapTo(page, 'wise:czk')
+  await pickColumn(page, copy.imports.columns.direction, 'Type')
+  await pickColumn(page, copy.imports.direction.out, 'OUT')
+  await pickColumn(page, copy.imports.direction.in, 'IN')
+  await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(1)
+  await noMoney(page, 'NEUTRAL', 1).click()
+  await expect.poll(() => confirm(page).count()).toBe(1)
+  await confirm(page).click()
+  await showsButton(
+    page,
+    copy.imports.written('swap.csv', 'wise:czk', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+      neither: 1,
+    }),
+  )
 }
 
 /** The Ledger holds July's two rows and no Tea. */
@@ -269,44 +304,66 @@ describe('Import, a file set up as last time', () => {
   test('does not ask again about a word that moved no money last time', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
-    const first = [
-      'Date,Amount,Description,Type',
-      '2026-07-14,12.50,Coffee,OUT',
-      '2026-07-15,40.00,Gift,IN',
-      '2026-07-16,5.00,Swap,NEUTRAL',
-    ].join('\n')
-    await dropFile(page, 'swap.csv', first)
-    await mapTo(page, 'wise:czk')
-    await pickColumn(page, copy.imports.columns.direction, 'Type')
-    await pickColumn(page, copy.imports.direction.out, 'OUT')
-    await pickColumn(page, copy.imports.direction.in, 'IN')
-    await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(1)
-    await noMoney(page, 'NEUTRAL', 1).click()
-    await expect.poll(() => confirm(page).count()).toBe(1)
-    await confirm(page).click()
-    await showsButton(
-      page,
-      copy.imports.written('swap.csv', 'wise:czk', {
-        written: 2,
-        skipped: 0,
-        other: 0,
-        neither: 1,
-      }),
-    )
-
-    const next = [
-      'Date,Amount,Description,Type',
-      '2026-08-14,12.50,Coffee,OUT',
-      '2026-08-15,40.00,Gift,IN',
-      '2026-08-16,5.00,Swap,NEUTRAL',
-    ].join('\n')
-    await dropFile(page, 'next.csv', next)
+    await swapImported(page)
+    await dropFile(page, 'next.csv', SWAP_NEXT)
     await expect.poll(() => barAt(page, BAR).count()).toBe(1)
     await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(0)
     await expect
       .poll(() => page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)).count())
       .toBe(0)
     await expect.poll(() => confirm(page).count()).toBe(1)
+  })
+
+  test('recalls the saved setup again for a file dropped over one it opened unchanged', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await swapImported(page)
+
+    await dropFile(page, 'next.csv', SWAP_NEXT)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
+    await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(0)
+
+    await dropFile(page, 'next.csv', SWAP_NEXT)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
+    await expect.poll(() => confirm(page).count()).toBe(1)
+    await expect.poll(() => noMoney(page, 'NEUTRAL', 1).count()).toBe(0)
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.word('NEUTRAL', 1, 0)).count())
+      .toBe(0)
+  })
+
+  test('asks the None answers again when a column nobody picked says FAILED', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(
+      page,
+      's1.csv',
+      'Date,Amount,Description,Status\n2026-07-03,-120.00,Bakery,DONE\n2026-07-05,-40.00,Tram,DONE',
+    )
+    await mapTo(page, 'wise:czk')
+    await expect.poll(() => confirm(page).count()).toBe(1)
+
+    await dropFile(
+      page,
+      's2.csv',
+      'Date,Amount,Description,Status\n2026-07-03,-120.00,Bakery,DONE\n2026-07-05,-900.00,Rent,FAILED',
+    )
+    await expect.poll(() => focusedId(page)).toBe('import-currency')
+    await expect.poll(() => stepHeading(page).isVisible()).toBe(true)
+    await expect.poll(() => confirm(page).count()).toBe(0)
+  })
+
+  test('keeps the setup through a visit to another place', async () => {
+    const { page } = await launch(aHome())
+    await onImport(page)
+    await dropFile(page, 'july.csv', JULY)
+    await mapTo(page, 'wise:czk')
+    await goTo(page, 'Ledger')
+    await goTo(page, 'Import')
+    await dropFile(page, 'july.csv', JULY)
+    await expect.poll(() => barAt(page, BAR).count()).toBe(1)
+    await expect.poll(() => stepHeading(page).isVisible()).toBe(false)
+    await expect.poll(() => rowsBox(page).isVisible()).toBe(true)
   })
 
   test('opens on the rows screen when a new currency has no account picked', async () => {

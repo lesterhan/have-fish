@@ -315,7 +315,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     await expect.poll(() => forward(page).isVisible()).toBe(true)
   })
 
-  test('counts a refused file between drops as a new drop', async () => {
+  test('keeps Into for the same file dropped again after a refused one', async () => {
     const { page } = await launch(aHome())
     await addAccount(page, 'wise:czk', 'bank', 'CZK')
     await addAccount(page, 'home:czk', 'bank', 'CZK')
@@ -330,10 +330,8 @@ describe('Import, each currency’s account suggested from Into', () => {
     await dropFile(page, 'statement.pdf', 'not a statement')
     await dropFile(page, 'other.csv', OTHER)
     await expect
-      .poll(() =>
-        selectedOption(page, copy.imports.account.label, copy.imports.account.choose).count(),
-      )
+      .poll(() => selectedOption(page, copy.imports.account.label, 'home:czk').count())
       .toBe(1)
-    await expect.poll(() => focusedId(page)).toBe('import-account')
+    await expect.poll(() => focusedId(page)).toBe('import-date')
   })
 })

@@ -347,7 +347,7 @@ describe('Import, a bank statement before it is imported', () => {
     await expect.poll(() => table(page).count()).toBe(0)
   })
 
-  test('dropping another CSV resets the columns and Into', async () => {
+  test('dropping a CSV of other columns resets the columns and Into', async () => {
     const { page } = await launch(aHome())
     await addAccount(page, 'wise:czk', 'bank', 'CZK')
     await addAccount(page, 'yen', 'bank', 'JPY')
@@ -360,7 +360,7 @@ describe('Import, a bank statement before it is imported', () => {
     await mapTo(page, 'wise:czk')
     await expect.poll(() => table(page).locator('tbody tr').count()).toBe(2)
 
-    await dropFile(page, 'again.csv', 'Date,Amount,Description\n2026-07-16,-3.00,Tea')
+    await dropFile(page, 'again.csv', 'Date,Amount,Description,Balance\n2026-07-16,-3.00,Tea,10.00')
 
     for (const label of [
       copy.imports.columns.date,
@@ -670,7 +670,7 @@ describe('Import, a card statement as what I owe', () => {
     await owedSwitch(page).click()
     await expect.poll(() => owedSwitch(page).isChecked()).toBe(false)
 
-    await dropFile(page, 'card.csv', STATEMENT)
+    await dropFile(page, 'card.csv', STATEMENT.replace('Date Processed', 'Posted'))
     await expect
       .poll(() => selectedLabel(page, copy.imports.account.label))
       .toBe(copy.imports.account.choose)

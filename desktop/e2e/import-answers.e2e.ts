@@ -7,7 +7,6 @@ import { aHome, focusedDescription, focusedId, focusedText, launch, twoFrames } 
 import { EACH, threeAccounts } from './each'
 import { centreOf } from './placed'
 import {
-  AUG,
   cellsAt,
   changeSetup,
   confirm,
@@ -759,7 +758,7 @@ describe('Import, the answers on steps 3 and 4', () => {
     await expect.poll(() => page.getByText(/^Still to pick:/).count()).toBe(0)
   })
 
-  test('clears the None answers for a new file', async () => {
+  test('clears the None answers for a file of other columns', async () => {
     const { page } = await launch(aHome())
     await onImport(page)
     await onStep(page, 'status')
@@ -767,7 +766,7 @@ describe('Import, the answers on steps 3 and 4', () => {
     await seeRows(page).click()
     await expect.poll(() => rowsBox(page).isVisible()).toBe(true)
 
-    await dropNew(page, 'aug.csv', AUG)
+    await dropNew(page, 'aug.csv', 'Date,Amount,Description,Balance\n2026-08-02,-3.00,Tea,10.00')
     await pickBasics(page, 'wise:czk')
     await toCurrencies(page)
     for (const label of [

@@ -1,4 +1,5 @@
-// A dropped file set up from the format its bank's last file was imported with.
+// A dropped file set up as last time: from the format its bank's last file was imported with, or,
+// through carried.ts, from the picks held for it.
 
 import { columnIn, formatsFor } from '@have-fish/core/bank-format'
 import type { CsvTable } from '@have-fish/core/csv'
@@ -32,6 +33,60 @@ export function formatsQuery(
 function spellingIn(words: readonly string[], word: string): string | null {
   const key = word.toLowerCase()
   return words.find((one) => one.toLowerCase() === key) ?? null
+}
+
+/** Into's words for a file set up as last time. */
+export function intoName(account: ListedAccount): string {
+  return copy.imports.kept.into(copy.imports.accounts([account.name]))
+}
+
+/** The draft with `column` as Status, each word on the side `sideOf` gives its lower case. */
+export function sidedStatus(
+  draft: Draft,
+  table: CsvTable,
+  column: string,
+  sideOf: (key: string) => boolean | null,
+): Draft {
+  const next = pickStatus(draft, table, column)
+  if (next.sorts === undefined) return next
+  return {
+    ...next,
+    sorts: next.sorts.map(({ word }) => ({ word, went: sideOf(word.toLowerCase()) })),
+  }
+}
+
+/** The file's words none of `known` names, ignoring case. */
+export function unseen(
+  words: readonly string[],
+  known: readonly (string | null | undefined)[],
+): string[] {
+  const seen = new Set(
+    known
+      .filter((word): word is string => typeof word === 'string')
+      .map((word) => word.toLowerCase()),
+  )
+  return words.filter((word) => !seen.has(word.toLowerCase()))
+}
+
+/** A file set up as last time: its words, and the first pick it still wants. */
+export function asLastTime(
+  last: {
+    draft: Draft
+    accountId: string | null
+    account: ListedAccount | null
+    base: string
+    renamed: readonly string[]
+    fresh: readonly string[]
+  },
+  accounts: readonly ListedAccount[],
+): Recalled {
+  const { draft, accountId, account, base, renamed, fresh } = last
+  const parts = [base]
+  if (renamed.length > 0) parts.push(copy.imports.kept.renamed(renamed))
+  if (fresh.length > 0) parts.push(copy.imports.kept.fresh(copy.imports.columns.direction, fresh))
+  const said = parts.join('. ')
+  const ask = missingTo('accounts', listedTo(draft, accounts), account)[0]?.id ?? null
+  return { mapping: draft, accountId, said, ask }
 }
 
 type DraftOutcome = { draft: Draft; renamed: string[]; fresh: string[] }
@@ -82,15 +137,11 @@ function draftOf(
   else {
     const status = placed('status', format.status.column)
     if (status !== null) {
-      draft = pickStatus(draft, table, status)
-      if (draft.sorts !== undefined) {
-        const through = new Set(format.status.through.map((word) => word.toLowerCase()))
-        const leftOut = new Set(format.status.leftOut.map((word) => word.toLowerCase()))
-        draft.sorts = draft.sorts.map(({ word }) => {
-          const key = word.toLowerCase()
-          return { word, went: through.has(key) ? true : leftOut.has(key) ? false : null }
-        })
-      }
+      const through = new Set(format.status.through.map((word) => word.toLowerCase()))
+      const leftOut = new Set(format.status.leftOut.map((word) => word.toLowerCase()))
+      draft = sidedStatus(draft, table, status, (key) =>
+        through.has(key) ? true : leftOut.has(key) ? false : null,
+      )
     }
   }
   let fresh: string[] = []
@@ -99,14 +150,12 @@ function draftOf(
     if (direction !== null) {
       draft.direction = direction
       const fileWords = wordsOf(table, direction, Infinity)
-      const given = [
+      fresh = unseen(fileWords, [
         format.amount.outWord,
         format.amount.inWord,
         format.amount.moveWord,
         ...format.amount.leftOut,
-      ].filter((word): word is string => word !== null)
-      const seen = new Set(given.map((word) => word.toLowerCase()))
-      fresh = fileWords.filter((word) => !seen.has(word.toLowerCase()))
+      ])
       if (fresh.length === 0) {
         draft.outWord = spellingIn(fileWords, format.amount.outWord) ?? format.amount.outWord
         if (format.amount.inWord === null) draft.inWord = null
@@ -160,18 +209,8 @@ export function recall(
     base: string,
   ): Recalled => {
     const { draft, renamed, fresh } = draftOf(table, format, account)
-    const parts = [base]
-    if (renamed.length > 0) parts.push(copy.imports.kept.renamed(renamed))
-    if (fresh.length > 0) {
-      parts.push(copy.imports.kept.fresh(copy.imports.columns.direction, fresh))
-    }
-    const said = parts.join('. ')
-    const ask = missingTo('accounts', listedTo(draft, accounts), account)[0]?.id ?? null
-    return { mapping: draft, accountId, said, ask }
+    return asLastTime({ draft, accountId, account, base, renamed, fresh }, accounts)
   }
-
-  const intoName = (account: ListedAccount): string =>
-    copy.imports.kept.into(copy.imports.accounts([account.name]))
 
   if (into !== null) {
     const format = matches.find((one) => one.accountId === into)

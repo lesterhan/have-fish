@@ -798,7 +798,7 @@ describe('Import, the rows beside each step', () => {
     await onImport(page)
     await stepThree(page, 'july.csv', JULY)
 
-    await dropHere(page, 'aug.csv', 'Date,Amount,Description\n2026-08-02,-3.00,Tea')
+    await dropHere(page, 'aug.csv', 'Date,Amount,Description,Balance\n2026-08-02,-3.00,Tea,10.00')
     await atStep(page, 1, 4, copy.imports.setup.steps.basics)
     await expect
       .poll(() => selectedOption(page, copy.imports.account.label, 'wise:czk').count())
