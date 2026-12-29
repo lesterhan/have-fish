@@ -8,6 +8,7 @@ import { eachReady, importEach, threeAccounts } from './each'
 import {
   AUG,
   augWords,
+  barAt,
   changeSetup,
   confirm,
   confirmJuly,
@@ -41,8 +42,6 @@ const NEXT_EACH = [
   '2026-08-14,250.00,CZK,Bakery,OUT,,,',
   '2026-08-17,12.00,EUR,Tram,OUT,,,',
 ].join('\n')
-
-const barAt = (page: Page, words: string) => region(page).locator('p').filter({ hasText: words })
 
 async function showsButton(page: Page, words: string): Promise<void> {
   await expect

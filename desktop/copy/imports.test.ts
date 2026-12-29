@@ -418,6 +418,39 @@ describe('the words for a file the import waits on', () => {
       'Fee in is “Charge in”, which holds CZK and EUR, and Currency is None. Is that right?',
     )
   })
+
+  test('says how many rows would be money in, with an example row', () => {
+    expect(copy.imports.waits.mostlyIn(15, 17, 'Coffee', '12.50 CZK')).toBe(
+      '15 of 17 rows would be money in, like Coffee 12.50 CZK. Is that right?',
+    )
+    expect(copy.imports.waits.mostlyIn(1, 2, 'Coffee', '12.50')).toBe(
+      '1 of 2 rows would be money in, like Coffee 12.50. Is that right?',
+    )
+  })
+
+  test('cuts a long example description to 24 characters', () => {
+    expect(
+      copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE PLACE ON THE CORNER', '4.50 CZK'),
+    ).toBe('2 of 3 rows would be money in, like LONG NAMED COFFEE PLACE… 4.50 CZK. Is that right?')
+    expect(copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE PLACES', '4.50 CZK')).toBe(
+      '2 of 3 rows would be money in, like LONG NAMED COFFEE PLACES 4.50 CZK. Is that right?',
+    )
+  })
+
+  test('cuts a long example description by characters, never inside one', () => {
+    expect(
+      copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE SHOP🍕 ON THE CORNER', '4.50 CZK'),
+    ).toBe('2 of 3 rows would be money in, like LONG NAMED COFFEE SHOP🍕… 4.50 CZK. Is that right?')
+    expect(copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE SHOP 🍕', '4.50 CZK')).toBe(
+      '2 of 3 rows would be money in, like LONG NAMED COFFEE SHOP 🍕 4.50 CZK. Is that right?',
+    )
+  })
+
+  test('quotes the amount alone for a row with no description', () => {
+    expect(copy.imports.waits.mostlyIn(2, 3, '', '12.50 CZK')).toBe(
+      '2 of 3 rows would be money in, like 12.50 CZK. Is that right?',
+    )
+  })
 })
 
 describe('the words for removing an import', () => {

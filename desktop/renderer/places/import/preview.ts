@@ -10,9 +10,11 @@ import {
   type NeitherRow,
   rowsToCut,
   type StatementRead,
+  type StatementRow,
   stopsImport,
 } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
+import { money } from '../../format'
 import { foundIn, pickedFor } from './currencies'
 import { columnsOf, complete, type Draft, type Opened } from './importing'
 
@@ -21,6 +23,7 @@ export type Reply =
   | { kind: 'mixedFees'; column: string }
   | { kind: 'side'; amount: string; out: boolean }
   | { kind: 'noMoney'; word: string }
+  | { kind: 'mostlyIn'; amount: string; liability: boolean }
 
 export type Answer = Reply | { kind: 'movedTo'; line: number; accountId: string }
 
@@ -92,6 +95,8 @@ export function answered(draft: Draft, given: Answer): Draft {
       return { ...draft, oneSide: { amount: given.amount, out: given.out } }
     case 'noMoney':
       return { ...draft, noMoney: [...(draft.noMoney ?? []), given.word] }
+    case 'mostlyIn':
+      return { ...draft, mostlyIn: { amount: given.amount, liability: given.liability } }
     case 'movedTo':
       return {
         ...draft,
@@ -117,24 +122,58 @@ function stopWait(mixed: Mixed, held: string): Wait {
   }
 }
 
+type Sides = { above: number; below: number; first: StatementRow | undefined }
+
+/** How many rows not 0.00 are above zero and below, and the first above. */
+function sidesOf(rows: readonly StatementRow[]): Sides {
+  let above = 0
+  let below = 0
+  let first: StatementRow | undefined
+  for (const row of rows) {
+    const amount = cents(row.amount)
+    if (amount === 0) continue
+    if (amount > 0) {
+      above += 1
+      first ??= row
+    } else {
+      below += 1
+    }
+  }
+  return { above, below, first }
+}
+
 /** The yes to a file whose rows would all read as one side, or null when nothing asks. */
-function sideWait(
-  result: Extract<StatementRead, { ok: true }>,
-  column: string,
-  liability: boolean,
-  draft: Draft,
-): Wait | null {
-  const amounts = result.rows.map((row) => cents(row.amount)).filter((amount) => amount !== 0)
-  if (amounts.length === 0) return null
-  const out = amounts.every((amount) => amount < 0)
-  const into = amounts.every((amount) => amount > 0)
+function sideWait(sides: Sides, column: string, liability: boolean, draft: Draft): Wait | null {
+  const rows = sides.above + sides.below
+  if (rows === 0) return null
+  const out = sides.above === 0
+  const into = sides.below === 0
   if (!into && !(out && liability)) return null
   if (draft.oneSide?.amount === column && draft.oneSide.out === out) return null
   return {
-    words: copy.imports.waits.side(out, amounts.length),
+    words: copy.imports.waits.side(out, rows),
     answer: {
       label: copy.imports.yes,
       given: { kind: 'side', amount: column, out },
+    },
+  }
+}
+
+/** The yes to a card's or a loan's rows on both sides, at least as many money in as out. */
+function mostlyInWait(sides: Sides, column: string, liability: boolean, draft: Draft): Wait | null {
+  const { above, below, first } = sides
+  if (first === undefined || below === 0 || above < below) return null
+  if (draft.mostlyIn?.amount === column && draft.mostlyIn.liability === liability) return null
+  return {
+    words: copy.imports.waits.mostlyIn(
+      above,
+      above + below,
+      first.description,
+      money(first.amount, first.currency, { code: true }),
+    ),
+    answer: {
+      label: copy.imports.yes,
+      given: { kind: 'mostlyIn', amount: column, liability },
     },
   }
 }
@@ -189,11 +228,13 @@ function cutWait(neither: readonly NeitherRow[]): Wait | null {
   return { words: copy.imports.stops(rows), answer: null, inFile: true }
 }
 
+/** The preview; owing is Into being a card or a loan, which can ask about mostly money in. */
 export function previewOf(
   opened: Opened | null,
   draft: Draft,
   liability: boolean,
   held: string | null,
+  owing = false,
 ): {
   file: string
   held: string
@@ -242,7 +283,12 @@ export function previewOf(
       const word = wordWait(result, said)
       if (word !== null) waits.push(word)
     } else {
-      const side = sideWait(result, done.amount.column, done.amount.kind === 'liability', draft)
+      const column = done.amount.column
+      const switched = done.amount.kind === 'liability'
+      const sides = sidesOf(result.rows)
+      const side =
+        sideWait(sides, column, switched, draft) ??
+        (owing ? mostlyInWait(sides, column, switched, draft) : null)
       if (side !== null) waits.push(side)
     }
   }

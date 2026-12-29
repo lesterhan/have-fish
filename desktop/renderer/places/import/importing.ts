@@ -58,6 +58,8 @@ export type Draft = Partial<Omit<Mapping, 'amount' | 'status' | 'paid' | 'fee'>>
   answeredNone?: readonly NoneRole[]
   /** The yes to every row on one side: the Amount column and the side read. */
   oneSide?: { amount: string; out: boolean }
+  /** The yes to mostly money in on a card or a loan: its Amount column and the switch's side. */
+  mostlyIn?: { amount: string; liability: boolean }
   /** The Fee in column whose codes were said to be the fees' own. */
   mixedFees?: string
   /** The in or out column's words said to have moved no money, as first written. */

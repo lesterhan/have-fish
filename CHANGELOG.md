@@ -34,6 +34,7 @@
 - Have a bank's next file set up as I imported its last one, its accounts included.
 - Have each currency's account suggested from the account I import into.
 - Say which of my accounts a move in the same currency went to, when I import it.
+- Be asked before a card's file goes in when most of its rows would read as money in.
 
 ### Changed
 

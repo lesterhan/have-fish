@@ -8,6 +8,12 @@ function joinNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 }
 
+/** Shortens a row's description quoted as an example. */
+function clipped(text: string): string {
+  const chars = [...text]
+  return chars.length <= 24 ? text : `${chars.slice(0, 23).join('')}…`
+}
+
 /** The lines to cut, by whole rows until at least three show, then how many lines more. */
 function lineWords(rows: readonly (readonly number[])[]): string {
   const all = rows.flat()
@@ -55,6 +61,10 @@ export const imports = {
         : `${joinNames(currencies)} need an account before anything is imported`,
     side: (out: boolean, rows: number) =>
       `${rows === 1 ? 'The one row' : 'Every row'} would be ${out ? 'money out' : 'money in'}. Is that right?`,
+    mostlyIn: (rows: number, of: number, description: string, amount: string) =>
+      `${rows} of ${of} rows would be money in, like ${
+        description === '' ? amount : `${clipped(description)} ${amount}`
+      }. Is that right?`,
     word: (word: string, rows: number, more: number) => {
       const count = rows === 1 ? '1 row' : `${rows} rows`
       const head =

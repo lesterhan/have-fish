@@ -1,6 +1,6 @@
 // The account suggested for each of a file's other currencies: the one beside Into.
 
-import { rootOf } from '@have-fish/core/account-kind'
+import { owes, rootOf } from '@have-fish/core/account-kind'
 import type { ListedAccount } from '../../../shared/commands'
 import { listedTo, namesOf } from './currencies'
 import type { Draft, Opened } from './importing'
@@ -60,13 +60,14 @@ export function suggestedPreview(
 ): Reading {
   const listed = listedTo(mapping, accounts)
   if (into === null) return { draft: listed, preview: null, names: [] }
+  const owing = owes(into.kind)
   let draft = listed
-  let preview = previewOf(opened, draft, liability, into.currency)
+  let preview = previewOf(opened, draft, liability, into.currency, owing)
   while (preview !== null) {
     const next = suggestedTo(draft, into, accounts, preview.found)
     if (next === draft) break
     draft = next
-    preview = previewOf(opened, draft, liability, into.currency)
+    preview = previewOf(opened, draft, liability, into.currency, owing)
   }
   if (preview === null) return { draft, preview: null, names: [] }
   const suggested: { currency: string; name: string }[] = []
