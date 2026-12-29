@@ -605,14 +605,53 @@ describe('Import, a row that could be a transfer', () => {
       .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
       .toBeLessThanOrEqual(360)
 
-    await page
-      .getByRole('combobox', { name: mon6, exact: true })
-      .selectOption({ label: copy.imports.joins.from(longName, shownDay('2026-07-03')) })
+    const picked = page.getByRole('combobox', { name: mon6, exact: true })
     const still = page.getByRole('combobox', { name: wed8, exact: true })
+    await picked.selectOption({ label: copy.imports.joins.from(longName, shownDay('2026-07-03')) })
     await expect.poll(() => selectedOption(page, wed8, copy.imports.joins.choose).count()).toBe(1)
+    await still.selectOption({ label: copy.imports.joins.none })
+    const note = rowAt(page, 'WISE PAYMENTS AGAIN').getByText(
+      copy.imports.joins.twiceIn('bank:chequing', '500.00 CAD', longName),
+    )
+    await expect.poll(() => note.count()).toBe(1)
+    // What the rows' box shows, with its sideways scroll back at the start.
+    const shownRight = () =>
+      box.evaluate((element) => {
+        element.scrollLeft = 0
+        return element.getBoundingClientRect().left + element.clientWidth
+      })
+    for (const target of [picked, still, note]) {
+      await expect
+        .poll(async () => {
+          const edge = await shownRight()
+          return target.evaluate(
+            (element, right) => element.getBoundingClientRect().right <= right,
+            edge,
+          )
+        })
+        .toBe(true)
+    }
     await expect
       .poll(() =>
-        still.evaluate((element) => {
+        picked.evaluate(
+          (element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? '',
+        ),
+      )
+      .toMatch(new RegExp(`^${shownDay('2026-07-03')},`))
+    await expect
+      .poll(() => note.evaluate((element) => element.scrollWidth <= element.clientWidth))
+      .toBe(true)
+    await expect
+      .poll(async () => (await box.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(120)
+    await expect
+      .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
+      .toBeLessThanOrEqual(360)
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect
+      .poll(() =>
+        picked.evaluate((element) => {
           const before = element.getBoundingClientRect().width
           const prior = element.style.width
           element.style.width = 'max-content'
@@ -622,21 +661,7 @@ describe('Import, a row that could be a transfer', () => {
         }),
       )
       .toBe(true)
-    await expect
-      .poll(async () => (await box.boundingBox())?.height ?? 0)
-      .toBeGreaterThanOrEqual(120)
-    await expect
-      .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
-      .toBeLessThanOrEqual(360)
-
-    await still.selectOption({ label: copy.imports.joins.none })
-    const note = rowAt(page, 'WISE PAYMENTS AGAIN').getByText(
-      copy.imports.joins.twiceIn('bank:chequing', '500.00 CAD', longName),
-    )
-    await expect.poll(() => note.count()).toBe(1)
-    await expect
-      .poll(() => note.evaluate((element) => element.scrollWidth <= element.clientWidth))
-      .toBe(true)
+    await page.setViewportSize({ width: 360, height: 400 })
 
     await dropFile(page, 'chequing.csv', EIGHT)
     const many = page.getByText(copy.imports.joins.waiting(8))

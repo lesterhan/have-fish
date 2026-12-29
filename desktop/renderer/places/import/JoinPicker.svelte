@@ -49,8 +49,10 @@
     color: var(--color-muted);
   }
 
+  /* As wide as its words up to half the window, so at 360 wide it ends inside the rows' box. */
   .pick :global(select) {
     font-family: var(--font);
-    min-width: max-content;
+    inline-size: max-content;
+    max-inline-size: 50vw;
   }
 </style>
