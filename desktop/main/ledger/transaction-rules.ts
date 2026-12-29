@@ -1,6 +1,7 @@
 // A transaction's local rules beyond its accounts: when a row may take another origin, and the
-// transfer a deleted row says it is part of. It holds getImport and getTransaction too, which
-// its rules read and STORED_TYPES imports, so the two files don't import each other at run time.
+// transfer a deleted row says it is part of, read by the ledger's checks and by an edit. It holds
+// getImport and getTransaction too, which its rules read and STORED_TYPES imports, so the two
+// files don't import each other at run time.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import type { ImportDoc, LedgerDocument, TransactionDoc } from '@have-fish/core/documents'
@@ -36,6 +37,12 @@ const statements = perConnection((orm) => ({
     .from(transactions)
     .where(and(eq(transactions.id, sql.placeholder('id')), isNull(transactions.deletedAt)))
     .prepare(),
+  joinedTo: orm
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.joinedInto, sql.placeholder('id')))
+    .orderBy(transactions.id)
+    .prepare(),
 }))
 
 export function getImport(db: Database.Database, id: string): Versioned<ImportDoc> | null {
@@ -52,6 +59,12 @@ export function getTransaction(
   if (row === undefined) return null
   // In any order: `transactionOf` sorts them by position.
   return transactionOf(row, s.postingsOf.all({ transactionId: id }))
+}
+
+/** The import that wrote a row, taken out or not; null for a row no held import wrote. */
+export function joinedImportOf(db: Database.Database, row: TransactionDoc): ImportDoc | null {
+  if (row.origin.source !== 'import') return null
+  return getImport(db, row.origin.importId)?.doc ?? null
 }
 
 /** A row deleted in the same moment as its import, and part of no transfer: taken out with it. */
@@ -72,6 +85,34 @@ export function livesIn(db: Database.Database, doc: TransactionDoc): boolean {
   const target = doc.joinedInto
   if (target === undefined) return false
   return statements(db).liveTarget.get({ id: target }) !== undefined
+}
+
+/**
+ * Whether a row of `account`'s bank may be joined into `transfer`: every posting is on an account
+ * of mine, and one is on `account`.
+ */
+export function joinsThrough(
+  db: Database.Database,
+  transfer: TransactionDoc,
+  account: string,
+): boolean {
+  let through = false
+  for (const posting of transfer.postings) {
+    const found = getAccount(db, posting.accountId)
+    if (found === null || !isAddable(found.doc.kind)) return false
+    if (posting.accountId === account) through = true
+  }
+  return through
+}
+
+/** The rows joined into `id`, by id: deleted bank rows that name it. */
+export function joinedRowsOf(db: Database.Database, id: string): TransactionDoc[] {
+  return statements(db)
+    .joinedTo.all({ id })
+    .flatMap(({ id: rowId }) => {
+      const found = getTransaction(db, rowId)
+      return found === null ? [] : [found.doc]
+    })
 }
 
 /**
@@ -99,21 +140,10 @@ export function checkJoined(
       }
       continue
     }
-    const notTransfer: Refusal = {
-      at,
-      code: 'JOINED_NOT_TRANSFER',
-      details: { id: target },
+    const imp = joinedImportOf(db, doc)
+    if (imp === null || !joinsThrough(db, found.doc, imp.accountId)) {
+      return { at, code: 'JOINED_NOT_TRANSFER', details: { id: target } }
     }
-    if (doc.origin.source !== 'import') return notTransfer
-    const imp = getImport(db, doc.origin.importId)
-    if (imp === null) return notTransfer
-    let throughImport = false
-    for (const posting of found.doc.postings) {
-      const account = getAccount(db, posting.accountId)
-      if (account === null || !isAddable(account.doc.kind)) return notTransfer
-      if (posting.accountId === imp.doc.accountId) throughImport = true
-    }
-    if (!throughImport) return notTransfer
   }
   return null
 }

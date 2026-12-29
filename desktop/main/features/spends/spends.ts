@@ -1,23 +1,22 @@
 // Writing down a spend, changing it, and taking it out. The list is `transactions.ts`.
 
 import { randomUUID } from 'node:crypto'
-import { isAddable } from '@have-fish/core/account-kind'
-import { pathFor } from '@have-fish/core/account-path'
 import { calendarDateAt, isCalendarDate } from '@have-fish/core/calendar-date'
 import { fitsCurrency, isValidCurrency } from '@have-fish/core/currencies'
 import type { AccountDoc, PostingDoc, TransactionDoc } from '@have-fish/core/documents'
 import { format, cents as toCents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
-import { CONVERSION, INCOME, UNSORTED, WALLET } from '@have-fish/core/own-accounts'
+import { CONVERSION, INCOME, WALLET } from '@have-fish/core/own-accounts'
 import { amountOf, legsOf, type ShapeLeg, shapeOf } from '@have-fish/core/shapes'
-import type Database from 'better-sqlite3'
-import type { InputOf, To } from '../../../shared/commands'
+import type { InputOf } from '../../../shared/commands'
 import { accountFor, idOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
 import { homeCurrencyIn } from '../../ledger/home-currency'
 import { getDocument, liveAccountAt } from '../../ledger/store'
 import { applyKeeping, type Change, record } from '../../undo/steps'
 import { arrivedOf, chargedOf, spendAmount, waits } from './amounts'
+import { destination, type End, type Made, namedFor, payer } from './ends'
+import { joinedEdit } from './joined'
 
 /**
  * A spend from the account that paid to its category, a transfer to another account of mine, or
@@ -137,11 +136,6 @@ export function assumedFrom(ctx: Context): { id: string | null } {
   return { id: wallet !== undefined && payer(ctx.ledger.db, wallet).ok ? wallet : null }
 }
 
-/** An account in a spend or transfer: its currency if it's kept to one, and any doc it needs made. */
-type End = { id: string; currency: string | null; made: AccountDoc[] }
-
-type Made = { createdAt: number; deviceId: string }
-
 /** The account named, or the one assumed: the wallet, made in the same batch if it's new. */
 function paidFrom(ctx: Context, named: string | null, made: Made): Outcome<End> {
   const id = named ?? assumedFrom(ctx).id
@@ -156,24 +150,14 @@ function paidFrom(ctx: Context, named: string | null, made: Made): Outcome<End> 
 }
 
 /**
- * A live account I added: what can pay, and what a transfer goes to. Never a category, nor an
- * account the app keeps.
- */
-function payer(db: Database.Database, id: string): Outcome<AccountDoc> {
-  const stored = getDocument(db, 'account', id)
-  if (stored === null || !isAddable(stored.doc.kind)) {
-    return failure('ACCOUNT_NOT_FOUND', { accountId: id })
-  }
-  if (stored.doc.deletedAt !== null) return failure('ACCOUNT_DELETED', { accountId: id })
-  return { ok: true, value: stored.doc }
-}
-
-/**
  * A new version of a spend with a new amount, description, and maybe currency, category or date.
  * The positive leg gets the amount and the other its negative; the id, account paying and origin
  * stay. A converted spend keeps its charge unless given a new one, and is a plain spend again in
  * the currency its account paid in.
  * Income given `from` comes from that source instead, found by its name or made in the batch.
+ * A bank row joined into a transfer stays joined while the edit keeps its account, refused unless
+ * at its amount between accounts of mine; moved off it, the row comes back as one of its own, or
+ * stays out with its file where that was removed.
  */
 export function editSpend(ctx: Context, input: InputOf<'spend.edit'>): Outcome<{ id: string }> {
   const { edited, changes } = edit(ctx, input)
@@ -309,57 +293,21 @@ function edit(
   }
   const ruleId = moved.value.id === into && source.id === ends?.from.accountId ? doc.ruleId : null
   const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
+  const joined = joinedEdit(db, doc, edited, made)
+  if (!joined.ok) return refused(joined)
   const { applied, changes } = applyKeeping(
     ctx,
-    [...moved.value.made, ...source.made, edited],
+    [
+      ...moved.value.made,
+      ...source.made,
+      ...joined.value.accounts,
+      joined.value.transfer,
+      ...joined.value.back,
+    ],
     now,
-    [edited],
+    [joined.value.transfer, ...joined.value.back],
   )
   return { edited: idOf(applied, id), changes }
-}
-
-/** Where money from `from` goes: a category, or another account of mine. */
-function destination(db: Database.Database, to: To, from: string, made: Made): Outcome<End> {
-  if ('category' in to)
-    return { ok: true, value: { ...categoryFor(db, to.category, made), currency: null } }
-  if (to.account === from) return failure('TRANSFER_TO_ITSELF', { accountId: from })
-  const account = payer(db, to.account)
-  return account.ok
-    ? { ok: true, value: { id: to.account, currency: account.value.currency, made: [] } }
-    : account
-}
-
-/** The category named, as typed; nothing typed is unsorted, which the app makes. */
-function categoryFor(db: Database.Database, typed: string, made: Made) {
-  return typed.trim() === ''
-    ? accountFor(db, UNSORTED, made)
-    : namedFor(db, 'category', typed, made)
-}
-
-/**
- * The category or income source named, as typed: the one at its path, whatever its case, or a new
- * one in the same batch, mine since I named it.
- */
-function namedFor(
-  db: Database.Database,
-  kind: typeof INCOME | 'category',
-  typed: string,
-  made: Made,
-): { id: string; made: AccountDoc[] } {
-  const name = typed.trim()
-  const path = pathFor(kind, name)
-  const id = liveAccountAt(db, path)
-  if (id !== undefined) return { id, made: [] }
-  const account: AccountDoc = {
-    type: 'account',
-    id: randomUUID(),
-    path,
-    kind,
-    currency: null,
-    deletedAt: null,
-    origin: { source: 'manual', ...made },
-  }
-  return { id: account.id, made: [account] }
 }
 
 /** A tombstone in place of the spend, so it counts nowhere; undo writes it back as it was. */

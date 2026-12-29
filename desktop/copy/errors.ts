@@ -28,6 +28,7 @@ const codes: { [C in FailureCode]: string } = {
   TRANSACTION_DELETED: "That spend was taken back, so it can't be changed.",
   TRANSACTION_NOT_FOUND: "That spend isn't in your ledger any more.",
   TRANSACTION_NOT_SIMPLE: "This one moves more than one amount, so it can't be changed here yet.",
+  TRANSFER_JOINED: "Both banks' files have this transfer, so its amount stays as they wrote it.",
 
   // An account.
   ACCOUNT_NAME_EMPTY: 'Give it a name.',
