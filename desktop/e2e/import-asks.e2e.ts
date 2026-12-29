@@ -1,12 +1,14 @@
-// Asking before a file's rows would be read the wrong way: all on one side, or by a word with no
-// meaning, and the cursor each answer moves.
+// Asking before a file's rows would be read the wrong way: all on one side, mostly money in on a
+// card or a loan, or by a word with no meaning, and the cursor each answer moves.
 
 import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { addAccount, aHome, focusedId, focusedText, goTo, launch, rows, shownDay } from './app'
 import { eachReady, threeAccounts } from './each'
+import { insideWindow, whollyInside } from './placed'
 import {
+  barAt,
   confirm,
   dropFile,
   IN,
@@ -84,7 +86,6 @@ const toSwitch = (page: Page) =>
     name: copy.imports.rows.goTo(copy.imports.liability.label),
     exact: true,
   })
-const barAt = (page: Page, words: string) => region(page).locator('p').filter({ hasText: words })
 
 /** Drops month.csv for visa, a card, with its charges below zero, and waits for the question. */
 async function backwardsMapped(page: Page, first = 'Coffee'): Promise<void> {
@@ -104,6 +105,15 @@ async function wroteMonth(page: Page): Promise<void> {
   await expect
     .poll(() => region(page).getByRole('button', { name: MONTH_WRITTEN, exact: true }).count())
     .toBe(1)
+}
+
+/** Imports the month into visa with the switch off, so its format keeps the switch off. */
+async function keptOff(page: Page): Promise<void> {
+  await backwardsMapped(page)
+  await toSetup(page, owedSwitch(page))
+  await owedSwitch(page).click()
+  await toRows(page)
+  await wroteMonth(page)
 }
 
 describe('Import, asking before rows are read the wrong way', () => {
@@ -535,15 +545,22 @@ describe('Import, asking when a card’s file reads backwards', () => {
 
   test('asks nothing on a file set up as last time with the switch turned off', async () => {
     const { page } = await launch(aHome())
-    await backwardsMapped(page)
-    await toSetup(page, owedSwitch(page))
-    await owedSwitch(page).click()
-    await toRows(page)
-    await wroteMonth(page)
+    await keptOff(page)
     await dropFile(page, 'august.csv', cardMonth('08', true))
     await expect.poll(() => barAt(page, copy.imports.kept.into('visa')).count()).toBe(1)
     await expect.poll(() => confirm(page, ['visa']).count()).toBe(1)
     await expect.poll(() => page.getByText(ASKED).count()).toBe(0)
+  })
+
+  test('asks the card question on the rows of a file set up as last time with the switch off', async () => {
+    const { page } = await launch(aHome())
+    await keptOff(page)
+    await dropFile(page, 'august.csv', cardMonth('08', false))
+    await expect.poll(() => barAt(page, copy.imports.kept.into('visa')).count()).toBe(1)
+    await expect.poll(() => page.getByText(ASKED, { exact: true }).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['visa']).count()).toBe(0)
+    await toSwitch(page).click()
+    await expect.poll(() => focusedId(page)).toBe('import-liability')
   })
 
   test('asks the card question again on next month’s file after a yes', async () => {
@@ -560,48 +577,32 @@ describe('Import, asking when a card’s file reads backwards', () => {
   test('keeps ten rows in view under the card question at 1280 by 800', async () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 1280, height: 800 })
-    const first = 'SQ COFFEE PLACE DOWNTOWN 0042 VANCOUVER'
+    const first = 'LONG NAMED COFFEE PLACE ON THE CORNER'
     await backwardsMapped(page, first)
-    const box = await rowsBox(page).boundingBox()
-    if (box === null) throw new Error('expected the rows box')
-    const rows = rowsBox(page).locator('tbody tr')
-    const count = await rows.count()
-    let whole = 0
-    for (let i = 0; i < count; i++) {
-      const row = await rows.nth(i).boundingBox()
-      if (
-        row !== null &&
-        row.x >= box.x &&
-        row.x + row.width <= box.x + box.width &&
-        row.y >= box.y &&
-        row.y + row.height <= box.y + box.height
-      ) {
-        whole += 1
-      }
-    }
-    expect(whole).toBeGreaterThanOrEqual(10)
+    await expect.poll(() => whollyInside(rowsBox(page))).toBeGreaterThanOrEqual(10)
     const words = page.getByText(copy.imports.waits.mostlyIn(15, 17, first, '12.50 CZK'), {
       exact: true,
     })
-    for (const locator of [words, yes(page), toSwitch(page)]) {
-      const at = await locator.boundingBox()
-      if (at === null) throw new Error('expected a box inside the viewport')
-      expect(at.x).toBeGreaterThanOrEqual(0)
-      expect(at.y).toBeGreaterThanOrEqual(0)
-      expect(at.x + at.width).toBeLessThanOrEqual(1280)
-      expect(at.y + at.height).toBeLessThanOrEqual(800)
-    }
+    await insideWindow(words)
+    await insideWindow(yes(page))
+    await insideWindow(toSwitch(page))
   })
 
   test('shows the card question’s words under the rows at 360 by 400', async () => {
     const { page } = await launch(aHome())
     await page.setViewportSize({ width: 360, height: 400 })
     await backwardsMapped(page)
-    const box = await rowsBox(page).boundingBox()
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(120)
-    const words = await page.getByText(ASKED, { exact: true }).boundingBox()
-    if (words === null) throw new Error('expected the words in view')
-    expect(words.y).toBeGreaterThanOrEqual(0)
-    expect(words.y).toBeLessThan(400)
+    await expect
+      .poll(async () => (await rowsBox(page).boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(120)
+    const words = page.getByText(ASKED, { exact: true })
+    await insideWindow(words)
+    await expect
+      .poll(async () => {
+        const wordsBox = await words.boundingBox()
+        const box = await rowsBox(page).boundingBox()
+        return wordsBox !== null && box !== null && wordsBox.y >= box.y + box.height
+      })
+      .toBe(true)
   })
 })

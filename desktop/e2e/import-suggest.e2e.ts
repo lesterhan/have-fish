@@ -1,11 +1,11 @@
 // Each currency's account suggested from the account imported into, and Into on a new kind of file.
 
-import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { addAccount, aHome, descriptionOf, focusedId, goTo, launch, rows } from './app'
 import { EACH, EACH_USD, eachReady, importEach, rowSelect, threeAccounts } from './each'
 import {
+  barAt,
   confirm,
   confirmJuly,
   dropFile,
@@ -37,8 +37,6 @@ const THIRD = [
 
 const OTHER = 'Posted,Value,Payee\n2026-07-14,-3.00,Tea'
 
-const bar = (page: Page, words: string) => region(page).locator('p').filter({ hasText: words })
-
 describe('Import, each currency’s account suggested from Into', () => {
   test('suggests each currency on step 5, named beside Into', async () => {
     const { page } = await launch(aHome())
@@ -67,7 +65,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     await seeRows(page).click()
     await expect
       .poll(() =>
-        bar(page, 'Into wise:czk. Suggested: CAD into wise:cad and EUR into wise:eur').count(),
+        barAt(page, 'Into wise:czk. Suggested: CAD into wise:cad and EUR into wise:eur').count(),
       )
       .toBe(1)
     await expect
@@ -86,7 +84,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     await expect.poll(() => descriptionOf(rowSelect(page, 'EUR'))).toBe('')
     await toRows(page)
     await expect
-      .poll(() => bar(page, 'Into wise:czk and jar:eur. Suggested: CAD into wise:cad').count())
+      .poll(() => barAt(page, 'Into wise:czk and jar:eur. Suggested: CAD into wise:cad').count())
       .toBe(1)
     await importEach(page, ['wise:czk', 'wise:cad', 'jar:eur'], {
       written: 6,
@@ -178,7 +176,9 @@ describe('Import, each currency’s account suggested from Into', () => {
       .poll(() => descriptionOf(rowSelect(page, 'EUR')))
       .toBe(copy.imports.to.suggested('EUR'))
     await toRows(page)
-    await expect.poll(() => bar(page, 'Into jar:czk. Suggested: EUR into jar:eur').count()).toBe(1)
+    await expect
+      .poll(() => barAt(page, 'Into jar:czk. Suggested: EUR into jar:eur').count())
+      .toBe(1)
     await expect.poll(() => page.getByText(copy.imports.waits.accounts(['CAD'])).count()).toBe(1)
   })
 
@@ -218,7 +218,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     await dropFile(page, 'next.csv', NEXT)
     await expect
       .poll(() =>
-        bar(
+        barAt(
           page,
           'Set up as last time, into wise:czk, wise:cad and wise:eur. Suggested: USD into wise:usd',
         ).count(),
@@ -264,7 +264,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     await dropFile(page, 'third.csv', THIRD)
     await expect
       .poll(() =>
-        bar(page, 'Set up as last time, into wise:czk, wise:cad, wise:eur and wise:usd').count(),
+        barAt(page, 'Set up as last time, into wise:czk, wise:cad, wise:eur and wise:usd').count(),
       )
       .toBe(1)
     await expect.poll(() => page.getByText(/Suggested:/).count()).toBe(0)
@@ -286,7 +286,7 @@ describe('Import, each currency’s account suggested from Into', () => {
     await dropFile(page, 'each.csv', EACH)
     await expect.poll(() => confirm(page, ['wise:czk', 'wise:cad', 'wise:eur']).count()).toBe(1)
     await expect
-      .poll(() => bar(page, 'Set up as last time, into wise:czk, wise:cad and wise:eur').count())
+      .poll(() => barAt(page, 'Set up as last time, into wise:czk, wise:cad and wise:eur').count())
       .toBe(1)
     await expect.poll(() => page.getByText(/Suggested:/).count()).toBe(0)
   })

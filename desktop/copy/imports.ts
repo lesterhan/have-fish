@@ -10,7 +10,8 @@ function joinNames(names: readonly string[]): string {
 
 /** Shortens a row's description quoted as an example. */
 function clipped(text: string): string {
-  return text.length <= 24 ? text : `${text.slice(0, 23)}…`
+  const chars = [...text]
+  return chars.length <= 24 ? text : `${chars.slice(0, 23).join('')}…`
 }
 
 /** The lines to cut, by whole rows until at least three show, then how many lines more. */

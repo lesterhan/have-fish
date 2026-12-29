@@ -429,11 +429,20 @@ describe('the words for a file the import waits on', () => {
   })
 
   test('cuts a long example description to 24 characters', () => {
-    expect(copy.imports.waits.mostlyIn(2, 3, 'SQ COFFEE PLACE DOWNTOWN 0042', '4.50 CZK')).toBe(
-      '2 of 3 rows would be money in, like SQ COFFEE PLACE DOWNTOW… 4.50 CZK. Is that right?',
+    expect(
+      copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE PLACE ON THE CORNER', '4.50 CZK'),
+    ).toBe('2 of 3 rows would be money in, like LONG NAMED COFFEE PLACE… 4.50 CZK. Is that right?')
+    expect(copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE PLACES', '4.50 CZK')).toBe(
+      '2 of 3 rows would be money in, like LONG NAMED COFFEE PLACES 4.50 CZK. Is that right?',
     )
-    expect(copy.imports.waits.mostlyIn(2, 3, 'SQ COFFEE PLACE DOWNTOWN', '4.50 CZK')).toBe(
-      '2 of 3 rows would be money in, like SQ COFFEE PLACE DOWNTOWN 4.50 CZK. Is that right?',
+  })
+
+  test('cuts a long example description by characters, never inside one', () => {
+    expect(
+      copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE SHOP🍕 ON THE CORNER', '4.50 CZK'),
+    ).toBe('2 of 3 rows would be money in, like LONG NAMED COFFEE SHOP🍕… 4.50 CZK. Is that right?')
+    expect(copy.imports.waits.mostlyIn(2, 3, 'LONG NAMED COFFEE SHOP 🍕', '4.50 CZK')).toBe(
+      '2 of 3 rows would be money in, like LONG NAMED COFFEE SHOP 🍕 4.50 CZK. Is that right?',
     )
   })
 

@@ -154,7 +154,7 @@ describe('pickerOf', () => {
   })
 
   test('names the switch for the card question', () => {
-    expect(pickerOf(reason({ kind: 'mostlyIn', amount: 'Amount' }), [])).toEqual({
+    expect(pickerOf(reason({ kind: 'mostlyIn', amount: 'Amount', liability: true }), [])).toEqual({
       id: 'import-liability',
       label: copy.imports.liability.label,
     })

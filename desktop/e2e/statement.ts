@@ -18,6 +18,9 @@ export const FORTY = [
 ].join('\n')
 
 export const region = (page: Page) => page.getByRole('region', { name: copy.imports.title })
+/** The paragraph on Import that holds these words. */
+export const barAt = (page: Page, words: string) =>
+  region(page).locator('p').filter({ hasText: words })
 export const dropTarget = (page: Page) => region(page).locator('button[aria-keyshortcuts="Enter"]')
 export const table = (page: Page) =>
   page.getByRole('table', { name: copy.imports.preview.label, exact: true })
@@ -259,7 +262,7 @@ export const confirm = (page: Page, names: readonly string[] = ['wise:czk']) =>
 export const keepNone = (page: Page) =>
   page.getByRole('button', { name: copy.imports.mixed.keep, exact: true })
 
-/** The button that says every row on one side, or a Fee in column's codes, is right. */
+/** The button that says the rows' sides, or a Fee in column's codes, are right. */
 export const yes = (page: Page) => page.getByRole('button', { name: copy.imports.yes, exact: true })
 
 /** The button that says a word's rows moved no money. */

@@ -25,6 +25,7 @@ const CARD_BELOW =
   'Date,Amount,Description\n2026-07-13,40.00,Payment\n2026-07-14,-12.50,Coffee\n2026-07-15,-3.00,Tea'
 const CARD_ABOVE =
   'Date,Amount,Description\n2026-07-13,-40.00,Payment\n2026-07-14,12.50,Coffee\n2026-07-15,3.00,Tea'
+const TIE = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,40.00,Payment'
 const STOPPED =
   'Date,Amount,Description,Spent,Spent in\n2026-07-13,40.00,Payment,,\n2026-07-14,-12.50,Coffee,,\n2026-07-15,-15.00,Museum,10.00,EUR\n2026-07-16,5.00,Bus,,'
 const EACH_ROWS = [
@@ -51,9 +52,10 @@ const mostlyInAsk = (
   description: string,
   amount: string,
   column = 'Amount',
+  liability = true,
 ) => ({
   words: copy.imports.waits.mostlyIn(rows, of, description, amount),
-  answer: { label: copy.imports.yes, given: { kind: 'mostlyIn', amount: column } },
+  answer: { label: copy.imports.yes, given: { kind: 'mostlyIn', amount: column, liability } },
 })
 
 describe('the waits previewOf asks', () => {
@@ -224,8 +226,7 @@ describe('the waits previewOf asks', () => {
   })
 
   test('asks when as many rows would be money in as out', () => {
-    const file = 'Date,Amount,Description\n2026-07-14,-12.50,Coffee\n2026-07-15,40.00,Payment'
-    expect(previewOf(openedOf(file), DRAFT, true, 'CZK', true)?.waits).toEqual([
+    expect(previewOf(openedOf(TIE), DRAFT, true, 'CZK', true)?.waits).toEqual([
       mostlyInAsk(1, 2, 'Coffee', '12.50 CZK'),
     ])
   })
@@ -236,12 +237,22 @@ describe('the waits previewOf asks', () => {
     expect(previewOf(openedOf(file), DRAFT, true, 'CZK', true)?.waits).toEqual([])
   })
 
-  test('asks nothing about mostly money in with the switch off', () => {
+  test('asks how many rows would be money in when a card file read with the switch off reads mostly as money in', () => {
+    expect(previewOf(openedOf(CARD_ABOVE), DRAFT, false, 'CZK', true)?.waits).toEqual([
+      mostlyInAsk(2, 3, 'Coffee', '12.50 CZK', 'Amount', false),
+    ])
+  })
+
+  test('asks nothing when a card file read with the switch off reads mostly as money out', () => {
     expect(previewOf(openedOf(CARD_BELOW), DRAFT, false, 'CZK', true)?.waits).toEqual([])
   })
 
   test('asks nothing about mostly money in for an account I don’t owe, the switch on', () => {
     expect(previewOf(openedOf(CARD_BELOW), DRAFT, true, 'CZK')?.waits).toEqual([])
+  })
+
+  test('asks nothing about mostly money in for an account I don’t owe, the switch off', () => {
+    expect(previewOf(openedOf(CARD_ABOVE), DRAFT, false, 'CZK')?.waits).toEqual([])
   })
 
   test('counts no 0.00 row on either side of the card question', () => {
@@ -284,8 +295,38 @@ describe('the waits previewOf asks', () => {
 
   test('asks nothing when the card question’s yes names this Amount column', () => {
     expect(
-      previewOf(openedOf(CARD_BELOW), { ...DRAFT, mostlyIn: 'Amount' }, true, 'CZK', true)?.waits,
+      previewOf(
+        openedOf(CARD_BELOW),
+        { ...DRAFT, mostlyIn: { amount: 'Amount', liability: true } },
+        true,
+        'CZK',
+        true,
+      )?.waits,
     ).toEqual([])
+  })
+
+  test('asks the card question with the switch on though its yes was given with it off', () => {
+    expect(
+      previewOf(
+        openedOf(TIE),
+        { ...DRAFT, mostlyIn: { amount: 'Amount', liability: false } },
+        true,
+        'CZK',
+        true,
+      )?.waits,
+    ).toEqual([mostlyInAsk(1, 2, 'Coffee', '12.50 CZK')])
+  })
+
+  test('asks the card question with the switch off though its yes was given with it on', () => {
+    expect(
+      previewOf(
+        openedOf(TIE),
+        { ...DRAFT, mostlyIn: { amount: 'Amount', liability: true } },
+        false,
+        'CZK',
+        true,
+      )?.waits,
+    ).toEqual([mostlyInAsk(1, 2, 'Payment', '40.00 CZK', 'Amount', false)])
   })
 
   test('asks the card question again for another Amount column, naming it in the yes', () => {
@@ -298,7 +339,7 @@ describe('the waits previewOf asks', () => {
     expect(
       previewOf(
         openedOf(file),
-        { ...DRAFT, amount: 'Total', mostlyIn: 'Amount' },
+        { ...DRAFT, amount: 'Total', mostlyIn: { amount: 'Amount', liability: true } },
         true,
         'CZK',
         true,
@@ -320,8 +361,38 @@ describe('the waits previewOf asks', () => {
 
   test('asks every-row’s question though the card question’s yes was given', () => {
     expect(
-      previewOf(openedOf(BELOW), { ...DRAFT, mostlyIn: 'Amount' }, true, 'CZK', true)?.waits,
+      previewOf(
+        openedOf(BELOW),
+        { ...DRAFT, mostlyIn: { amount: 'Amount', liability: true } },
+        true,
+        'CZK',
+        true,
+      )?.waits,
     ).toEqual([sideWait(false, 2)])
+  })
+
+  test('asks a card file’s every-row question alone when every row would be money in', () => {
+    expect(previewOf(openedOf(BELOW), DRAFT, true, 'CZK', true)?.waits).toEqual([
+      sideWait(false, 2),
+    ])
+  })
+
+  test('asks nothing of a card file all money in once every-row’s yes is given', () => {
+    expect(
+      previewOf(
+        openedOf(BELOW),
+        { ...DRAFT, oneSide: { amount: 'Amount', out: false } },
+        true,
+        'CZK',
+        true,
+      )?.waits,
+    ).toEqual([])
+  })
+
+  test('says the code of a CAD example amount', () => {
+    expect(previewOf(openedOf(CARD_BELOW), DRAFT, true, 'CAD', true)?.waits).toEqual([
+      mostlyInAsk(2, 3, 'Coffee', '12.50 CAD'),
+    ])
   })
 
   test('counts no row that stops the import in the card question', () => {

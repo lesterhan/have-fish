@@ -796,9 +796,9 @@ describe('answered', () => {
     })
   })
 
-  test('answered mostlyIn keeps the Amount column and leaves the one side unset', () => {
-    const next = answered(DRAFT, { kind: 'mostlyIn', amount: 'Amount' })
-    expect(next).toEqual({ ...DRAFT, mostlyIn: 'Amount' })
+  test('answered mostlyIn keeps the Amount column and the switch’s side, and leaves the one side unset', () => {
+    const next = answered(DRAFT, { kind: 'mostlyIn', amount: 'Amount', liability: false })
+    expect(next).toEqual({ ...DRAFT, mostlyIn: { amount: 'Amount', liability: false } })
     expect(next).not.toHaveProperty('oneSide')
   })
 

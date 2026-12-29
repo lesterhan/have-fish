@@ -727,6 +727,10 @@ describe('Import, a card statement as what I owe', () => {
       other: 0,
     })
     await toRows(page)
+    await expect
+      .poll(() => page.getByText(copy.imports.waits.mostlyIn(1, 2, 'Coffee', '12.50 CZK')).count())
+      .toBe(1)
+    await yes(page).click()
 
     await page.getByRole('button', { name: copy.imports.confirm('visa'), exact: true }).click()
 

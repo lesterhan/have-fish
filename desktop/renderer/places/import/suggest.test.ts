@@ -21,6 +21,12 @@ const CARD_BELOW = openFile(
     'Date,Amount,Description\n2026-07-13,40.00,Payment\n2026-07-14,-12.50,Coffee\n2026-07-15,-3.00,Tea',
   ),
 )
+const CARD_ABOVE = openFile(
+  'card.csv',
+  new TextEncoder().encode(
+    'Date,Amount,Description\n2026-07-13,-40.00,Payment\n2026-07-14,12.50,Coffee\n2026-07-15,3.00,Tea',
+  ),
+)
 const MAPPING: Draft = { ...DRAFT, currency: 'Currency' }
 
 describe('the suggestion beside Into', () => {
@@ -172,15 +178,35 @@ describe('the preview with suggestions', () => {
   test('asks the card question only when Into is a card or a loan', () => {
     const card = account('visa', 'CZK', 'card')
     const loan = account('car', 'CZK', 'loan')
-    const asked = [
+    const words = copy.imports.waits.mostlyIn(2, 3, 'Coffee', '12.50 CZK')
+    const askedOn = [
       {
-        words: copy.imports.waits.mostlyIn(2, 3, 'Coffee', '12.50 CZK'),
-        answer: { label: copy.imports.yes, given: { kind: 'mostlyIn', amount: 'Amount' } },
+        words,
+        answer: {
+          label: copy.imports.yes,
+          given: { kind: 'mostlyIn', amount: 'Amount', liability: true },
+        },
       },
     ]
-    expect(suggestedPreview(CARD_BELOW, DRAFT, true, card, [card]).preview?.waits).toEqual(asked)
-    expect(suggestedPreview(CARD_BELOW, DRAFT, true, loan, [loan]).preview?.waits).toEqual(asked)
+    const askedOff = [
+      {
+        words,
+        answer: {
+          label: copy.imports.yes,
+          given: { kind: 'mostlyIn', amount: 'Amount', liability: false },
+        },
+      },
+    ]
+    expect(suggestedPreview(CARD_BELOW, DRAFT, true, card, [card]).preview?.waits).toEqual(askedOn)
+    expect(suggestedPreview(CARD_BELOW, DRAFT, true, loan, [loan]).preview?.waits).toEqual(askedOn)
     expect(suggestedPreview(CARD_BELOW, DRAFT, true, CZK, [CZK]).preview?.waits).toEqual([])
+    expect(suggestedPreview(CARD_ABOVE, DRAFT, false, card, [card]).preview?.waits).toEqual(
+      askedOff,
+    )
+    expect(suggestedPreview(CARD_ABOVE, DRAFT, false, loan, [loan]).preview?.waits).toEqual(
+      askedOff,
+    )
+    expect(suggestedPreview(CARD_ABOVE, DRAFT, false, CZK, [CZK]).preview?.waits).toEqual([])
   })
 })
 
