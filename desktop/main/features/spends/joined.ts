@@ -2,7 +2,13 @@
 // still goes through its account, on its bank's day and amount; each it leaves comes back, or
 // stays out with its file where that was removed.
 
-import type { AccountDoc, ImportDoc, PostingDoc, TransactionDoc } from '@have-fish/core/documents'
+import {
+  type AccountDoc,
+  DOCUMENT_TYPES,
+  type ImportDoc,
+  type PostingDoc,
+  type TransactionDoc,
+} from '@have-fish/core/documents'
 import { cents as toCents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { UNSORTED_INCOME } from '@have-fish/core/own-accounts'
@@ -14,7 +20,7 @@ import type { Made } from './ends'
 
 type Joined = { row: TransactionDoc; imp: ImportDoc; posting: PostingDoc }
 
-/** The edited transfer as written, with the rows it leaves brought back as their own. */
+/** The edited transfer as written, and each row it leaves: its own, or out with a removed file. */
 export function joinedEdit(
   db: Database.Database,
   before: TransactionDoc,
@@ -69,9 +75,8 @@ export function joinedEdit(
   const back: TransactionDoc[] = []
   const live: Joined[] = []
   for (const entry of leaving) {
-    const { joinedInto, ...rest } = entry.row
     if (entry.imp.deletedAt !== null) {
-      back.push({ ...rest, deletedAt: entry.imp.deletedAt })
+      back.push(DOCUMENT_TYPES.transaction.tombstone(entry.row, entry.imp.deletedAt))
     } else {
       live.push(entry)
     }

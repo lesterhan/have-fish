@@ -156,7 +156,8 @@ function paidFrom(ctx: Context, named: string | null, made: Made): Outcome<End> 
  * the currency its account paid in.
  * Income given `from` comes from that source instead, found by its name or made in the batch.
  * A bank row joined into a transfer stays joined while the edit keeps its account, refused unless
- * at its amount between accounts of mine; moved off it, the row comes back as one of its own.
+ * at its amount between accounts of mine; moved off it, the row comes back as one of its own, or
+ * stays out with its file where that was removed.
  */
 export function editSpend(ctx: Context, input: InputOf<'spend.edit'>): Outcome<{ id: string }> {
   const { edited, changes } = edit(ctx, input)

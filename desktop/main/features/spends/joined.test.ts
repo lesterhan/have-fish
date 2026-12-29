@@ -698,6 +698,16 @@ describe('editing, deleting and undoing a joined transfer', () => {
     expect(held(made, made.wise.id, '2026-10-19')).toBe('-500.00')
   })
 
+  test('a move that brings no row back makes no income:unsorted', () => {
+    const made = lateWhole()
+    chequingOut(made)
+    movedToVisa(made)
+    const storedC = getDocument(made.ledger.db, 'transaction', made.C.id)?.doc
+    expect(storedC).not.toHaveProperty('joinedInto')
+    expect(storedC?.deletedAt).toBe(NOW + 30_000)
+    expect(liveAccountAt(made.ledger.db, 'income:unsorted')).toBeUndefined()
+  })
+
   test('two rows joined on one account give the transfer the first one’s day by id', () => {
     const made = lateWhole()
     const second = aJoinedPair(made.wise.id, made.chequing.id, { toDay: '2026-10-20' })
