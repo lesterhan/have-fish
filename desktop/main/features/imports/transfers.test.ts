@@ -6,16 +6,18 @@ import { applyLocal } from '../../ledger/apply'
 import { aSpendIn, NOW, ok } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { writeSpend } from '../spends/spends'
-import { addBank, bytesOf, inputOf, knownOf, M, transfersOf, written } from './statement.fixtures'
+import { knownOf, M, transfersOf, written } from './statement.fixtures'
 import {
+  cardPaid,
   chequingFile,
   chequingHeld,
+  jarMoved,
   rowAt,
   sortedTo,
   TWINS_TEXT,
+  twoCurrencies,
   wiseFile,
   wiseSorted,
-  wiseToJar,
   withBanks,
   yes,
 } from './transfers.fixtures'
@@ -298,20 +300,9 @@ describe('the transfers a row could be', () => {
 
   test('a card’s file lists the payment sorted to the card', () => {
     const set = withBanks()
-    const answer = written(
-      set.ctx,
-      chequingFile(set, 'Date,Amount,Description\n2026-07-15,-300.00,Visa payment'),
-    )
-    const row = rowAt(set, answer, 2)
-    const payment = sortedTo(set, row, set.visa)
-    const mapping: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
-    const visa = inputOf(set.visa.id, {
-      file: 'visa.csv',
-      bytes: bytesOf('Date,Amount,Description\n2026-07-16,-300.00,Card paid'),
-      mapping,
-    })
+    const { payment, visaFile } = cardPaid(set)
 
-    expect(transfersOf(set.ctx, visa)).toEqual([
+    expect(transfersOf(set.ctx, visaFile)).toEqual([
       {
         line: 2,
         candidates: [
@@ -328,14 +319,7 @@ describe('the transfers a row could be', () => {
 
   test('a jar’s own file lists the move Wise’s file wrote into it', () => {
     const set = withBanks()
-    const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
-    const jar = addBank(set.ledger, 'assets:wise:jar', 'CZK')
-    const answer = written(set.ctx, wiseToJar(czk.id, jar.id))
-    const move = rowAt(set, answer, 2)
-    const jarFile = inputOf(jar.id, {
-      file: 'jar.csv',
-      bytes: bytesOf('Date,Amount,Description\n2026-07-14,200.00,From Wise'),
-    })
+    const { czk, move, jarFile } = jarMoved(set)
 
     expect(transfersOf(set.ctx, jarFile)).toEqual([
       {
@@ -354,30 +338,9 @@ describe('the transfers a row could be', () => {
 
   test('a row in another currency’s account of the file lists its transfer', () => {
     const set = withBanks()
-    const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
-    const answer = written(
-      set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf('Date,Amount,Description\n2026-07-03,-500.00,To my Wise'),
-      }),
-    )
-    const row = rowAt(set, answer, 2)
-    const transfer = sortedTo(set, row, set.wise)
-    const wise = inputOf(czk.id, {
-      file: 'wise.csv',
-      bytes: bytesOf(
-        [
-          'Date,Amount,Currency,Description',
-          '2026-07-06,500.00,CAD,From L. Example chequing',
-          '2026-07-06,500.00,CZK,Gift',
-        ].join('\n'),
-      ),
-      mapping: { ...M, currency: 'Currency' },
-      byCurrency: [{ currency: 'CAD', accountId: set.wise.id }],
-    })
+    const { transfer, bothFile } = twoCurrencies(set)
 
-    expect(transfersOf(set.ctx, wise)).toEqual([
+    expect(transfersOf(set.ctx, bothFile)).toEqual([
       {
         line: 2,
         candidates: [
@@ -400,7 +363,7 @@ describe('the transfers a row could be', () => {
       ...M,
       fee: { amount: 'Charge', currency: null, on: 'part' },
     }
-    const wise = inputOf(set.wise.id, { file: 'wise.csv', bytes: bytesOf(text), mapping })
+    const wise = wiseFile(set, text, { mapping })
 
     expect(transfersOf(set.ctx, wise)).toEqual([
       {
@@ -415,9 +378,7 @@ describe('the transfers a row could be', () => {
         ],
       },
     ])
-    const readAtFull = inputOf(set.wise.id, {
-      file: 'wise.csv',
-      bytes: bytesOf(text),
+    const readAtFull = wiseFile(set, text, {
       mapping: { ...M, fee: { amount: 'Charge', currency: null, on: 'top' } },
     })
     expect(transfersOf(set.ctx, readAtFull)).toEqual([])
@@ -427,13 +388,11 @@ describe('the transfers a row could be', () => {
     const set = withBanks()
     chequingHeld(set)
     const mapping: Mapping = { ...M, paid: { amount: 'Got', currency: 'Got in' } }
-    const wise = inputOf(set.wise.id, {
-      file: 'wise.csv',
-      bytes: bytesOf(
-        'Date,Amount,Description,Got,Got in\n2026-07-03,-500.00,To L. Example chequing,10000.00,CZK',
-      ),
-      mapping,
-    })
+    const wise = wiseFile(
+      set,
+      'Date,Amount,Description,Got,Got in\n2026-07-03,-500.00,To L. Example chequing,10000.00,CZK',
+      { mapping },
+    )
 
     expect(transfersOf(set.ctx, wise)).toEqual([])
   })
@@ -443,10 +402,11 @@ describe('the transfers a row could be', () => {
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
     written(set.ctx, yes(set, W))
-    const again = inputOf(set.chequing.id, {
-      file: 'chequing-2.csv',
-      bytes: bytesOf('Date,Amount,Description\n2026-07-07,500.00,Wise payments again'),
-    })
+    const again = chequingFile(
+      set,
+      'Date,Amount,Description\n2026-07-07,500.00,Wise payments again',
+      { file: 'chequing-2.csv' },
+    )
 
     expect(transfersOf(set.ctx, again)).toEqual([])
   })

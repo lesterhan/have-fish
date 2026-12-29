@@ -7,30 +7,19 @@ import { getDocument } from '../../ledger/store'
 import { editSpend, removeSpend } from '../spends/spends'
 import { accountAt } from '../spends/spends.fixtures'
 import { rowIds } from './identified'
-import {
-  addBank,
-  all,
-  bytesOf,
-  inputOf,
-  M,
-  only,
-  refused,
-  sumOn,
-  transfersOf,
-  written,
-} from './statement.fixtures'
+import { all, M, only, refused, sumOn, transfersOf, written } from './statement.fixtures'
 import {
   balanceOn,
   CHEQUING_TEXT,
+  cardPaid,
   chequingFile,
   chequingHeld,
-  rowAt,
+  jarMoved,
   rowC,
-  sortedTo,
   TWINS_TEXT,
+  twoCurrencies,
   wiseFile,
   wiseSorted,
-  wiseToJar,
   withBanks,
   yes,
 } from './transfers.fixtures'
@@ -296,22 +285,8 @@ describe('a yes written with the import', () => {
 
   test('a card’s payment joined keeps each account at its statement on the days between', () => {
     const set = withBanks()
-    const answer = written(
-      set.ctx,
-      chequingFile(set, 'Date,Amount,Description\n2026-07-15,-300.00,Visa payment'),
-    )
-    const row = rowAt(set, answer, 2)
-    const payment = sortedTo(set, row, set.visa)
-    const mapping: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
-    written(
-      set.ctx,
-      inputOf(set.visa.id, {
-        file: 'visa.csv',
-        bytes: bytesOf('Date,Amount,Description\n2026-07-16,-300.00,Card paid'),
-        mapping,
-        joins: [{ line: 2, id: payment.id }],
-      }),
-    )
+    const { payment, visaFile } = cardPaid(set)
+    written(set.ctx, { ...visaFile, joins: [{ line: 2, id: payment.id }] })
 
     expect(balanceOn(set, set.visa.id, '2026-07-15')).toBe('0.00')
     expect(balanceOn(set, set.visa.id, '2026-07-16')).toBe('300.00')
@@ -320,57 +295,24 @@ describe('a yes written with the import', () => {
 
   test('a jar’s own row joined into Wise’s move counts it once', () => {
     const set = withBanks()
-    const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
-    const jar = addBank(set.ledger, 'assets:wise:jar', 'CZK')
-    const wise = wiseToJar(czk.id, jar.id)
-    const wiseAnswer = written(set.ctx, wise)
-    const move = rowAt(set, wiseAnswer, 2)
-    const jarText = 'Date,Amount,Description\n2026-07-14,200.00,From Wise'
-    written(
-      set.ctx,
-      inputOf(jar.id, {
-        file: 'jar.csv',
-        bytes: bytesOf(jarText),
-        joins: [{ line: 2, id: move.id }],
-      }),
-    )
+    const { jar, move, jarFile } = jarMoved(set)
+    written(set.ctx, { ...jarFile, joins: [{ line: 2, id: move.id }] })
 
     expect(sumOn(set.ledger, jar.id)).toBe('200.00')
     expect(getDocument(set.ledger.db, 'transaction', move.id)?.doc).toEqual(move)
 
     const plain = withBanks()
-    const plainCzk = addBank(plain.ledger, 'assets:wise:czk', 'CZK')
-    const plainJar = addBank(plain.ledger, 'assets:wise:jar', 'CZK')
-    written(plain.ctx, wiseToJar(plainCzk.id, plainJar.id))
-    written(plain.ctx, inputOf(plainJar.id, { file: 'jar.csv', bytes: bytesOf(jarText) }))
-    expect(sumOn(plain.ledger, plainJar.id)).toBe('400.00')
+    const moved = jarMoved(plain)
+    written(plain.ctx, moved.jarFile)
+    expect(sumOn(plain.ledger, moved.jar.id)).toBe('400.00')
   })
 
   test('a file of several currencies joins only its own transfer’s row', () => {
     const set = withBanks()
-    const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
-    const answer = written(
-      set.ctx,
-      chequingFile(set, 'Date,Amount,Description\n2026-07-03,-500.00,To my Wise'),
-    )
-    const row = rowAt(set, answer, 2)
-    const transfer = sortedTo(set, row, set.wise)
-    const wise = inputOf(czk.id, {
-      file: 'wise.csv',
-      bytes: bytesOf(
-        [
-          'Date,Amount,Currency,Description',
-          '2026-07-06,500.00,CAD,From L. Example chequing',
-          '2026-07-06,500.00,CZK,Gift',
-        ].join('\n'),
-      ),
-      mapping: { ...M, currency: 'Currency' },
-      byCurrency: [{ currency: 'CAD', accountId: set.wise.id }],
-      joins: [{ line: 2, id: transfer.id }],
-    })
-    const writtenAnswer = written(set.ctx, wise)
+    const { czk, transfer, bothFile } = twoCurrencies(set)
+    const answer = written(set.ctx, { ...bothFile, joins: [{ line: 2, id: transfer.id }] })
 
-    expect(writtenAnswer).toMatchObject({ written: 2 })
+    expect(answer).toMatchObject({ written: 2 })
     expect(sumOn(set.ledger, set.wise.id)).toBe('500.00')
     expect(sumOn(set.ledger, czk.id)).toBe('500.00')
     expect(sumOn(set.ledger, set.chequing.id)).toBe('-500.00')
@@ -451,6 +393,7 @@ describe('a yes written with the import', () => {
     written(
       set.ctx,
       chequingFile(set, 'Date,Amount,Description\n2026-07-06,500.00,Wise transfer in', {
+        file: 'chequing-b.csv',
         joins: [{ line: 2, id: W.id }],
       }),
     )

@@ -2,6 +2,7 @@
 
 import type { TransactionDoc } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
+import type { Mapping } from '@have-fish/core/statement'
 import type { ImportWritten } from '../../../shared/commands'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, aSpendIn, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
@@ -17,6 +18,7 @@ import {
   bytesOf,
   type FileInput,
   inputOf,
+  M,
   WHOLE_M,
   WHOLE_TEXT,
   written,
@@ -108,7 +110,7 @@ export function sortedTo(
 }
 
 export function wiseSorted(set: ReturnType<typeof withBanks>, text = WISE_TEXT): TransactionDoc[] {
-  const answer = written(set.ctx, inputOf(set.wise.id, { file: 'wise.csv', bytes: bytesOf(text) }))
+  const answer = written(set.ctx, wiseFile(set, text))
   const rows = all(set.ledger)
     .filter(
       (doc) =>
@@ -153,6 +155,57 @@ export function wiseToJar(
     mapping: { ...WHOLE_M, fee: { amount: 'Charge', currency: null, on } },
     movedTo: rows.map((_, index) => ({ line: index + 2, accountId: jarId })),
   })
+}
+
+/** Chequing's 300.00 payment sorted to the card, and the card's own file, which has it a day on. */
+export function cardPaid(set: ReturnType<typeof withBanks>) {
+  const answer = written(
+    set.ctx,
+    chequingFile(set, 'Date,Amount,Description\n2026-07-15,-300.00,Visa payment'),
+  )
+  const payment = sortedTo(set, rowAt(set, answer, 2), set.visa)
+  const mapping: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
+  const visaFile = inputOf(set.visa.id, {
+    file: 'visa.csv',
+    bytes: bytesOf('Date,Amount,Description\n2026-07-16,-300.00,Card paid'),
+    mapping,
+  })
+  return { payment, visaFile }
+}
+
+/** Wise's 200.00 CZK move into a jar, imported, and the jar's own file, which has it too. */
+export function jarMoved(set: ReturnType<typeof withBanks>) {
+  const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
+  const jar = addBank(set.ledger, 'assets:wise:jar', 'CZK')
+  const move = rowAt(set, written(set.ctx, wiseToJar(czk.id, jar.id)), 2)
+  const jarFile = inputOf(jar.id, {
+    file: 'jar.csv',
+    bytes: bytesOf('Date,Amount,Description\n2026-07-14,200.00,From Wise'),
+  })
+  return { czk, jar, move, jarFile }
+}
+
+/** Chequing's 500.00 sorted to Wise, and Wise's file of two currencies, which has it at line 2. */
+export function twoCurrencies(set: ReturnType<typeof withBanks>) {
+  const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
+  const answer = written(
+    set.ctx,
+    chequingFile(set, 'Date,Amount,Description\n2026-07-03,-500.00,To my Wise'),
+  )
+  const transfer = sortedTo(set, rowAt(set, answer, 2), set.wise)
+  const bothFile = inputOf(czk.id, {
+    file: 'wise.csv',
+    bytes: bytesOf(
+      [
+        'Date,Amount,Currency,Description',
+        '2026-07-06,500.00,CAD,From L. Example chequing',
+        '2026-07-06,500.00,CZK,Gift',
+      ].join('\n'),
+    ),
+    mapping: { ...M, currency: 'Currency' },
+    byCurrency: [{ currency: 'CAD', accountId: set.wise.id }],
+  })
+  return { czk, transfer, bothFile }
 }
 
 export function balanceOn(
