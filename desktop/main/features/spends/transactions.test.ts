@@ -567,6 +567,22 @@ describe('at ten years', { timeout: 60_000 }, () => {
     ])
   })
 
+  test('the joined rows read through the joined index, not a scan or a temp sort', () => {
+    const ledger = aLedgerOf(200)
+    const ran = recorded(() => listTransactions(ledger.db))
+    const joined = ran.find(({ sql }) => sql.includes('CROSS JOIN imports'))
+    if (joined === undefined) throw new Error('no joined statement')
+    const lines = planOf(ledger, joined.sql, ['[]'])
+    expect(lines).toEqual([
+      'SEARCH r USING INDEX transactions_joined_into (joinedInto=?)',
+      'LIST SUBQUERY 1',
+      'SCAN json_each VIRTUAL TABLE INDEX 1:',
+      'SEARCH i USING INDEX sqlite_autoindex_imports_1 (id=?)',
+      'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+    ])
+    expect(lines.some((line) => line.startsWith('SCAN transactions'))).toBe(false)
+  })
+
   test('the balance checks read dated postings by index', () => {
     const ledger = aLedgerOf(49_998)
     const newest = checksAtTenYears(ledger)

@@ -117,6 +117,14 @@ export type ListedOrigin = {
   line: number | null
 }
 
+/** A bank row joined into a transaction from an import still in: its account, and its day. */
+export type ListedJoin = {
+  /** The whole path of the account the row's import was read into. */
+  path: string
+  /** The day that bank's file gives the row. */
+  date: string
+}
+
 /** One transaction as the list shows it. */
 export type ListedTransaction = {
   id: string
@@ -155,6 +163,8 @@ export type ListedTransaction = {
   legs: ListedLeg[]
   /** Where it came from: by hand, an import, or the app; when; and on which computer. */
   origin: ListedOrigin
+  /** Each account's bank row joined into it, from an import still in; left out when none. */
+  joined?: ListedJoin[]
 }
 
 /** A day of the ledger's list, and how many rows it has. */

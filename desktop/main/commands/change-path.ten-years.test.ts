@@ -85,6 +85,14 @@ describe('the load after a change, at ten years', { timeout: 120_000 }, () => {
         'SCAN json_each VIRTUAL TABLE INDEX 1:',
         'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?) LEFT-JOIN',
       ],
+      // The page's joined bank rows: by the joined index, each one's import and account by key.
+      [
+        'SEARCH r USING INDEX transactions_joined_into (joinedInto=?)',
+        'LIST SUBQUERY 1',
+        'SCAN json_each VIRTUAL TABLE INDEX 1:',
+        'SEARCH i USING INDEX sqlite_autoindex_imports_1 (id=?)',
+        'SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)',
+      ],
       // The empty days its rows carry: the same check days read whole, by account's key.
       [
         'SCAN c',

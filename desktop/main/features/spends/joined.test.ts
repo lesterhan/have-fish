@@ -12,7 +12,7 @@ import { setup as reportsSetup } from '../reports/reports.fixtures'
 import { checkOn, setup } from './checks.fixtures'
 import { meetCheck } from './meet'
 import { editSpend, removeSpend } from './spends'
-import { listTransactions } from './transactions'
+import { listTransactions, transactionsWithIds } from './transactions'
 
 const WISE_CSV = bytesOf('Date,Amount,Description\n2026-10-16,-500.00,GROCER')
 const CHEQUING_CSV = bytesOf('Date,Amount,Description\n2026-10-19,500.00,GROCER')
@@ -128,6 +128,12 @@ function earlyWhole() {
   made.spendOn(made.chequing.id, made.food.id, '5.00', '2026-10-06')
   const pair = addWisePair(made, { date: '2026-10-19', fromDay: '2026-10-16' })
   return { ...made, ...pair }
+}
+
+function rowOf(made: ReturnType<typeof setup>, id: string) {
+  const row = listTransactions(made.ledger.db).find((one) => one.id === id)
+  if (row === undefined) throw new Error('row not listed')
+  return row
 }
 
 function withoutDay(doc: TransactionDoc): TransactionDoc {
@@ -785,5 +791,73 @@ describe('editing, deleting and undoing a joined transfer', () => {
     expect(made.costs('2026-10-28')).toEqual({
       costs: [{ currency: 'EUR', rate: '0.75' }],
     })
+  })
+})
+
+describe('listing a joined transfer', () => {
+  test("lists a joined transfer's joined account and the day that bank's file gives it", () => {
+    const made = lateWhole()
+    const W = rowOf(made, made.W.id)
+    expect(W.joined).toEqual([{ path: 'assets:chequing', date: '2026-10-19' }])
+    expect(W.date).toBe('2026-10-16')
+  })
+
+  test("lists a join on the transfer's own day with that day", () => {
+    const made = sameDay()
+    expect(rowOf(made, made.W.id).joined).toEqual([{ path: 'assets:chequing', date: '2026-10-16' }])
+  })
+
+  test('lists a join on the account money left with its day', () => {
+    const made = fromSide()
+    expect(rowOf(made, made.W.id).joined).toEqual([{ path: 'assets:wise', date: '2026-10-16' }])
+  })
+
+  test("leaves out joined when the joined row's import was taken out", () => {
+    const made = lateWhole()
+    chequingOut(made)
+    expect(rowOf(made, made.W.id)).not.toHaveProperty('joined')
+  })
+
+  test('leaves out joined on a transfer with nothing joined beside one that has it', () => {
+    const made = lateWhole()
+    const other = made.spendOn(made.chequing.id, made.visa.id, '5.00', '2026-10-17')
+    expect(rowOf(made, other)).not.toHaveProperty('joined')
+    expect(rowOf(made, made.W.id)).toHaveProperty('joined')
+  })
+
+  test('lists a joined account under the name it has now', () => {
+    const made = lateWhole()
+    const at = NOW + 30_000
+    ok(applyLocal(made.ledger, [{ ...made.chequing, path: 'assets:bank:everyday' }], at))
+    expect(rowOf(made, made.W.id).joined).toEqual([
+      { path: 'assets:bank:everyday', date: '2026-10-19' },
+    ])
+  })
+
+  test("lists one entry for an account with two rows joined, the first row's day by id", () => {
+    const made = lateWhole()
+    const second = aJoinedPair(made.wise.id, made.chequing.id, { toDay: '2026-10-20' })
+    const secondC: TransactionDoc = {
+      ...second.C,
+      id: '00000000-0000-4000-8000-000000000000',
+      joinedInto: made.W.id,
+    }
+    ok(applyLocal(made.ledger, [second.impC, secondC], NOW))
+    expect(rowOf(made, made.W.id).joined).toEqual([{ path: 'assets:chequing', date: '2026-10-20' }])
+  })
+
+  test('leaves out joined after a move brings its bank row back', () => {
+    const made = importedPair()
+    expect(rowOf(made, made.W.id).joined).toEqual([{ path: 'assets:chequing', date: '2026-10-19' }])
+    movedToVisa(made)
+    expect(transactionsWithIds(made.ledger.db, [made.W.id])[0]).not.toHaveProperty('joined')
+  })
+
+  test('lists the join again after an undo of a hand removal', () => {
+    const made = lateWhole()
+    ok(removeSpend(made.ctx, { id: made.W.id }))
+    made.clock.at = NOW + 60_000
+    ok(undoLast(made.ctx))
+    expect(rowOf(made, made.W.id).joined).toEqual([{ path: 'assets:chequing', date: '2026-10-19' }])
   })
 })

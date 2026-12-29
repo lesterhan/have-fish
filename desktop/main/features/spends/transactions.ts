@@ -92,6 +92,12 @@ const statements = perConnection((_, db) => ({
       FROM postings AS p LEFT JOIN accounts AS a ON a.id = p.accountId
       WHERE p.transactionId IN (SELECT value FROM json_each(?))`,
   ),
+  joined: db.prepare<[string], { transactionId: string; id: string; date: string; path: string }>(
+    `SELECT r.joinedInto AS transactionId, r.id, r.date, a.path FROM transactions AS r
+      CROSS JOIN imports AS i CROSS JOIN accounts AS a
+      WHERE r.joinedInto IN (SELECT value FROM json_each(?)) AND r.joinedInto IS NOT NULL
+      AND i.id = r.originImportId AND i.deletedAt IS NULL AND a.id = i.accountId`,
+  ),
 }))
 
 /** `limit` rows of the list from row `from`, and how many rows it has in all. */
@@ -207,8 +213,20 @@ function listed(db: Database.Database, heads: readonly Head[]): ListedTransactio
   for (const row of statements(db).postings.all(JSON.stringify(heads.map((h) => h.id)))) {
     rowsOf.get(row.transactionId)?.push(row)
   }
+  const joinsOf = new Map<string, { id: string; path: string; date: string }[]>()
+  for (const row of statements(db).joined.all(JSON.stringify(heads.map((h) => h.id)))) {
+    const joins = joinsOf.get(row.transactionId) ?? []
+    const at = joins.findIndex((one) => one.path === row.path)
+    const kept = joins[at]
+    if (kept === undefined) joins.push(row)
+    else if (row.id < kept.id) joins[at] = row
+    joinsOf.set(row.transactionId, joins)
+  }
   return heads.map((head) => {
     const { id, date, description } = head
+    const joins = (joinsOf.get(id) ?? [])
+      .sort((a, b) => compare(a.path, b.path))
+      .map(({ path, date }) => ({ path, date }))
     const rows = (rowsOf.get(id) ?? []).sort((a, b) => a.position - b.position)
     const accounts = new Map(rows.map((r) => [r.accountId, r]))
     const shape = shapeOf(rows, (accountId) => accounts.get(accountId)?.kind ?? undefined)
@@ -250,6 +268,7 @@ function listed(db: Database.Database, heads: readonly Head[]): ListedTransactio
         file: head.originFile,
         line: head.originLine,
       },
+      ...(joins.length === 0 ? {} : { joined: joins }),
     }
   })
 }
