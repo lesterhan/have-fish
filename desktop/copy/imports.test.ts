@@ -127,12 +127,18 @@ describe('the words for an import', () => {
 
   test('says which lines stop the import and what to do', () => {
     expect(copy.imports.stops([14])).toBe('Can’t import: cut line 14; add it by hand')
-    expect(copy.imports.stops([4, 7, 9])).toBe('Can’t import: cut lines 4, 7, 9; add by hand')
-    expect(copy.imports.stops([114, 127, 139])).toBe(
-      'Can’t import: cut lines 114, 127, 139; add by hand',
+    expect(copy.imports.stops([9, 7, 4])).toBe('Can’t import: cut lines 9, 7, 4; add by hand')
+    expect(copy.imports.stops([139, 127, 114])).toBe(
+      'Can’t import: cut lines 139, 127, 114; add by hand',
     )
-    expect(copy.imports.stops([2, 3, 4, 5, 6])).toBe(
-      'Can’t import: cut lines 2, 3, 4 and 2 more; add by hand',
+    expect(copy.imports.stops([6, 5, 4, 3, 2])).toBe(
+      'Can’t import: cut lines 6, 5, 4 and 2 more; add by hand',
+    )
+  })
+
+  test('says the quotes on a line don’t match up', () => {
+    expect(copy.imports.drop.quote('span.csv', 4)).toBe(
+      'span.csv: the quotes on line 4 don’t match up',
     )
   })
 

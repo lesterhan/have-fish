@@ -84,6 +84,14 @@ export function stopsImport(row: Pick<NeitherRow, 'why'>): boolean {
   return row.why === 'fee' || row.why === 'arrived' || row.why === 'zeroFee'
 }
 
+/** The lines that stop the import, highest first, so cutting them as read leaves each right. */
+export function linesToCut(neither: readonly NeitherRow[]): number[] {
+  return neither
+    .filter(stopsImport)
+    .map((row) => row.line)
+    .sort((a, b) => b - a)
+}
+
 export type StatementRead =
   | { ok: true; rows: StatementRow[]; neither: NeitherRow[] }
   | { ok: false; lines: LineProblem[] }

@@ -6,6 +6,7 @@ import type { CsvTable } from '@have-fish/core/csv'
 import { isValidCurrency } from '@have-fish/core/currencies'
 import { cents } from '@have-fish/core/money'
 import {
+  linesToCut,
   type Mapping,
   type NeitherRow,
   type StatementRead,
@@ -142,7 +143,7 @@ function saidOf(draft: Draft): Set<string> {
   return new Set((draft.noMoney ?? []).map((word) => word.toLowerCase()))
 }
 
-/** Whether a left-out line holds the import: a move waiting, a stop, or a word not yet said. */
+/** Whether a left-out line holds the import: a move waiting, a row that stops it, a word unsaid. */
 function holds(
   row: NeitherRow,
   readAs: ReadonlyMap<number, string>,
@@ -181,8 +182,9 @@ function wordWait(
   }
 }
 
-function stopsWait(neither: readonly NeitherRow[]): Wait | null {
-  const lines = neither.filter(stopsImport).map((row) => row.line)
+/** The line naming the rows to cut out of the file, highest first, or null when none stops. */
+function cutWait(neither: readonly NeitherRow[]): Wait | null {
+  const lines = linesToCut(neither)
   if (lines.length === 0) return null
   return { words: copy.imports.stops(lines), answer: null, inFile: true }
 }
@@ -247,8 +249,8 @@ export function previewOf(
   if (waiting.length > 0) {
     waits.push({ words: copy.imports.waits.accounts(waiting), answer: null })
   }
-  const stops = result.ok ? stopsWait(result.neither) : null
-  if (stops !== null) waits.push(stops)
+  const cut = result.ok ? cutWait(result.neither) : null
+  if (cut !== null) waits.push(cut)
   const holding = result.ok
     ? new Set(result.neither.filter((row) => holds(row, readAs, held, said)).map((row) => row.line))
     : new Set<number>()

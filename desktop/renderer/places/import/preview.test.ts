@@ -470,6 +470,15 @@ const monthDraft: Draft = {
 
 const MONTH_SWAP = `${MONTH_TEXT}\n2026-07-12,5.00,CZK,Swap,SWAP,,,,`
 
+const ADJACENT_TEXT = [
+  'Date,Amount,Currency,Description,Direction,Got,Got in,Charge,Charge in',
+  '2026-07-01,900.00,CZK,Salary,IN,,,,',
+  '2026-07-04,15.00,CAD,Museum,OUT,10.00,EUR,0.40,EUR',
+  '2026-07-05,20.00,CAD,Gallery,OUT,12.00,EUR,0.50,EUR',
+  '2026-07-09,10.00,EUR,From a friend,IN,250.00,CZK,,',
+  '2026-07-11,0.00,CZK,Jar fee,NEUTRAL,,,1.00,CZK',
+].join('\n')
+
 const keptLines = (text: string, lines: readonly number[]): string => {
   const all = text.split('\n')
   return [all[0] ?? '', ...lines.map((line) => all[line - 1] ?? '')].join('\n')
@@ -486,7 +495,7 @@ describe('the rows previewOf says hold the import', () => {
     const preview = previewOf(openedOf(MONTH_TEXT), monthDraft, false, 'CZK')
 
     expect(preview?.waits).toEqual([
-      { words: copy.imports.stops([4, 7, 9]), answer: null, inFile: true },
+      { words: copy.imports.stops([9, 7, 4]), answer: null, inFile: true },
     ])
   })
 
@@ -508,7 +517,7 @@ describe('the rows previewOf says hold the import', () => {
 
     expect(waits[0]?.words).toBe(copy.imports.waits.word('SWAP', 1, 0))
     expect(waits.at(-1)).toEqual({
-      words: copy.imports.stops([4, 7, 9]),
+      words: copy.imports.stops([9, 7, 4]),
       answer: null,
       inFile: true,
     })
@@ -521,9 +530,19 @@ describe('the rows previewOf says hold the import', () => {
 
     expect(preview?.waits).toEqual([
       { words: copy.imports.waits.accounts(['CAD']), answer: null },
-      { words: copy.imports.stops([7, 9]), answer: null, inFile: true },
+      { words: copy.imports.stops([9, 7]), answer: null, inFile: true },
     ])
     expect(preview?.holding).toEqual(new Set([5, 7, 9]))
+  })
+
+  test('asks the stop line highest first, the three highest shown', () => {
+    const preview = previewOf(openedOf(ADJACENT_TEXT), monthDraft, false, 'CZK')
+
+    expect(preview?.waits).toEqual([
+      { words: copy.imports.stops([6, 5, 4, 3]), answer: null, inFile: true },
+    ])
+    expect(preview?.waits[0]?.words).toBe('Can’t import: cut lines 6, 5, 4 and 1 more; add by hand')
+    expect(preview?.holding).toEqual(new Set([3, 4, 5, 6]))
   })
 
   test('drops a direction word said to have moved no money from holding, in any case', () => {

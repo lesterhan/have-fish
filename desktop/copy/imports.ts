@@ -25,7 +25,7 @@ export const imports = {
     tooFew: (file: string) =>
       `${file} needs a column each for the date, the amount and the description`,
     repeated: (file: string, name: string) => `${file} has two columns named “${name}”`,
-    quote: (file: string, line: number) => `${file}: the quote opened on line ${line} never closes`,
+    quote: (file: string, line: number) => `${file}: the quotes on line ${line} don’t match up`,
     ragged: (file: string, line: number, cells: number, columns: number) =>
       `${file}: line ${line} has ${cells} cells, and its header ${columns}`,
   },

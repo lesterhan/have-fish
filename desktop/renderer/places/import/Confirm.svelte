@@ -100,12 +100,7 @@
       {@const reply = wait.answer}
       {@const picker = pickerOf(wait, waiting)}
       {#if wait === ask && reply !== null}
-        {@render answerRow(
-          wait,
-          stop !== null ? 'import-stop' : `import-wait-${i}`,
-          reply,
-          picker,
-        )}
+        {@render answerRow(wait, stop !== null ? 'import-stop' : `import-wait-${i}`, reply, picker)}
       {:else}
         <div class="wait">
           <p tabindex="-1" bind:this={quiet}>{wait.words}</p>

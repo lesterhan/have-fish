@@ -61,6 +61,7 @@ function recordsOf(
     const cells: string[] = []
     let field = ''
     let inQuotes = false
+    let closed = false
     let quoteLine = 0
     while (i < text.length) {
       const ch = text[i]
@@ -72,6 +73,7 @@ function recordsOf(
             continue
           }
           inQuotes = false
+          closed = true
           i++
           continue
         }
@@ -79,6 +81,27 @@ function recordsOf(
         field += ch
         i++
         continue
+      }
+      if (closed) {
+        if (ch === delimiter) {
+          cells.push(field)
+          field = ''
+          closed = false
+          i++
+          continue
+        }
+        if (ch === '\n') {
+          i++
+          line++
+          break
+        }
+        if (ch === ' ' || ch === '\t') {
+          field += ch
+          i++
+          continue
+        }
+        // Only spaces or tabs may follow a closing quote: anything else and the quotes don't pair.
+        return { ok: false, refusal: { why: 'quote', line: quoteLine } }
       }
       if (ch === '"' && field === '') {
         inQuotes = true

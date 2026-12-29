@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Mapping, readStatement, stopsImport } from './statement'
+import { linesToCut, type Mapping, type NeitherRow, readStatement, stopsImport } from './statement'
 import { OUT, problemsOf, readOf, rowsOf, tableOf } from './statement.fixtures'
 
 const OWED: Mapping = {
@@ -700,14 +700,22 @@ describe('readStatement with what a row paid in another currency', () => {
     }
   })
 
-  test('leaves money in out when its Target currency says N/A', () => {
-    expect(readOf([PAID[0] ?? '', '2026-07-15,250.00,Refund,,N/A'], BY_PAID)).toEqual({
-      ok: true,
-      rows: [],
-      neither: [
-        { line: 2, date: '2026-07-15', description: 'Refund', word: 'N/A', why: 'arrived' },
-      ],
-    })
+  test('leaves money in out for N/A, or a dash beside a word, in its Target currency', () => {
+    for (const code of ['N/A', '-EUR', 'N/A -'] as const) {
+      expect(readOf([PAID[0] ?? '', `2026-07-15,250.00,Refund,,${code}`], BY_PAID)).toEqual({
+        ok: true,
+        rows: [],
+        neither: [
+          {
+            line: 2,
+            date: '2026-07-15',
+            description: 'Refund',
+            word: code.trim().toUpperCase(),
+            why: 'arrived',
+          },
+        ],
+      })
+    }
   })
 
   test('reads a dash in what money out paid as a currency it can’t read, as on main', () => {
@@ -843,5 +851,19 @@ describe('stopsImport', () => {
     for (const why of ['direction', 'status', 'move', 'zero'] as const) {
       expect(stopsImport({ why })).toBe(false)
     }
+  })
+
+  test('lists the lines that stop the import highest first, adjacent ones too', () => {
+    const rows: NeitherRow[] = [
+      { line: 3, date: '2026-07-14', description: 'A', word: 'EUR', why: 'fee' },
+      { line: 4, date: '2026-07-14', description: 'B', word: 'EUR', why: 'arrived' },
+      { line: 5, date: '2026-07-14', description: 'C', word: 'NEUTRAL', why: 'zeroFee' },
+      { line: 8, date: '2026-07-14', description: 'D', word: 'NEUTRAL', why: 'zero' },
+      { line: 9, date: '2026-07-14', description: 'E', word: 'CAD', why: 'move' },
+      { line: 12, date: '2026-07-14', description: 'F', word: 'EUR', why: 'fee' },
+    ]
+    expect(linesToCut(rows)).toEqual([12, 5, 4, 3])
+    expect(linesToCut(rows.toReversed())).toEqual([12, 5, 4, 3])
+    expect(linesToCut([])).toEqual([])
   })
 })
