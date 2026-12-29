@@ -10,7 +10,7 @@ import { spendingIn } from '../reports/reports'
 import { removeSpend } from '../spends/spends'
 import { accountAt, spendOf } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
-import { feeIdOf } from './imports'
+import { feeIdOf } from './identified'
 import { rowIdsLeft } from './listing'
 import {
   all,

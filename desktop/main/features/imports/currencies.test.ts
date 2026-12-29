@@ -8,7 +8,7 @@ import { anAccount, NOW, ok } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
 import { accountAt, count } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
-import { feeIdOf, rowIds } from './imports'
+import { feeIdOf, rowIds } from './identified'
 import { listImports } from './listing'
 import {
   addBank,

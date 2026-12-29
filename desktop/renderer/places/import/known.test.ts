@@ -1,7 +1,7 @@
 import type { StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
-import type { Bridge, InputOf, Wire } from '../../../shared/commands'
+import type { Bridge, ImportKnown, InputOf, Wire } from '../../../shared/commands'
 import type { QueryState } from '../../ledger/query'
 import { countKnown, type Known, knownQuery, linesFor, stateOf, summaryOf } from './known'
 
@@ -31,10 +31,10 @@ const ROWS: StatementRow[] = [
 
 /** A bridge whose answers wait until the test gives them, so one can be held back. */
 function heldBridge() {
-  const waiting: ((answer: Wire<number[]>) => void)[] = []
+  const waiting: ((answer: Wire<ImportKnown>) => void)[] = []
   const bridge = {
     invoke: () =>
-      new Promise<Wire<number[]>>((resolve) => {
+      new Promise<Wire<ImportKnown>>((resolve) => {
         waiting.push(resolve)
       }),
     onChanged: () => () => {},
@@ -162,13 +162,13 @@ describe('known rows in the preview', () => {
 
     query.set(ASKED)
     query.show(true)
-    waiting.shift()?.({ ok: true, value: [2] })
+    waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [] } })
     await query.caughtUp()
     expect(linesFor(latest.value, ASKED)).toEqual(new Set([2]))
 
     query.set(OTHER)
     expect(linesFor(latest.value, OTHER)).toBeNull()
-    waiting.shift()?.({ ok: true, value: [] })
+    waiting.shift()?.({ ok: true, value: { lines: [], transfers: [] } })
     await query.caughtUp()
     expect(linesFor(latest.value, OTHER)).toEqual(new Set())
   })
@@ -183,7 +183,25 @@ describe('known rows in the preview', () => {
 
     query.set(ASKED)
     query.show(true)
-    waiting.shift()?.({ ok: true, value: [2] })
+    waiting.shift()?.({
+      ok: true,
+      value: {
+        lines: [2],
+        transfers: [
+          {
+            line: 3,
+            candidates: [
+              {
+                id: '00000000-0000-4000-8000-0000000000c1',
+                accountId: '00000000-0000-4000-8000-0000000000c2',
+                date: '2026-07-03',
+                description: 'Transfer',
+              },
+            ],
+          },
+        ],
+      },
+    })
     await query.caughtUp()
 
     expect(latest.value?.asked).toBe(ASKED)

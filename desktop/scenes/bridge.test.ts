@@ -199,7 +199,7 @@ describe('import.rows', () => {
 })
 
 describe('import.known', () => {
-  test('replays import.known as an empty list', async () => {
+  test('replays import.known as nothing known', async () => {
     await expect(
       replayBridge(aFixture()).invoke('import.known', {
         file: 'july.csv',
@@ -214,7 +214,7 @@ describe('import.known', () => {
       }),
     ).resolves.toEqual({
       ok: true,
-      value: [],
+      value: { lines: [], transfers: [] },
     })
   })
 })

@@ -4,7 +4,7 @@ import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
 import type { Mapping } from '@have-fish/core/statement'
 import { expect } from 'vitest'
-import type { ImportRemoved, ImportWritten, Wire } from '../../../shared/commands'
+import type { ImportKnown, ImportRemoved, ImportWritten, Wire } from '../../../shared/commands'
 import { type Log, runCommand } from '../../commands/run'
 import type { Context } from '../../context'
 import type { Ledger } from '../../db/ledger'
@@ -51,6 +51,7 @@ export type FileInput = {
   mapping: Mapping
   byCurrency?: { currency: string; accountId: string }[]
   movedTo?: { line: number; accountId: string }[]
+  joins?: { line: number; id: string }[]
 }
 
 export const inputOf = (accountId: string, fields: Partial<FileInput> = {}): FileInput => ({
@@ -96,10 +97,18 @@ export function importDoc(ledger: Ledger, id: string | null): ImportDoc {
   return stored.doc
 }
 
-export function knownOf(ctx: Context, input: unknown): number[] {
+export function askKnown(ctx: Context, input: unknown): ImportKnown {
   const answer = atOnce(runCommand(ctx, 'import.known', input, log), 'import.known')
   if (!answer.ok) throw new Error(`import.known refused: ${JSON.stringify(answer)}`)
   return answer.value
+}
+
+export function knownOf(ctx: Context, input: unknown): number[] {
+  return askKnown(ctx, input).lines
+}
+
+export function transfersOf(ctx: Context, input: unknown): ImportKnown['transfers'] {
+  return askKnown(ctx, input).transfers
 }
 
 export function written(ctx: Context, input: unknown): ImportWritten {

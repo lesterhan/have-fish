@@ -49,15 +49,23 @@ const statement = z
       .array(z.strictObject({ line: z.number().int().min(1), accountId: z.uuid() }))
       .max(10_000)
       .exactOptional(),
+    /** Each row that is a transfer the ledger holds, by line; import.write checks each again. */
+    joins: z
+      .array(z.strictObject({ line: z.number().int().min(1), id: z.uuid() }))
+      .max(10_000)
+      .exactOptional(),
   })
   .refine((value) => {
     const entries = value.byCurrency ?? []
     const moved = value.movedTo ?? []
+    const joins = value.joins ?? []
     return (
       new Set(entries.map((entry) => entry.currency)).size === entries.length &&
       new Set(entries.map((entry) => entry.accountId)).size === entries.length &&
       entries.every((entry) => entry.accountId !== value.accountId) &&
-      new Set(moved.map((entry) => entry.line)).size === moved.length
+      new Set(moved.map((entry) => entry.line)).size === moved.length &&
+      new Set(joins.map((entry) => entry.line)).size === joins.length &&
+      new Set(joins.map((entry) => entry.id)).size === joins.length
     )
   })
 
@@ -83,6 +91,25 @@ export type ImportWritten = {
   fees?: number
   /** Of the rows written, the moves; left out when none was. */
   moves?: number
+}
+
+/** A transfer another account's import wrote that a file's row could be. */
+export type KnownTransfer = {
+  /** The transfer's id, which import.write's `joins` names. */
+  id: string
+  /** The other account of mine, the one the transfer's own import was read into. */
+  accountId: string
+  /** The day on that account's side: its posting's own day, else the transfer's. */
+  date: string
+  description: string
+}
+
+/** What import.known answers: the lines writing would skip, and the transfers a row could be. */
+export type ImportKnown = {
+  /** The lines of its rows in a currency it goes into that writing it would skip. */
+  lines: number[]
+  /** Each other row that could be a transfer the ledger holds, by line, nearest day first. */
+  transfers: { line: number; candidates: KnownTransfer[] }[]
 }
 
 /** One import: its file, account, days and state, and how many of its rows are left to sort. */
@@ -111,8 +138,8 @@ export interface ImportValues {
   'import.list': ListedImport[]
   /** The ids of its live rows left to sort, in the list's order. */
   'import.rows': string[]
-  /** The lines of its rows in a currency it goes into that writing it would skip. */
-  'import.known': number[]
+  /** Its known lines, and the transfers each other row could be. */
+  'import.known': ImportKnown
   /** The live bank formats, newest first. */
   'import.formats': BankFormatDoc[]
   /** What removing a file's import took. */

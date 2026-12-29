@@ -9,7 +9,7 @@ import { undoLast } from '../../undo/steps'
 import { removeSpend } from '../spends/spends'
 import { accountAt } from '../spends/spends.fixtures'
 import { listTransactions } from '../spends/transactions'
-import { feeIdOf, rowIds } from './imports'
+import { feeIdOf, rowIds } from './identified'
 import { listImports, rowIdsLeft } from './listing'
 import {
   addBank,

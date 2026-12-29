@@ -7,7 +7,7 @@ import { NOW, ok } from '../../ledger/fixtures'
 import { undoLast } from '../../undo/steps'
 import { accountAt } from '../spends/spends.fixtures'
 import { liveFormats } from './formats'
-import { feeIdOf, rowIds } from './imports'
+import { feeIdOf, rowIds } from './identified'
 import { listImports } from './listing'
 import {
   addBank,
