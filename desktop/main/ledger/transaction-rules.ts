@@ -61,10 +61,10 @@ export function getTransaction(
   return transactionOf(row, s.postingsOf.all({ transactionId: id }))
 }
 
-/** The account a row's import was read into; null for a row no held import wrote. */
-export function joinedAccountOf(db: Database.Database, row: TransactionDoc): string | null {
+/** The import that wrote a row, taken out or not; null for a row no held import wrote. */
+export function joinedImportOf(db: Database.Database, row: TransactionDoc): ImportDoc | null {
   if (row.origin.source !== 'import') return null
-  return getImport(db, row.origin.importId)?.doc.accountId ?? null
+  return getImport(db, row.origin.importId)?.doc ?? null
 }
 
 /** A row deleted in the same moment as its import, and part of no transfer: taken out with it. */
@@ -140,8 +140,8 @@ export function checkJoined(
       }
       continue
     }
-    const account = joinedAccountOf(db, doc)
-    if (account === null || !joinsThrough(db, found.doc, account)) {
+    const imp = joinedImportOf(db, doc)
+    if (imp === null || !joinsThrough(db, found.doc, imp.accountId)) {
       return { at, code: 'JOINED_NOT_TRANSFER', details: { id: target } }
     }
   }

@@ -1,4 +1,4 @@
-import type { TransactionDoc } from '@have-fish/core/documents'
+import { DOCUMENT_TYPES, type ImportDoc, type TransactionDoc } from '@have-fish/core/documents'
 import { describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, NOW, ok } from '../../ledger/fixtures'
@@ -17,14 +17,15 @@ import { listTransactions } from './transactions'
 const WISE_CSV = bytesOf('Date,Amount,Description\n2026-10-16,-500.00,GROCER')
 const CHEQUING_CSV = bytesOf('Date,Amount,Description\n2026-10-19,500.00,GROCER')
 
+function inBankWords(doc: TransactionDoc): TransactionDoc {
+  return doc.origin.source === 'import' ? { ...doc, description: doc.origin.text } : doc
+}
+
 function addWisePair(made: ReturnType<typeof setup>, fields: Parameters<typeof aJoinedPair>[2]) {
   const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
   ok(applyLocal(made.ledger, [wise], NOW))
   const pair = aJoinedPair(wise.id, made.chequing.id, fields)
-  const W = {
-    ...pair.W,
-    description: pair.W.origin.source === 'import' ? pair.W.origin.text : pair.W.description,
-  }
+  const W = inBankWords(pair.W)
   const impC = { ...pair.impC, hash: 'a'.repeat(64) }
   ok(applyLocal(made.ledger, [pair.impW, W, impC, pair.C], NOW))
   const storedW = getDocument(made.ledger.db, 'transaction', W.id)?.doc
@@ -45,6 +46,12 @@ function sameDay() {
   return { ...made, ...pair }
 }
 
+function fromSide() {
+  const made = setup()
+  const pair = addWisePair(made, { date: '2026-10-19', fromDay: '2026-10-16' })
+  return { ...made, ...pair }
+}
+
 function movedToVisa(made: ReturnType<typeof setup> & { W: TransactionDoc }) {
   made.clock.at = NOW + 60_000
   ok(
@@ -57,28 +64,34 @@ function movedToVisa(made: ReturnType<typeof setup> & { W: TransactionDoc }) {
   )
 }
 
+function chequingOut(made: ReturnType<typeof setup> & { impC: ImportDoc }) {
+  const at = NOW + 30_000
+  ok(applyLocal(made.ledger, [DOCUMENT_TYPES.import.tombstone(made.impC, at)], at))
+}
+
+function importedRow(
+  made: ReturnType<typeof setup>,
+  accountId: string,
+  file: string,
+  bytes: Uint8Array,
+): { imp: ImportDoc; row: TransactionDoc } {
+  const answer = written(made.ctx, inputOf(accountId, { file, bytes }))
+  if (answer.id === null) throw new Error('expected an import id')
+  const imp = getDocument(made.ledger.db, 'import', answer.id)?.doc
+  const row = all(made.ledger).find(
+    (doc) => doc.origin.source === 'import' && doc.origin.importId === answer.id,
+  )
+  if (imp === undefined || row === undefined) throw new Error('expected an imported row')
+  return { imp, row }
+}
+
 function importedPair() {
   const made = setup()
   const wise = anAccount({ path: 'assets:wise', kind: 'bank', currency: 'CAD' })
   ok(applyLocal(made.ledger, [wise, { ...made.chequing, currency: 'CAD' }], NOW))
-  const wiseWritten = written(made.ctx, inputOf(wise.id, { file: 'wise.csv', bytes: WISE_CSV }))
-  if (wiseWritten.id === null) throw new Error('expected an import id')
-  const impW = getDocument(made.ledger.db, 'import', wiseWritten.id)?.doc
-  const W = all(made.ledger).find(
-    (doc) => doc.origin.source === 'import' && doc.origin.importId === wiseWritten.id,
-  )
-  if (impW === undefined || W === undefined) throw new Error('expected Wise’s row')
+  const { imp: impW, row: W } = importedRow(made, wise.id, 'wise.csv', WISE_CSV)
   made.clock.at = NOW + 1_000
-  const chequingWritten = written(
-    made.ctx,
-    inputOf(made.chequing.id, { file: 'chequing.csv', bytes: CHEQUING_CSV }),
-  )
-  if (chequingWritten.id === null) throw new Error('expected an import id')
-  const impC = getDocument(made.ledger.db, 'import', chequingWritten.id)?.doc
-  const C = all(made.ledger).find(
-    (doc) => doc.origin.source === 'import' && doc.origin.importId === chequingWritten.id,
-  )
-  if (impC === undefined || C === undefined) throw new Error('expected chequing’s row')
+  const { imp: impC, row: C } = importedRow(made, made.chequing.id, 'chequing.csv', CHEQUING_CSV)
   const joinAt = NOW + 2_000
   const joinedW: TransactionDoc = {
     ...W,
@@ -228,6 +241,7 @@ describe('editing, deleting and undoing a joined transfer', () => {
       storedW?.postings.find((posting) => posting.accountId === made.chequing.id),
     ).toMatchObject({ date: '2026-10-19' })
     expect(storedW?.description).toBe('Rent move')
+    expect(liveAccountAt(made.ledger.db, 'income:unsorted')).toBeUndefined()
   })
 
   test('moving the day of a transfer joined on that day keeps the arrival on its bank’s day', () => {
@@ -398,10 +412,7 @@ describe('editing, deleting and undoing a joined transfer', () => {
     const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
     ok(applyLocal(made.ledger, [wise], NOW))
     const pair = aJoinedPair(wise.id, made.chequing.id, { toDay: '2026-10-19' })
-    const W = {
-      ...pair.W,
-      description: pair.W.origin.source === 'import' ? pair.W.origin.text : pair.W.description,
-    }
+    const W = inBankWords(pair.W)
     ok(applyLocal(made.ledger, [pair.impW, W], NOW))
     const before = getDocument(made.ledger.db, 'transaction', W.id)
     expect(
@@ -445,25 +456,23 @@ describe('editing, deleting and undoing a joined transfer', () => {
   })
 
   test('moving To keeps a row joined on the From side, on its day', () => {
-    const made = setup()
-    const pair = addWisePair(made, { date: '2026-10-19', fromDay: '2026-10-16' })
-    const full = { ...made, ...pair }
-    const beforeC = getDocument(full.ledger.db, 'transaction', full.C.id)
+    const made = fromSide()
+    const beforeC = getDocument(made.ledger.db, 'transaction', made.C.id)
     ok(
-      editSpend(full.ctx, {
-        id: full.W.id,
+      editSpend(made.ctx, {
+        id: made.W.id,
         amount: '500.00',
         description: 'GROCER',
-        to: { account: full.visa.id },
+        to: { account: made.visa.id },
       }),
     )
-    expect(getDocument(full.ledger.db, 'transaction', full.C.id)).toEqual(beforeC)
-    const storedW = getDocument(full.ledger.db, 'transaction', full.W.id)?.doc
-    expect(storedW?.postings.find((posting) => posting.accountId === full.wise.id)).toMatchObject({
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)).toEqual(beforeC)
+    const storedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    expect(storedW?.postings.find((posting) => posting.accountId === made.wise.id)).toMatchObject({
       date: '2026-10-16',
     })
     expect(
-      storedW?.postings.find((posting) => posting.accountId === full.visa.id),
+      storedW?.postings.find((posting) => posting.accountId === made.visa.id),
     ).not.toHaveProperty('date')
   })
 
@@ -640,24 +649,73 @@ describe('editing, deleting and undoing a joined transfer', () => {
   })
 
   test('moving To into a category while a row stays joined on the From side is refused', () => {
-    const made = setup()
-    const pair = addWisePair(made, { date: '2026-10-19', fromDay: '2026-10-16' })
-    const full = { ...made, ...pair }
-    const beforeW = getDocument(full.ledger.db, 'transaction', full.W.id)
-    const beforeC = getDocument(full.ledger.db, 'transaction', full.C.id)
+    const made = fromSide()
+    const beforeW = getDocument(made.ledger.db, 'transaction', made.W.id)
+    const beforeC = getDocument(made.ledger.db, 'transaction', made.C.id)
     expect(
-      editSpend(full.ctx, {
-        id: full.W.id,
+      editSpend(made.ctx, {
+        id: made.W.id,
         amount: '500.00',
         description: 'GROCER',
         to: { category: 'food' },
       }),
     ).toEqual({
       ok: false,
-      failure: { code: 'TRANSFER_JOINED', details: { id: full.W.id } },
+      failure: { code: 'TRANSFER_JOINED', details: { id: made.W.id } },
     })
-    expect(getDocument(full.ledger.db, 'transaction', full.W.id)).toEqual(beforeW)
-    expect(getDocument(full.ledger.db, 'transaction', full.C.id)).toEqual(beforeC)
+    expect(getDocument(made.ledger.db, 'transaction', made.W.id)).toEqual(beforeW)
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)).toEqual(beforeC)
+  })
+
+  test('a row whose file is out stays joined but gives the transfer no day', () => {
+    const made = lateWhole()
+    const beforeC = getDocument(made.ledger.db, 'transaction', made.C.id)
+    chequingOut(made)
+    made.clock.at = NOW + 60_000
+    ok(editSpend(made.ctx, { id: made.W.id, amount: '500.00', description: 'Rent move' }))
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)).toEqual(beforeC)
+    const storedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    for (const posting of storedW?.postings ?? []) expect(posting).not.toHaveProperty('date')
+    expect(held(made, made.chequing.id, '2026-10-17')).toBe('1764.56')
+  })
+
+  test('moving a joined transfer whose row’s file is out leaves that row out with its file', () => {
+    const made = importedPair()
+    chequingOut(made)
+    movedToVisa(made)
+    const expectedC: TransactionDoc = { ...made.C, deletedAt: NOW + 30_000 }
+    delete expectedC.joinedInto
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)?.doc).toStrictEqual(expectedC)
+    expect(held(made, made.chequing.id, '2026-10-19')).toBe('1264.56')
+    expect(held(made, made.visa.id, '2026-10-19')).toBe('500.00')
+    made.clock.at = NOW + 120_000
+    const again = written(
+      made.ctx,
+      inputOf(made.chequing.id, { file: 'chequing.csv', bytes: CHEQUING_CSV }),
+    )
+    expect(again.written).toBe(1)
+    expect(held(made, made.chequing.id, '2026-10-19')).toBe('1764.56')
+    expect(held(made, made.wise.id, '2026-10-19')).toBe('-500.00')
+  })
+
+  test('two rows joined on one account give the transfer the first one’s day by id', () => {
+    const made = lateWhole()
+    const second = aJoinedPair(made.wise.id, made.chequing.id, { toDay: '2026-10-20' })
+    const secondC: TransactionDoc = {
+      ...second.C,
+      id: '00000000-0000-4000-8000-000000000000',
+      joinedInto: made.W.id,
+    }
+    ok(applyLocal(made.ledger, [second.impC, secondC], NOW))
+    const beforeC = getDocument(made.ledger.db, 'transaction', made.C.id)
+    const beforeSecond = getDocument(made.ledger.db, 'transaction', secondC.id)
+    ok(editSpend(made.ctx, { id: made.W.id, amount: '500.00', description: 'Rent move' }))
+    const storedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
+    expect(
+      storedW?.postings.find((posting) => posting.accountId === made.chequing.id),
+    ).toMatchObject({ date: '2026-10-20' })
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)).toEqual(beforeC)
+    expect(getDocument(made.ledger.db, 'transaction', secondC.id)).toEqual(beforeSecond)
   })
 
   test('deleting a transfer by hand leaves its joined row untouched', () => {
