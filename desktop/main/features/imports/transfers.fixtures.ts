@@ -2,6 +2,7 @@
 
 import type { TransactionDoc } from '@have-fish/core/documents'
 import { cents, format } from '@have-fish/core/money'
+import type { ImportWritten } from '../../../shared/commands'
 import { applyLocal } from '../../ledger/apply'
 import { anAccount, aSpendIn, NOW, ok, tempLedger, withHome } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
@@ -9,6 +10,7 @@ import { getDocument } from '../../ledger/store'
 import { checkOn } from '../spends/checks.fixtures'
 import { editSpend } from '../spends/spends'
 import { setup, spendOf } from '../spends/spends.fixtures'
+import { rowIds } from './identified'
 import {
   addBank,
   all,
@@ -22,6 +24,59 @@ import {
 
 export const WISE_TEXT = 'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing'
 export const CHEQUING_TEXT = 'Date,Amount,Description\n2026-07-06,500.00,Wise payments'
+export const TWINS_TEXT =
+  'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing'
+
+export function chequingFile(
+  set: ReturnType<typeof withBanks>,
+  text = CHEQUING_TEXT,
+  fields: Partial<FileInput> = {},
+): FileInput {
+  return inputOf(set.chequing.id, { file: 'chequing.csv', bytes: bytesOf(text), ...fields })
+}
+
+export function wiseFile(
+  set: ReturnType<typeof withBanks>,
+  text = WISE_TEXT,
+  fields: Partial<FileInput> = {},
+): FileInput {
+  return inputOf(set.wise.id, { file: 'wise.csv', bytes: bytesOf(text), ...fields })
+}
+
+/** The row `answer`'s import wrote at `line`, as stored, its fee row passed by. */
+export function rowAt(
+  set: ReturnType<typeof withBanks>,
+  answer: ImportWritten,
+  line: number,
+): TransactionDoc {
+  const row = all(set.ledger).find(
+    (doc) =>
+      doc.origin.source === 'import' &&
+      doc.origin.importId === answer.id &&
+      doc.origin.line === line &&
+      doc.description !== `Fee for ${doc.origin.text}`,
+  )
+  if (row === undefined) throw new Error('expected a row')
+  return row
+}
+
+export function yes(set: ReturnType<typeof withBanks>, W: { id: string }): FileInput {
+  return chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: W.id }] })
+}
+
+export function rowC(set: ReturnType<typeof withBanks>): string {
+  const id = rowIds(set.chequing.id, [
+    {
+      line: 2,
+      date: '2026-07-06',
+      amount: '500.00',
+      description: 'Wise payments',
+      currency: 'CAD',
+    },
+  ])[0]
+  if (id === undefined) throw new Error('expected C')
+  return id
+}
 
 export function withBanks() {
   const set = setup(withHome(tempLedger(), 'CAD'))

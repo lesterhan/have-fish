@@ -1,12 +1,14 @@
+import { addDays } from '@have-fish/core/calendar-date'
 import { describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'
-import { aLedgerOf, anAccount, aSpendIn, NOW, ok } from '../../ledger/fixtures'
+import { aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { timedUnder } from '../../ledger/timed.fixtures'
 import { undoLast } from '../../undo/steps'
-import { setup } from '../spends/spends.fixtures'
+import { accountAt, setup } from '../spends/spends.fixtures'
 import {
   addBank,
+  bytesOf,
   call,
   inputOf,
   knownOf,
@@ -22,6 +24,29 @@ describe('at ten years', { timeout: 120_000 }, () => {
     const czk = anAccount({ path: 'assets:wise:czk', kind: 'bank', currency: 'CZK' })
     ok(applyLocal(set.ledger, [czk], NOW))
     return { ...set, czk }
+  }
+
+  function chequingAtTenYears() {
+    const set = setup(aLedgerOf(50_000))
+    const chequing = { ...accountAt(set.ledger, 'assets:chequing'), currency: 'CAD' }
+    ok(applyLocal(set.ledger, [chequing], NOW))
+    const wise = addBank(set.ledger, 'assets:wise:cad', 'CAD')
+    const impWise = anImport({ accountId: wise.id })
+    const transfers = Array.from({ length: 3000 }, (_, index) => {
+      const n = index + 1
+      return aSpendIn('CAD', wise.id, chequing.id, `${n}.00`, {
+        date: addDays('2025-10-29', Math.floor(((n - 1) * 365) / 3000)),
+        description: `To chequing ${n}`,
+        origin: importedFrom(impWise, n + 1),
+      })
+    })
+    ok(applyLocal(set.ledger, [impWise, ...transfers], NOW))
+    const lines = ['Date,Amount,Description']
+    for (const [index, transfer] of transfers.entries()) {
+      const n = index + 1
+      lines.push(`${addDays(transfer.date, 2)},${n}.00,Wise payments`)
+    }
+    return { ...set, chequing, wise, impWise, transfers, year: bytesOf(lines.join('\n')) }
   }
 
   test('writes 3,000 rows into a ledger of 50,000, timed warm', () => {
@@ -90,38 +115,47 @@ describe('at ten years', { timeout: 120_000 }, () => {
     })
   })
 
-  test('answers the transfers of a year of 3,000 rows against 3,000 transfers, timed warm', () => {
-    const { ledger, ctx, czk } = czkAtTenYears()
-    const jar = addBank(ledger, 'assets:wise:jar', 'CZK')
-    const impJar = anImport({ accountId: jar.id })
-    const transfers = Array.from({ length: 3000 }, (_, index) => {
-      const n = index + 1
-      return aSpendIn('CZK', czk.id, jar.id, `${n}.00`, {
-        date: '2026-07-14',
-        origin: importedFrom(impJar, n),
+  test('answers the transfers of a year of 3,000 rows on an account ten years deep, timed warm', () => {
+    // About 97 ms warm, bounded at 700 ms, seven times that rounded up to 100 ms.
+    timedUnder(700, () => {
+      const { ctx, chequing, wise, year, transfers } = chequingAtTenYears()
+      transfersOf(ctx, inputOf(chequing.id, { file: 'warm.csv', bytes: WARM }))
+      const started = performance.now()
+      const found = transfersOf(ctx, inputOf(chequing.id, { file: 'year.csv', bytes: year }))
+      const took = performance.now() - started
+
+      expect(found).toHaveLength(3000)
+      expect(found[0]).toEqual({
+        line: 2,
+        candidates: [
+          {
+            id: transfers[0]?.id,
+            accountId: wise.id,
+            date: '2025-10-29',
+            description: 'To chequing 1',
+          },
+        ],
       })
+      return took
     })
-    ok(applyLocal(ledger, [impJar, ...transfers], NOW))
-    const year = yearOf(3000)
-    transfersOf(ctx, inputOf(czk.id, { file: 'warm.csv', bytes: WARM }))
+  })
 
-    const started = performance.now()
-    const found = transfersOf(ctx, inputOf(czk.id, { file: 'year.csv', bytes: year }))
-    const took = performance.now() - started
-
+  test('reads the transfers by the file’s days, not the account’s history', () => {
+    const { ctx, chequing, year } = chequingAtTenYears()
+    let found: ReturnType<typeof transfersOf> | undefined
+    const ran = recorded(() => {
+      found = transfersOf(ctx, inputOf(chequing.id, { file: 'year.csv', bytes: year }))
+    })
     expect(found).toHaveLength(3000)
-    expect(found[0]).toEqual({
-      line: 2,
-      candidates: [
-        {
-          id: transfers[0]?.id,
-          accountId: jar.id,
-          date: '2026-07-14',
-          description: 'Groceries',
-        },
-      ],
-    })
-    // About 1,100 ms warm, bounded about twenty-five times over for a cold or busy runner.
-    expect(took).toBeLessThan(28_000)
+    const selects = ran.filter(({ sql }) => sql.includes('JOIN imports'))
+    expect(selects).toHaveLength(1)
+    const read = selects[0]
+    if (read === undefined) throw new Error('expected the read')
+    const lines = ctx.ledger.db
+      .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${read.sql}`)
+      .all(...read.args)
+      .map((row) => row.detail)
+    expect(lines[0]).toBe('SEARCH t USING INDEX transactions_listed (date>? AND date<?)')
+    for (const line of lines) expect(line.startsWith('SEARCH')).toBe(true)
   })
 })

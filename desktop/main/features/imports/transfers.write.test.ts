@@ -1,4 +1,4 @@
-// A yes sent with an import: the row joined into its transfer, its undo, redo and removal.
+// A yes sent with an import: the row joined into its transfer.
 
 import type { Mapping, StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
@@ -22,33 +22,18 @@ import {
 import {
   balanceOn,
   CHEQUING_TEXT,
+  chequingFile,
   chequingHeld,
+  rowAt,
+  rowC,
+  sortedTo,
+  TWINS_TEXT,
+  wiseFile,
   wiseSorted,
   wiseToJar,
   withBanks,
+  yes,
 } from './transfers.fixtures'
-
-const CHEQUING_ROW: StatementRow = {
-  line: 2,
-  date: '2026-07-06',
-  amount: '500.00',
-  description: 'Wise payments',
-  currency: 'CAD',
-}
-
-const C = (set: ReturnType<typeof withBanks>) => {
-  const id = rowIds(set.chequing.id, [CHEQUING_ROW])[0]
-  if (id === undefined) throw new Error('expected C')
-  return id
-}
-
-function yes(set: ReturnType<typeof withBanks>, W: { id: string }) {
-  return inputOf(set.chequing.id, {
-    file: 'chequing.csv',
-    bytes: bytesOf(CHEQUING_TEXT),
-    joins: [{ line: 2, id: W.id }],
-  })
-}
 
 describe('a yes written with the import', () => {
   test('a yes writes the row deleted as part of the transfer at the import’s moment', () => {
@@ -57,13 +42,18 @@ describe('a yes written with the import', () => {
     if (W === undefined) throw new Error('expected W')
     const answer = written(set.ctx, yes(set, W))
 
-    expect(answer).toMatchObject({ written: 1, skipped: 0, other: 0, neither: 0 })
-    expect(answer.id).toEqual(expect.any(String))
+    expect(answer).toEqual({
+      id: expect.any(String),
+      written: 1,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+    })
     const importId = answer.id
     if (importId === null) throw new Error('expected the import')
-    expect(getDocument(set.ledger.db, 'transaction', C(set))?.doc).toStrictEqual({
+    expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toStrictEqual({
       type: 'transaction',
-      id: C(set),
+      id: rowC(set),
       date: '2026-07-06',
       description: 'Wise payments',
       postings: [],
@@ -116,7 +106,7 @@ describe('a yes written with the import', () => {
     for (const posting of before?.doc.postings ?? []) {
       expect(posting).not.toHaveProperty('date')
     }
-    expect(getDocument(set.ledger.db, 'transaction', C(set))?.doc).toMatchObject({
+    expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toMatchObject({
       deletedAt: set.clock.at,
       joinedInto: W.id,
     })
@@ -134,10 +124,7 @@ describe('a yes written with the import', () => {
 
     const plain = withBanks()
     wiseSorted(plain)
-    written(
-      plain.ctx,
-      inputOf(plain.chequing.id, { file: 'chequing.csv', bytes: bytesOf(CHEQUING_TEXT) }),
-    )
+    written(plain.ctx, chequingFile(plain))
     expect(balanceOn(plain, plain.chequing.id, '2026-07-05')).toBe('500.00')
     expect(balanceOn(plain, plain.chequing.id, '2026-07-06')).toBe('1000.00')
   })
@@ -147,15 +134,17 @@ describe('a yes written with the import', () => {
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
     const beforeW = getDocument(set.ledger.db, 'transaction', W.id)
-    const answer = written(
-      set.ctx,
-      inputOf(set.chequing.id, { file: 'chequing.csv', bytes: bytesOf(CHEQUING_TEXT) }),
-    )
+    const answer = written(set.ctx, chequingFile(set))
 
-    expect(answer).toMatchObject({ written: 1, skipped: 0, other: 0, neither: 0 })
-    expect(answer.id).toEqual(expect.any(String))
+    expect(answer).toEqual({
+      id: expect.any(String),
+      written: 1,
+      skipped: 0,
+      other: 0,
+      neither: 0,
+    })
     const income = accountAt(set.ledger, 'income:unsorted')
-    expect(getDocument(set.ledger.db, 'transaction', C(set))?.doc).toMatchObject({
+    expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toMatchObject({
       deletedAt: null,
       postings: [
         { accountId: set.chequing.id, amount: '500.00', currency: 'CAD' },
@@ -178,14 +167,7 @@ describe('a yes written with the import', () => {
       '2026-07-06,500.00,Wise payments',
       '2026-07-06,-1.50,Incoming transfer fee',
     ].join('\n')
-    const answer = written(
-      set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(text),
-        joins: [{ line: 2, id: W.id }],
-      }),
-    )
+    const answer = written(set.ctx, chequingFile(set, text, { joins: [{ line: 2, id: W.id }] }))
 
     expect(answer).toMatchObject({ written: 2 })
     const feeRow = only(set.ledger, 'Incoming transfer fee')
@@ -206,15 +188,7 @@ describe('a yes written with the import', () => {
       ...M,
       fee: { amount: 'Charge', currency: null, on: 'part' },
     }
-    written(
-      set.ctx,
-      inputOf(set.wise.id, {
-        file: 'wise.csv',
-        bytes: bytesOf(text),
-        mapping,
-        joins: [{ line: 2, id: W.id }],
-      }),
-    )
+    written(set.ctx, wiseFile(set, text, { mapping, joins: [{ line: 2, id: W.id }] }))
     const row: StatementRow = {
       line: 2,
       date: '2026-07-03',
@@ -244,21 +218,11 @@ describe('a yes written with the import', () => {
 
   test('a yes to the farther of two transfers joins that one', () => {
     const set = withBanks()
-    const sorted = wiseSorted(
-      set,
-      'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing',
-    )
+    const sorted = wiseSorted(set, TWINS_TEXT)
     const [first, second] = sorted
     if (first === undefined || second === undefined) throw new Error('expected two transfers')
     const beforeSecond = getDocument(set.ledger.db, 'transaction', second.id)
-    written(
-      set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(CHEQUING_TEXT),
-        joins: [{ line: 2, id: first.id }],
-      }),
-    )
+    written(set.ctx, chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: first.id }] }))
 
     const stored = getDocument(set.ledger.db, 'transaction', first.id)?.doc
     expect(stored?.postings.find((posting) => posting.accountId === set.chequing.id)).toMatchObject(
@@ -269,10 +233,7 @@ describe('a yes written with the import', () => {
 
   test('two rows joined to two transfers keep chequing at its bank’s balance on each day between', () => {
     const set = withBanks()
-    const sorted = wiseSorted(
-      set,
-      'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing',
-    )
+    const sorted = wiseSorted(set, TWINS_TEXT)
     const [first, second] = sorted
     if (first === undefined || second === undefined) throw new Error('expected two transfers')
     const text = [
@@ -282,9 +243,7 @@ describe('a yes written with the import', () => {
     ].join('\n')
     written(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(text),
+      chequingFile(set, text, {
         joins: [
           { line: 2, id: first.id },
           { line: 3, id: second.id },
@@ -308,14 +267,7 @@ describe('a yes written with the import', () => {
       '2026-07-06,500.00,Wise payments',
       '2026-07-07,500.00,Wise payments',
     ].join('\n')
-    const answer = written(
-      set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(text),
-        joins: [{ line: 2, id: W.id }],
-      }),
-    )
+    const answer = written(set.ctx, chequingFile(set, text, { joins: [{ line: 2, id: W.id }] }))
 
     expect(answer).toMatchObject({ written: 2 })
     const row: StatementRow = {
@@ -346,26 +298,10 @@ describe('a yes written with the import', () => {
     const set = withBanks()
     const answer = written(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf('Date,Amount,Description\n2026-07-15,-300.00,Visa payment'),
-      }),
+      chequingFile(set, 'Date,Amount,Description\n2026-07-15,-300.00,Visa payment'),
     )
-    const row = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.origin.line === 2,
-    )
-    if (row === undefined) throw new Error('expected the card payment')
-    const payment = ok(
-      editSpend(set.ctx, {
-        id: row.id,
-        amount: '300.00',
-        description: row.description,
-        to: { account: set.visa.id },
-      }),
-    )
+    const row = rowAt(set, answer, 2)
+    const payment = sortedTo(set, row, set.visa)
     const mapping: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
     written(
       set.ctx,
@@ -388,13 +324,7 @@ describe('a yes written with the import', () => {
     const jar = addBank(set.ledger, 'assets:wise:jar', 'CZK')
     const wise = wiseToJar(czk.id, jar.id)
     const wiseAnswer = written(set.ctx, wise)
-    const move = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === wiseAnswer.id &&
-        doc.origin.line === 2,
-    )
-    if (move === undefined) throw new Error('expected the move')
+    const move = rowAt(set, wiseAnswer, 2)
     const jarText = 'Date,Amount,Description\n2026-07-14,200.00,From Wise'
     written(
       set.ctx,
@@ -421,26 +351,10 @@ describe('a yes written with the import', () => {
     const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
     const answer = written(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf('Date,Amount,Description\n2026-07-03,-500.00,To my Wise'),
-      }),
+      chequingFile(set, 'Date,Amount,Description\n2026-07-03,-500.00,To my Wise'),
     )
-    const row = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.origin.line === 2,
-    )
-    if (row === undefined) throw new Error('expected the row')
-    const transfer = ok(
-      editSpend(set.ctx, {
-        id: row.id,
-        amount: '500.00',
-        description: row.description,
-        to: { account: set.wise.id },
-      }),
-    )
+    const row = rowAt(set, answer, 2)
+    const transfer = sortedTo(set, row, set.wise)
     const wise = inputOf(czk.id, {
       file: 'wise.csv',
       bytes: bytesOf(
@@ -475,9 +389,7 @@ describe('a yes written with the import', () => {
 
     refused(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(text),
+      chequingFile(set, text, {
         joins: [
           { line: 2, id: W.id },
           { line: 3, id: W.id },
@@ -490,19 +402,14 @@ describe('a yes written with the import', () => {
 
   test('two answers for one line are refused, writing nothing', () => {
     const set = withBanks()
-    const sorted = wiseSorted(
-      set,
-      'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing',
-    )
+    const sorted = wiseSorted(set, TWINS_TEXT)
     const [first, second] = sorted
     if (first === undefined || second === undefined) throw new Error('expected two transfers')
     const before = all(set.ledger)
 
     refused(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(CHEQUING_TEXT),
+      chequingFile(set, CHEQUING_TEXT, {
         joins: [
           { line: 2, id: first.id },
           { line: 2, id: second.id },
@@ -543,9 +450,7 @@ describe('a yes written with the import', () => {
     if (W === undefined) throw new Error('expected W')
     written(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing-b.csv',
-        bytes: bytesOf('Date,Amount,Description\n2026-07-06,500.00,Wise transfer in'),
+      chequingFile(set, 'Date,Amount,Description\n2026-07-06,500.00,Wise transfer in', {
         joins: [{ line: 2, id: W.id }],
       }),
     )
@@ -559,10 +464,7 @@ describe('a yes written with the import', () => {
     const set = withBanks()
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
-    written(
-      set.ctx,
-      inputOf(set.chequing.id, { file: 'chequing.csv', bytes: bytesOf(CHEQUING_TEXT) }),
-    )
+    written(set.ctx, chequingFile(set))
 
     expect(refused(set.ctx, yes(set, W), 'INPUT_MALFORMED')).toMatchObject({
       detail: { path: 'joins', issue: '2' },
@@ -576,9 +478,7 @@ describe('a yes written with the import', () => {
 
     const answer = refused(
       set.ctx,
-      inputOf(set.chequing.id, {
-        file: 'chequing.csv',
-        bytes: bytesOf(CHEQUING_TEXT),
+      chequingFile(set, CHEQUING_TEXT, {
         joins: [
           { line: 9, id: W.id },
           { line: 2, id: '00000000-0000-4000-8000-0000000000d1' },

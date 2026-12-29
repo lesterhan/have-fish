@@ -20,7 +20,7 @@ export function knownLines(ctx: Context, input: InputOf<'import.known'>): Outcom
   const found = matchesOf(ctx.ledger.db, shared.value, held, hashOf(input.bytes))
   const transfers = [...found.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([line, matches]) => ({
+    .map(([line, { matches }]) => ({
       line,
       candidates: matches.map(({ transfer, accountId, date }) => ({
         id: transfer.id,

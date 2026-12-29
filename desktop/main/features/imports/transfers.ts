@@ -2,14 +2,13 @@
 // the row, deleted as part of the transfer, whose posting on the row's account takes its day.
 
 import { addDays } from '@have-fish/core/calendar-date'
-import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
+import type { TransactionDoc } from '@have-fish/core/documents'
 import { cents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import type { StatementRow } from '@have-fish/core/statement'
 import type { Context } from '../../context'
 import { perConnection } from '../../db/prepared'
 import {
-  getImport,
   getTransaction,
   joinedImportOf,
   joinedRowsOf,
@@ -19,14 +18,18 @@ import type { Held } from './held'
 import type { Identified } from './identified'
 
 const statements = perConnection((_, db) => ({
-  transfersOn: db
-    .prepare<{ accountId: string; currency: string; from: string; to: string }, string>(
-      `SELECT DISTINCT t.id FROM transactions t
-        JOIN postings p ON p.transactionId = t.id
-        WHERE p.accountId = :accountId AND p.currency = :currency
-          AND t.deletedAt IS NULL AND t.date BETWEEN :from AND :to`,
-    )
-    .pluck(),
+  // Led by the file's days, so the read grows with them and not with the account's history.
+  transfersOn: db.prepare<
+    { accountId: string; currency: string; from: string; to: string; hash: string },
+    { id: string; accountId: string }
+  >(
+    `SELECT t.id, i.accountId FROM transactions t
+        JOIN imports i ON i.id = t.originImportId
+        WHERE t.deletedAt IS NULL AND t.date BETWEEN :from AND :to
+          AND i.accountId <> :accountId AND i.hash <> :hash
+          AND EXISTS (SELECT 1 FROM postings p WHERE p.transactionId = t.id
+            AND p.accountId = :accountId AND p.currency = :currency)`,
+  ),
 }))
 
 /** The cents a row writes on its own account: what came in, or what left before a part fee. */
@@ -38,72 +41,60 @@ export function centsOn(row: StatementRow): number {
 export type Match = { transfer: TransactionDoc; accountId: string; date: string }
 
 /**
- * For each row the ledger doesn't hold, by line, the transfers it could be: live, between the
- * row's account and another of mine whose import wrote it (not this file), in its currency, at
- * what the row writes there, arriving 1 day before to 7 after it left, with no row joined on the
- * row's account yet, and for a move only one with the account it reached. Nearest day first,
- * then the earlier, then by id.
+ * For each row the ledger doesn't hold and that paid in its own currency, by line, its id and
+ * the transfers it could be: live, between the row's account and another of mine whose import
+ * wrote it (not this file), in its currency, at what the row writes there, arriving 1 day before
+ * to 7 after it left, with no row joined on the row's account yet, and for a move only one with
+ * the account it reached. Nearest day first, then the earlier, then by id.
  */
 export function matchesOf(
   db: Context['ledger']['db'],
   statement: Identified,
   held: Held,
   hash: string,
-): Map<number, Match[]> {
-  const result = new Map<number, Match[]>()
-  const imports = new Map<string, ImportDoc | null>()
-  const importOf = (id: string): ImportDoc | null => {
-    if (!imports.has(id)) imports.set(id, getImport(db, id)?.doc ?? null)
-    return imports.get(id) ?? null
-  }
+): Map<number, { rowId: string; matches: Match[] }> {
+  const result = new Map<number, { rowId: string; matches: Match[] }>()
   for (const account of statement.accounts) {
-    const rows = account.rows.filter(
-      ({ row, id }) => !held.known.has(id) && row.paid === undefined && centsOn(row) !== 0,
-    )
+    const rows = account.rows.filter(({ row, id }) => !held.known.has(id) && row.paid === undefined)
     if (rows.length === 0) continue
     const days = rows.map(({ row }) => row.date).sort()
     const earliest = days[0]
     const latest = days[days.length - 1]
     if (earliest === undefined || latest === undefined) continue
-    const ids = statements(db).transfersOn.all({
+    const found = statements(db).transfersOn.all({
       accountId: account.id,
       currency: account.currency,
       from: addDays(earliest, -7),
       to: addDays(latest, 7),
+      hash,
     })
-    const kept: Match[] = []
-    for (const id of ids) {
-      const found = getTransaction(db, id)?.doc
-      if (found === undefined || found.origin.source !== 'import') continue
-      const imp = importOf(found.origin.importId)
-      if (imp === null || imp.accountId === account.id || imp.hash === hash) continue
-      if (found.postings.length !== 2) continue
-      const onA = found.postings.find((posting) => posting.accountId === account.id)
-      const onB = found.postings.find((posting) => posting.accountId === imp.accountId)
-      if (onA === undefined || onB === undefined || onA === onB) continue
-      if (!joinsThrough(db, found, account.id)) continue
-      const joinedOnA = joinedRowsOf(db, found.id).some(
+    const buckets = new Map<number, Match[]>()
+    for (const { id: transferId, accountId: otherId } of found) {
+      const transfer = getTransaction(db, transferId)?.doc
+      if (transfer === undefined) continue
+      if (transfer.postings.length !== 2) continue
+      const onA = transfer.postings.find((posting) => posting.accountId === account.id)
+      const onB = transfer.postings.find((posting) => posting.accountId === otherId)
+      if (onA === undefined || onB === undefined) continue
+      if (!joinsThrough(db, transfer, account.id)) continue
+      const joinedOnA = joinedRowsOf(db, transfer.id).some(
         (row) => joinedImportOf(db, row)?.accountId === account.id,
       )
       if (joinedOnA) continue
-      kept.push({
-        transfer: found,
-        accountId: imp.accountId,
-        date: onB.date ?? found.date,
+      const onCents = cents(onA.amount)
+      const bucket = buckets.get(onCents) ?? []
+      bucket.push({
+        transfer,
+        accountId: otherId,
+        date: onB.date ?? transfer.date,
       })
+      buckets.set(onCents, bucket)
     }
-    for (const { row } of rows) {
+    for (const { row, id } of rows) {
       const on = centsOn(row)
       const reached = row.move === undefined ? null : statement.otherOf(row)
-      const candidates = kept
-        .filter((match) => {
-          const posting = match.transfer.postings.find(
-            (posting) => posting.accountId === account.id,
-          )
-          if (posting === undefined || cents(posting.amount) !== on) return false
-          if (row.move !== undefined && match.accountId !== reached) return false
-          return true
-        })
+      const candidates = (buckets.get(on) ?? [])
+        .filter((match) => row.move === undefined || match.accountId === reached)
         .filter((match) =>
           on > 0
             ? row.date >= addDays(match.date, -1) && row.date <= addDays(match.date, 7)
@@ -116,7 +107,7 @@ export function matchesOf(
           if (a.date !== b.date) return a.date < b.date ? -1 : 1
           return a.transfer.id < b.transfer.id ? -1 : 1
         })
-      if (candidates.length > 0) result.set(row.line, candidates)
+      if (candidates.length > 0) result.set(row.line, { rowId: id, matches: candidates })
     }
   }
   return result
@@ -132,23 +123,16 @@ export function joinsOf(
 ): Outcome<Map<string, TransactionDoc>> {
   if (joins.length === 0) return { ok: true, value: new Map() }
   const matches = matchesOf(db, statement, held, hash)
-  const byLine = new Map<number, { id: string; matches: Match[] }>()
-  for (const account of statement.accounts) {
-    for (const { row, id } of account.rows) {
-      const found = matches.get(row.line)
-      if (found !== undefined) byLine.set(row.line, { id, matches: found })
-    }
-  }
   const result = new Map<string, TransactionDoc>()
   const missing: number[] = []
   for (const join of joins) {
-    const row = byLine.get(join.line)
-    const candidate = row?.matches.find((match) => match.transfer.id === join.id)
-    if (row === undefined || candidate === undefined) {
+    const entry = matches.get(join.line)
+    const candidate = entry?.matches.find((match) => match.transfer.id === join.id)
+    if (entry === undefined || candidate === undefined) {
       missing.push(join.line)
       continue
     }
-    result.set(row.id, candidate.transfer)
+    result.set(entry.rowId, candidate.transfer)
   }
   if (missing.length > 0) {
     return failure('INPUT_MALFORMED', {

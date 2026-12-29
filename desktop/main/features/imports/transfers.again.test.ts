@@ -22,34 +22,15 @@ import {
 } from './statement.fixtures'
 import {
   balanceOn,
-  CHEQUING_TEXT,
-  WISE_TEXT,
+  chequingFile,
+  rowAt,
+  rowC,
+  wiseFile,
   wiseSorted,
   wiseToJar,
   withBanks,
+  yes,
 } from './transfers.fixtures'
-
-const CHEQUING_ROW: StatementRow = {
-  line: 2,
-  date: '2026-07-06',
-  amount: '500.00',
-  description: 'Wise payments',
-  currency: 'CAD',
-}
-
-const C = (set: ReturnType<typeof withBanks>) => {
-  const id = rowIds(set.chequing.id, [CHEQUING_ROW])[0]
-  if (id === undefined) throw new Error('expected C')
-  return id
-}
-
-function yes(set: ReturnType<typeof withBanks>, W: { id: string }) {
-  return inputOf(set.chequing.id, {
-    file: 'chequing.csv',
-    bytes: bytesOf(CHEQUING_TEXT),
-    joins: [{ line: 2, id: W.id }],
-  })
-}
 
 function movesBack(
   rows: string[],
@@ -69,15 +50,7 @@ function movesBack(
   const wiseAnswer = written(set.ctx, wise)
   const joins = jarRows.map((_, index) => {
     const line = index + 2
-    const moveDoc = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === wiseAnswer.id &&
-        doc.origin.line === line &&
-        doc.postings.some((posting) => posting.accountId === jar.id),
-    )
-    if (moveDoc === undefined) throw new Error('expected a move')
-    return { line, id: moveDoc.id }
+    return { line, id: rowAt(set, wiseAnswer, line).id }
   })
   const wiseImport = wiseAnswer.id
   if (wiseImport === null) throw new Error('expected Wise’s import')
@@ -110,7 +83,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     set.clock.at += 60_000
     ok(undoLast(set.ctx))
 
-    const storedC = getDocument(set.ledger.db, 'transaction', C(set))?.doc
+    const storedC = getDocument(set.ledger.db, 'transaction', rowC(set))?.doc
     expect(storedC).toMatchObject({ deletedAt: set.clock.at, postings: [] })
     expect(storedC).not.toHaveProperty('joinedInto')
     const storedW = getDocument(set.ledger.db, 'transaction', W.id)?.doc
@@ -129,10 +102,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     set.clock.at += 60_000
     ok(undoLast(set.ctx))
 
-    const chequing = inputOf(set.chequing.id, {
-      file: 'chequing.csv',
-      bytes: bytesOf(CHEQUING_TEXT),
-    })
+    const chequing = chequingFile(set)
     expect(transfersOf(set.ctx, chequing)).toEqual([
       {
         line: 2,
@@ -153,13 +123,13 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
     written(set.ctx, yes(set, W))
-    const cWritten = getDocument(set.ledger.db, 'transaction', C(set))?.doc
+    const cWritten = getDocument(set.ledger.db, 'transaction', rowC(set))?.doc
     set.clock.at += 60_000
     ok(undoLast(set.ctx))
     set.clock.at += 60_000
     ok(redoLast(set.ctx))
 
-    expect(getDocument(set.ledger.db, 'transaction', C(set))?.doc).toEqual(cWritten)
+    expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toEqual(cWritten)
     const storedW = getDocument(set.ledger.db, 'transaction', W.id)?.doc
     expect(
       storedW?.postings.find((posting) => posting.accountId === set.chequing.id),
@@ -173,7 +143,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     if (W === undefined) throw new Error('expected W')
     written(set.ctx, yes(set, W))
     ok(editSpend(set.ctx, { id: W.id, amount: '500.00', description: 'Rent move' }))
-    const cBefore = getDocument(set.ledger.db, 'transaction', C(set))?.doc
+    const cBefore = getDocument(set.ledger.db, 'transaction', rowC(set))?.doc
     const wBefore = getDocument(set.ledger.db, 'transaction', W.id)?.doc
     set.ctx.history.dropUndo()
 
@@ -181,7 +151,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
       ok: false,
       failure: { code: 'CHANGED_SINCE' },
     })
-    expect(getDocument(set.ledger.db, 'transaction', C(set))?.doc).toEqual(cBefore)
+    expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toEqual(cBefore)
     expect(getDocument(set.ledger.db, 'transaction', W.id)?.doc).toEqual(wBefore)
   })
 
@@ -190,10 +160,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
     written(set.ctx, yes(set, W))
-    const chequing = inputOf(set.chequing.id, {
-      file: 'chequing.csv',
-      bytes: bytesOf(CHEQUING_TEXT),
-    })
+    const chequing = chequingFile(set)
     const again = written(set.ctx, chequing)
 
     expect(again).toEqual({ id: null, written: 0, skipped: 1, other: 0, neither: 0 })
@@ -207,9 +174,13 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     if (W === undefined) throw new Error('expected W')
     written(set.ctx, yes(set, W))
 
-    expect(
-      written(set.ctx, inputOf(set.wise.id, { file: 'wise.csv', bytes: bytesOf(WISE_TEXT) })),
-    ).toEqual({ id: null, written: 0, skipped: 1, other: 0, neither: 0 })
+    expect(written(set.ctx, wiseFile(set))).toEqual({
+      id: null,
+      written: 0,
+      skipped: 1,
+      other: 0,
+      neither: 0,
+    })
   })
 
   test('removing chequing’s import, then importing it again, asks again and joins again', () => {
@@ -220,10 +191,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     const firstImport = answer.id
     if (firstImport === null) throw new Error('expected the import')
     removal(set.ctx, { id: firstImport, changed: 0 })
-    const chequing = inputOf(set.chequing.id, {
-      file: 'chequing.csv',
-      bytes: bytesOf(CHEQUING_TEXT),
-    })
+    const chequing = chequingFile(set)
     expect(transfersOf(set.ctx, chequing)).toEqual([
       {
         line: 2,
@@ -240,7 +208,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     const second = written(set.ctx, { ...chequing, joins: [{ line: 2, id: W.id }] })
     const secondImport = second.id
     if (secondImport === null) throw new Error('expected the new import')
-    expect(getDocument(set.ledger.db, 'transaction', C(set))?.doc).toMatchObject({
+    expect(getDocument(set.ledger.db, 'transaction', rowC(set))?.doc).toMatchObject({
       deletedAt: set.clock.at,
       joinedInto: W.id,
       origin: { source: 'import', importId: secondImport },
@@ -256,16 +224,13 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     written(set.ctx, yes(set, W))
     if (W.origin.source !== 'import') throw new Error('expected an import origin')
     removal(set.ctx, { id: W.origin.importId, changed: 0 })
-    const wiseAgain = inputOf(set.wise.id, {
-      file: 'wise.csv',
-      bytes: bytesOf(WISE_TEXT),
-    })
+    const wiseAgain = wiseFile(set)
     expect(transfersOf(set.ctx, wiseAgain)).toEqual([
       {
         line: 2,
         candidates: [
           {
-            id: C(set),
+            id: rowC(set),
             accountId: set.chequing.id,
             date: '2026-07-06',
             description: 'Wise payments',
@@ -275,16 +240,16 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     ])
     const second = written(set.ctx, {
       ...wiseAgain,
-      joins: [{ line: 2, id: C(set) }],
+      joins: [{ line: 2, id: rowC(set) }],
     })
     const secondImport = second.id
     if (secondImport === null) throw new Error('expected the new import')
     expect(getDocument(set.ledger.db, 'transaction', W.id)?.doc).toMatchObject({
       deletedAt: set.clock.at,
-      joinedInto: C(set),
+      joinedInto: rowC(set),
       origin: { source: 'import', importId: secondImport },
     })
-    const storedC = getDocument(set.ledger.db, 'transaction', C(set))?.doc
+    const storedC = getDocument(set.ledger.db, 'transaction', rowC(set))?.doc
     expect(storedC?.postings.find((posting) => posting.accountId === set.wise.id)).toMatchObject({
       date: '2026-07-03',
     })

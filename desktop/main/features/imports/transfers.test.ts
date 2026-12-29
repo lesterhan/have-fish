@@ -6,33 +6,19 @@ import { applyLocal } from '../../ledger/apply'
 import { aSpendIn, NOW, ok } from '../../ledger/fixtures'
 import { anImport, importedFrom } from '../../ledger/imports.fixtures'
 import { writeSpend } from '../spends/spends'
+import { addBank, bytesOf, inputOf, knownOf, M, transfersOf, written } from './statement.fixtures'
 import {
-  addBank,
-  all,
-  bytesOf,
-  inputOf,
-  knownOf,
-  M,
-  transfersOf,
-  written,
-} from './statement.fixtures'
-import {
-  CHEQUING_TEXT,
+  chequingFile,
   chequingHeld,
+  rowAt,
   sortedTo,
-  WISE_TEXT,
+  TWINS_TEXT,
+  wiseFile,
   wiseSorted,
   wiseToJar,
   withBanks,
+  yes,
 } from './transfers.fixtures'
-
-function chequingFile(set: ReturnType<typeof withBanks>, text = CHEQUING_TEXT, fields = {}) {
-  return inputOf(set.chequing.id, { file: 'chequing.csv', bytes: bytesOf(text), ...fields })
-}
-
-function wiseFile(set: ReturnType<typeof withBanks>, text = WISE_TEXT, fields = {}) {
-  return inputOf(set.wise.id, { file: 'wise.csv', bytes: bytesOf(text), ...fields })
-}
 
 describe('the transfers a row could be', () => {
   test('a row in lists Wise’s transfer sorted to its account', () => {
@@ -95,6 +81,53 @@ describe('the transfers a row could be', () => {
         },
       ])
     }
+  })
+
+  test('a row in alone, seven days after its transfer left, lists it', () => {
+    const set = withBanks()
+    const W = wiseSorted(set)[0]
+    if (W === undefined) throw new Error('expected W')
+    const found = transfersOf(
+      set.ctx,
+      chequingFile(set, 'Date,Amount,Description\n2026-07-10,500.00,Wise payments'),
+    )
+
+    expect(found).toEqual([
+      {
+        line: 2,
+        candidates: [
+          {
+            id: W.id,
+            accountId: set.wise.id,
+            date: '2026-07-03',
+            description: 'To L. Example chequing',
+          },
+        ],
+      },
+    ])
+  })
+
+  test('a row out alone, seven days before its transfer arrived, lists it', () => {
+    const set = withBanks()
+    const W = chequingHeld(set)
+    const found = transfersOf(
+      set.ctx,
+      wiseFile(set, 'Date,Amount,Description\n2026-06-29,-500.00,To L. Example chequing'),
+    )
+
+    expect(found).toEqual([
+      {
+        line: 2,
+        candidates: [
+          {
+            id: W.id,
+            accountId: set.chequing.id,
+            date: '2026-07-06',
+            description: 'Wise payments',
+          },
+        ],
+      },
+    ])
   })
 
   test('a row out lists a transfer by the day on its other account’s side', () => {
@@ -181,13 +214,7 @@ describe('the transfers a row could be', () => {
       '2026-07-06,500.00,From my Wise',
     ].join('\n')
     const answer = written(set.ctx, wiseFile(set, mixed))
-    const row = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.origin.line === 2,
-    )
-    if (row === undefined) throw new Error('expected the first row')
+    const row = rowAt(set, answer, 2)
     sortedTo(set, row, set.chequing)
 
     expect(transfersOf(set.ctx, chequingFile(set, mixed))).toEqual([])
@@ -205,14 +232,8 @@ describe('the transfers a row could be', () => {
 
   test('two transfers a row could be are listed nearest day first', () => {
     const set = withBanks()
-    wiseSorted(
-      set,
-      'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing',
-    )
-    const found = transfersOf(
-      set.ctx,
-      chequingFile(set, 'Date,Amount,Description\n2026-07-06,500.00,Wise payments'),
-    )
+    wiseSorted(set, TWINS_TEXT)
+    const found = transfersOf(set.ctx, chequingFile(set))
 
     expect(found[0]?.candidates.map((candidate) => candidate.date)).toEqual([
       '2026-07-07',
@@ -226,10 +247,7 @@ describe('the transfers a row could be', () => {
       set,
       'Date,Amount,Description\n2026-07-05,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing',
     )
-    const found = transfersOf(
-      set.ctx,
-      chequingFile(set, 'Date,Amount,Description\n2026-07-06,500.00,Wise payments'),
-    )
+    const found = transfersOf(set.ctx, chequingFile(set))
 
     expect(found[0]?.candidates.map((candidate) => candidate.date)).toEqual([
       '2026-07-05',
@@ -237,12 +255,31 @@ describe('the transfers a row could be', () => {
     ])
   })
 
+  test('two transfers on one day, as far from the row, are listed by id', () => {
+    const set = withBanks()
+    const imp = anImport({ accountId: set.wise.id })
+    const first = aSpendIn('CAD', set.wise.id, set.chequing.id, '500.00', {
+      date: '2026-07-03',
+      id: 'ffffffff-ffff-4fff-bfff-ffffffffffff',
+      origin: { ...importedFrom(imp, 2), createdAt: NOW - 1 },
+    })
+    const second = aSpendIn('CAD', set.wise.id, set.chequing.id, '500.00', {
+      date: '2026-07-03',
+      id: '00000000-0000-4000-8000-000000000000',
+      origin: { ...importedFrom(imp, 3), createdAt: NOW },
+    })
+    ok(applyLocal(set.ledger, [imp, first, second], NOW))
+    const found = transfersOf(set.ctx, chequingFile(set))
+
+    expect(found[0]?.candidates.map((candidate) => candidate.id)).toEqual([
+      '00000000-0000-4000-8000-000000000000',
+      'ffffffff-ffff-4fff-bfff-ffffffffffff',
+    ])
+  })
+
   test('two rows each list both transfers they could be', () => {
     const set = withBanks()
-    wiseSorted(
-      set,
-      'Date,Amount,Description\n2026-07-03,-500.00,To L. Example chequing\n2026-07-07,-500.00,To L. Example chequing',
-    )
+    wiseSorted(set, TWINS_TEXT)
     const text = [
       'Date,Amount,Description',
       '2026-07-06,500.00,Wise payments',
@@ -265,13 +302,7 @@ describe('the transfers a row could be', () => {
       set.ctx,
       chequingFile(set, 'Date,Amount,Description\n2026-07-15,-300.00,Visa payment'),
     )
-    const row = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.origin.line === 2,
-    )
-    if (row === undefined) throw new Error('expected the card payment')
+    const row = rowAt(set, answer, 2)
     const payment = sortedTo(set, row, set.visa)
     const mapping: Mapping = { ...M, amount: { kind: 'liability', column: 'Amount' } }
     const visa = inputOf(set.visa.id, {
@@ -300,13 +331,7 @@ describe('the transfers a row could be', () => {
     const czk = addBank(set.ledger, 'assets:wise:czk', 'CZK')
     const jar = addBank(set.ledger, 'assets:wise:jar', 'CZK')
     const answer = written(set.ctx, wiseToJar(czk.id, jar.id))
-    const move = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.origin.line === 2,
-    )
-    if (move === undefined) throw new Error('expected the move')
+    const move = rowAt(set, answer, 2)
     const jarFile = inputOf(jar.id, {
       file: 'jar.csv',
       bytes: bytesOf('Date,Amount,Description\n2026-07-14,200.00,From Wise'),
@@ -337,13 +362,7 @@ describe('the transfers a row could be', () => {
         bytes: bytesOf('Date,Amount,Description\n2026-07-03,-500.00,To my Wise'),
       }),
     )
-    const row = all(set.ledger).find(
-      (doc) =>
-        doc.origin.source === 'import' &&
-        doc.origin.importId === answer.id &&
-        doc.origin.line === 2,
-    )
-    if (row === undefined) throw new Error('expected the row')
+    const row = rowAt(set, answer, 2)
     const transfer = sortedTo(set, row, set.wise)
     const wise = inputOf(czk.id, {
       file: 'wise.csv',
@@ -423,7 +442,7 @@ describe('the transfers a row could be', () => {
     const set = withBanks()
     const W = wiseSorted(set)[0]
     if (W === undefined) throw new Error('expected W')
-    written(set.ctx, chequingFile(set, CHEQUING_TEXT, { joins: [{ line: 2, id: W.id }] }))
+    written(set.ctx, yes(set, W))
     const again = inputOf(set.chequing.id, {
       file: 'chequing-2.csv',
       bytes: bytesOf('Date,Amount,Description\n2026-07-07,500.00,Wise payments again'),
