@@ -1199,16 +1199,16 @@ describe('Import, a transfer with no row in the file', () => {
     const { page } = await launch(homeOf())
     await page.setViewportSize({ width: 1280, height: 800 })
     await onRows(page, 'chequing.csv', CHEQUING)
-    const none = pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
-    await expect.poll(() => none.count()).toBe(1)
+    const nothingDue = pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
+    await expect.poll(() => nothingDue.count()).toBe(1)
     await expect
-      .poll(() => none.evaluate((el) => getComputedStyle(el).scrollMarginBlockEnd))
+      .poll(() => nothingDue.evaluate((el) => getComputedStyle(el).scrollMarginBlockEnd))
       .toBe('0px')
 
-    const twice = await launch(homeOf({ twins: true }))
-    await twice.page.setViewportSize({ width: 1280, height: 800 })
-    await onRows(twice.page, 'chequing.csv', MISSED)
-    const roomed = pickerFor(twice.page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
+    const twins = await launch(homeOf({ twins: true }))
+    await twins.page.setViewportSize({ width: 1280, height: 800 })
+    await onRows(twins.page, 'chequing.csv', MISSED)
+    const roomed = pickerFor(twins.page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
     await expect.poll(() => roomed.count()).toBe(1)
     await expect
       .poll(() => roomed.evaluate((el) => getComputedStyle(el).scrollMarginBlockEnd))
