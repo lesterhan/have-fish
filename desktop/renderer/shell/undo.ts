@@ -35,6 +35,11 @@ function pressed(e: Keys, accelerator: string, mac: boolean): boolean {
 /** A text field, as far as undo needs one. */
 export type Field = { value: string }
 
+/** A text field the cursor can be in, or null. */
+export function textField(el: Element | null): (Field & HTMLElement) | null {
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null
+}
+
 /** Since you entered it: what it held then, what your last change left, and undos since typing. */
 type State = { start: string; last: string; undone: number }
 

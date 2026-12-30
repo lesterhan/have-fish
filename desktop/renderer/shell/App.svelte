@@ -17,7 +17,7 @@
   import { wordsFor } from '../ledger/refusals'
   import { MAC } from '../shortcuts'
   import { spendActions } from '../ledger/spendActions'
-  import { type Field as TextField, FieldUndo, type Way, wayOf } from './undo'
+  import { type Field as TextField, FieldUndo, textField, type Way, wayOf } from './undo'
   import { VIEWS } from './views'
 
   // Every place stays mounted, hidden while another shows, so its selection and typing stay too.
@@ -151,11 +151,6 @@
       for (const [type, listener] of listeners) removeEventListener(type, listener, true)
     }
   })
-
-  /** A text field the cursor can be in, or null. */
-  function textField(el: Element | null): (TextField & HTMLElement) | null {
-    return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null
-  }
 
   function withField(field: TextField | null, then: (f: TextField) => void) {
     if (field !== null) then(field)
