@@ -19,8 +19,13 @@ export const joins = {
     `Then ${account} is paid ${amount} twice: once by ${from === null ? 'the transfer' : `${from}’s transfer`}, once by this row`,
   twiceCharged: (account: string, amount: string, to: string | null) =>
     `Then ${account} is charged ${amount} twice: once in the transfer${to === null ? '' : ` to ${to}`}, once in this row`,
-  missing: (from: string, amount: string, to: string, day: string, account: string) =>
-    `${from}’s transfer of ${amount} to ${to} on ${day} has no row in this file. If the file shows it as another amount, ${account} counts it twice.`,
+  missingIn: (from: string, amount: string, to: string, day: string, account: string) =>
+    `No row in this file matches ${from}’s transfer of ${amount} to ${to}, sent ${day}. If the file shows it at another amount, or more than a week later, ${account} counts it twice.`,
+  missingOut: (from: string, amount: string, to: string, day: string, account: string) =>
+    `No row in this file matches ${from}’s transfer of ${amount} to ${to}, which arrived ${day}. If the file shows it at another amount, or more than a week earlier, ${account} counts it twice.`,
+  count: (n: number) =>
+    n === 1 ? '1 transfer matches no row in this file' : `${n} transfers match no row in this file`,
+  see: (n: number) => (n === 1 ? 'See it' : 'See them'),
   waiting: (rows: number) =>
     rows === 1 ? '1 row may be a transfer' : `${rows} rows may be transfers`,
   first: 'Go to the first',

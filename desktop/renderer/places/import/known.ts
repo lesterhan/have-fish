@@ -1,5 +1,6 @@
 // Which of a statement's rows the ledger holds already, as main answers it, and what the
-// preview says of them; and the transfers main lists for the others.
+// preview says of them; the transfers main lists for the others, and those the file should hold
+// a row of, with whether the count of them keeps its room.
 
 import type { StatementRow } from '@have-fish/core/statement'
 import { copy } from '../../../copy'
@@ -85,6 +86,19 @@ export function dueFor(
   return answer !== null && asking !== null && 'due' in answer && answer.asked === asking
     ? answer.due
     : null
+}
+
+/** Whether the last answer for this file and setup, whatever Went to said, lists a transfer the
+ * file should hold a row of: the count keeps its room under the rows while it does, so one that
+ * comes covers nothing. */
+export function roomFor(answer: Known | null, asking: InputOf<'import.known'> | null): boolean {
+  return (
+    answer !== null &&
+    asking !== null &&
+    'due' in answer &&
+    askedAlike(answer.asked, asking) &&
+    answer.due.length > 0
+  )
 }
 
 /** Where each line's move went in one ask, by its line. */

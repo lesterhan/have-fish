@@ -192,6 +192,51 @@ describe('the transfers a file should hold a row of', () => {
     expect(dueOf(set, chequingFile(set, text, { file: 'chequing-2.csv' }))).toEqual([])
   })
 
+  test('names a transfer a held row at its amount, outside its days, cannot be', () => {
+    const set = withBanks()
+    const W = wiseSorted(set)[0]
+    if (W === undefined) throw new Error('expected W')
+    const early = [
+      'Date,Amount,Description',
+      '2026-06-20,-1.00,Tea',
+      '2026-06-25,500.00,Gift',
+    ].join('\n')
+    written(set.ctx, chequingFile(set, early, { file: 'chequing-1.csv' }))
+    const text = [
+      early,
+      '2026-07-01,-12.00,Coffee',
+      '2026-07-06,498.50,Wise payments',
+      '2026-07-10,-8.00,Bakery',
+    ].join('\n')
+
+    expect(dueOf(set, chequingFile(set, text, { file: 'chequing-2.csv' }))).toEqual([
+      {
+        id: W.id,
+        onId: set.chequing.id,
+        amount: '500.00',
+        currency: 'CAD',
+        accountId: set.wise.id,
+        date: '2026-07-03',
+      },
+    ])
+  })
+
+  test('keeps a transfer quiet for a row paid in another currency at its amount in its days', () => {
+    const set = withBanks()
+    wiseSorted(set)
+    const text = [
+      'Date,Amount,Description,Spent,Spent in',
+      '2026-07-01,-12.00,Coffee,,',
+      '2026-07-06,500.00,Wise payments,340.00,EUR',
+      '2026-07-10,-8.00,Bakery,,',
+    ].join('\n')
+    const file = chequingFile(set, text, {
+      mapping: { ...M, paid: { amount: 'Spent', currency: 'Spent in' } },
+    })
+
+    expect(dueOf(set, file)).toEqual([])
+  })
+
   test('names nothing for a transfer an earlier file joined', () => {
     const set = withBanks()
     const W = wiseSorted(set)[0]
@@ -255,11 +300,7 @@ describe('the transfers a file should hold a row of', () => {
       bytes: bytesOf(text),
       mapping: M,
     })
-    const owed = inputOf(set.visa.id, {
-      file: 'visa-owed.csv',
-      bytes: bytesOf(text),
-      mapping: { ...M, amount: { kind: 'liability', column: 'Amount' } },
-    })
+    const owed = owedIn(set.visa.id, text)
 
     expect(dueOf(set, signed)).toEqual([
       {
@@ -523,11 +564,7 @@ describe('a correct month names nothing', () => {
       '2026-07-16,-300.00,Card paid',
       '2026-07-24,8.00,Bakery',
     ].join('\n')
-    const owed = inputOf(set.visa.id, {
-      file: 'visa.csv',
-      bytes: bytesOf(text),
-      mapping: { ...M, amount: { kind: 'liability', column: 'Amount' } },
-    })
+    const owed = owedIn(set.visa.id, text)
     const known = askKnown(set.ctx, owed)
 
     expect(known.due.map((entry) => entry.id)).toEqual([payment.id])

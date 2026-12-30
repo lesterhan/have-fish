@@ -20,10 +20,10 @@
     /** On the rows' screen: what a row is asked, drawn in its row: where a move within one
      * currency went, or whether a row is a transfer the ledger holds. */
     asked?: Snippet<[line: number]>
-    /** On the rows' screen: what is told inside the rows' box, above the rows. */
-    above?: Snippet
+    /** On the rows' screen: what is told inside the rows' box, after the rows. */
+    below?: Snippet
   }
-  let { preview, known, beside = false, asked, above }: Props = $props()
+  let { preview, known, beside = false, asked, below }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
   const movesWithin = (row: StatementRow): boolean =>
@@ -64,7 +64,6 @@
     aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}
   >
     {#if preview.result.ok}
-      {@render above?.()}
       {@const drawn = capped(
         inLineOrder(preview.result.rows, preview.result.neither),
         beside ? BESIDE_LINES : null,
@@ -186,6 +185,7 @@
         </tbody>
       </table>
       {@render more(drawn.more)}
+      {@render below?.()}
     {:else}
       {@const drawn = capped(preview.result.lines, beside ? BESIDE_LINES : null)}
       <ul>
@@ -219,10 +219,17 @@
 
   /* Sized without its rows, so the place's shortest height is the summary's lines and 7.5rem. */
   .scroll {
-    contain: size;
+    container: rows / size;
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
+  }
+
+  @container rows (min-height: 15.1rem) {
+    /* A picker scrolled to by the cursor stops above the count's line (38.6px). */
+    .scroll :global(select) {
+      scroll-margin-block-end: 2.45rem;
+    }
   }
 
   .scroll > p {

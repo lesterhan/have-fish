@@ -33,9 +33,9 @@ const DUE3 = {
 const DUE7 = { ...DUE3, id: W7.id, date: '2026-07-07' }
 
 const ALONE =
-  'wise:cad’s transfer of 500.00 CAD to bank:chequing on Fri 3 Jul has no row in this file. If the file shows it as another amount, bank:chequing counts it twice.'
+  'No row in this file matches wise:cad’s transfer of 500.00 CAD to bank:chequing, sent Fri 3 Jul. If the file shows it at another amount, or more than a week later, bank:chequing counts it twice.'
 const TWIN =
-  'wise:cad’s transfer of 500.00 CAD to bank:chequing on Tue 7 Jul has no row in this file. If the file shows it as another amount, bank:chequing counts it twice.'
+  'No row in this file matches wise:cad’s transfer of 500.00 CAD to bank:chequing, sent Tue 7 Jul. If the file shows it at another amount, or more than a week later, bank:chequing counts it twice.'
 
 const missingWith = (
   listed: ImportKnown['transfers'],
@@ -109,7 +109,7 @@ describe('the transfers no row of the file can be', () => {
       {
         id: C8.id,
         words:
-          'wise:cad’s transfer of 500.00 CAD to bank:chequing on Wed 8 Jul has no row in this file. If the file shows it as another amount, wise:cad counts it twice.',
+          'No row in this file matches wise:cad’s transfer of 500.00 CAD to bank:chequing, which arrived Wed 8 Jul. If the file shows it at another amount, or more than a week earlier, wise:cad counts it twice.',
       },
     ])
   })
@@ -119,7 +119,9 @@ describe('the transfers no row of the file can be', () => {
 
     expect(lines.map((line) => line.id)).toEqual([W3.id])
     expect(
-      lines[0]?.words.startsWith('another account’s transfer of 500.00 CAD to bank:chequing'),
+      lines[0]?.words.startsWith(
+        'No row in this file matches another account’s transfer of 500.00 CAD to bank:chequing',
+      ),
     ).toBe(true)
   })
 
@@ -151,7 +153,7 @@ describe('the transfers no row of the file can be', () => {
       {
         id: J15.id,
         words:
-          'wise:cad’s transfer of 200.00 CAD to wise:jar on Wed 15 Jul has no row in this file. If the file shows it as another amount, wise:cad counts it twice.',
+          'No row in this file matches wise:cad’s transfer of 200.00 CAD to wise:jar, which arrived Wed 15 Jul. If the file shows it at another amount, or more than a week earlier, wise:cad counts it twice.',
       },
     ])
   })

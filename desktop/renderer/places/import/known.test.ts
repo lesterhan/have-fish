@@ -13,6 +13,7 @@ import {
   linesFor,
   listedFor,
   refusedFor,
+  roomFor,
   stateOf,
   summaryOf,
 } from './known'
@@ -199,6 +200,22 @@ describe('known rows in the preview', () => {
     expect(dueFor(refused, ASKED)).toBeNull()
     expect(dueFor(null, ASKED)).toBeNull()
     expect(dueFor(answer, null)).toBeNull()
+  })
+
+  test('keeps the count’s room from the last alike answer that lists a transfer', () => {
+    const answer: Known = { asked: ASKED, lines: new Set(), transfers: [], due: [DUE] }
+
+    expect(roomFor(answer, ASKED)).toBe(true)
+    expect(roomFor(answer, { ...ASKED, movedTo: [{ line: 4, accountId: 'j' }] })).toBe(true)
+    expect(roomFor({ ...answer, due: [] }, ASKED)).toBe(false)
+    expect(roomFor(answer, OTHER)).toBe(false)
+    const refused: Known = {
+      asked: ASKED,
+      refused: { ok: false, error: 'UNEXPECTED', detail: undefined },
+    }
+    expect(roomFor(refused, ASKED)).toBe(false)
+    expect(roomFor(null, ASKED)).toBe(false)
+    expect(roomFor(answer, null)).toBe(false)
   })
 
   test('keeps the due transfers main answered with the very ask', async () => {

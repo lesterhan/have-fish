@@ -70,6 +70,8 @@ export function matchesOf(
 ): { byLine: Map<number, { rowId: string; matches: Match[] }>; due: Due[] } {
   const result = new Map<number, { rowId: string; matches: Match[] }>()
   const due: Due[] = []
+  // A stopped file can't be imported, so no due transfer is worth naming for it (PR 854).
+  const stopped = statement.stops.length > 0
   for (const account of statement.accounts) {
     const rows = account.rows.filter(({ row, id }) => !held.known.has(id) && row.paid === undefined)
     if (rows.length === 0) continue
@@ -116,6 +118,7 @@ export function matchesOf(
       buckets.set(onCents, bucket)
       const span = spanOf(onCents, match.date)
       if (
+        !stopped &&
         span.from >= firstDay &&
         span.to <= lastDay &&
         span.to >= earliest &&

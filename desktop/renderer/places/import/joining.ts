@@ -173,7 +173,7 @@ export function missingOf(
     return [
       {
         id: entry.id,
-        words: copy.imports.joins.missing(
+        words: (negative ? copy.imports.joins.missingOut : copy.imports.joins.missingIn)(
           name(negative ? entry.onId : entry.accountId),
           money(format(Math.abs(on)), entry.currency, { code: true }),
           name(negative ? entry.accountId : entry.onId),
