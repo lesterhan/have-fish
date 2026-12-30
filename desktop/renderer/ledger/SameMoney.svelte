@@ -21,6 +21,7 @@
   }
   let { ledger }: Props = $props()
 
+  // svelte-ignore non_reactive_update (a bound element, used only when opening and closing)
   let dialog: HTMLDialogElement | undefined
   // svelte-ignore non_reactive_update (a bound element, focused once when it opens)
   let heading: HTMLHeadingElement | undefined
@@ -57,25 +58,25 @@
   function close(given: Answer) {
     const open = asked
     if (open === null) return
+    if (dialog?.open === true) dialog.close()
     asked = null
     open.answer(given)
-    if (dialog?.open === true) dialog.close()
     if (was !== null && was.isConnected) was.focus()
     was = null
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  class="same"
-  aria-labelledby="same-money-title"
-  aria-describedby="same-money-lead"
-  oncancel={(event) => {
-    event.preventDefault()
-    close(undefined)
-  }}
->
-  {#if asked !== null}
+{#if asked !== null}
+  <dialog
+    bind:this={dialog}
+    class="same"
+    aria-labelledby="same-money-title"
+    aria-describedby="same-money-lead"
+    oncancel={(event) => {
+      event.preventDefault()
+      close(undefined)
+    }}
+  >
     <h2 id="same-money-title" tabindex="-1" bind:this={heading}>{asked.words.title}</h2>
     <p id="same-money-lead">{asked.words.lead}</p>
     <div class="buttons">
@@ -92,8 +93,8 @@
         {copy.spends.same.cancel}
       </Button>
     </div>
-  {/if}
-</dialog>
+  </dialog>
+{/if}
 
 <style>
   .same {
