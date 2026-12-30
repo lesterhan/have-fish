@@ -51,7 +51,7 @@ const statement = z
       .exactOptional(),
     /** Each row import.known listed a transfer for, by line: the transfer it is, or null for a
      * row of its own. import.write checks each yes again, and refuses a listed row with no
-     * answer, a move apart. */
+     * answer. */
     joins: z
       .array(z.strictObject({ line: z.number().int().min(1), id: z.uuid().nullable() }))
       .max(10_000)

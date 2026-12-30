@@ -2,7 +2,14 @@
 // input and account.
 
 import { describe, expect, test } from 'vitest'
-import { askingOf, confirmingOf, keepingAsk, nothingNewOf, withMovedTo } from './confirming'
+import {
+  askingOf,
+  confirmingOf,
+  keepingAsk,
+  keepingMoved,
+  nothingNewOf,
+  withMovedTo,
+} from './confirming'
 import { type Draft, openFile } from './importing'
 import { account, DRAFT } from './importing.fixtures'
 import { previewOf } from './preview'
@@ -135,6 +142,22 @@ describe('keepingAsk', () => {
 
     expect(askTwo).not.toBe(askOne)
     expect(askTwo).toMatchObject({ byCurrency: [{ currency: 'EUR', accountId: 'wise:other' }] })
+    expect(keep(null)).toBeNull()
+  })
+})
+
+describe('keepingMoved', () => {
+  test('keeps the ask through the same Went to and answers a new ask when it changes', () => {
+    const preview = previewFor()
+    const base = keepingAsk()(askingOf(preview, CZK.id))
+    const keep = keepingMoved()
+    const a = keep(withMovedTo(base, [{ line: 4, accountId: 'b' }]))
+
+    expect(keep(withMovedTo(base, [{ line: 4, accountId: 'b' }]))).toBe(a)
+    const c = keep(withMovedTo(base, [{ line: 4, accountId: 'c' }]))
+    expect(c).not.toBe(a)
+    expect(c?.movedTo).toEqual([{ line: 4, accountId: 'c' }])
+    expect(keep(withMovedTo(base, []))).toBe(base)
     expect(keep(null)).toBeNull()
   })
 })

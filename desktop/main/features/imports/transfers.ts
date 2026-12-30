@@ -117,7 +117,7 @@ export function matchesOf(
 }
 
 /** The transfer each yes of `joins` names, by its row's id. Refused, by line, where a yes isn't
- * one of its row's candidates or a row with candidates, a move apart, has no answer. */
+ * one of its row's candidates or a row with candidates has no answer. */
 export function joinsOf(
   db: Context['ledger']['db'],
   statement: Identified,
@@ -146,7 +146,7 @@ export function joinsOf(
   for (const line of matches.keys()) {
     if (named.has(line)) continue
     const row = rows.get(line)
-    if (row === undefined || row.move !== undefined) continue
+    if (row === undefined) continue
     missing.push(line)
   }
   if (missing.length > 0) {
