@@ -25,6 +25,7 @@
   import Moves from './Moves.svelte'
   import Preview from './Preview.svelte'
   import type { Answer } from './preview'
+  import RowsBar from './RowsBar.svelte'
   import type { Reading } from './suggest'
   import { holdsImport, shownOf, waitingOf, type Within } from './within'
 
@@ -113,16 +114,6 @@
   export function nothingNew(): boolean {
     return nothing
   }
-
-  const lineOf = (accounts: readonly string[]) =>
-    screen === 'kept'
-      ? copy.imports.kept.into(copy.imports.accounts(accounts))
-      : copy.imports.rows.into(copy.imports.accounts(accounts))
-  const bar = $derived(
-    preview === null || preview.suggested.length === 0
-      ? lineOf(names)
-      : `${lineOf(preview.own)}. ${copy.imports.rows.suggested(preview.suggested)}`,
-  )
 </script>
 
 {#snippet asked(line: number)}
@@ -136,12 +127,7 @@
 {/snippet}
 
 <div class="rows-screen" hidden={screen === 'setup'}>
-  <div class="bar">
-    <p>{bar}</p>
-    <Button data-swap onclick={() => onsetup('import-account')}>
-      {copy.imports.rows.change}
-    </Button>
-  </div>
+  <RowsBar {screen} {names} {preview} {onsetup} />
   {#if preview !== null}
     {#if screen !== 'setup'}
       <Preview
@@ -201,17 +187,6 @@
 
   .rows-screen[hidden] {
     display: none;
-  }
-
-  .bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-  }
-
-  .bar p {
-    margin: 0;
   }
 
   .refused {
