@@ -70,7 +70,8 @@ export function matchesOf(
 ): { byLine: Map<number, { rowId: string; matches: Match[] }>; due: Due[] } {
   const result = new Map<number, { rowId: string; matches: Match[] }>()
   const due: Due[] = []
-  // A stopped file can't be imported, so no due transfer is worth naming for it (PR 854).
+  // A stopped row is left out of the rows, so it can't keep a transfer quiet; and a file that
+  // stops can't be imported, so nothing is named for it until the stop is cleared.
   const stopped = statement.stops.length > 0
   for (const account of statement.accounts) {
     const rows = account.rows.filter(({ row, id }) => !held.known.has(id) && row.paid === undefined)

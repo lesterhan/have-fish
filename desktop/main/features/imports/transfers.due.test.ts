@@ -221,7 +221,23 @@ describe('the transfers a file should hold a row of', () => {
     ])
   })
 
-  test('keeps a transfer quiet for a row paid in another currency at its amount in its days', () => {
+  test('keeps a transfer quiet for a row out paid in another currency in its days', () => {
+    const set = withBanks()
+    chequingHeld(set)
+    const text = [
+      'Date,Amount,Description,Spent,Spent in',
+      '2026-06-28,-5.00,Fee,,',
+      '2026-07-04,-500.00,Card,340.00,EUR',
+      '2026-07-08,-1.00,Fee,,',
+    ].join('\n')
+    const file = wiseFile(set, text, {
+      mapping: { ...M, paid: { amount: 'Spent', currency: 'Spent in' } },
+    })
+
+    expect(dueOf(set, file)).toEqual([])
+  })
+
+  test('names nothing while the file has a stop, even at the transfer’s own arrival', () => {
     const set = withBanks()
     wiseSorted(set)
     const text = [

@@ -2,12 +2,13 @@
 // ledger already holds with the account it reached: a yes joins it, a no warns, and the keys,
 // another row's answer, undo and the narrow and wide layouts hold.
 
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { anAccount, aSpendIn } from '../main/ledger/fixtures'
 import { aJoinedPair, anImport, importedFrom } from '../main/ledger/imports.fixtures'
 import { accountLines, aHome, focusedId, goTo, launch, shownDay, writeInto } from './app'
+import { countLine, countText, still, toEdge } from './count'
 import { importLines, pressDelete } from './imports-list'
 import {
   confirm,
@@ -173,78 +174,6 @@ function wentWorld(): string {
 }
 
 const COUNT1 = copy.imports.joins.count(1)
-const STUCK = 241.6
-const countLine = (box: Locator) => box.locator('[aria-live="polite"]')
-const countText = (box: Locator) => countLine(box).innerText()
-const boxHeight = (box: Locator) =>
-  box.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return (
-      element.getBoundingClientRect().height -
-      Number.parseFloat(style.borderTopWidth) -
-      Number.parseFloat(style.borderBottomWidth)
-    )
-  })
-const innerBox = (box: Locator) =>
-  box.evaluate((element) => {
-    const rect = element.getBoundingClientRect()
-    const style = getComputedStyle(element)
-    const top = rect.top + Number.parseFloat(style.borderTopWidth)
-    return { top, bottom: top + element.clientHeight }
-  })
-
-type Still = { pickerMoved: number; importMoved: number | null; uncovered: boolean }
-
-async function still(page: Page, picker: Locator, pick: () => Promise<void>): Promise<Still> {
-  const box = rowsBox(page)
-  const button = confirm(page, ['wise:cad'])
-  const beforePicker = await picker.boundingBox()
-  const beforeImport = (await button.count()) > 0 ? await button.boundingBox() : null
-  const beforeText = await countText(box)
-  await pick()
-  await expect.poll(() => countText(box)).not.toBe(beforeText)
-  const afterPicker = await picker.boundingBox()
-  const afterImport = (await button.count()) > 0 ? await button.boundingBox() : null
-  if (beforePicker === null || afterPicker === null) throw new Error('expected a picker box')
-  const uncovered = await picker.evaluate((element) => {
-    const rect = element.getBoundingClientRect()
-    const at = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
-    return at !== null && (at === element || element.contains(at))
-  })
-  return {
-    pickerMoved: afterPicker.y - beforePicker.y,
-    importMoved:
-      beforeImport !== null && afterImport !== null ? afterImport.y - beforeImport.y : null,
-    uncovered,
-  }
-}
-
-async function toEdge(page: Page, picker: Locator): Promise<void> {
-  const box = rowsBox(page)
-  const inner = await innerBox(box)
-  const height = await boxHeight(box)
-  const line = await countLine(box).evaluate((element) => {
-    const rect = element.parentElement?.getBoundingClientRect()
-    return rect === undefined ? null : { top: rect.top, bottom: rect.bottom }
-  })
-  const stuck = height >= STUCK && line !== null && Math.abs(line.bottom - inner.bottom) <= 1
-  const desired = (stuck && line !== null ? line.top : inner.bottom) - 2
-  const boxBox = await box.boundingBox()
-  const pickerBox = await picker.boundingBox()
-  if (boxBox === null || pickerBox === null) throw new Error('expected boxes')
-  const scrollTop = await box.evaluate((element) => element.scrollTop)
-  const max = await box.evaluate((element) => element.scrollHeight - element.clientHeight)
-  const target = Math.min(max, Math.max(0, scrollTop + (pickerBox.y + pickerBox.height - desired)))
-  await box.evaluate((element, top) => {
-    element.scrollTop = top
-  }, target)
-  await box.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => resolve())
-      }),
-  )
-}
 
 describe('Import, a move that could be a transfer', () => {
   test('shows Went to at Choose and says where one move went, with no Import', async () => {
@@ -601,7 +530,12 @@ describe('Import, a move that could be a transfer', () => {
         exact: true,
       })
       await toEdge(page, second)
-      const moved = await still(page, second, () => second.selectOption({ label: 'bank:chequing' }))
+      const moved = await still(
+        page,
+        second,
+        () => second.selectOption({ label: 'bank:chequing' }),
+        ['wise:cad'],
+      )
       expect(await countText(box)).toBe(COUNT1)
       expect(Math.abs(moved.pickerMoved)).toBeLessThanOrEqual(0.5)
       if (moved.importMoved !== null) expect(Math.abs(moved.importMoved)).toBeLessThanOrEqual(0.5)

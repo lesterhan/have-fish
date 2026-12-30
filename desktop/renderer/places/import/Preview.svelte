@@ -227,7 +227,7 @@
 
   @container rows (min-height: 15.1rem) {
     /* A picker scrolled to by the cursor stops above the count's line (38.6px). */
-    .scroll :global(select) {
+    .scroll:has(:global(.room)) :global(select) {
       scroll-margin-block-end: 2.45rem;
     }
   }

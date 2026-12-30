@@ -19,6 +19,7 @@ import {
   shownDay,
   writeInto,
 } from './app'
+import { boxAt, countLine, countText, innerBox, still, toEdge } from './count'
 import { importLines, pressDelete } from './imports-list'
 import {
   confirm,
@@ -818,92 +819,6 @@ describe('Import, a transfer with no row in the file', () => {
   )
   const COUNT1 = copy.imports.joins.count(1)
   const COUNT2 = copy.imports.joins.count(2)
-  const STUCK = 241.6
-
-  const countLine = (box: Locator) => box.locator('[aria-live="polite"]')
-  const countText = (box: Locator) => countLine(box).innerText()
-  const boxHeight = (box: Locator) =>
-    box.evaluate((element) => {
-      const style = getComputedStyle(element)
-      return (
-        element.getBoundingClientRect().height -
-        Number.parseFloat(style.borderTopWidth) -
-        Number.parseFloat(style.borderBottomWidth)
-      )
-    })
-  const innerBox = (box: Locator) =>
-    box.evaluate((element) => {
-      const rect = element.getBoundingClientRect()
-      const style = getComputedStyle(element)
-      const top = rect.top + Number.parseFloat(style.borderTopWidth)
-      return { top, bottom: top + element.clientHeight }
-    })
-
-  type Still = { pickerMoved: number; importMoved: number | null; uncovered: boolean }
-
-  async function still(page: Page, picker: Locator, pick: () => Promise<void>): Promise<Still> {
-    const box = rowsBox(page)
-    const button = confirm(page, ['bank:chequing'])
-    const beforePicker = await picker.boundingBox()
-    const beforeImport = (await button.count()) > 0 ? await button.boundingBox() : null
-    const beforeText = await countText(box)
-    await pick()
-    await expect.poll(() => countText(box)).not.toBe(beforeText)
-    const afterPicker = await picker.boundingBox()
-    const afterImport = (await button.count()) > 0 ? await button.boundingBox() : null
-    if (beforePicker === null || afterPicker === null) throw new Error('expected a picker box')
-    const uncovered = await picker.evaluate((element) => {
-      const rect = element.getBoundingClientRect()
-      const at = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
-      return at !== null && (at === element || element.contains(at))
-    })
-    return {
-      pickerMoved: afterPicker.y - beforePicker.y,
-      importMoved:
-        beforeImport !== null && afterImport !== null ? afterImport.y - beforeImport.y : null,
-      uncovered,
-    }
-  }
-
-  async function toEdge(page: Page, picker: Locator): Promise<void> {
-    const box = rowsBox(page)
-    const inner = await innerBox(box)
-    const height = await boxHeight(box)
-    const line = await countLine(box).evaluate((element) => {
-      const rect = element.parentElement?.getBoundingClientRect()
-      return rect === undefined ? null : { top: rect.top, bottom: rect.bottom }
-    })
-    const stuck = height >= STUCK && line !== null && Math.abs(line.bottom - inner.bottom) <= 1
-    const desired = (stuck && line !== null ? line.top : inner.bottom) - 2
-    const boxBox = await box.boundingBox()
-    const pickerBox = await picker.boundingBox()
-    if (boxBox === null || pickerBox === null) throw new Error('expected boxes')
-    const scrollTop = await box.evaluate((element) => element.scrollTop)
-    const max = await box.evaluate((element) => element.scrollHeight - element.clientHeight)
-    const target = Math.min(
-      max,
-      Math.max(0, scrollTop + (pickerBox.y + pickerBox.height - desired)),
-    )
-    await box.evaluate((element, top) => {
-      element.scrollTop = top
-    }, target)
-    await box.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => resolve())
-        }),
-    )
-  }
-
-  async function boxAt(page: Page, px: number): Promise<void> {
-    const box = rowsBox(page)
-    const viewport = page.viewportSize()
-    if (viewport === null) throw new Error('expected a viewport')
-    const now = await boxHeight(box)
-    const height = Math.round(viewport.height + (px - now))
-    await page.setViewportSize({ width: viewport.width, height })
-    await expect.poll(async () => Math.abs((await boxHeight(box)) - px)).toBeLessThanOrEqual(0.5)
-  }
 
   test('tells a transfer the file has no row of after the rows, and keeps Import', async () => {
     const { page } = await launch(homeOf())
@@ -1105,7 +1020,7 @@ describe('Import, a transfer with no row in the file', () => {
     await expect.poll(() => wholeRows(box)).toBeGreaterThanOrEqual(10)
   })
 
-  test('keeps the picker and Import still as the count comes, goes or changes', async () => {
+  test('keeps the picker and Import still as the count comes or changes', async () => {
     for (const size of [
       { width: 360, height: 400 },
       { width: 1280, height: 800 },
@@ -1122,12 +1037,20 @@ describe('Import, a transfer with no row in the file', () => {
         await expect.poll(() => picker.count()).toBe(1)
         if (long) await toEdge(page, picker)
         const moves = [
-          await still(page, picker, () => picker.selectOption({ label: FROM_WISE() })),
-          await still(page, picker, () => picker.selectOption({ label: copy.imports.joins.none })),
-          await still(page, picker, () =>
-            picker.selectOption({
-              label: copy.imports.joins.from('wise:cad', shownDay('2026-07-07')),
-            }),
+          await still(page, picker, () => picker.selectOption({ label: FROM_WISE() }), [
+            'bank:chequing',
+          ]),
+          await still(page, picker, () => picker.selectOption({ label: copy.imports.joins.none }), [
+            'bank:chequing',
+          ]),
+          await still(
+            page,
+            picker,
+            () =>
+              picker.selectOption({
+                label: copy.imports.joins.from('wise:cad', shownDay('2026-07-07')),
+              }),
+            ['bank:chequing'],
           ),
         ]
         expect(await countText(box)).toBe(COUNT1)
@@ -1270,6 +1193,26 @@ describe('Import, a transfer with no row in the file', () => {
         ),
       )
       .toBeLessThanOrEqual(1)
+  })
+
+  test('gives a picker the scroll margin only where the count keeps its room', async () => {
+    const { page } = await launch(homeOf())
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await onRows(page, 'chequing.csv', CHEQUING)
+    const none = pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
+    await expect.poll(() => none.count()).toBe(1)
+    await expect
+      .poll(() => none.evaluate((el) => getComputedStyle(el).scrollMarginBlockEnd))
+      .toBe('0px')
+
+    const twice = await launch(homeOf({ twins: true }))
+    await twice.page.setViewportSize({ width: 1280, height: 800 })
+    await onRows(twice.page, 'chequing.csv', MISSED)
+    const roomed = pickerFor(twice.page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
+    await expect.poll(() => roomed.count()).toBe(1)
+    await expect
+      .poll(() => roomed.evaluate((el) => getComputedStyle(el).scrollMarginBlockEnd))
+      .toBe('39.2px')
   })
 })
 
