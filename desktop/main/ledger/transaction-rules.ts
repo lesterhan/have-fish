@@ -1,7 +1,7 @@
-// A transaction's local rules beyond its accounts: when a row may take another origin, and the
-// transfer a deleted row says it is part of, read by the ledger's checks and by an edit. It holds
-// getImport and getTransaction too, which its rules read and STORED_TYPES imports, so the two
-// files don't import each other at run time.
+// A transaction's local rules beyond its accounts: when a row may take another origin, the
+// transfer a deleted row says it is part of, and what joining one into it writes, read by the
+// ledger's checks, by an edit and by an import. It holds getImport and getTransaction too, which
+// its rules read and STORED_TYPES imports, so the two files don't import each other at run time.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import type { ImportDoc, LedgerDocument, TransactionDoc } from '@have-fish/core/documents'
@@ -180,4 +180,31 @@ export function importedAgain(
   if (next?.type !== 'import' || next.deletedAt === null) return false
   if (toStored === null || !wentWithImport(written, toStored.doc)) return false
   return compareVersions(toStored.version, fromStored.version) < 0
+}
+
+/** The row deleted as part of `transfer`, and `transfer` again if the row's day changes it. */
+export function joinRow(
+  transfer: TransactionDoc,
+  accountId: string,
+  row: { id: string; date: string; description: string; origin: TransactionDoc['origin'] },
+  at: number,
+): TransactionDoc[] {
+  const deleted: TransactionDoc = {
+    type: 'transaction',
+    id: row.id,
+    date: row.date,
+    description: row.description,
+    postings: [],
+    ruleId: null,
+    deletedAt: at,
+    joinedInto: transfer.id,
+    origin: row.origin,
+  }
+  const postings = transfer.postings.map((posting) => {
+    if (posting.accountId !== accountId) return posting
+    const { date: _date, ...rest } = posting
+    return row.date === transfer.date ? rest : { ...rest, date: row.date }
+  })
+  if (JSON.stringify(postings) === JSON.stringify(transfer.postings)) return [deleted]
+  return [deleted, { ...transfer, postings }]
 }

@@ -417,7 +417,7 @@ describe('editing, deleting and undoing a joined transfer', () => {
     expect(storedW?.postings.find((posting) => posting.accountId === made.visa.id)).toBeDefined()
   })
 
-  test('moving a joined transfer back onto its row’s account doesn’t join it again', () => {
+  test('moving a joined transfer back onto its row’s account with join null keeps both rows', () => {
     const made = lateWhole()
     movedToVisa(made)
     made.clock.at = NOW + 120_000
@@ -427,6 +427,7 @@ describe('editing, deleting and undoing a joined transfer', () => {
         amount: '500.00',
         description: 'GROCER',
         to: { account: made.chequing.id },
+        join: null,
       }),
     )
     const storedW = getDocument(made.ledger.db, 'transaction', made.W.id)?.doc
@@ -471,6 +472,7 @@ describe('editing, deleting and undoing a joined transfer', () => {
         amount: '500.00',
         description: 'GROCER',
         to: { account: made.chequing.id },
+        join: null,
       }),
     )
     made.clock.at = NOW + 180_000

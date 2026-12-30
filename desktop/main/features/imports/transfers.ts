@@ -204,30 +204,3 @@ export function joinsOf(
   }
   return { ok: true, value: result }
 }
-
-/** The row deleted as part of `transfer`, and `transfer` again if the row's day changes it. */
-export function joinRow(
-  transfer: TransactionDoc,
-  accountId: string,
-  row: { id: string; date: string; description: string; origin: TransactionDoc['origin'] },
-  at: number,
-): TransactionDoc[] {
-  const deleted: TransactionDoc = {
-    type: 'transaction',
-    id: row.id,
-    date: row.date,
-    description: row.description,
-    postings: [],
-    ruleId: null,
-    deletedAt: at,
-    joinedInto: transfer.id,
-    origin: row.origin,
-  }
-  const postings = transfer.postings.map((posting) => {
-    if (posting.accountId !== accountId) return posting
-    const { date: _date, ...rest } = posting
-    return row.date === transfer.date ? rest : { ...rest, date: row.date }
-  })
-  if (JSON.stringify(postings) === JSON.stringify(transfer.postings)) return [deleted]
-  return [deleted, { ...transfer, postings }]
-}

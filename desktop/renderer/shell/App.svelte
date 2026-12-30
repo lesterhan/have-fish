@@ -17,6 +17,7 @@
   import { wordsFor } from '../ledger/refusals'
   import { MAC } from '../shortcuts'
   import { spendActions } from '../ledger/spendActions'
+  import SameMoney from '../ledger/SameMoney.svelte'
   import { type Field as TextField, FieldUndo, textField, type Way, wayOf } from './undo'
   import { VIEWS } from './views'
 
@@ -233,6 +234,7 @@
   <Palette items={palette} onrun={(id) => void runFromPalette(id)} onclose={closePalette} />
 {/if}
 <ToastRegion />
+<SameMoney ledger={lists} />
 
 <style>
   .app {
