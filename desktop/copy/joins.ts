@@ -19,6 +19,8 @@ export const joins = {
     `Then ${account} is paid ${amount} twice: once by ${from === null ? 'the transfer' : `${from}’s transfer`}, once by this row`,
   twiceCharged: (account: string, amount: string, to: string | null) =>
     `Then ${account} is charged ${amount} twice: once in the transfer${to === null ? '' : ` to ${to}`}, once in this row`,
+  missing: (from: string, amount: string, to: string, day: string, account: string) =>
+    `${from}’s transfer of ${amount} to ${to} on ${day} has no row in this file. If the file shows it as another amount, ${account} counts it twice.`,
   waiting: (rows: number) =>
     rows === 1 ? '1 row may be a transfer' : `${rows} rows may be transfers`,
   first: 'Go to the first',

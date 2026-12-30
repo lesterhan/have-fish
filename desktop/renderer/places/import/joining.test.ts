@@ -849,7 +849,7 @@ describe('the window’s part of one Went to pick over 3,000 moves', () => {
     )
     const before: InputOf<'import.known'> = { ...ASK, movedTo: movedAll }
     const after: InputOf<'import.known'> = { ...ASK, movedTo: movedOne }
-    const answer: Known = { asked: before, lines: new Set(), transfers: listed }
+    const answer: Known = { asked: before, lines: new Set(), transfers: listed, due: [] }
     const given: JoinAnswers = {
       of: before,
       by: new Map(

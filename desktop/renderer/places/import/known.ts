@@ -8,12 +8,14 @@ import { type Query, query } from '../../ledger/query'
 import { wordsFor } from '../../ledger/refusals'
 
 /** Main's answer for the exact input that was asked: the lines the ledger holds and the
- * transfers each other row could be, or why it refused. */
+ * transfers each other row could be, and the transfers the file should hold a row of, or why it
+ * refused. */
 export type Known =
   | {
       asked: InputOf<'import.known'>
       lines: ReadonlySet<number>
       transfers: ImportKnown['transfers']
+      due: ImportKnown['due']
     }
   | { asked: InputOf<'import.known'>; refused: WireFailure }
 
@@ -24,7 +26,12 @@ export function knownQuery(
   return query(bridge, ['import.known'], async (ask, asked) => {
     const answer = await ask('import.known', asked)
     const value: Known = answer.ok
-      ? { asked, lines: new Set(answer.value.lines), transfers: answer.value.transfers }
+      ? {
+          asked,
+          lines: new Set(answer.value.lines),
+          transfers: answer.value.transfers,
+          due: answer.value.due,
+        }
       : { asked, refused: answer }
     return { ok: true, value }
   })
@@ -67,6 +74,17 @@ export function listedFor(
   const before = movedByLine(answer.asked)
   const now = movedByLine(asking)
   return answer.transfers.filter((entry) => before.get(entry.line) === now.get(entry.line))
+}
+
+/** The transfers the file should hold a row of, from main's answer to this very ask; else nothing
+ * yet, as a Went to just picked could be one. */
+export function dueFor(
+  answer: Known | null,
+  asking: InputOf<'import.known'> | null,
+): ImportKnown['due'] | null {
+  return answer !== null && asking !== null && 'due' in answer && answer.asked === asking
+    ? answer.due
+    : null
 }
 
 /** Where each line's move went in one ask, by its line. */

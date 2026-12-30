@@ -7,6 +7,7 @@ import {
   answeredFor,
   askedAlike,
   countKnown,
+  dueFor,
   type Known,
   knownQuery,
   linesFor,
@@ -69,6 +70,15 @@ const ASKED: InputOf<'import.known'> = {
 const OTHER: InputOf<'import.known'> = {
   ...ASKED,
   accountId: '00000000-0000-4000-8000-0000000000b2',
+}
+
+const DUE = {
+  id: '00000000-0000-4000-8000-0000000000d1',
+  onId: 'c',
+  amount: '500.00',
+  currency: 'CAD',
+  accountId: 'w',
+  date: '2026-07-03',
 }
 
 const J = '00000000-0000-4000-8000-0000000000b1'
@@ -161,17 +171,45 @@ describe('known rows in the preview', () => {
   })
 
   test('draws the very lines of the answer whose asked is this input', () => {
-    const answer: Known = { asked: ASKED, lines: new Set([2]), transfers: [] }
+    const answer: Known = { asked: ASKED, lines: new Set([2]), transfers: [], due: [] }
     expect(linesFor(answer, ASKED)).toBe(answer.lines)
   })
 
   test('draws no lines of an answer for another account', () => {
-    expect(linesFor({ asked: ASKED, lines: new Set([2]), transfers: [] }, OTHER)).toBeNull()
+    expect(
+      linesFor({ asked: ASKED, lines: new Set([2]), transfers: [], due: [] }, OTHER),
+    ).toBeNull()
   })
 
   test('draws no lines with no answer or no ask', () => {
     expect(linesFor(null, ASKED)).toBeNull()
-    expect(linesFor({ asked: ASKED, lines: new Set([2]), transfers: [] }, null)).toBeNull()
+    expect(linesFor({ asked: ASKED, lines: new Set([2]), transfers: [], due: [] }, null)).toBeNull()
+  })
+
+  test('draws the due transfers only from main’s answer to the very ask', () => {
+    const answer: Known = { asked: ASKED, lines: new Set(), transfers: [], due: [DUE] }
+
+    expect(dueFor(answer, ASKED)).toBe(answer.due)
+    expect(dueFor(answer, { ...ASKED, movedTo: [{ line: 4, accountId: 'j' }] })).toBeNull()
+    expect(dueFor(answer, OTHER)).toBeNull()
+    const refused: Known = {
+      asked: ASKED,
+      refused: { ok: false, error: 'UNEXPECTED', detail: undefined },
+    }
+    expect(dueFor(refused, ASKED)).toBeNull()
+    expect(dueFor(null, ASKED)).toBeNull()
+    expect(dueFor(answer, null)).toBeNull()
+  })
+
+  test('keeps the due transfers main answered with the very ask', async () => {
+    const q = askedQuery()
+    q.ask(ASKED)
+    q.waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [], due: [DUE] } })
+    await q.caughtUp()
+    const latest = q.latest()
+    if (latest === null || !('due' in latest)) throw new Error('expected an answer')
+
+    expect(latest.due).toEqual([DUE])
   })
 
   test('puts aside an answer for another account while the new one is asked', async () => {
@@ -184,13 +222,13 @@ describe('known rows in the preview', () => {
 
     query.set(ASKED)
     query.show(true)
-    waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [] } })
+    waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [], due: [] } })
     await query.caughtUp()
     expect(linesFor(latest.value, ASKED)).toEqual(new Set([2]))
 
     query.set(OTHER)
     expect(linesFor(latest.value, OTHER)).toBeNull()
-    waiting.shift()?.({ ok: true, value: { lines: [], transfers: [] } })
+    waiting.shift()?.({ ok: true, value: { lines: [], transfers: [], due: [] } })
     await query.caughtUp()
     expect(linesFor(latest.value, OTHER)).toEqual(new Set())
   })
@@ -222,6 +260,7 @@ describe('known rows in the preview', () => {
             ],
           },
         ],
+        due: [],
       },
     })
     await query.caughtUp()
@@ -266,7 +305,7 @@ describe('known rows in the preview', () => {
     ]
 
     q.ask(ASKED)
-    q.waiting.shift()?.({ ok: true, value: { lines: [2], transfers } })
+    q.waiting.shift()?.({ ok: true, value: { lines: [2], transfers, due: [] } })
     await q.caughtUp()
 
     expect(listedFor(q.latest(), ASKED)).toBe(transfers)
@@ -294,7 +333,7 @@ describe('known rows in the preview', () => {
 
     q.ask(OTHER)
     expect(refusedFor(q.latest(), OTHER)).toBeNull()
-    q.waiting.shift()?.({ ok: true, value: { lines: [], transfers: [] } })
+    q.waiting.shift()?.({ ok: true, value: { lines: [], transfers: [], due: [] } })
     await q.caughtUp()
     expect(refusedFor(q.latest(), OTHER)).toBeNull()
     expect(linesFor(q.latest(), OTHER)).toEqual(new Set())
@@ -309,7 +348,7 @@ describe('known rows in the preview', () => {
     expect(refusedFor(q.latest(), ASKED)).toBe(copy.errors.codes.UNEXPECTED)
 
     q.ask(ASKED)
-    q.waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [] } })
+    q.waiting.shift()?.({ ok: true, value: { lines: [2], transfers: [], due: [] } })
     await q.caughtUp()
     expect(refusedFor(q.latest(), ASKED)).toBeNull()
     expect(linesFor(q.latest(), ASKED)).toEqual(new Set([2]))
@@ -318,7 +357,7 @@ describe('known rows in the preview', () => {
 
 describe('main’s answer across a Went to pick', () => {
   test('draws the answer’s lines for an ask that differs only in Went to', () => {
-    const answer: Known = { asked: MOVED_J, lines: new Set([2]), transfers: [] }
+    const answer: Known = { asked: MOVED_J, lines: new Set([2]), transfers: [], due: [] }
 
     expect(linesFor(answer, MOVED_S)).toBe(answer.lines)
   })
@@ -337,7 +376,7 @@ describe('main’s answer across a Went to pick', () => {
       { line: 2, candidates: [CANDIDATE] },
       { line: 4, candidates: [CANDIDATE] },
     ]
-    const answer: Known = { asked: MOVED_J, lines: new Set(), transfers }
+    const answer: Known = { asked: MOVED_J, lines: new Set(), transfers, due: [] }
 
     expect(listedFor(answer, MOVED_S)).toEqual([transfers[0]])
     expect(listedFor(answer, ASKED)).toEqual([transfers[0]])
@@ -357,14 +396,14 @@ describe('main’s answer across a Went to pick', () => {
 
   test('offers the answer’s very transfers for its own ask and none for another account', () => {
     const transfers: ImportKnown['transfers'] = [{ line: 2, candidates: [CANDIDATE] }]
-    const answer = { asked: ASKED, lines: new Set<number>(), transfers }
+    const answer = { asked: ASKED, lines: new Set<number>(), transfers, due: [] }
 
     expect(listedFor(answer, answer.asked)).toBe(transfers)
     expect(listedFor(answer, OTHER)).toBeNull()
   })
 
   test('counts only the very ask as answered or refused', () => {
-    const answer: Known = { asked: ASKED, lines: new Set(), transfers: [] }
+    const answer: Known = { asked: ASKED, lines: new Set(), transfers: [], due: [] }
     const refusal: Known = {
       asked: ASKED,
       refused: { ok: false, error: 'UNEXPECTED', detail: undefined },

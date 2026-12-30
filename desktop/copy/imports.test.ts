@@ -324,6 +324,20 @@ describe('the words for an import', () => {
     expect(copy.imports.joins.waiting(8)).toBe('8 rows may be transfers')
   })
 
+  test('says a transfer the file has no row of, and the account that counts it twice', () => {
+    expect(
+      copy.imports.joins.missing(
+        'wise:cad',
+        '500.00 CAD',
+        'bank:chequing',
+        'Fri 3 Jul',
+        'bank:chequing',
+      ),
+    ).toBe(
+      'wise:cad’s transfer of 500.00 CAD to bank:chequing on Fri 3 Jul has no row in this file. If the file shows it as another amount, bank:chequing counts it twice.',
+    )
+  })
+
   test('says one row with one fee written', () => {
     expect(
       copy.imports.written('f.csv', 'wise:czk', { written: 1, skipped: 0, other: 0, fees: 1 }),

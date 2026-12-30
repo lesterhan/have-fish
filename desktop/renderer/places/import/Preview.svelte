@@ -20,8 +20,10 @@
     /** On the rows' screen: what a row is asked, drawn in its row: where a move within one
      * currency went, or whether a row is a transfer the ledger holds. */
     asked?: Snippet<[line: number]>
+    /** On the rows' screen: what is told inside the rows' box, above the rows. */
+    above?: Snippet
   }
-  let { preview, known, beside = false, asked }: Props = $props()
+  let { preview, known, beside = false, asked, above }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
   const movesWithin = (row: StatementRow): boolean =>
@@ -62,6 +64,7 @@
     aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}
   >
     {#if preview.result.ok}
+      {@render above?.()}
       {@const drawn = capped(
         inLineOrder(preview.result.rows, preview.result.neither),
         beside ? BESIDE_LINES : null,
