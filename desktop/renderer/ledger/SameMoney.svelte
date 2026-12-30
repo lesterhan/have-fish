@@ -21,7 +21,7 @@
   }
   let { ledger }: Props = $props()
 
-  // svelte-ignore non_reactive_update (a bound element, used only when opening)
+  // svelte-ignore non_reactive_update (a bound element, used when opening and closing)
   let dialog: HTMLDialogElement | undefined
   // svelte-ignore non_reactive_update (a bound element, focused once when it opens)
   let heading: HTMLHeadingElement | undefined

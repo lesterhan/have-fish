@@ -8,7 +8,7 @@ import { day, money } from '../format'
 /** The detail of SAME_MONEY_UNANSWERED as the wire carries it. */
 export type SameMoneyAsk = FailureDetails['SAME_MONEY_UNANSWERED']
 
-/** The row picked, null for No, keep both, or undefined for Escape, or no question shown. */
+/** The row picked, null for No, keep both, or undefined for Escape, Cancel or no question shown. */
 export type Answer = string | null | undefined
 
 export type SameMoneyWords = {
@@ -22,11 +22,11 @@ export type SameMoneyWords = {
 type Listener = (ask: SameMoneyAsk, answer: (given: Answer) => void) => void
 
 const listeners = new Set<Listener>()
-let waiting = 0
+let waiting: ((given: Answer) => void) | null = null
 
 /** Whether a question waits for an answer. */
 export function asking(): boolean {
-  return waiting > 0
+  return waiting !== null
 }
 
 /** While a question waits, stops the key from reaching any other listener. */
@@ -45,15 +45,16 @@ export function onSameMoney(listener: Listener): () => void {
 /** Puts the question to whoever listens; undefined when none does. */
 export function askSameMoney(ask: SameMoneyAsk): Promise<Answer> {
   if (listeners.size === 0) return Promise.resolve(undefined)
-  waiting += 1
+  waiting?.(undefined)
   return new Promise((resolve) => {
     let answered = false
     const answer = (given: Answer) => {
       if (answered) return
       answered = true
-      waiting -= 1
+      if (waiting === answer) waiting = null
       resolve(given)
     }
+    waiting = answer
     for (const listener of listeners) listener(ask, answer)
   })
 }

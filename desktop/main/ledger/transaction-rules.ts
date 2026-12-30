@@ -1,7 +1,8 @@
 // A transaction's local rules beyond its accounts: when a row may take another origin, the
-// transfer a deleted row says it is part of, and what joining one into it writes, read by the
-// ledger's checks, by an edit and by an import. It holds getImport and getTransaction too, which
-// its rules read and STORED_TYPES imports, so the two files don't import each other at run time.
+// transfer a deleted row says it is part of, what joining one into it writes, the days its row
+// may carry and the order of its candidates, read by the ledger's checks, by an edit and by an
+// import. It holds getImport and getTransaction too, which its rules read and STORED_TYPES
+// imports, so the two files don't import each other at run time.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { addDays } from '@have-fish/core/calendar-date'

@@ -124,4 +124,24 @@ describe('hearing the question', () => {
     stop()
     await expect(askSameMoney(SAID)).resolves.toBeUndefined()
   })
+
+  test('a question put while one waits answers the waiting one undefined first', async () => {
+    const held: ((given: Answer) => void)[] = []
+    const stop = onSameMoney((_ask, answer) => {
+      held.push(answer)
+    })
+    try {
+      const first = askSameMoney(SAID)
+      const second = askSameMoney(TWINS)
+      await expect(first).resolves.toBeUndefined()
+      expect(asking()).toBe(true)
+      expect(held).toHaveLength(2)
+      held[1]?.(C1)
+      await expect(second).resolves.toBe(C1)
+      expect(asking()).toBe(false)
+    } finally {
+      stop()
+      for (const answer of held) answer(undefined)
+    }
+  })
 })

@@ -261,6 +261,11 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     await dialog.waitFor()
     await expect.poll(() => focusedText(page)).toBe('Is it already in bank:chequing’s file?')
 
+    press('ctrl+z')
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(`Yes, ${shownDay('2026-10-19')}: WISE PAYMENTS`)
+    await expect.poll(() => row(page, W_ROW).innerText()).toContain('food')
+
     for (const action of ACTIONS) {
       if ('role' in action) continue
       for (const key of [action.accelerator, action.alternate]) {
@@ -270,6 +275,7 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     }
     for (const key of ['R', 'G', 'P', 'C', 'Delete']) press(xdotool(key))
 
+    await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
     await expect.poll(() => focusedText(page)).toBe(`Yes, ${shownDay('2026-10-19')}: WISE PAYMENTS`)
     await expect.poll(() => openDialog(page).count()).toBe(1)
