@@ -425,6 +425,40 @@ describe('Import, a move that could be a transfer', () => {
       .toBe(true)
   })
 
+  test('names a move’s transfer once it is left as its own, and never before main answers', async () => {
+    const { page } = await launch(homeOf())
+    await wiseAgain(page, `${WISE}\n2026-07-17,3.00,CAD,Coffee,OUT,,,`)
+    const said = copy.imports.joins.missing(
+      'wise:cad',
+      '200.00 CAD',
+      'wise:jar',
+      shownDay('2026-07-15'),
+      'wise:cad',
+    )
+    await watch(page, joinName(), said)
+    await askMove(page)
+    expect(await seenBy(page)).toEqual({ picker: true, words: false })
+
+    const question = rowAt(page, 'To my jar').getByRole('combobox', {
+      name: joinName(),
+      exact: true,
+    })
+    await question.selectOption({ label: copy.imports.joins.none })
+    await expect.poll(() => page.getByText(said, { exact: true }).count()).toBe(1)
+
+    await page
+      .getByRole('combobox', { name: moveName(), exact: true })
+      .selectOption({ label: 'bank:chequing' })
+    await expect.poll(() => confirm(page, ['wise:cad']).count()).toBe(1)
+    expect(await page.getByText(said, { exact: true }).count()).toBe(1)
+
+    await askMove(page)
+    await expect
+      .poll(() => selectedOption(page, joinName(), copy.imports.joins.choose).count())
+      .toBe(1)
+    expect(await page.getByText(said, { exact: true }).count()).toBe(0)
+  })
+
   test('shows ten whole rows at 1280 by 800 with a move’s two questions open', async () => {
     const { page } = await launch(homeOf())
     await page.setViewportSize({ width: 1280, height: 800 })

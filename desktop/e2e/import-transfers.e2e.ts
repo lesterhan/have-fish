@@ -1,7 +1,7 @@
 // A transfer a bank's file holds, in the built app: a row that could be one asks in its own place,
 // a yes joins it, a no warns, and the keys, twins, card, jar and undo hold.
 
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { anAccount, aSpendIn } from '../main/ledger/fixtures'
@@ -166,6 +166,24 @@ const pickerFor = (page: Page, description: string, date: string, amount: string
   })
 
 const FROM_WISE = () => copy.imports.joins.from('wise:cad', shownDay('2026-07-03'))
+
+/** Whether `target`'s bottom sits at most 56px under the box's, false while either has no box. */
+async function endsUnder(box: Locator, target: Locator): Promise<boolean> {
+  const outer = await box.boundingBox()
+  const end = await target.boundingBox()
+  if (outer === null || end === null) return false
+  return end.y + end.height <= outer.y + outer.height + 56
+}
+
+/** How many of the rows' rows show whole inside its box. */
+const wholeRows = (box: Locator) =>
+  box.evaluate((element) => {
+    const outer = element.getBoundingClientRect()
+    return [...element.querySelectorAll('tbody tr')].filter((row) => {
+      const rect = row.getBoundingClientRect()
+      return rect.top >= outer.top && rect.bottom <= outer.bottom
+    }).length
+  })
 
 async function onRows(
   page: Page,
@@ -594,10 +612,11 @@ describe('Import, a row that could be a transfer', () => {
       .poll(async () => {
         const words = await waiting.boundingBox()
         const button = await first.boundingBox()
-        const outer = await box.boundingBox()
-        if (words === null || button === null || outer === null) return false
         return (
-          words.height <= button.height && button.y + button.height <= outer.y + outer.height + 56
+          words !== null &&
+          button !== null &&
+          words.height <= button.height &&
+          (await endsUnder(box, first))
         )
       })
       .toBe(true)
@@ -675,10 +694,11 @@ describe('Import, a row that could be a transfer', () => {
       .poll(async () => {
         const words = await many.boundingBox()
         const button = await first.boundingBox()
-        const outer = await box.boundingBox()
-        if (words === null || button === null || outer === null) return false
         return (
-          words.height <= button.height && button.y + button.height <= outer.y + outer.height + 56
+          words !== null &&
+          button !== null &&
+          words.height <= button.height &&
+          (await endsUnder(box, first))
         )
       })
       .toBe(true)
@@ -692,14 +712,6 @@ describe('Import, a row that could be a transfer', () => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await onRows(page, 'chequing.csv', FOURTEEN)
     const box = rowsBox(page)
-    const wholeRows = () =>
-      box.evaluate((element) => {
-        const outer = element.getBoundingClientRect()
-        return [...element.querySelectorAll('tbody tr')].filter((row) => {
-          const rect = row.getBoundingClientRect()
-          return rect.top >= outer.top && rect.bottom <= outer.bottom
-        }).length
-      })
     const waiting = page.getByText(copy.imports.joins.waiting(2))
     await expect.poll(() => waiting.count()).toBe(1)
     await expect
@@ -708,8 +720,9 @@ describe('Import, a row that could be a transfer', () => {
     await expect
       .poll(() => pickerFor(page, 'WISE PAYMENTS AGAIN', '2026-07-08', '500.00 CAD').count())
       .toBe(1)
-    // All 14 rows show whole at 1280 by 800 with two rows asked; 6 show with eight asked.
-    await expect.poll(wholeRows).toBeGreaterThanOrEqual(10)
+    // All 14 rows show whole at 1280 by 800 with two rows asked and two lines told; 5 show
+    // with eight asked and one line told.
+    await expect.poll(() => wholeRows(box)).toBeGreaterThanOrEqual(10)
     await inView(page, waiting)
 
     await dropFile(page, 'chequing.csv', EIGHT)
@@ -719,6 +732,230 @@ describe('Import, a row that could be a transfer', () => {
     await inView(page, many)
     await inView(page, first)
     await expect.poll(() => scrolledTo(page)).toBe(0)
+  })
+})
+
+describe('Import, a transfer with no row in the file', () => {
+  const FEE = [
+    'Date,Amount,Description',
+    '2026-07-01,-12.00,Coffee',
+    '2026-07-06,498.50,WISE PAYMENTS',
+    '2026-07-10,-8.00,Bakery',
+  ].join('\n')
+  const MISSED = [
+    'Date,Amount,Description',
+    '2026-07-01,-12.00,Coffee',
+    '2026-07-06,500.00,WISE PAYMENTS',
+    '2026-07-09,498.50,WISE PAYMENTS AGAIN',
+    '2026-07-14,-8.00,Bakery',
+  ].join('\n')
+  const MONTH = [
+    'Date,Amount,Description',
+    '2026-07-01,-12.00,Coffee',
+    '2026-07-06,500.00,WISE PAYMENTS',
+    '2026-07-08,500.00,WISE PAYMENTS AGAIN',
+    '2026-07-31,-8.00,Bakery',
+  ].join('\n')
+  const WIDE = [
+    'Date,Amount,Description',
+    '2026-07-01,2000.00,Pay',
+    ...Array.from(
+      { length: 13 },
+      (_, i) => `2026-07-${String(i + 2).padStart(2, '0')},-${i + 1}.00,Coffee`,
+    ),
+  ].join('\n')
+  const SAID3 = copy.imports.joins.missing(
+    'wise:cad',
+    '500.00 CAD',
+    'bank:chequing',
+    shownDay('2026-07-03'),
+    'bank:chequing',
+  )
+  const SAID7 = copy.imports.joins.missing(
+    'wise:cad',
+    '500.00 CAD',
+    'bank:chequing',
+    shownDay('2026-07-07'),
+    'bank:chequing',
+  )
+
+  test('tells a transfer the file has no row of above the rows, and keeps Import', async () => {
+    const { page } = await launch(homeOf())
+    await onRows(page, 'chequing.csv', FEE)
+
+    await expect.poll(() => rowsBox(page).getByText(SAID3, { exact: true }).count()).toBe(1)
+    await expect.poll(() => confirm(page, ['bank:chequing']).count()).toBe(1)
+    expect(await rowsBox(page).getByRole('combobox').count()).toBe(0)
+  })
+
+  test('tells nothing while the transfer’s row could still come after the file’s last day', async () => {
+    const { page } = await launch(homeOf())
+    await onRows(page, 'chequing.csv', FEE.replace('2026-07-10', '2026-07-09'))
+
+    await expect.poll(() => confirm(page, ['bank:chequing']).count()).toBe(1)
+    expect(await rowsBox(page).getByText(SAID3, { exact: true }).count()).toBe(0)
+  })
+
+  test('tells nothing while the transfer’s row could have come before the file’s first day', async () => {
+    const { page } = await launch(homeOf())
+    await onRows(page, 'chequing.csv', FEE.replace('2026-07-01', '2026-07-03'))
+
+    await expect.poll(() => confirm(page, ['bank:chequing']).count()).toBe(1)
+    expect(await rowsBox(page).getByText(SAID3, { exact: true }).count()).toBe(0)
+  })
+
+  test('names a transfer at Choose or picked nowhere, and names its twin as answers are given', async () => {
+    const { page } = await launch(homeOf({ twins: true }))
+    await onRows(page, 'chequing.csv', MISSED)
+    const said = (words: string) => rowsBox(page).getByText(words, { exact: true })
+    const picker = pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD')
+
+    await expect.poll(() => page.getByText(copy.imports.joins.waiting(1)).count()).toBe(1)
+    expect(await said(SAID3).count()).toBe(0)
+    expect(await said(SAID7).count()).toBe(0)
+
+    await picker.focus()
+    await picker.selectOption({ label: FROM_WISE() })
+    await expect.poll(() => said(SAID7).count()).toBe(1)
+    expect(await said(SAID3).count()).toBe(0)
+    await expect.poll(() => focusedId(page)).toBe('import-joined-3')
+
+    await picker.selectOption({ label: copy.imports.joins.none })
+    await expect.poll(() => said(SAID3).count()).toBe(1)
+    await expect.poll(() => said(SAID7).count()).toBe(1)
+    await expect
+      .poll(async () => {
+        const first = await said(SAID3).boundingBox()
+        const second = await said(SAID7).boundingBox()
+        return first !== null && second !== null && first.y + first.height <= second.y
+      })
+      .toBe(true)
+
+    await picker.selectOption({
+      label: copy.imports.joins.from('wise:cad', shownDay('2026-07-07')),
+    })
+    await expect.poll(() => said(SAID3).count()).toBe(1)
+    await expect.poll(() => said(SAID7).count()).toBe(0)
+  })
+
+  test('tells nothing for a transfer an earlier file joined', async () => {
+    const { page } = await launch(homeOf())
+    await onRows(page, 'chequing.csv', CHEQUING)
+    await pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD').selectOption({
+      label: FROM_WISE(),
+    })
+    await expect.poll(() => confirm(page, ['bank:chequing']).count()).toBe(1)
+    await confirm(page, ['bank:chequing']).click()
+    const words = copy.imports.written('chequing.csv', 'bank:chequing', {
+      written: 2,
+      skipped: 0,
+      other: 0,
+      joined: 1,
+    })
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+
+    const next = [
+      'Date,Amount,Description',
+      '2026-07-01,-12.00,Coffee',
+      '2026-07-10,-8.00,Bakery',
+    ].join('\n')
+    await dropFile(page, 'chequing-2.csv', next)
+    await expect.poll(() => confirm(page, ['bank:chequing']).count()).toBe(1)
+    expect(await rowsBox(page).getByText(SAID3, { exact: true }).count()).toBe(0)
+  })
+
+  test('tells a transfer the file has no row of in a polite live region', async () => {
+    const { page } = await launch(homeOf())
+    await onRows(page, 'chequing.csv', FEE)
+
+    await expect
+      .poll(() =>
+        rowsBox(page).locator('[aria-live="polite"]').getByText(SAID3, { exact: true }).count(),
+      )
+      .toBe(1)
+  })
+
+  test('fits two lines inside the rows’ box at 360 by 400 and keeps Import in view', async () => {
+    const { page } = await launch(homeOf({ twins: true }))
+    await page.setViewportSize({ width: 360, height: 400 })
+    await onRows(page, 'chequing.csv', MISSED)
+    await pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD').selectOption({
+      label: copy.imports.joins.none,
+    })
+    const box = rowsBox(page)
+    const lines = [SAID3, SAID7].map((words) => box.getByText(words, { exact: true }))
+    for (const line of lines) await expect.poll(() => line.count()).toBe(1)
+    await expect
+      .poll(async () => (await box.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(120)
+    const button = confirm(page, ['bank:chequing'])
+    await inView(page, button)
+    await expect.poll(() => endsUnder(box, button)).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0))
+      .toBeLessThanOrEqual(360)
+    for (const line of lines) {
+      await expect
+        .poll(() => line.evaluate((element) => element.scrollWidth <= element.clientWidth))
+        .toBe(true)
+      await expect
+        .poll(async () => {
+          const outer = await box.boundingBox()
+          const own = await line.boundingBox()
+          return outer !== null && own !== null && own.x + own.width <= outer.x + outer.width
+        })
+        .toBe(true)
+    }
+  })
+
+  test('names nothing through a correct month, at Choose, after the right picks and on a second drop', async () => {
+    const { page } = await launch(homeOf({ twins: true }))
+    await onRows(page, 'chequing.csv', MONTH)
+    const live = () => rowsBox(page).locator('[aria-live="polite"]')
+
+    await expect.poll(() => live().locator('li').count()).toBe(0)
+    await pickerFor(page, 'WISE PAYMENTS', '2026-07-06', '500.00 CAD').selectOption({
+      label: FROM_WISE(),
+    })
+    await pickerFor(page, 'WISE PAYMENTS AGAIN', '2026-07-08', '500.00 CAD').selectOption({
+      label: copy.imports.joins.from('wise:cad', shownDay('2026-07-07')),
+    })
+    await expect.poll(() => confirm(page, ['bank:chequing']).count()).toBe(1)
+    expect(await live().locator('li').count()).toBe(0)
+    await confirm(page, ['bank:chequing']).click()
+    const words = copy.imports.written('chequing.csv', 'bank:chequing', {
+      written: 4,
+      skipped: 0,
+      other: 0,
+      joined: 2,
+    })
+    await expect
+      .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
+      .toBe(1)
+
+    await dropFile(page, 'chequing.csv', MONTH)
+    await expect
+      .poll(() =>
+        region(page)
+          .getByText(copy.imports.preview.nothingNew('chequing.csv', 4), { exact: true })
+          .count(),
+      )
+      .toBe(1)
+    expect(await live().locator('li').count()).toBe(0)
+  })
+
+  test('shows both lines and at least ten whole rows at 1280 by 800', async () => {
+    const { page } = await launch(homeOf({ twins: true }))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await onRows(page, 'chequing.csv', WIDE)
+    const box = rowsBox(page)
+
+    await expect.poll(() => box.getByText(SAID3, { exact: true }).count()).toBe(1)
+    await expect.poll(() => box.getByText(SAID7, { exact: true }).count()).toBe(1)
+    // All 14 rows show whole at 1280 by 800 with both lines told.
+    await expect.poll(() => wholeRows(box)).toBeGreaterThanOrEqual(10)
   })
 })
 
