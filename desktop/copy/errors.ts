@@ -30,6 +30,8 @@ const codes: { [C in FailureCode]: string } = {
   TRANSACTION_NOT_SIMPLE: "This one moves more than one amount, so it can't be changed here yet.",
   TRANSFER_JOINED: "Both banks' files have this transfer, so its amount stays as they wrote it.",
   SAME_MONEY_UNANSWERED: 'Say first whether this is money another file already has.',
+  IMPORTED_ROW_MOVED:
+    "This row came from that account's bank file, so it stays there. If the file went into the wrong account, remove the import and import it again.",
 
   // An account.
   ACCOUNT_NAME_EMPTY: 'Give it a name.',

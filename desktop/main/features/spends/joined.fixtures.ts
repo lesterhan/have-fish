@@ -2,7 +2,7 @@
 
 import { DOCUMENT_TYPES, type ImportDoc, type TransactionDoc } from '@have-fish/core/documents'
 import { applyLocal } from '../../ledger/apply'
-import { anAccount, NOW, ok } from '../../ledger/fixtures'
+import { anAccount, MANUAL, NOW, ok } from '../../ledger/fixtures'
 import { aJoinedPair } from '../../ledger/imports.fixtures'
 import { getDocument } from '../../ledger/store'
 import { all, bytesOf, inputOf, written } from '../imports/statement.fixtures'
@@ -19,11 +19,12 @@ export function inBankWords(doc: TransactionDoc): TransactionDoc {
 export function addWisePair(
   made: ReturnType<typeof setup>,
   fields: Parameters<typeof aJoinedPair>[2],
+  typed = false,
 ) {
   const wise = anAccount({ path: 'assets:wise', kind: 'bank' })
   ok(applyLocal(made.ledger, [wise], NOW))
   const pair = aJoinedPair(wise.id, made.chequing.id, fields)
-  const W = inBankWords(pair.W)
+  const W = typed ? { ...pair.W, origin: MANUAL } : inBankWords(pair.W)
   const impC = { ...pair.impC, hash: 'a'.repeat(64) }
   ok(applyLocal(made.ledger, [pair.impW, W, impC, pair.C], NOW))
   const storedW = getDocument(made.ledger.db, 'transaction', W.id)?.doc
@@ -44,9 +45,9 @@ export function sameDay() {
   return { ...made, ...pair }
 }
 
-export function fromSide() {
+export function fromSide(options: { typed?: boolean } = {}) {
   const made = setup()
-  const pair = addWisePair(made, { date: '2026-10-19', fromDay: '2026-10-16' })
+  const pair = addWisePair(made, { date: '2026-10-19', fromDay: '2026-10-16' }, options.typed)
   return { ...made, ...pair }
 }
 
@@ -114,6 +115,14 @@ export function importedPair() {
   const storedC = getDocument(made.ledger.db, 'transaction', C.id)?.doc
   if (storedW === undefined || storedC === undefined) throw new Error('missing joined pair')
   return { ...made, wise, W: storedW, C: storedC, impW, impC }
+}
+
+export function moneyIn() {
+  const made = setup()
+  const wise = anAccount({ path: 'assets:wise', kind: 'bank', currency: 'CAD' })
+  ok(applyLocal(made.ledger, [wise, { ...made.chequing, currency: 'CAD' }], NOW))
+  const { imp, row } = importedRow(made, made.chequing.id, 'chequing.csv', CHEQUING_CSV)
+  return { ...made, wise, imp, row }
 }
 
 export function held(made: ReturnType<typeof setup>, accountId: string, date: string): string {

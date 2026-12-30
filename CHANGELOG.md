@@ -43,6 +43,7 @@
 
 ### Changed
 
+- A row a bank's file brought in stays on that file's account: moving it elsewhere says why, and saves nothing.
 - Stop an import at a row whose fee or money in is in a currency it can't write, and leave out a move of no money.
 - Refuse a statement with anything but spaces after a closing quote, naming the line where the quote opened.
 

@@ -2,6 +2,7 @@
 // stay joined while it still goes through their accounts, on their bank's day and amount; each it
 // leaves comes back, or stays out with its file where that was removed. An edit onto another
 // account of mine asks about rows of that account's own file, and a yes joins the named one.
+// An edit never takes a bank row off the account its own file was read into.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
@@ -15,7 +16,7 @@ import {
 import { format, cents as toCents } from '@have-fish/core/money'
 import { failure, type Outcome } from '@have-fish/core/outcome'
 import { UNSORTED_INCOME } from '@have-fish/core/own-accounts'
-import { legsOf } from '@have-fish/core/shapes'
+import { legsOf, type Shape } from '@have-fish/core/shapes'
 import type Database from 'better-sqlite3'
 import { accountFor, postingsOf } from '../../commands/applied'
 import { perConnection } from '../../db/prepared'
@@ -133,7 +134,8 @@ export function sameMoneyOf(
 }
 
 /**
- * Answers a sort onto another account of mine: asks where one of its rows could be the same
+ * Refuses an edit moving a transfer's or income's To off the account its own file was read into;
+ * then answers a sort onto another account of mine: asks where one of its rows could be the same
  * money, joins the named row into the transfer as a hidden row, and dates the transfer's posting
  * on that account.
  */
@@ -143,7 +145,17 @@ export function sameJoin(
   after: TransactionDoc,
   join: string | null | undefined,
   at: number,
+  shape: Shape,
 ): Outcome<TransactionDoc[]> {
+  if (
+    (shape.shape === 'transfer' || shape.shape === 'income') &&
+    !after.postings.some((posting) => posting.accountId === shape.to.accountId)
+  ) {
+    const imp = joinedImportOf(db, before)
+    if (imp !== null && imp.deletedAt === null && imp.accountId === shape.to.accountId) {
+      return failure('IMPORTED_ROW_MOVED', { id: before.id })
+    }
+  }
   const found = sameMoneyOf(db, before, after)
   if (found === null) {
     if (join === undefined || join === null) return { ok: true, value: [after] }
