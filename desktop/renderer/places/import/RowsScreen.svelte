@@ -145,18 +145,7 @@
   <RowsBar {screen} {names} {preview} {onsetup} />
   {#if preview !== null}
     {#if screen !== 'setup'}
-      <Preview
-        bind:this={rowsView}
-        file={preview.file}
-        result={preview.result}
-        held={preview.held}
-        known={lines}
-        written={preview.written}
-        holding={preview.holding}
-        readAs={preview.readAs}
-        paidRead={preview.mapping.paid !== undefined}
-        {asked}
-      />
+      <Preview bind:this={rowsView} preview={preview} known={lines} {asked} />
       {#if under === 'moves'}
         <Moves
           waiting={waiting.length}
