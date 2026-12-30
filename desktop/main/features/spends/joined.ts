@@ -1,10 +1,10 @@
-// What an edit does to the bank rows joined into a transfer: each stays joined while the transfer
-// still goes through its account, on its bank's day and amount; each it leaves comes back, or
-// stays out with its file where that was removed.
+// What an edit does to the bank rows of the accounts it touches: the rows joined into a transfer
+// stay joined while it still goes through their accounts, on their bank's day and amount; each it
+// leaves comes back, or stays out with its file where that was removed. An edit onto another
+// account of mine asks about rows of that account's own file, and a yes joins the named one.
 
 import { isAddable } from '@have-fish/core/account-kind'
 import { nameOf } from '@have-fish/core/account-path'
-import { addDays } from '@have-fish/core/calendar-date'
 import {
   type AccountDoc,
   DOCUMENT_TYPES,
@@ -28,10 +28,19 @@ import {
   joinedRowsOf,
   joinRow,
   joinsThrough,
+  matchOrder,
+  spanOf,
 } from '../../ledger/transaction-rules'
 import type { Made } from './ends'
 
 type Joined = { row: TransactionDoc; imp: ImportDoc; posting: PostingDoc }
+type ListedRow = { row: TransactionDoc; inside: string | null }
+type SameMoney = {
+  accountId: string
+  amount: string
+  currency: string
+  rows: ListedRow[]
+}
 
 const statements = perConnection((_, db) => ({
   // + keeps SQLite off postings_account_balance, which reads every posting of the amount.
@@ -68,14 +77,15 @@ function insideOf(
 }
 
 /**
- * The rows another account's own file holds that a sort onto it could be, or null when this edit
- * doesn't make a bank row a transfer onto a new account of mine with such rows.
+ * The rows another account's own file holds that a sort onto it could be, with what the transfer
+ * puts there and where each row sits, or null when this edit doesn't make a bank row a transfer
+ * onto a new account of mine with such rows.
  */
 export function sameMoneyOf(
   db: Database.Database,
   before: TransactionDoc,
   after: TransactionDoc,
-): { accountId: string; rows: TransactionDoc[] } | null {
+): SameMoney | null {
   if (before.origin.source !== 'import') return null
   if (after.postings.length !== 2) return null
   const positive = after.postings.find((posting) => toCents(posting.amount) > 0)
@@ -89,43 +99,43 @@ export function sameMoneyOf(
   const out = postingOn(after, source)
   if (out === undefined) return null
   const day = out.date ?? after.date
+  const cents = toCents(positive.amount)
+  const span = spanOf(cents, day)
   const found = statements(db).rowsOn.all({
     accountId,
     currency: positive.currency,
-    cents: toCents(positive.amount),
-    from: addDays(day, -1),
-    to: addDays(day, 7),
+    cents,
+    from: span.from,
+    to: span.to,
   })
   const unsorted = liveAccountAt(db, UNSORTED_INCOME.path)
-  const rows = found.flatMap(({ id }) => {
+  const rows: ListedRow[] = found.flatMap(({ id }) => {
     const row = getTransaction(db, id)?.doc
     if (row === undefined) return []
     const other = row.postings.find((posting) => posting.accountId !== accountId)
     if (other === undefined) return []
     const otherAccount = getAccount(db, other.accountId)?.doc
     if (otherAccount === undefined || isAddable(otherAccount.kind)) return []
-    return [row]
+    return [{ row, inside: insideOf(db, row, accountId, unsorted) }]
   })
   if (rows.length === 0) return null
-  const inside = new Map(
-    rows.map((row) => [row.id, insideOf(db, row, accountId, unsorted)] as const),
+  const order = matchOrder(
+    cents,
+    (one: ListedRow) => one.row.date,
+    () => day,
+    (one: ListedRow) => one.row.id,
   )
   rows.sort((a, b) => {
-    const side = (row: TransactionDoc) => (row.date >= day ? 0 : 1)
-    const empty = (row: TransactionDoc) => (inside.get(row.id) === null ? 0 : 1)
-    if (empty(a) !== empty(b)) return empty(a) - empty(b)
-    if (side(a) !== side(b)) return side(a) - side(b)
-    const gapA = Math.abs(Date.parse(a.date) - Date.parse(day))
-    const gapB = Math.abs(Date.parse(b.date) - Date.parse(day))
-    if (gapA !== gapB) return gapA - gapB
-    return a.id < b.id ? -1 : 1
+    if ((a.inside === null) !== (b.inside === null)) return a.inside === null ? -1 : 1
+    return order(a, b)
   })
-  return { accountId, rows }
+  return { accountId, amount: format(cents), currency: positive.currency, rows }
 }
 
 /**
- * What an edit that asks did to B's rows: asks first where one could be the same money, or joins
- * the named row into the transfer as a hidden row, and puts the transfer's B posting on its day.
+ * Answers a sort onto another account of mine: asks where one of its rows could be the same
+ * money, joins the named row into the transfer as a hidden row, and dates the transfer's posting
+ * on that account.
  */
 export function sameJoin(
   db: Database.Database,
@@ -139,30 +149,25 @@ export function sameJoin(
     if (join === undefined || join === null) return { ok: true, value: [after] }
     return failure('INPUT_MALFORMED', { path: 'join', issue: join })
   }
-  const { accountId, rows } = found
+  const { accountId, amount, currency, rows } = found
   if (join === undefined) {
-    const positive = after.postings.find((posting) => posting.accountId === accountId)
-    if (positive === undefined) throw new RangeError('a transfer without its account')
-    const unsorted = liveAccountAt(db, UNSORTED_INCOME.path)
     return failure('SAME_MONEY_UNANSWERED', {
       accountId,
-      amount: format(toCents(positive.amount)),
-      currency: positive.currency,
-      rows: rows.map((row) => ({
+      amount,
+      currency,
+      rows: rows.map(({ row, inside }) => ({
         id: row.id,
         date: row.date,
         description: row.description,
-        inside: insideOf(db, row, accountId, unsorted),
+        inside,
       })),
     })
   }
   if (join === null) return { ok: true, value: [after] }
-  const row = rows.find((one) => one.id === join)
-  if (row === undefined) return failure('INPUT_MALFORMED', { path: 'join', issue: join })
-  const joined = joinRow(after, accountId, row, at)
-  const [hidden, ...rest] = joined
-  if (hidden === undefined) throw new RangeError('a join without its row')
-  return { ok: true, value: [rest[0] ?? after, hidden] }
+  const listed = rows.find(({ row }) => row.id === join)
+  if (listed === undefined) return failure('INPUT_MALFORMED', { path: 'join', issue: join })
+  const [hidden, changed] = joinRow(after, accountId, listed.row, at)
+  return { ok: true, value: changed === undefined ? [after, hidden] : [changed, hidden] }
 }
 
 /** The edited transfer as written; each row it leaves comes back, or stays out with its file. */

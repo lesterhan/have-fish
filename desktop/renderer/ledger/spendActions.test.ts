@@ -51,10 +51,10 @@ function heard() {
   return words
 }
 
-type Answer = ((input: unknown, count: number) => unknown) | Record<string, unknown> | null
+type Reply = ((input: unknown, count: number) => unknown) | Record<string, unknown> | null
 
 /** A bridge that answers each command as told, `null` saved by default, and keeps what it sent. */
-function fakeBridge(answers: Partial<Record<CommandName, Answer>> = {}) {
+function fakeBridge(answers: Partial<Record<CommandName, Reply>> = {}) {
   const sent: [CommandName, unknown][] = []
   const counts = new Map<CommandName, number>()
   const bridge = {
@@ -432,13 +432,13 @@ describe('asking before a join', () => {
         count === 1 ? QUESTION : { ok: true, value: { id: 'a' } },
     })
     const doing = spendActions(bridge, async () => C1)
-    const toAccount = (typed: string) => ({ category: typed })
+    const toAccount = () => ({ account: CHEQUING })
     expect(await doing.refile(spend, 'bank:chequing', toAccount)).toEqual({ ok: true })
     const first = {
       id: 'a',
       amount: '4.50',
       description: 'Coffee',
-      to: { category: 'bank:chequing' },
+      to: { account: CHEQUING },
     }
     expect(sent).toEqual([
       ['spend.edit', first],

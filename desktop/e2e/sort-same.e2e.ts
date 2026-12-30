@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest'
 import { copy } from '../copy'
 import { anAccount, aSpendIn } from '../main/ledger/fixtures'
 import { aJoinedPair, anImport, importedFrom } from '../main/ledger/imports.fixtures'
+import { ACTIONS } from '../shared/actions'
 import {
   aHome,
   chip,
@@ -25,6 +26,23 @@ import {
 const LIST = 'ol[aria-label=Ledger]'
 const REFILE = `${LIST} input[name=to]`
 const W_ROW = 'To L. Example chequing'
+const NAV = 'nav[aria-label=Places]'
+
+/** An accelerator as xdotool names its keys, CmdOrCtrl as Ctrl. */
+const xdotool = (accelerator: string) =>
+  accelerator
+    .split(/\+(?!$)/)
+    .map((part) => {
+      const lower = part.toLowerCase()
+      if (lower === 'cmdorctrl' || lower === 'ctrl') return 'ctrl'
+      if (lower === 'shift' || lower === 'alt') return lower
+      if (part === '=') return 'equal'
+      if (part === ',') return 'comma'
+      if (part === '-') return 'minus'
+      if (part === 'Delete') return 'Delete'
+      return lower
+    })
+    .join('+')
 const row = (page: Page, text: string) => page.locator(`${LIST} li`, { hasText: text }).first()
 const offered = (page: Page) =>
   page.locator(`${LIST} [role=listbox][aria-label="Your categories and accounts"] [role=option]`)
@@ -122,7 +140,9 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     const dialog = openDialog(page)
     await expect
       .poll(() => dialog.innerText())
-      .toContain('bank:chequing’s file has 500.00 CAD in that could be this transfer.')
+      .toContain(
+        'bank:chequing’s file has a row of 500.00 CAD arriving that could be this transfer.',
+      )
     await expect
       .poll(() =>
         dialog
@@ -143,11 +163,14 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     await page.keyboard.up('Enter')
     await expect.poll(() => dialog.count()).toBe(1)
     await expect.poll(() => focusedText(page)).toBe(title)
+
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(`Yes, ${shownDay('2026-10-19')}: WISE PAYMENTS`)
+    await expect.poll(() => dialog.count()).toBe(1)
     const stillUnsorted = (await rows(page)).find((one) => one.startsWith(shownDay('2026-10-16')))
     expect(stillUnsorted).toContain(W_ROW)
     expect(stillUnsorted).not.toContain('⇄')
 
-    await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect.poll(() => openDialog(page).count()).toBe(0)
     await expect
@@ -181,10 +204,6 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     await expect.poll(() => focusedText(page)).toBe('Is it already in bank:chequing’s file?')
     await page.keyboard.press('Escape')
     await expect.poll(() => openDialog(page).count()).toBe(0)
-    const stillUnsorted = (await rows(page)).find((one) => one.startsWith(shownDay('2026-10-16')))
-    expect(stillUnsorted).toContain(W_ROW)
-    expect(stillUnsorted).not.toContain('⇄')
-    expect(await rows(page)).toContainEqual(expect.stringContaining('WISE PAYMENTS'))
 
     press('ctrl+k')
     const palette = page.getByRole('dialog', { name: 'Do anything' })
@@ -195,20 +214,76 @@ describe('sorting a row onto an account whose file holds the same money', () => 
         return options.map((text) => text.replace(/\s+/g, ' ').trim())
       })
       .toContain('Undo Ctrl Z')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => palette.count()).toBe(0)
+
+    const stillUnsorted = (await rows(page)).find((one) => one.startsWith(shownDay('2026-10-16')))
+    expect(stillUnsorted).toContain(W_ROW)
+    expect(stillUnsorted).not.toContain('⇄')
+    expect(await rows(page)).toContainEqual(expect.stringContaining('WISE PAYMENTS'))
   })
 
   test('Cancel puts the question away and gives the list the cursor', async () => {
-    const { page } = await launch(sortHome())
+    const { page, press } = await launch(sortHome())
     await waitForRow(page, W_ROW)
     await opensFromList(page, W_ROW, 'bank:chequing')
     await question(page, 'Is it already in bank:chequing’s file?').waitFor()
     await openDialog(page).getByRole('button', { name: copy.spends.same.cancel }).click()
     await expect.poll(() => openDialog(page).count()).toBe(0)
+    await expect.poll(() => focusedIn(page)).toBe('Ledger OL')
+
+    press('ctrl+k')
+    const palette = page.getByRole('dialog', { name: 'Do anything' })
+    await palette.waitFor()
+    await expect
+      .poll(async () => {
+        const options = await palette.locator('[role=option]').allInnerTexts()
+        return options.map((text) => text.replace(/\s+/g, ' ').trim())
+      })
+      .toContain('Undo Ctrl Z')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => palette.count()).toBe(0)
+
     const stillUnsorted = (await rows(page)).find((one) => one.startsWith(shownDay('2026-10-16')))
     expect(stillUnsorted).toContain(W_ROW)
     expect(stillUnsorted).not.toContain('⇄')
     expect(await rows(page)).toContainEqual(expect.stringContaining('WISE PAYMENTS'))
-    await expect.poll(() => focusedIn(page)).toBe('Ledger OL')
+  })
+
+  test('the window stands every shortcut down while the question is open', async () => {
+    const { page, press } = await launch(sortHome())
+    await waitForRow(page, W_ROW)
+    await opensFromList(page, W_ROW, 'food')
+    await expect.poll(() => row(page, W_ROW).innerText()).toContain('food')
+
+    await opensFromList(page, W_ROW, 'bank:chequing')
+    const dialog = question(page, 'Is it already in bank:chequing’s file?')
+    await dialog.waitFor()
+    await expect.poll(() => focusedText(page)).toBe('Is it already in bank:chequing’s file?')
+
+    for (const action of ACTIONS) {
+      if ('role' in action) continue
+      for (const key of [action.accelerator, action.alternate]) {
+        if (key === undefined) continue
+        press(xdotool(key))
+      }
+    }
+    for (const key of ['R', 'G', 'P', 'C', 'Delete']) press(xdotool(key))
+
+    await page.keyboard.press('Tab')
+    await expect.poll(() => focusedText(page)).toBe(`Yes, ${shownDay('2026-10-19')}: WISE PAYMENTS`)
+    await expect.poll(() => openDialog(page).count()).toBe(1)
+    expect(await page.getByRole('dialog', { name: 'Do anything' }).count()).toBe(0)
+    await expect
+      .poll(() => page.locator(`${NAV} [aria-current=page]`).innerText())
+      .toMatch(/^Ledger/)
+    await expect.poll(() => row(page, W_ROW).innerText()).toContain('food')
+
+    await page.keyboard.press('Escape')
+    await expect.poll(() => openDialog(page).count()).toBe(0)
+    press('ctrl+z')
+    await expect.poll(() => row(page, W_ROW).innerText()).toContain('unsorted')
+    await expect.poll(() => row(page, W_ROW).innerText()).not.toContain('food')
   })
 
   test('Escape on the To chip leaves the chip open with what was typed', async () => {
@@ -258,7 +333,9 @@ describe('sorting a row onto an account whose file holds the same money', () => 
       ])
     await expect
       .poll(() => dialog.innerText())
-      .toContain('bank:chequing’s file has 2 rows of 500.00 CAD in that could be this transfer.')
+      .toContain(
+        'bank:chequing’s file has 2 rows of 500.00 CAD arriving that could be this transfer.',
+      )
   })
 
   test('a row in an income source shows its source in the Yes and a yes hides it', async () => {

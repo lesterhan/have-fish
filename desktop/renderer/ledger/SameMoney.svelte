@@ -10,34 +10,32 @@
   import {
     type Answer,
     onSameMoney,
-    type SameMoneyAsk,
     type SameMoneyWords,
     sameMoneyWords,
+    standDown,
   } from './sameMoney'
 
   type Props = {
-    /** Every list this place shows, shared with the others. */
+    /** The ledger's lists: the question names the account from them. */
     ledger: LedgerStore
   }
   let { ledger }: Props = $props()
 
-  // svelte-ignore non_reactive_update (a bound element, used only when opening and closing)
+  // svelte-ignore non_reactive_update (a bound element, used only when opening)
   let dialog: HTMLDialogElement | undefined
   // svelte-ignore non_reactive_update (a bound element, focused once when it opens)
   let heading: HTMLHeadingElement | undefined
-  let was: HTMLElement | null = null
   let asked = $state<{
-    ask: SameMoneyAsk
     words: SameMoneyWords
     answer: (given: Answer) => void
   } | null>(null)
 
   onMount(() => {
-    return onSameMoney((ask, answer) => {
-      was = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Must hear a key before App's undo does: stopImmediatePropagation stops later listeners.
+    window.addEventListener('keydown', standDown, true)
+    const stop = onSameMoney((ask, answer) => {
       const account = $ledger.accounts.find((one) => one.id === ask.accountId)
       asked = {
-        ask,
         words: sameMoneyWords(
           ask,
           {
@@ -53,6 +51,10 @@
         heading?.focus()
       })
     })
+    return () => {
+      stop()
+      window.removeEventListener('keydown', standDown, true)
+    }
   })
 
   function close(given: Answer) {
@@ -61,8 +63,6 @@
     if (dialog?.open === true) dialog.close()
     asked = null
     open.answer(given)
-    if (was !== null && was.isConnected) was.focus()
-    was = null
   }
 </script>
 

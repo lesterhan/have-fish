@@ -180,8 +180,8 @@ export const spends = {
     title: (account: string) => `Is it already in ${account}’s file?`,
     lead: (account: string, amount: string, rows: number) =>
       rows === 1
-        ? `${account}’s file has ${amount} in that could be this transfer.`
-        : `${account}’s file has ${rows} rows of ${amount} in that could be this transfer.`,
+        ? `${account}’s file has a row of ${amount} arriving that could be this transfer.`
+        : `${account}’s file has ${rows} rows of ${amount} arriving that could be this transfer.`,
     leadPaid: (account: string, amount: string, rows: number) =>
       rows === 1
         ? `${account}’s file has a payment of ${amount} that could be this transfer.`

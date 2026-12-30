@@ -61,18 +61,28 @@ function chequingFirst(lines = CHEQUING_IN, first: 'chequing' | 'wise' = 'chequi
   return { ...made, C: c.row, impC: c.imp, W: w.row, impW: w.imp }
 }
 
-function byHand(other: 'food' | 'visa') {
+type HandFields =
+  | Partial<TransactionDoc>
+  | ((made: ReturnType<typeof banks>) => Partial<TransactionDoc>)
+
+function byHand(
+  other: 'food' | 'visa',
+  fields: HandFields = {},
+  on: 'chequing' | 'visa' = 'chequing',
+) {
   const made = banks()
   const otherId = other === 'food' ? made.food.id : made.visa.id
+  const writtenBy = on === 'chequing' ? made.chequing : made.visa
   const impC = anImport({
-    accountId: made.chequing.id,
-    file: 'chequing.csv',
+    accountId: writtenBy.id,
+    file: `${on}.csv`,
     hash: 'a'.repeat(64),
   })
   const C = aSpendIn('CAD', otherId, made.chequing.id, '500.00', {
     date: '2026-10-19',
     description: 'WISE PAYMENTS',
     origin: importedFrom(impC, 31),
+    ...(typeof fields === 'function' ? fields(made) : fields),
   })
   ok(applyLocal(made.ledger, [impC, C], NOW))
   made.clock.at += 60_000
@@ -462,6 +472,26 @@ describe('sorting a bank row onto another account of mine', () => {
   test('a row out of the account at the same amount is not listed', () => {
     const made = chequingFirst('Date,Amount,Description\n2026-10-19,-500.00,PAYMENT')
     expect(sortTo(made, made.chequing.id).ok).toBe(true)
+  })
+
+  test('a row of more than two postings is never listed', () => {
+    const made = byHand('food', (made) => ({
+      postings: [
+        { accountId: made.chequing.id, amount: '500.00', currency: 'CAD' },
+        { accountId: made.food.id, amount: '-400.00', currency: 'CAD' },
+        { accountId: made.visa.id, amount: '-100.00', currency: 'CAD' },
+      ],
+    }))
+    expect(sortTo(made, made.chequing.id).ok).toBe(true)
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)?.doc.deletedAt).toBeNull()
+  })
+
+  test("a row another account's import wrote is never listed", () => {
+    const made = byHand('food', {}, 'visa')
+    expect(made.impC).toMatchObject({ accountId: made.visa.id, file: 'visa.csv' })
+    expect(made.C.origin).toMatchObject({ source: 'import', importId: made.impC.id })
+    expect(sortTo(made, made.chequing.id).ok).toBe(true)
+    expect(getDocument(made.ledger.db, 'transaction', made.C.id)?.doc.deletedAt).toBeNull()
   })
 
   test('a join naming no listed row is refused and writes nothing', () => {

@@ -22,6 +22,17 @@ export type SameMoneyWords = {
 type Listener = (ask: SameMoneyAsk, answer: (given: Answer) => void) => void
 
 const listeners = new Set<Listener>()
+let waiting = 0
+
+/** Whether a question waits for an answer. */
+export function asking(): boolean {
+  return waiting > 0
+}
+
+/** While a question waits, stops the key from reaching any other listener. */
+export function standDown(event: Pick<KeyboardEvent, 'stopImmediatePropagation'>): void {
+  if (asking()) event.stopImmediatePropagation()
+}
 
 /** Hears each question until the caller stops it: returns what stops hearing. */
 export function onSameMoney(listener: Listener): () => void {
@@ -34,8 +45,16 @@ export function onSameMoney(listener: Listener): () => void {
 /** Puts the question to whoever listens; undefined when none does. */
 export function askSameMoney(ask: SameMoneyAsk): Promise<Answer> {
   if (listeners.size === 0) return Promise.resolve(undefined)
+  waiting += 1
   return new Promise((resolve) => {
-    for (const listener of listeners) listener(ask, resolve)
+    let answered = false
+    const answer = (given: Answer) => {
+      if (answered) return
+      answered = true
+      waiting -= 1
+      resolve(given)
+    }
+    for (const listener of listeners) listener(ask, answer)
   })
 }
 

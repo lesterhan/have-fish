@@ -4,6 +4,7 @@
 // its rules read and STORED_TYPES imports, so the two files don't import each other at run time.
 
 import { isAddable } from '@have-fish/core/account-kind'
+import { addDays } from '@have-fish/core/calendar-date'
 import type { ImportDoc, LedgerDocument, TransactionDoc } from '@have-fish/core/documents'
 import { compareVersions } from '@have-fish/core/version'
 import type { Versioned } from '@have-fish/core/versioned'
@@ -59,6 +60,40 @@ export function getTransaction(
   if (row === undefined) return null
   // In any order: `transactionOf` sorts them by position.
   return transactionOf(row, s.postingsOf.all({ transactionId: id }))
+}
+
+/**
+ * The days a row of a transfer could carry: from the day before it left to seven after, for a
+ * row in; from seven days before it arrived to the day after, for a row out.
+ */
+export function spanOf(onCents: number, date: string): { from: string; to: string } {
+  return onCents > 0
+    ? { from: addDays(date, -1), to: addDays(date, 7) }
+    : { from: addDays(date, -7), to: addDays(date, 1) }
+}
+
+/**
+ * Orders candidates a transfer could be, as an import asks and a sort lists them: one with the
+ * transfer on the row's side of the day first (left on or before a row in, arrived on or after a
+ * row out), then the nearest, then by id.
+ */
+export function matchOrder<T>(
+  onCents: number,
+  rowDate: (item: T) => string,
+  otherDate: (item: T) => string,
+  idOf: (item: T) => string,
+): (a: T, b: T) => number {
+  const side = (item: T) => {
+    const row = rowDate(item)
+    const other = otherDate(item)
+    return onCents > 0 ? (other <= row ? 0 : 1) : other >= row ? 0 : 1
+  }
+  const gap = (item: T) => Math.abs(Date.parse(otherDate(item)) - Date.parse(rowDate(item)))
+  return (a, b) => {
+    if (side(a) !== side(b)) return side(a) - side(b)
+    if (gap(a) !== gap(b)) return gap(a) - gap(b)
+    return idOf(a) < idOf(b) ? -1 : 1
+  }
 }
 
 /** The import that wrote a row, taken out or not; null for a row no held import wrote. */
@@ -188,7 +223,7 @@ export function joinRow(
   accountId: string,
   row: { id: string; date: string; description: string; origin: TransactionDoc['origin'] },
   at: number,
-): TransactionDoc[] {
+): [TransactionDoc] | [TransactionDoc, TransactionDoc] {
   const deleted: TransactionDoc = {
     type: 'transaction',
     id: row.id,
