@@ -22,6 +22,7 @@ const SKIPPED: Record<string, string> = {
   'main/features/reports/reports.fixtures.ts': 'test data, imported only by tests',
   'main/features/imports/statement.fixtures.ts': 'test data, imported only by tests',
   'main/features/imports/transfers.fixtures.ts': 'test data, imported only by tests',
+  'main/features/spends/joined.fixtures.ts': 'test data, imported only by tests',
   'renderer/places/import/importing.fixtures.ts': 'test data, imported only by tests',
   'renderer/places/import/joining.fixtures.ts': 'test data, imported only by tests',
 }

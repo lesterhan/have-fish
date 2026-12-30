@@ -9,17 +9,29 @@ import { todayIn } from '../format'
 import { showToast } from '../parts/toast'
 import { backWords, removedWords } from './joined'
 import { composerWordsFor, type Field, fieldOf, spendWordsFor, wordsFor } from './refusals'
+import { askSameMoney } from './sameMoney'
 import { changeOf, savedValues } from './sentence'
 
 /** Refused, with the words to show. */
 export type Refused = { ok: false; words: string }
 
-export type Done = { ok: true } | Refused
+/**
+ * Put away with Escape or Cancel, or by a newer question, or none was shown: nothing was saved
+ * and nothing is said.
+ */
+export type Withdrawn = { ok: false; words: null }
 
-export function spendActions(bridge: Pick<Bridge, 'invoke'>) {
+export type Done = { ok: true } | Refused | Withdrawn
+
+export function spendActions(bridge: Pick<Bridge, 'invoke'>, ask = askSameMoney) {
   /** A change `changeOf` worked out, and the row it changes: the card's chips. */
   async function edit(change: InputOf<'spend.edit'>, t: ListedTransaction): Promise<Done> {
-    const saved = await bridge.invoke('spend.edit', change)
+    let saved = await bridge.invoke('spend.edit', change)
+    if (!saved.ok && saved.error === 'SAME_MONEY_UNANSWERED') {
+      const given = await ask(saved.detail)
+      if (given === undefined) return { ok: false, words: null }
+      saved = await bridge.invoke('spend.edit', { ...change, join: given })
+    }
     if (!saved.ok) return { ok: false, words: spendWordsFor(saved) }
     if (t.joined !== undefined) {
       const read = await bridge.invoke('transaction.get', { ids: [t.id] })
@@ -53,7 +65,7 @@ export function spendActions(bridge: Pick<Bridge, 'invoke'>) {
       return change === null ? { ok: true } : edit(change, t)
     },
 
-    async remove(id: string): Promise<Done> {
+    async remove(id: string): Promise<{ ok: true } | Refused> {
       // Read first: the words say what main holds as it removes, not the list's copy of the row.
       const read = await bridge.invoke('transaction.get', { ids: [id] })
       const removed = await bridge.invoke('spend.remove', { id })

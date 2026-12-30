@@ -57,8 +57,8 @@ export const sending = (editing: Editing): Editing => ({ ...editing, saving: tru
 /** Saved: the chip closes and flashes. */
 export const saved = (editing: Editing): Editing => ({ ...closed, justSaved: editing.part })
 
-/** Refused: the chip stays open, holding what was typed, and says why. */
-export const refused = (editing: Editing, words: string): Editing => ({
+/** Refused: the chip stays open, holding what was typed, and says why; with no words, as it was. */
+export const refused = (editing: Editing, words: string | null): Editing => ({
   ...editing,
   saving: false,
   error: words,

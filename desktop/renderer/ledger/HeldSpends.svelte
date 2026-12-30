@@ -77,7 +77,7 @@
     await afterSave(t.id, async () => {
       const saved = await actions.refile(t, typed, (text) => toOf(accountOptions, text))
       if (!saved.ok) {
-        onrefused(saved.words)
+        if (saved.words !== null) onrefused(saved.words)
         return
       }
       await onSaved()

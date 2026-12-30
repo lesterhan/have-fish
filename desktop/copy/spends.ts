@@ -175,6 +175,24 @@ export const spends = {
     back: (name: string, amount: string, day: string) =>
       `${name}'s ${amount} from ${day} is back as a row of its own, to sort.`,
   },
+  /** A sort onto another account asks first whether that account's file already holds it. */
+  same: {
+    title: (account: string) => `Is it already in ${account}’s file?`,
+    lead: (account: string, amount: string, rows: number) =>
+      rows === 1
+        ? `${account}’s file has a row of ${amount} arriving that could be this transfer.`
+        : `${account}’s file has ${rows} rows of ${amount} arriving that could be this transfer.`,
+    leadPaid: (account: string, amount: string, rows: number) =>
+      rows === 1
+        ? `${account}’s file has a payment of ${amount} that could be this transfer.`
+        : `${account}’s file has ${rows} payments of ${amount} that could be this transfer.`,
+    yes: (day: string, words: string, inside: string | null) =>
+      inside === null ? `Yes, ${day}: ${words}` : `Yes, ${day}: ${words}, in ${inside}`,
+    no: 'No, keep both',
+    twiceIn: (account: string, amount: string) => `Then ${account} holds ${amount} twice.`,
+    twicePaid: (account: string, amount: string) => `Then ${account} is paid ${amount} twice.`,
+    cancel: 'Cancel',
+  },
   /** A transaction shown where I am, from a row that stands for it. */
   peek: { label: 'The transaction', ledger: 'Show in the Ledger' },
   /** A balance check against a statement: its form, and what a band says of one. */

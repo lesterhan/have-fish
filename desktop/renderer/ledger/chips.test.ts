@@ -121,6 +121,17 @@ describe('the chip editor', () => {
     })
   })
 
+  test('refused with no words leaves the chip open, holding what was typed, with no error', () => {
+    const editing = sending({ ...opened(closed, spend, 'to'), value: 'bank:chequing' })
+    expect(refused(editing, null)).toEqual({
+      ...closed,
+      part: 'to',
+      value: 'bank:chequing',
+      error: null,
+      saving: false,
+    })
+  })
+
   test('Esc: what was typed goes, and the chip closes', () => {
     const editing = refused({ ...opened(closed, spend, 'amount'), value: 'x' }, 'Not an amount')
     expect(putBack(editing)).toEqual(closed)

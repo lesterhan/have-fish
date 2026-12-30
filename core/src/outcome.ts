@@ -84,6 +84,13 @@ export interface FailureDetails {
   POSTING_DATE_NOT_MINE: { accountId: string }
   /** An edit of a transfer's amount or currency while a bank row stays joined into it. */
   TRANSFER_JOINED: { id: string }
+  /** An edit making a bank row a transfer into an account whose own rows could be that money. */
+  SAME_MONEY_UNANSWERED: {
+    accountId: string
+    amount: string
+    currency: string
+    rows: { id: string; date: string; description: string; inside: string | null }[]
+  }
   /** An undo or redo of a step whose document `id` has changed since. */
   CHANGED_SINCE: { id: string }
   /** An account added with no name, or only spaces. */

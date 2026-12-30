@@ -39,6 +39,7 @@
 - Be asked, when I import a bank's file, whether a row is a transfer I already have from another account of mine, so it counts once.
 - Be asked the same of a move to another account of mine, once I say where it went.
 - Be told, as I import a bank's file, of a transfer I already have that the file holds no row of.
+- Be asked, when I sort a bank row onto another account of mine, whether that account's file already holds the same money, so it counts once.
 
 ### Changed
 

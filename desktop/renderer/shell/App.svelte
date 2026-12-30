@@ -17,7 +17,8 @@
   import { wordsFor } from '../ledger/refusals'
   import { MAC } from '../shortcuts'
   import { spendActions } from '../ledger/spendActions'
-  import { type Field as TextField, FieldUndo, type Way, wayOf } from './undo'
+  import SameMoney from '../ledger/SameMoney.svelte'
+  import { type Field as TextField, FieldUndo, textField, type Way, wayOf } from './undo'
   import { VIEWS } from './views'
 
   // Every place stays mounted, hidden while another shows, so its selection and typing stay too.
@@ -152,11 +153,6 @@
     }
   })
 
-  /** A text field the cursor can be in, or null. */
-  function textField(el: Element | null): (TextField & HTMLElement) | null {
-    return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null
-  }
-
   function withField(field: TextField | null, then: (f: TextField) => void) {
     if (field !== null) then(field)
     tell()
@@ -238,6 +234,7 @@
   <Palette items={palette} onrun={(id) => void runFromPalette(id)} onclose={closePalette} />
 {/if}
 <ToastRegion />
+<SameMoney ledger={lists} />
 
 <style>
   .app {

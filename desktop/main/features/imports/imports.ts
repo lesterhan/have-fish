@@ -12,11 +12,12 @@ import { copy } from '../../../copy'
 import type { ImportWritten, InputOf } from '../../../shared/commands'
 import { accountFor, outcomeOf, postingsOf } from '../../commands/applied'
 import type { Context } from '../../context'
+import { joinRow } from '../../ledger/transaction-rules'
 import { applyKeeping, record } from '../../undo/steps'
 import { keptFormat } from './formats'
 import { heldOf, writesFee } from './held'
 import { hashOf, type IdentifiedAccount, readAccountStatement } from './identified'
-import { centsOn, joinRow, joinsOf } from './transfers'
+import { centsOn, joinsOf } from './transfers'
 
 /**
  * Reads a statement again in main and writes its new rows into the account of each currency it

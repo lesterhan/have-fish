@@ -51,19 +51,43 @@ function heard() {
   return words
 }
 
+type Reply = ((input: unknown, count: number) => unknown) | Record<string, unknown> | null
+
 /** A bridge that answers each command as told, `null` saved by default, and keeps what it sent. */
-function fakeBridge(answers: Partial<Record<CommandName, unknown>> = {}) {
+function fakeBridge(answers: Partial<Record<CommandName, Reply>> = {}) {
   const sent: [CommandName, unknown][] = []
+  const counts = new Map<CommandName, number>()
   const bridge = {
     async invoke(name: CommandName, input: unknown) {
       sent.push([name, input])
-      return answers[name] ?? { ok: true, value: null }
+      const count = (counts.get(name) ?? 0) + 1
+      counts.set(name, count)
+      const given = answers[name]
+      return (
+        (typeof given === 'function' ? given(input, count) : given) ?? { ok: true, value: null }
+      )
     },
   } as Pick<Bridge, 'invoke'>
-  return { actions: spendActions(bridge), sent }
+  return { actions: spendActions(bridge), bridge, sent }
 }
 
 const refusal = (failure: Omit<WireFailure, 'ok'>) => ({ ok: false, ...failure })
+
+const CHEQUING = '00000000-0000-4000-8000-0000000000a1'
+const C1 = '00000000-0000-4000-8000-0000000000c1'
+const SAID = {
+  accountId: CHEQUING,
+  amount: '500.00',
+  currency: 'CAD',
+  rows: [{ id: C1, date: '2026-10-19', description: 'WISE PAYMENTS', inside: null }],
+}
+const QUESTION = { ok: false, error: 'SAME_MONEY_UNANSWERED', detail: SAID } as const
+const CHANGE = {
+  id: 'a',
+  amount: '500.00',
+  description: 'To L. Example chequing',
+  to: { account: CHEQUING },
+}
 
 describe('remove', () => {
   test('saved: it sends the spend by its id', async () => {
@@ -359,5 +383,66 @@ describe('write', () => {
       part: 'from',
       words: copy.spends.composer.refused.locked,
     })
+  })
+})
+
+describe('asking before a join', () => {
+  const asked = { ok: true, value: { id: 'a' } }
+
+  test('a yes sends the same change again with the row picked', async () => {
+    const { bridge, sent } = fakeBridge({
+      'spend.edit': (_input: unknown, count: number) => (count === 1 ? QUESTION : asked),
+    })
+    const asks: unknown[] = []
+    const ask = async (detail: unknown) => {
+      asks.push(detail)
+      return C1
+    }
+    const doing = spendActions(bridge, ask)
+    expect(await doing.edit(CHANGE, spend)).toEqual({ ok: true })
+    expect(asks).toEqual([SAID])
+    expect(sent).toEqual([
+      ['spend.edit', CHANGE],
+      ['spend.edit', { ...CHANGE, join: C1 }],
+    ])
+  })
+
+  test('a no sends the change again with join null', async () => {
+    const { bridge, sent } = fakeBridge({
+      'spend.edit': (_input: unknown, count: number) => (count === 1 ? QUESTION : asked),
+    })
+    const doing = spendActions(bridge, async () => null)
+    expect(await doing.edit(CHANGE, spend)).toEqual({ ok: true })
+    expect(sent).toEqual([
+      ['spend.edit', CHANGE],
+      ['spend.edit', { ...CHANGE, join: null }],
+    ])
+  })
+
+  test('Escape sends nothing more and says nothing', async () => {
+    const { bridge, sent } = fakeBridge({ 'spend.edit': QUESTION })
+    const doing = spendActions(bridge, async () => undefined)
+    expect(await doing.edit(CHANGE, spend)).toEqual({ ok: false, words: null })
+    expect(sent).toEqual([['spend.edit', CHANGE]])
+  })
+
+  test('refile reaches the question and sends the same two changes', async () => {
+    const { bridge, sent } = fakeBridge({
+      'spend.edit': (_input: unknown, count: number) =>
+        count === 1 ? QUESTION : { ok: true, value: { id: 'a' } },
+    })
+    const doing = spendActions(bridge, async () => C1)
+    const toAccount = () => ({ account: CHEQUING })
+    expect(await doing.refile(spend, 'bank:chequing', toAccount)).toEqual({ ok: true })
+    const first = {
+      id: 'a',
+      amount: '4.50',
+      description: 'Coffee',
+      to: { account: CHEQUING },
+    }
+    expect(sent).toEqual([
+      ['spend.edit', first],
+      ['spend.edit', { ...first, join: C1 }],
+    ])
   })
 })

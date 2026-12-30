@@ -14,6 +14,8 @@ import {
   joinedImportOf,
   joinedRowsOf,
   joinsThrough,
+  matchOrder,
+  spanOf,
 } from '../../ledger/transaction-rules'
 import type { Held } from './held'
 import type { Identified } from './identified'
@@ -43,14 +45,6 @@ export type Match = { transfer: TransactionDoc; accountId: string; date: string 
 
 /** A transfer a file should hold a row of: what it moves on the file's account, and its day. */
 export type Due = Match & { onId: string; amount: string }
-
-/** The days a row of a transfer could carry: from the day before it left to seven after, for a
- * row in; from seven days before it arrived to the day after, for a row out. */
-function spanOf(onCents: number, date: string): { from: string; to: string } {
-  return onCents > 0
-    ? { from: addDays(date, -1), to: addDays(date, 7) }
-    : { from: addDays(date, -7), to: addDays(date, 1) }
-}
 
 /**
  * For each row the ledger doesn't hold and that paid in its own currency, by line, its id and
@@ -144,15 +138,14 @@ export function matchesOf(
           const span = spanOf(on, match.date)
           return row.date >= span.from && row.date <= span.to
         })
-        .sort((a, b) => {
-          const side = (match: Match) =>
-            on > 0 ? (match.date <= row.date ? 0 : 1) : match.date >= row.date ? 0 : 1
-          if (side(a) !== side(b)) return side(a) - side(b)
-          const gapA = Math.abs(Date.parse(a.date) - Date.parse(row.date))
-          const gapB = Math.abs(Date.parse(b.date) - Date.parse(row.date))
-          if (gapA !== gapB) return gapA - gapB
-          return a.transfer.id < b.transfer.id ? -1 : 1
-        })
+        .sort(
+          matchOrder(
+            on,
+            () => row.date,
+            (match: Match) => match.date,
+            (match: Match) => match.transfer.id,
+          ),
+        )
       if (candidates.length > 0) result.set(row.line, { rowId: id, matches: candidates })
     }
   }
@@ -203,31 +196,4 @@ export function joinsOf(
     })
   }
   return { ok: true, value: result }
-}
-
-/** The row deleted as part of `transfer`, and `transfer` again if the row's day changes it. */
-export function joinRow(
-  transfer: TransactionDoc,
-  accountId: string,
-  row: { id: string; date: string; description: string; origin: TransactionDoc['origin'] },
-  at: number,
-): TransactionDoc[] {
-  const deleted: TransactionDoc = {
-    type: 'transaction',
-    id: row.id,
-    date: row.date,
-    description: row.description,
-    postings: [],
-    ruleId: null,
-    deletedAt: at,
-    joinedInto: transfer.id,
-    origin: row.origin,
-  }
-  const postings = transfer.postings.map((posting) => {
-    if (posting.accountId !== accountId) return posting
-    const { date: _date, ...rest } = posting
-    return row.date === transfer.date ? rest : { ...rest, date: row.date }
-  })
-  if (JSON.stringify(postings) === JSON.stringify(transfer.postings)) return [deleted]
-  return [deleted, { ...transfer, postings }]
 }

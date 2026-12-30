@@ -38,6 +38,8 @@ const edit = z.strictObject({
   to: to.optional(),
   from: z.strictObject({ income: typed(200) }).optional(),
   date: date.optional(),
+  /** The row a refusal listed that is the same money; null for none; left out: not asked. */
+  join: z.uuid().nullable().optional(),
 })
 
 /** The most ids one transaction.get takes: more are asked a page at a time. */
