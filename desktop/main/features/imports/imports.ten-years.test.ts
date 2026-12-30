@@ -10,6 +10,7 @@ import { undoLast } from '../../undo/steps'
 import { accountAt, setup } from '../spends/spends.fixtures'
 import {
   addBank,
+  askKnown,
   bytesOf,
   call,
   inputOf,
@@ -46,6 +47,16 @@ describe('at ten years', { timeout: 120_000 }, () => {
     })
   }
 
+  /** A year of rows at each transfer's day plus two, at `${n}.${cents}`. */
+  function yearOfRows(transfers: readonly TransactionDoc[], cents: string): Uint8Array {
+    const lines = ['Date,Amount,Description']
+    for (const [index, transfer] of transfers.entries()) {
+      const n = index + 1
+      lines.push(`${addDays(transfer.date, 2)},${n}.${cents},Wise payments`)
+    }
+    return bytesOf(lines.join('\n'))
+  }
+
   function chequingAtTenYears() {
     const set = setup(aLedgerOf(50_000))
     const chequing = { ...accountAt(set.ledger, 'assets:chequing'), currency: 'CAD' }
@@ -54,13 +65,34 @@ describe('at ten years', { timeout: 120_000 }, () => {
     const impWise = anImport({ accountId: wise.id })
     const transfers = yearOfTransfers(wise.id, chequing.id, impWise, (n) => `To chequing ${n}`)
     ok(applyLocal(set.ledger, [impWise, ...transfers], NOW))
-    const lines = ['Date,Amount,Description']
-    for (const [index, transfer] of transfers.entries()) {
-      const n = index + 1
-      lines.push(`${addDays(transfer.date, 2)},${n}.00,Wise payments`)
-    }
-    return { ...set, chequing, wise, impWise, transfers, year: bytesOf(lines.join('\n')) }
+    return { ...set, chequing, wise, impWise, transfers, year: yearOfRows(transfers, '00') }
   }
+
+  test('answers a year of rows that match no transfer, timed warm', () => {
+    // About 100 ms warm, bounded at 700 ms, seven times that rounded up to 100 ms.
+    timedUnder(700, () => {
+      const { ctx, chequing, transfers } = chequingAtTenYears()
+      const days = transfers.map((transfer) => addDays(transfer.date, 2))
+      const first = days[0] ?? ''
+      const last = days.at(-1) ?? ''
+      const expected = transfers
+        .filter(
+          (transfer) => addDays(transfer.date, -1) >= first && addDays(transfer.date, 7) <= last,
+        )
+        .sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))
+      askKnown(ctx, inputOf(chequing.id, { file: 'warm.csv', bytes: WARM }))
+      const started = performance.now()
+      const known = askKnown(
+        ctx,
+        inputOf(chequing.id, { file: 'due-year.csv', bytes: yearOfRows(transfers, '01') }),
+      )
+      const took = performance.now() - started
+
+      expect(known.transfers).toEqual([])
+      expect(known.due.map((entry) => entry.id)).toEqual(expected.map((transfer) => transfer.id))
+      return took
+    })
+  })
 
   test('writes 3,000 rows into a ledger of 50,000, timed warm', () => {
     // About 255 ms warm, bounded about seven times over for a cold or busy runner.

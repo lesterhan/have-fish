@@ -214,7 +214,7 @@ describe('import.known', () => {
       }),
     ).resolves.toEqual({
       ok: true,
-      value: { lines: [], transfers: [] },
+      value: { lines: [], transfers: [], due: [] },
     })
   })
 })

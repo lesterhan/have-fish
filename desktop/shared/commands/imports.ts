@@ -107,7 +107,24 @@ export type KnownTransfer = {
   description: string
 }
 
-/** What import.known answers: the lines writing would skip, and the transfers a row could be. */
+/** A transfer another account's import wrote that a file should hold a row of by its days. */
+export type DueTransfer = {
+  /** The transfer's id. */
+  id: string
+  /** The account of the file it moves money on. */
+  onId: string
+  /** What it moves there, as its posting there has it: above zero into it. */
+  amount: string
+  /** That account's currency. */
+  currency: string
+  /** The other account of mine, the one the transfer's own import was read into. */
+  accountId: string
+  /** The day on that account's side: its posting's own day, else the transfer's. */
+  date: string
+}
+
+/** What import.known answers: the lines writing would skip, the transfers a row could be, and
+ * those the file should hold a row of. */
 export type ImportKnown = {
   /** The lines of its rows in a currency it goes into that writing it would skip. */
   lines: number[]
@@ -117,6 +134,12 @@ export type ImportKnown = {
    * then by id.
    */
   transfers: { line: number; candidates: KnownTransfer[] }[]
+  /**
+   * The transfers the file should hold a row of by its days, near the rows it asks about, that
+   * no row it holds already, or paid in another currency, could be: in day order, then by id.
+   * Each is listed whether a row may be it or not; the window says which none can.
+   */
+  due: DueTransfer[]
 }
 
 /** One import: its file, account, days and state, and how many of its rows are left to sort. */

@@ -1,5 +1,6 @@
-// The transfers already in the ledger that a statement's rows could be, and what a yes writes:
-// the row, deleted as part of the transfer, whose posting on the row's account takes its day.
+// The transfers already in the ledger that a statement's rows could be, and those it should hold
+// a row of; and what a yes writes: the row, deleted as part of the transfer, whose posting on the
+// row's account takes its day.
 
 import { addDays } from '@have-fish/core/calendar-date'
 import type { TransactionDoc } from '@have-fish/core/documents'
@@ -40,21 +41,35 @@ export function centsOn(row: StatementRow): number {
 
 export type Match = { transfer: TransactionDoc; accountId: string; date: string }
 
+/** A transfer a file should hold a row of: what it moves on the file's account, and its day. */
+export type Due = Match & { onId: string; amount: string }
+
+/** The days a row of a transfer could carry: from the day before it left to seven after, for a
+ * row in; from seven days before it arrived to the day after, for a row out. */
+function spanOf(onCents: number, date: string): { from: string; to: string } {
+  return onCents > 0
+    ? { from: addDays(date, -1), to: addDays(date, 7) }
+    : { from: addDays(date, -7), to: addDays(date, 1) }
+}
+
 /**
  * For each row the ledger doesn't hold and that paid in its own currency, by line, its id and
  * the transfers it could be: live, between the row's account and another of mine whose import
  * wrote it (not this file), in its currency, at what the row writes there, arriving 1 day before
  * to 7 after it left, with no row joined on the row's account yet, and for a move only one with
  * the account it reached. One on the row's side of its day first (left on or before a row in,
- * arrived on or after a row out), then the nearest, then by id.
+ * arrived on or after a row out), then the nearest, then by id. And the transfers the file
+ * should hold a row of by its days, near the rows it asks about, that no row it doesn't ask
+ * about could be, by day, then id.
  */
 export function matchesOf(
   db: Context['ledger']['db'],
   statement: Identified,
   held: Held,
   hash: string,
-): Map<number, { rowId: string; matches: Match[] }> {
+): { byLine: Map<number, { rowId: string; matches: Match[] }>; due: Due[] } {
   const result = new Map<number, { rowId: string; matches: Match[] }>()
+  const due: Due[] = []
   for (const account of statement.accounts) {
     const rows = account.rows.filter(({ row, id }) => !held.known.has(id) && row.paid === undefined)
     if (rows.length === 0) continue
@@ -62,6 +77,18 @@ export function matchesOf(
     const earliest = days[0]
     const latest = days[days.length - 1]
     if (earliest === undefined || latest === undefined) continue
+    const allDays = account.rows.map(({ row }) => row.date).sort()
+    const firstDay = allDays[0]
+    const lastDay = allDays[allDays.length - 1]
+    if (firstDay === undefined || lastDay === undefined) continue
+    const unasked = new Map<number, { date: string }[]>()
+    for (const { row, id } of account.rows) {
+      if (!held.known.has(id) && row.paid === undefined) continue
+      const on = centsOn(row)
+      const bucket = unasked.get(on) ?? []
+      bucket.push(row)
+      unasked.set(on, bucket)
+    }
     const found = statements(db).transfersOn.all({
       accountId: account.id,
       currency: account.currency,
@@ -83,24 +110,36 @@ export function matchesOf(
       )
       if (joinedOnA) continue
       const onCents = cents(onA.amount)
+      const match: Match = { transfer, accountId: otherId, date: onB.date ?? transfer.date }
       const bucket = buckets.get(onCents) ?? []
-      bucket.push({
-        transfer,
-        accountId: otherId,
-        date: onB.date ?? transfer.date,
-      })
+      bucket.push(match)
       buckets.set(onCents, bucket)
+      const span = spanOf(onCents, match.date)
+      if (
+        span.from >= firstDay &&
+        span.to <= lastDay &&
+        span.to >= earliest &&
+        span.from <= latest &&
+        !(unasked.get(onCents) ?? []).some((row) => row.date >= span.from && row.date <= span.to)
+      ) {
+        due.push({
+          transfer,
+          accountId: otherId,
+          date: match.date,
+          onId: account.id,
+          amount: onA.amount,
+        })
+      }
     }
     for (const { row, id } of rows) {
       const on = centsOn(row)
       const reached = row.move === undefined ? null : statement.otherOf(row)
       const candidates = (buckets.get(on) ?? [])
         .filter((match) => row.move === undefined || match.accountId === reached)
-        .filter((match) =>
-          on > 0
-            ? row.date >= addDays(match.date, -1) && row.date <= addDays(match.date, 7)
-            : match.date >= addDays(row.date, -1) && match.date <= addDays(row.date, 7),
-        )
+        .filter((match) => {
+          const span = spanOf(on, match.date)
+          return row.date >= span.from && row.date <= span.to
+        })
         .sort((a, b) => {
           const side = (match: Match) =>
             on > 0 ? (match.date <= row.date ? 0 : 1) : match.date >= row.date ? 0 : 1
@@ -113,7 +152,11 @@ export function matchesOf(
       if (candidates.length > 0) result.set(row.line, { rowId: id, matches: candidates })
     }
   }
-  return result
+  due.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1
+    return a.transfer.id < b.transfer.id ? -1 : 1
+  })
+  return { byLine: result, due }
 }
 
 /** The transfer each yes of `joins` names, by its row's id. Refused, by line, where a yes isn't
@@ -125,7 +168,7 @@ export function joinsOf(
   hash: string,
   joins: readonly { line: number; id: string | null }[],
 ): Outcome<Map<string, TransactionDoc>> {
-  const matches = matchesOf(db, statement, held, hash)
+  const { byLine: matches } = matchesOf(db, statement, held, hash)
   const result = new Map<string, TransactionDoc>()
   const missing: number[] = []
   for (const join of joins) {
