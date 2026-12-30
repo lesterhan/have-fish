@@ -15,7 +15,10 @@ import { changeOf, savedValues } from './sentence'
 /** Refused, with the words to show. */
 export type Refused = { ok: false; words: string }
 
-/** Put away with Escape or Cancel, or none was shown: nothing was saved and nothing is said. */
+/**
+ * Put away with Escape or Cancel, or by a newer question, or none was shown: nothing was saved
+ * and nothing is said.
+ */
 export type Withdrawn = { ok: false; words: null }
 
 export type Done = { ok: true } | Refused | Withdrawn
