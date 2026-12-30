@@ -492,8 +492,8 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     await expect
       .poll(() => page.getByText(copy.errors.codes.IMPORTED_ROW_MOVED).isVisible())
       .toBe(true)
-    const kept = (await rows(page)).find((one) => one.includes('WISE PAYMENTS'))
-    expect(kept).toContain('500.00')
+    await expect.poll(() => selectedRow(page).innerText()).toContain('bank:chequing')
+    expect(await selectedRow(page).innerText()).not.toContain('wise:cad')
   })
 
   test('refuses moving a bank row to another account under the To chip and keeps it', async () => {
@@ -507,7 +507,7 @@ describe('sorting a row onto an account whose file holds the same money', () => 
       .poll(() => page.locator(`${PANE} [role=alert]`).innerText())
       .toBe(copy.errors.codes.IMPORTED_ROW_MOVED)
     await expect.poll(() => page.locator(`${PANE} input[name=to]`).inputValue()).toBe('wise:cad')
-    const kept = (await rows(page)).find((one) => one.includes('WISE PAYMENTS'))
-    expect(kept).toContain('500.00')
+    await expect.poll(() => selectedRow(page).innerText()).toContain('bank:chequing')
+    expect(await selectedRow(page).innerText()).not.toContain('wise:cad')
   })
 })

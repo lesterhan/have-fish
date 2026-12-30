@@ -149,7 +149,7 @@ export function sameJoin(
 ): Outcome<TransactionDoc[]> {
   if (
     (shape.shape === 'transfer' || shape.shape === 'income') &&
-    !after.postings.some((posting) => posting.accountId === shape.to.accountId)
+    postingOn(after, shape.to.accountId) === undefined
   ) {
     const imp = joinedImportOf(db, before)
     if (imp !== null && imp.deletedAt === null && imp.accountId === shape.to.accountId) {

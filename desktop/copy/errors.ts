@@ -31,7 +31,7 @@ const codes: { [C in FailureCode]: string } = {
   TRANSFER_JOINED: "Both banks' files have this transfer, so its amount stays as they wrote it.",
   SAME_MONEY_UNANSWERED: 'Say first whether this is money another file already has.',
   IMPORTED_ROW_MOVED:
-    "This row came from that account's bank file, so it stays there. If the file went into the wrong account, remove the import and import it again.",
+    'This row came from a bank file, so it stays in the account that file is for. If the file went into the wrong account, remove the import and import it again.',
 
   // An account.
   ACCOUNT_NAME_EMPTY: 'Give it a name.',
