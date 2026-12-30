@@ -875,7 +875,9 @@ describe('what shows under the rows', () => {
         moves: 1,
         joined: 1,
       }),
-    ).toBe('wise.csv: 3 rows written into wise:cad with 1 move and 1 joined to a transfer, 1 left to sort')
+    ).toBe(
+      'wise.csv: 3 rows written into wise:cad with 1 move and 1 joined to a transfer, 1 left to sort',
+    )
   })
 })
 
@@ -889,9 +891,11 @@ describe('the window’s part of one Went to pick over 3,000 moves', () => {
     for (let n = 1; n <= COUNT; n += 1) {
       const line = n + 2
       const amount = `${n}.00`
-      rows.push(rowOf(line, '2026-07-14', `-${amount}`, `To my jar ${n}`, {
-        move: { amount, currency: 'CAD' },
-      }))
+      rows.push(
+        rowOf(line, '2026-07-14', `-${amount}`, `To my jar ${n}`, {
+          move: { amount, currency: 'CAD' },
+        }),
+      )
       moves.push({
         line,
         date: '2026-07-14',

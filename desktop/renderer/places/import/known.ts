@@ -75,10 +75,7 @@ function movedByLine(ask: InputOf<'import.known'>): Map<number, string> {
 }
 
 /** Whether main has answered or refused this very ask, every Went to in it. */
-export function answeredFor(
-  answer: Known | null,
-  asking: InputOf<'import.known'> | null,
-): boolean {
+export function answeredFor(answer: Known | null, asking: InputOf<'import.known'> | null): boolean {
   return answer !== null && asking !== null && answer.asked === asking
 }
 
