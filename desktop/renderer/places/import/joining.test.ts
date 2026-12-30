@@ -821,7 +821,7 @@ describe('what shows under the rows', () => {
     const two: Joining = { questions: new Map(), waiting: [3, 5], joins: [] }
 
     expect(landingOf('joins', two, [])).toBe('import-joined-3')
-    expect(landingOf('moves', null, [{ line: 4 }])).toBe('import-moved-4')
+    expect(landingOf('moves', null, [{ line: 4 }, { line: 7 }])).toBe('import-moved-4')
     expect(landingOf('confirm', two, [])).toBeNull()
     expect(landingOf(null, null, [])).toBeNull()
   })

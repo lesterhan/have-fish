@@ -377,9 +377,14 @@ describe('main’s answer across a Went to pick', () => {
     expect(answeredFor(answer, null)).toBe(false)
   })
 
-  test('tells two asks apart by file, bytes, account and mapping, not by Went to', () => {
+  test('tells two asks apart by file, bytes, account, mapping and the accounts by currency, not by Went to', () => {
     expect(askedAlike(ASKED, { ...ASKED, movedTo: [{ line: 4, accountId: J }] })).toBe(true)
     expect(askedAlike(ASKED, OTHER)).toBe(false)
     expect(askedAlike(ASKED, { ...ASKED, bytes: new Uint8Array() })).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, file: 'august.csv' })).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, mapping: { ...ASKED.mapping, date: 'Day' } })).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, byCurrency: [{ currency: 'EUR', accountId: S }] })).toBe(
+      false,
+    )
   })
 })

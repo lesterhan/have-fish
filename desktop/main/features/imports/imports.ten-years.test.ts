@@ -174,7 +174,7 @@ describe('at ten years', { timeout: 120_000 }, () => {
     })
   })
 
-  test('answers the transfers of a year of 3,000 moves on an account ten years deep, timed warm', () => {
+  test('answers the transfers of a year of 3,000 moves in a ledger of 50,000, timed warm', () => {
     // About 110 ms warm, bounded at 800 ms, seven times that rounded up to 100 ms.
     timedUnder(800, () => {
       const set = setup(aLedgerOf(50_000))

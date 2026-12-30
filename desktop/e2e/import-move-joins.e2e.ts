@@ -139,6 +139,30 @@ async function importMove(page: Page, answer: string): Promise<void> {
 const writtenMove = (): string =>
   copy.imports.written('wise.csv', 'wise:cad', { written: 3, skipped: 0, other: 0, moves: 1 })
 
+type Seen = { picker: boolean; words: boolean }
+
+/** Notes, from now on, a picker whose name holds `picker`, and any text matching `words`. */
+async function watch(page: Page, picker: string, words: string): Promise<void> {
+  await page.evaluate(
+    ([name, pattern]) => {
+      const seen = { picker: false, words: false }
+      ;(window as unknown as { seen: Seen }).seen = seen
+      const check = () => {
+        for (const select of document.querySelectorAll('select[aria-label]')) {
+          if ((select.getAttribute('aria-label') ?? '').includes(name)) seen.picker = true
+        }
+        if (new RegExp(pattern).test(document.body.textContent ?? '')) seen.words = true
+      }
+      new MutationObserver(check).observe(document, { childList: true, subtree: true })
+      check()
+    },
+    [picker, words] as const,
+  )
+}
+
+const seenBy = (page: Page): Promise<Seen> =>
+  page.evaluate(() => (window as unknown as { seen: Seen }).seen)
+
 describe('Import, a move that could be a transfer', () => {
   test('shows Went to at Choose and says where one move went, with no Import', async () => {
     const { page } = await launch(homeOf())
@@ -181,6 +205,22 @@ describe('Import, a move that could be a transfer', () => {
     ).toEqual(['import-moved-4', 'import-joined-4'])
     await expect.poll(() => page.getByText(copy.imports.joins.waiting(1)).count()).toBe(1)
     await expect.poll(() => confirm(page, ['wise:cad']).count()).toBe(0)
+  })
+
+  test('shows no Import between a Went to pick and the move’s question', async () => {
+    const { page } = await launch(homeOf())
+    await wiseAgain(page)
+    await watch(page, joinName(), copy.imports.confirm(copy.imports.accounts(['wise:cad'])))
+
+    await page
+      .getByRole('combobox', { name: moveName(), exact: true })
+      .selectOption({ label: 'wise:jar' })
+    await expect
+      .poll(() =>
+        rowAt(page, 'To my jar').getByRole('combobox', { name: joinName(), exact: true }).count(),
+      )
+      .toBe(1)
+    expect(await seenBy(page)).toEqual({ picker: true, words: false })
   })
 
   test('joins a move to the transfer I already have and holds the jar’s 200.00', async () => {
