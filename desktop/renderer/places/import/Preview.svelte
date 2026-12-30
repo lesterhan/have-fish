@@ -1,50 +1,29 @@
 <script lang="ts">
   // The rows read through the mapping, or every line that can't be read and why; beside a setup
   // step, only the first of them.
-  import type { StatementRead, StatementRow } from '@have-fish/core/statement'
+  import type { StatementRow } from '@have-fish/core/statement'
   import type { Snippet } from 'svelte'
   import { copy } from '../../../copy'
   import Day from '../../parts/Day.svelte'
   import Money from '../../parts/Money.svelte'
   import { BESIDE_LINES, capped, inLineOrder, problemWords, sides } from './lines'
   import { summaryOf } from './known'
+  import type { previewOf } from './preview'
 
   type Props = {
-    file: string
-    result: StatementRead
-    /** The account's currency, for a row in another one and a whole-currency refusal. */
-    held: string
+    /** The file as read, with its rows, what holds them and the accounts written into. */
+    preview: NonNullable<ReturnType<typeof previewOf>>
     /** The lines main says are in the ledger already; null until it answers. */
     known: ReadonlySet<number> | null
-    /** The currencies written into. */
-    written: readonly string[]
-    /**
-     * The lines left out that hold the import: a move waiting for an account, a word not yet
-     * said, or a row that stops it.
-     */
-    holding: ReadonlySet<number>
-    /** The currency of the account that read each line, where not Into's. */
-    readAs: ReadonlyMap<number, string>
-    /** Whether Target amount is read: false while it or Target currency is None. */
-    paidRead: boolean
     /** Beside a setup step: named for that, and only its first lines drawn. */
     beside?: boolean
     /** On the rows' screen: what a row is asked, drawn in its row: where a move within one
      * currency went, or whether a row is a transfer the ledger holds. */
     asked?: Snippet<[line: number]>
+    /** On the rows' screen: what is told inside the rows' box, after the rows. */
+    below?: Snippet
   }
-  let {
-    file,
-    result,
-    held,
-    known,
-    written,
-    holding,
-    readAs,
-    paidRead,
-    beside = false,
-    asked,
-  }: Props = $props()
+  let { preview, known, beside = false, asked, below }: Props = $props()
   // svelte-ignore non_reactive_update (a bound element, read only when taking focus)
   let box: HTMLDivElement | undefined
   const movesWithin = (row: StatementRow): boolean =>
@@ -63,12 +42,18 @@
 {/snippet}
 
 <section class="preview" class:beside>
-  {#if result.ok}
+  {#if preview.result.ok}
     <p class="summary">
-      {summaryOf(file, result.rows, known, result.neither.length, holding.size)}
+      {summaryOf(
+        preview.file,
+        preview.result.rows,
+        known,
+        preview.result.neither.length,
+        preview.holding.size,
+      )}
     </p>
   {:else}
-    <p class="unread-words">{copy.imports.preview.unread(file)}</p>
+    <p class="unread-words">{copy.imports.preview.unread(preview.file)}</p>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (the rows' box takes the cursor) -->
   <div
@@ -78,9 +63,9 @@
     role="region"
     aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}
   >
-    {#if result.ok}
+    {#if preview.result.ok}
       {@const drawn = capped(
-        inLineOrder(result.rows, result.neither),
+        inLineOrder(preview.result.rows, preview.result.neither),
         beside ? BESIDE_LINES : null,
       )}
       <table aria-label={beside ? copy.imports.beside.read : copy.imports.preview.label}>
@@ -112,7 +97,7 @@
                     {/if}
                     {#if row.move !== undefined}
                       {#if movesWithin(row)}
-                        {#if paidRead}
+                        {#if preview.mapping.paid !== undefined}
                           <span class="move"
                             >{copy.imports.preview.arrives} <Money of={row.move} code /></span
                           >
@@ -135,11 +120,11 @@
                         /></span
                       >
                     {/if}
-                    {#if !written.includes(row.currency)}
+                    {#if !preview.written.includes(row.currency)}
                       <span class="other"
                         >{beside
                           ? copy.imports.beside.other(row.currency)
-                          : copy.imports.preview.other(row.currency, held)}</span
+                          : copy.imports.preview.other(row.currency, preview.held)}</span
                       >
                     {/if}
                     {#if row.move === undefined}
@@ -168,7 +153,10 @@
                       >{#if row.why === 'status'}
                         {copy.imports.preview.notThrough(row.word)}
                       {:else if row.why === 'fee'}
-                        {copy.imports.preview.feeOther(row.word, readAs.get(row.line) ?? held)}
+                        {copy.imports.preview.feeOther(
+                          row.word,
+                          preview.readAs.get(row.line) ?? preview.held,
+                        )}
                       {:else if row.why === 'arrived'}
                         {copy.imports.preview.arrived(row.word)}
                       {:else if row.why === 'zero'}
@@ -180,7 +168,7 @@
                           ? copy.imports.beside.moveNone(row.word)
                           : copy.imports.preview.moveNone(row.word)}
                       {:else}
-                        {holding.has(row.line)
+                        {preview.holding.has(row.line)
                           ? beside
                             ? copy.imports.beside.word(row.word)
                             : copy.imports.preview.wordWaits(row.word)
@@ -197,11 +185,12 @@
         </tbody>
       </table>
       {@render more(drawn.more)}
+      {@render below?.()}
     {:else}
-      {@const drawn = capped(result.lines, beside ? BESIDE_LINES : null)}
+      {@const drawn = capped(preview.result.lines, beside ? BESIDE_LINES : null)}
       <ul>
         {#each drawn.shown as problem (problem.line)}
-          <li>{problemWords(problem, held)}</li>
+          <li>{problemWords(problem, preview.held)}</li>
         {/each}
       </ul>
       {@render more(drawn.more)}
@@ -230,10 +219,17 @@
 
   /* Sized without its rows, so the place's shortest height is the summary's lines and 7.5rem. */
   .scroll {
-    contain: size;
+    container: rows / size;
     overflow: auto;
     border: var(--border-width) solid var(--color-rule);
     border-radius: var(--radius-control);
+  }
+
+  @container rows (min-height: 15.1rem) {
+    /* A picker scrolled to by the cursor stops above the count's line (38.6px). */
+    .scroll:has(:global(.room)) :global(select) {
+      scroll-margin-block-end: 2.45rem;
+    }
   }
 
   .scroll > p {

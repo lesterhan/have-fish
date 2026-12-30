@@ -24,11 +24,21 @@
     forgotten,
     joiningOf,
     landingOf,
+    missingOf,
     underRows,
     withJoins,
     type JoinAnswers,
   } from './joining'
-  import { answeredFor, knownQuery, linesFor, listedFor, refusedFor } from './known'
+  import {
+    answeredFor,
+    dueFor,
+    knownQuery,
+    linesFor,
+    listedFor,
+    refusedFor,
+    roomFor,
+  } from './known'
+  import Missing from './Missing.svelte'
   import MovePicker from './MovePicker.svelte'
   import Moves from './Moves.svelte'
   import Preview from './Preview.svelte'
@@ -141,22 +151,23 @@
   {/if}
 {/snippet}
 
+{#snippet below()}
+  <Missing
+    said={missingOf(
+      waiting.length > 0 ? null : dueFor($known.value, knownAsk),
+      joining,
+      preview,
+      todayIn(),
+    )}
+    room={roomFor($known.value, knownAsk)}
+  />
+{/snippet}
+
 <div class="rows-screen" hidden={screen === 'setup'}>
   <RowsBar {screen} {names} {preview} {onsetup} />
   {#if preview !== null}
     {#if screen !== 'setup'}
-      <Preview
-        bind:this={rowsView}
-        file={preview.file}
-        result={preview.result}
-        held={preview.held}
-        known={lines}
-        written={preview.written}
-        holding={preview.holding}
-        readAs={preview.readAs}
-        paidRead={preview.mapping.paid !== undefined}
-        {asked}
-      />
+      <Preview bind:this={rowsView} preview={preview} known={lines} {asked} {below} />
       {#if under === 'moves'}
         <Moves
           waiting={waiting.length}

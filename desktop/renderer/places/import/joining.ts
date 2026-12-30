@@ -1,5 +1,6 @@
 // Whether each row of a file is a transfer the ledger holds: the question in its row, the answers
-// given under one ask, the yes or none sent with the import, and what shows under the rows.
+// given under one ask, the yes or none sent with the import, what shows under the rows, and the
+// transfers no row of the file can be.
 
 import { cents, format } from '@have-fish/core/money'
 import type { StatementRead, StatementRow } from '@have-fish/core/statement'
@@ -145,6 +146,43 @@ export function joiningOf(
     else joins.push({ line: entry.line, id: chosen })
   }
   return { questions, waiting, joins }
+}
+
+/** Each transfer the file should hold a row of that no row's question offers at Choose or has
+ * picked: in main's order, by its words. */
+export function missingOf(
+  due: ImportKnown['due'] | null,
+  joining: Joining | null,
+  preview: { named: ReadonlyMap<string, string> } | null,
+  today: string,
+): { id: string; words: string }[] {
+  if (due === null || joining === null || preview === null) return []
+  const open = new Set<string>()
+  for (const question of joining.questions.values()) {
+    if (question.chosen === undefined) {
+      for (const option of question.options) open.add(option.id)
+    } else if (question.chosen !== null) {
+      open.add(question.chosen)
+    }
+  }
+  const name = (id: string) => preview.named.get(id) ?? copy.imports.joins.another
+  return due.flatMap((entry) => {
+    if (open.has(entry.id)) return []
+    const on = cents(entry.amount)
+    const negative = on < 0
+    return [
+      {
+        id: entry.id,
+        words: (negative ? copy.imports.joins.missingOut : copy.imports.joins.missingIn)(
+          name(negative ? entry.onId : entry.accountId),
+          money(format(Math.abs(on)), entry.currency, { code: true }),
+          name(negative ? entry.accountId : entry.onId),
+          day(entry.date, today),
+          name(entry.onId),
+        ),
+      },
+    ]
+  })
 }
 
 export function answersFor(

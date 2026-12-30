@@ -17,17 +17,7 @@
 </script>
 
 {#if !waiting && preview !== null && preview.stop === null}
-  <Preview
-    beside
-    file={preview.file}
-    result={preview.result}
-    held={preview.held}
-    known={null}
-    written={preview.written}
-    holding={preview.holding}
-    readAs={preview.readAs}
-    paidRead={preview.mapping.paid !== undefined}
-  />
+  <Preview beside preview={preview} known={null} />
 {:else}
   {@const drawn = capped(table.rows, BESIDE_LINES)}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (the box takes the cursor) -->

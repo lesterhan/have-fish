@@ -8,6 +8,7 @@ import { copy } from '../copy'
 import { anAccount, aSpendIn } from '../main/ledger/fixtures'
 import { aJoinedPair, anImport, importedFrom } from '../main/ledger/imports.fixtures'
 import { accountLines, aHome, focusedId, goTo, launch, shownDay, writeInto } from './app'
+import { countLine, countText, still, toEdge } from './count'
 import { importLines, pressDelete } from './imports-list'
 import {
   confirm,
@@ -139,6 +140,40 @@ async function importMove(page: Page, answer: string): Promise<void> {
 
 const writtenMove = (): string =>
   copy.imports.written('wise.csv', 'wise:cad', { written: 3, skipped: 0, other: 0, moves: 1 })
+
+const WENT = [
+  'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
+  '2026-07-01,900.00,CAD,Salary,IN,,,',
+  '2026-07-03,12.00,CAD,Bakery,OUT,,,',
+  '2026-07-14,200.00,CAD,To my jar,NEUTRAL,,,',
+  '2026-07-15,50.00,CAD,To my jar again,NEUTRAL,,,',
+  '2026-07-17,3.00,CAD,Coffee,OUT,,,',
+].join('\n')
+
+/** The review's world: Wise's 200.00 to the jar written by the jar's import, and 300.00 to
+ * chequing written by chequing's. */
+function wentWorld(): string {
+  const home = aHome()
+  const wise = anAccount({ path: 'assets:wise:cad', kind: 'bank', currency: 'CAD' })
+  const jar = anAccount({ path: 'assets:wise:jar', kind: 'bank', currency: 'CAD' })
+  const bank = anAccount({ path: 'assets:bank:chequing', kind: 'bank', currency: 'CAD' })
+  const impJar = anImport({ accountId: jar.id, file: 'jar.csv', hash: 'a'.repeat(64) })
+  const impBank = anImport({ accountId: bank.id, file: 'chequing.csv', hash: 'c'.repeat(64) })
+  const toJar = aSpendIn('CAD', wise.id, jar.id, '200.00', {
+    date: '2026-07-14',
+    description: 'To my jar',
+    origin: importedFrom(impJar, 2),
+  })
+  const toBank = aSpendIn('CAD', wise.id, bank.id, '300.00', {
+    date: '2026-07-10',
+    description: 'To bank',
+    origin: importedFrom(impBank, 2),
+  })
+  writeInto(home, [wise, jar, bank, impJar, impBank, toJar, toBank])
+  return home
+}
+
+const COUNT1 = copy.imports.joins.count(1)
 
 describe('Import, a move that could be a transfer', () => {
   test('shows Went to at Choose and says where one move went, with no Import', async () => {
@@ -423,6 +458,89 @@ describe('Import, a move that could be a transfer', () => {
     await expect
       .poll(() => note.evaluate((element) => element.scrollWidth <= element.clientWidth))
       .toBe(true)
+  })
+
+  test('names a move’s transfer once it is left as its own, and never before main answers', async () => {
+    const { page } = await launch(homeOf())
+    await wiseAgain(page, `${WISE}\n2026-07-17,3.00,CAD,Coffee,OUT,,,`)
+    const said = copy.imports.joins.missingOut(
+      'wise:cad',
+      '200.00 CAD',
+      'wise:jar',
+      shownDay('2026-07-15'),
+      'wise:cad',
+    )
+    await watch(page, joinName(), said)
+    await askMove(page)
+    expect(await seenBy(page)).toEqual({ picker: true, words: false })
+
+    const question = rowAt(page, 'To my jar').getByRole('combobox', {
+      name: joinName(),
+      exact: true,
+    })
+    await question.selectOption({ label: copy.imports.joins.none })
+    await expect.poll(() => page.getByText(said, { exact: true }).count()).toBe(1)
+
+    await page
+      .getByRole('combobox', { name: moveName(), exact: true })
+      .selectOption({ label: 'bank:chequing' })
+    await expect.poll(() => confirm(page, ['wise:cad']).count()).toBe(1)
+    expect(await page.getByText(said, { exact: true }).count()).toBe(1)
+
+    await askMove(page)
+    await expect
+      .poll(() => selectedOption(page, joinName(), copy.imports.joins.choose).count())
+      .toBe(1)
+    expect(await page.getByText(said, { exact: true }).count()).toBe(0)
+  })
+
+  test('keeps a move’s picker and Import still as the count comes once every move is placed', async () => {
+    for (const size of [
+      { width: 1280, height: 800 },
+      { width: 360, height: 498 },
+    ]) {
+      const { page } = await launch(wentWorld())
+      await page.setViewportSize(size)
+      await goTo(page, 'Import')
+      await setupWise(page, WENT)
+      const box = rowsBox(page)
+      await expect.poll(() => countLine(box).count()).toBe(1)
+      await expect.poll(() => countText(box)).toBe('')
+      await expect
+        .poll(async () => {
+          const height = await countLine(box).evaluate(
+            (element) => element.parentElement?.getBoundingClientRect().height ?? 0,
+          )
+          return height >= 30
+        })
+        .toBe(true)
+
+      const first = page.getByRole('combobox', {
+        name: copy.imports.moves.row('To my jar', shownDay('2026-07-14'), '200.00 CAD'),
+        exact: true,
+      })
+      await first.selectOption({ label: 'wise:jar' })
+      await expect
+        .poll(() =>
+          rowAt(page, 'To my jar').getByRole('combobox', { name: joinName(), exact: true }).count(),
+        )
+        .toBe(1)
+      const second = page.getByRole('combobox', {
+        name: copy.imports.moves.row('To my jar again', shownDay('2026-07-15'), '50.00 CAD'),
+        exact: true,
+      })
+      await toEdge(page, second)
+      const moved = await still(
+        page,
+        second,
+        () => second.selectOption({ label: 'bank:chequing' }),
+        ['wise:cad'],
+      )
+      expect(await countText(box)).toBe(COUNT1)
+      expect(Math.abs(moved.pickerMoved)).toBeLessThanOrEqual(0.5)
+      if (moved.importMoved !== null) expect(Math.abs(moved.importMoved)).toBeLessThanOrEqual(0.5)
+      expect(moved.uncovered).toBe(true)
+    }
   })
 
   test('shows ten whole rows at 1280 by 800 with a move’s two questions open', async () => {

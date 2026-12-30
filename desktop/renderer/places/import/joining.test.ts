@@ -1,7 +1,7 @@
 // The rows that could be a transfer the ledger holds: the question in each row, the answers given
 // under one ask, and what shows under the rows.
 
-import type { StatementRead, StatementRow } from '@have-fish/core/statement'
+import type { StatementRow } from '@have-fish/core/statement'
 import { describe, expect, test } from 'vitest'
 import { copy } from '../../../copy'
 import type { ImportKnown, InputOf } from '../../../shared/commands'
@@ -21,30 +21,32 @@ import {
   underRows,
   withJoins,
 } from './joining'
+import {
+  among,
+  C8,
+  CHEQUING,
+  fromWise,
+  givenOf,
+  into,
+  J15,
+  listedOf,
+  MOVE_ROW,
+  moveIn,
+  NAMED,
+  previewOf,
+  readOf,
+  rowOf,
+  TODAY,
+  TWO,
+  W3,
+  W7,
+} from './joining.fixtures'
 import { answeredFor, askedAlike, type Known, listedFor } from './known'
 import type { Wait } from './preview'
 import type { WithinMove } from './within'
 
-const TODAY = '2026-12-29'
-const NAMED = new Map([
-  ['w', 'wise:cad'],
-  ['c', 'bank:chequing'],
-  ['s', 'bank:savings'],
-  ['j', 'wise:jar'],
-  ['v', 'visa'],
-])
-
-const into = account('c', 'CAD')
-const fromWise = account('w', 'CAD')
 const fromCzk = account('z', 'CZK')
 
-const W3 = {
-  id: '00000000-0000-4000-8000-000000000001',
-  accountId: 'w',
-  date: '2026-07-03',
-  description: 'To L. Example chequing',
-}
-const W7 = { ...W3, id: '00000000-0000-4000-8000-000000000002', date: '2026-07-07' }
 const S5 = {
   id: '00000000-0000-4000-8000-000000000003',
   accountId: 's',
@@ -52,83 +54,11 @@ const S5 = {
   description: 'From savings',
 }
 const C3 = { ...W3, id: '00000000-0000-4000-8000-000000000004', accountId: 'c' }
-const C8 = {
-  id: '00000000-0000-4000-8000-000000000005',
-  accountId: 'c',
-  date: '2026-07-08',
-  description: 'To chequing',
-}
 const W30 = { ...W3, id: '00000000-0000-4000-8000-000000000006', date: '2026-06-30' }
 const C15 = { ...C8, id: '00000000-0000-4000-8000-000000000007', date: '2026-07-15' }
 const C17 = { ...C8, id: '00000000-0000-4000-8000-000000000008', date: '2026-07-17' }
-const J15 = {
-  id: '00000000-0000-4000-8000-00000000000a',
-  accountId: 'j',
-  date: '2026-07-15',
-  description: 'From Wise',
-}
-
-type Preview = NonNullable<Parameters<typeof joiningOf>[1]>
-type Candidate = ImportKnown['transfers'][number]['candidates'][number]
-
-const rowOf = (
-  line: number,
-  date: string,
-  amount: string,
-  description: string,
-  fields: Partial<StatementRow> = {},
-): StatementRow => ({ line, date, amount, description, currency: 'CAD', ...fields })
-
-const readOf = (rows: StatementRow[]): StatementRead => ({ ok: true, rows, neither: [] })
-
-const previewOf = (
-  result: StatementRead,
-  fields: Partial<Pick<Preview, 'byCurrency' | 'named' | 'owed' | 'within'>> = {},
-): Preview => ({
-  result,
-  byCurrency: fields.byCurrency ?? [],
-  named: fields.named ?? NAMED,
-  owed: fields.owed ?? new Set<string>(),
-  within: fields.within ?? [],
-})
-
-const MOVE_ROW = rowOf(4, '2026-07-14', '-200.00', 'To my jar', {
-  move: { amount: '200.00', currency: 'CAD' },
-})
-
-const moveIn = (chosen: string | null): WithinMove => ({
-  line: 4,
-  date: '2026-07-14',
-  amount: '200.00',
-  description: 'To my jar',
-  currency: 'CAD',
-  options: [
-    { id: 'j', name: 'wise:jar' },
-    { id: 'v', name: 'visa' },
-  ],
-  chosen,
-})
-
-const listedOf = (...entries: ImportKnown['transfers']): ImportKnown['transfers'] => entries
-
-const among = (...candidates: Candidate[]): string =>
-  candidates.map((candidate) => `${candidate.id}@${candidate.date}`).join(' ')
-
-const givenOf = (
-  line: number,
-  id: string | null,
-  candidates: Candidate[],
-): ReadonlyMap<number, Given> => new Map([[line, { id, among: among(...candidates) }]])
 
 const ONE = readOf([rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS')])
-const CHEQUING = readOf([
-  rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
-  rowOf(3, '2026-07-07', '-12.00', 'Coffee'),
-])
-const TWO = readOf([
-  rowOf(2, '2026-07-06', '500.00', 'WISE PAYMENTS'),
-  rowOf(3, '2026-07-08', '500.00', 'WISE PAYMENTS'),
-])
 
 const ASK: InputOf<'import.known'> = {
   file: 'chequing.csv',
@@ -919,7 +849,7 @@ describe('the window’s part of one Went to pick over 3,000 moves', () => {
     )
     const before: InputOf<'import.known'> = { ...ASK, movedTo: movedAll }
     const after: InputOf<'import.known'> = { ...ASK, movedTo: movedOne }
-    const answer: Known = { asked: before, lines: new Set(), transfers: listed }
+    const answer: Known = { asked: before, lines: new Set(), transfers: listed, due: [] }
     const given: JoinAnswers = {
       of: before,
       by: new Map(

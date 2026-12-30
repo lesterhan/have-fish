@@ -324,6 +324,38 @@ describe('the words for an import', () => {
     expect(copy.imports.joins.waiting(8)).toBe('8 rows may be transfers')
   })
 
+  test('says a transfer no row in the file matches, sent or arrived, and who counts it twice', () => {
+    expect(
+      copy.imports.joins.missingIn(
+        'wise:cad',
+        '500.00 CAD',
+        'bank:chequing',
+        'Fri 3 Jul',
+        'bank:chequing',
+      ),
+    ).toBe(
+      'No row in this file matches wise:cad’s transfer of 500.00 CAD to bank:chequing, sent Fri 3 Jul. If the file shows it at another amount, or more than a week later, bank:chequing counts it twice.',
+    )
+    expect(
+      copy.imports.joins.missingOut(
+        'wise:cad',
+        '500.00 CAD',
+        'bank:chequing',
+        'Mon 6 Jul',
+        'wise:cad',
+      ),
+    ).toBe(
+      'No row in this file matches wise:cad’s transfer of 500.00 CAD to bank:chequing, which arrived Mon 6 Jul. If the file shows it at another amount, or more than a week earlier, wise:cad counts it twice.',
+    )
+  })
+
+  test('says how many transfers match no row, with See it or See them', () => {
+    expect(copy.imports.joins.count(1)).toBe('1 transfer matches no row in this file')
+    expect(copy.imports.joins.count(2)).toBe('2 transfers match no row in this file')
+    expect(copy.imports.joins.see(1)).toBe('See it')
+    expect(copy.imports.joins.see(2)).toBe('See them')
+  })
+
   test('says one row with one fee written', () => {
     expect(
       copy.imports.written('f.csv', 'wise:czk', { written: 1, skipped: 0, other: 0, fees: 1 }),
