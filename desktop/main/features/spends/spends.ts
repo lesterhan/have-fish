@@ -296,7 +296,7 @@ function edit(
   const edited: TransactionDoc = { ...doc, date, description, ruleId, postings }
   const joined = joinedEdit(db, doc, edited, made)
   if (!joined.ok) return refused(joined)
-  const same = sameJoin(db, doc, joined.value.transfer, input.join, now)
+  const same = sameJoin(db, doc, joined.value.transfer, input.join, now, shape)
   if (!same.ok) return refused(same)
   const { applied, changes } = applyKeeping(
     ctx,

@@ -484,4 +484,30 @@ describe('sorting a row onto an account whose file holds the same money', () => 
     await expect.poll(() => selectedRow(page).innerText()).toContain(W_ROW)
     await expect.poll(() => openDialog(page).count()).toBe(1)
   })
+
+  test('refuses moving a bank row to another account from the list and keeps it', async () => {
+    const { page } = await launch(sortHome())
+    await waitForRow(page, W_ROW)
+    await opensFromList(page, 'WISE PAYMENTS', 'wise:cad')
+    await expect
+      .poll(() => page.getByText(copy.errors.codes.IMPORTED_ROW_MOVED).isVisible())
+      .toBe(true)
+    await expect.poll(() => selectedRow(page).innerText()).toContain('bank:chequing')
+    expect(await selectedRow(page).innerText()).not.toContain('wise:cad')
+  })
+
+  test('refuses moving a bank row to another account under the To chip and keeps it', async () => {
+    const { page } = await launch(sortHome())
+    await waitForRow(page, W_ROW)
+    await row(page, 'WISE PAYMENTS').click()
+    await openSelected(page)
+    await openChip(page, 'to')
+    await pickPath(page, `${PANE} input[name=to]`, 'wise:cad')
+    await expect
+      .poll(() => page.locator(`${PANE} [role=alert]`).innerText())
+      .toBe(copy.errors.codes.IMPORTED_ROW_MOVED)
+    await expect.poll(() => page.locator(`${PANE} input[name=to]`).inputValue()).toBe('wise:cad')
+    await expect.poll(() => selectedRow(page).innerText()).toContain('bank:chequing')
+    expect(await selectedRow(page).innerText()).not.toContain('wise:cad')
+  })
 })

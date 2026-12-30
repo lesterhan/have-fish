@@ -367,7 +367,7 @@ describe('editing, deleting and undoing a joined transfer', () => {
   })
 
   test('moving To keeps a row joined on the From side, on its day', () => {
-    const made = fromSide()
+    const made = fromSide({ typed: true })
     const beforeC = getDocument(made.ledger.db, 'transaction', made.C.id)
     ok(
       editSpend(made.ctx, {

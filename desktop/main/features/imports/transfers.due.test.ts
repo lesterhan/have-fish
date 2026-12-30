@@ -588,7 +588,12 @@ describe('a correct month names nothing', () => {
 
     const first = withBanks()
     const answer = written(first.ctx, owedIn(first.visa.id, text))
-    sortedTo(first, rowAt(first, answer, 3), first.chequing)
+    const row = rowAt(first, answer, 3)
+    const postings = [
+      { accountId: first.chequing.id, amount: '-300.00', currency: 'CAD' },
+      { accountId: first.visa.id, amount: '300.00', currency: 'CAD' },
+    ]
+    ok(applyLocal(first.ledger, [{ ...row, postings }], first.clock.at + 1_000))
     const chequing = [
       'Date,Amount,Description',
       '2026-07-01,-1.00,Coffee',

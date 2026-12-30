@@ -91,6 +91,8 @@ export interface FailureDetails {
     currency: string
     rows: { id: string; date: string; description: string; inside: string | null }[]
   }
+  /** An edit taking a bank row's posting off the account its import was read into. */
+  IMPORTED_ROW_MOVED: { id: string }
   /** An undo or redo of a step whose document `id` has changed since. */
   CHANGED_SINCE: { id: string }
   /** An account added with no name, or only spaces. */
