@@ -23,7 +23,7 @@ import { centsOn, joinRow, joinsOf } from './transfers'
  * goes into, with an import document per account and one undo step. A row the ledger already
  * holds is skipped, unless it was taken out with its import.
  * A row `joins` names a transfer for is written deleted, as part of it, which takes the row's day.
- * It refuses a file that leaves a row with a transfer it could be unanswered, a move apart.
+ * It refuses a file that leaves a row with a transfer it could be unanswered.
  * It keeps the format the file was read with, beside the imports, outside the undo step.
  * A move goes into the account of the currency it reached, under the import of the one it left.
  * A move within one currency goes into the account given for it, or the one the ledger already

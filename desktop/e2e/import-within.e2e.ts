@@ -28,6 +28,7 @@ import {
   table,
   toSetup,
 } from './statement'
+import { seenBy, watch } from './watch'
 
 const MONTH = [
   'Date,Amount,Currency,Description,Direction,Got,Got in,Charge',
@@ -176,30 +177,6 @@ async function importAnswered(page: Page): Promise<void> {
     .poll(() => region(page).getByRole('button', { name: words, exact: true }).count())
     .toBe(1)
 }
-
-type Seen = { picker: boolean; words: boolean }
-
-/** Notes, from now on, a picker whose name holds `picker`, and any text matching `words`. */
-async function watch(page: Page, picker: string, words: string): Promise<void> {
-  await page.evaluate(
-    ([name, pattern]) => {
-      const seen = { picker: false, words: false }
-      ;(window as unknown as { seen: Seen }).seen = seen
-      const check = () => {
-        for (const select of document.querySelectorAll('select[aria-label]')) {
-          if ((select.getAttribute('aria-label') ?? '').includes(name)) seen.picker = true
-        }
-        if (new RegExp(pattern).test(document.body.textContent ?? '')) seen.words = true
-      }
-      new MutationObserver(check).observe(document, { childList: true, subtree: true })
-      check()
-    },
-    [picker, words] as const,
-  )
-}
-
-const seenBy = (page: Page): Promise<Seen> =>
-  page.evaluate(() => (window as unknown as { seen: Seen }).seen)
 
 describe('Import, a move within one currency', () => {
   test('asks in each move’s row, with the accounts that hold its currency, and holds Import', async () => {

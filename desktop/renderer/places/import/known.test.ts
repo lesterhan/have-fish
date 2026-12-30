@@ -4,6 +4,8 @@ import { copy } from '../../../copy'
 import type { Bridge, ImportKnown, InputOf, Wire } from '../../../shared/commands'
 import type { QueryState } from '../../ledger/query'
 import {
+  answeredFor,
+  askedAlike,
   countKnown,
   type Known,
   knownQuery,
@@ -67,6 +69,17 @@ const ASKED: InputOf<'import.known'> = {
 const OTHER: InputOf<'import.known'> = {
   ...ASKED,
   accountId: '00000000-0000-4000-8000-0000000000b2',
+}
+
+const J = '00000000-0000-4000-8000-0000000000b1'
+const S = '00000000-0000-4000-8000-0000000000b2'
+const MOVED_J: InputOf<'import.known'> = { ...ASKED, movedTo: [{ line: 4, accountId: J }] }
+const MOVED_S: InputOf<'import.known'> = { ...ASKED, movedTo: [{ line: 4, accountId: S }] }
+const CANDIDATE: ImportKnown['transfers'][number]['candidates'][number] = {
+  id: '00000000-0000-4000-8000-0000000000c1',
+  accountId: '00000000-0000-4000-8000-0000000000c2',
+  date: '2026-07-03',
+  description: 'Transfer',
 }
 
 describe('known rows in the preview', () => {
@@ -300,5 +313,78 @@ describe('known rows in the preview', () => {
     await q.caughtUp()
     expect(refusedFor(q.latest(), ASKED)).toBeNull()
     expect(linesFor(q.latest(), ASKED)).toEqual(new Set([2]))
+  })
+})
+
+describe('main’s answer across a Went to pick', () => {
+  test('draws the answer’s lines for an ask that differs only in Went to', () => {
+    const answer: Known = { asked: MOVED_J, lines: new Set([2]), transfers: [] }
+
+    expect(linesFor(answer, MOVED_S)).toBe(answer.lines)
+  })
+
+  test('draws no lines of a refusal for another Went to', () => {
+    const answer: Known = {
+      asked: MOVED_J,
+      refused: { ok: false, error: 'UNEXPECTED', detail: undefined },
+    }
+
+    expect(linesFor(answer, MOVED_S)).toBeNull()
+  })
+
+  test('offers each other row’s transfers while a Went to changes, and drops the changed row’s', () => {
+    const transfers: ImportKnown['transfers'] = [
+      { line: 2, candidates: [CANDIDATE] },
+      { line: 4, candidates: [CANDIDATE] },
+    ]
+    const answer: Known = { asked: MOVED_J, lines: new Set(), transfers }
+
+    expect(listedFor(answer, MOVED_S)).toEqual([transfers[0]])
+    expect(listedFor(answer, ASKED)).toEqual([transfers[0]])
+    expect(listedFor(answer, { ...ASKED, movedTo: [{ line: 4, accountId: J }] })).toEqual(transfers)
+  })
+
+  test('keeps a refusal for the very ask with its Went to, and says nothing over another', () => {
+    const refusal: Known = {
+      asked: MOVED_J,
+      refused: { ok: false, error: 'UNEXPECTED', detail: undefined },
+    }
+
+    expect(refusedFor(refusal, MOVED_J)).toBe(copy.errors.codes.UNEXPECTED)
+    expect(refusedFor(refusal, MOVED_S)).toBeNull()
+    expect(refusedFor(refusal, ASKED)).toBeNull()
+  })
+
+  test('offers the answer’s very transfers for its own ask and none for another account', () => {
+    const transfers: ImportKnown['transfers'] = [{ line: 2, candidates: [CANDIDATE] }]
+    const answer = { asked: ASKED, lines: new Set<number>(), transfers }
+
+    expect(listedFor(answer, answer.asked)).toBe(transfers)
+    expect(listedFor(answer, OTHER)).toBeNull()
+  })
+
+  test('counts only the very ask as answered or refused', () => {
+    const answer: Known = { asked: ASKED, lines: new Set(), transfers: [] }
+    const refusal: Known = {
+      asked: ASKED,
+      refused: { ok: false, error: 'UNEXPECTED', detail: undefined },
+    }
+
+    expect(answeredFor(answer, answer.asked)).toBe(true)
+    expect(answeredFor(refusal, ASKED)).toBe(true)
+    expect(answeredFor(answer, { ...answer.asked })).toBe(false)
+    expect(answeredFor(null, ASKED)).toBe(false)
+    expect(answeredFor(answer, null)).toBe(false)
+  })
+
+  test('tells two asks apart by file, bytes, account, mapping and the accounts by currency, not by Went to', () => {
+    expect(askedAlike(ASKED, { ...ASKED, movedTo: [{ line: 4, accountId: J }] })).toBe(true)
+    expect(askedAlike(ASKED, OTHER)).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, bytes: new Uint8Array() })).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, file: 'august.csv' })).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, mapping: { ...ASKED.mapping, date: 'Day' } })).toBe(false)
+    expect(askedAlike(ASKED, { ...ASKED, byCurrency: [{ currency: 'EUR', accountId: S }] })).toBe(
+      false,
+    )
   })
 })

@@ -15,6 +15,7 @@ import {
   inputOf,
   knownOf,
   only,
+  refused,
   removal,
   sumOn,
   transfersOf,
@@ -278,6 +279,47 @@ describe('undo, redo, removal and importing again of a joined row', () => {
     ])
   })
 
+  test('refuses a listed move left unanswered and writes nothing', () => {
+    const { set, czk, jar, wise } = movesBack(
+      ['2026-07-14,200.00,CZK,To my jar,NEUTRAL,,,'],
+      ['2026-07-15,200.00,From Wise'],
+    )
+
+    const answer = refused(set.ctx, wise, 'INPUT_MALFORMED')
+
+    expect(answer).toMatchObject({ detail: { path: 'joins', issue: '2' } })
+    expect(sumOn(set.ledger, jar.id)).toBe('200.00')
+    expect(sumOn(set.ledger, czk.id)).toBe('-200.00')
+  })
+
+  test('writes nothing for either file after a joined move', () => {
+    const { set, jar, wise, back } = movesBack(
+      ['2026-07-14,200.00,CZK,To my jar,NEUTRAL,,,'],
+      ['2026-07-15,200.00,From Wise'],
+    )
+    const W = back[0]
+    if (W === undefined) throw new Error('expected the brought-back row')
+    written(set.ctx, { ...wise, joins: [{ line: 2, id: W.id }] })
+
+    expect(written(set.ctx, wise)).toEqual({
+      id: null,
+      written: 0,
+      skipped: 1,
+      other: 0,
+      neither: 0,
+    })
+    expect(
+      written(
+        set.ctx,
+        inputOf(jar.id, {
+          file: 'jar.csv',
+          bytes: bytesOf('Date,Amount,Description\n2026-07-15,200.00,From Wise'),
+        }),
+      ),
+    ).toMatchObject({ written: 0, skipped: 1 })
+    expect(sumOn(set.ledger, jar.id)).toBe('200.00')
+  })
+
   test('a move with no account said yet lists nothing', () => {
     const { set, wise } = movesBack(
       ['2026-07-14,200.00,CZK,To my jar,NEUTRAL,,,'],
@@ -347,7 +389,7 @@ describe('undo, redo, removal and importing again of a joined row', () => {
       ['2026-07-14,200.00,CZK,To my jar,NEUTRAL,,,'],
       ['2026-07-15,200.00,From Wise'],
     )
-    written(plain.set.ctx, plain.wise)
+    written(plain.set.ctx, { ...plain.wise, joins: [{ line: 2, id: null }] })
     expect(sumOn(plain.set.ledger, plain.jar.id)).toBe('400.00')
   })
 

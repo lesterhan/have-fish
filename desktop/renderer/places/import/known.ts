@@ -30,22 +30,53 @@ export function knownQuery(
   })
 }
 
-/** The lines to draw: the answer's own while its asked is the ask shown, else nothing yet. */
+/** Whether two asks are for the same file, setup and accounts, whatever their moves' Went to. */
+export function askedAlike(a: InputOf<'import.known'>, b: InputOf<'import.known'>): boolean {
+  return (
+    a.file === b.file &&
+    a.bytes === b.bytes &&
+    a.accountId === b.accountId &&
+    a.mapping === b.mapping &&
+    a.byCurrency === b.byCurrency
+  )
+}
+
+/** The lines to draw: the answer's own while it was asked for this file and setup, whatever
+ * Went to said; else nothing yet. */
 export function linesFor(
   answer: Known | null,
   asking: InputOf<'import.known'> | null,
 ): ReadonlySet<number> | null {
-  return answer !== null && answer.asked === asking && 'lines' in answer ? answer.lines : null
+  return answer !== null &&
+    'lines' in answer &&
+    asking !== null &&
+    (answer.asked === asking || askedAlike(answer.asked, asking))
+    ? answer.lines
+    : null
 }
 
-/** The transfers to offer: the answer's own while its asked is the ask shown, else nothing yet. */
+/** The transfers to offer: the answer's while it was asked for this file and setup, less a
+ * move whose Went to changed since, which waits for main's answer to its own. */
 export function listedFor(
   answer: Known | null,
   asking: InputOf<'import.known'> | null,
 ): ImportKnown['transfers'] | null {
-  return answer !== null && answer.asked === asking && 'transfers' in answer
-    ? answer.transfers
-    : null
+  if (answer === null || asking === null || !('transfers' in answer)) return null
+  if (answer.asked === asking) return answer.transfers
+  if (!askedAlike(answer.asked, asking)) return null
+  const before = movedByLine(answer.asked)
+  const now = movedByLine(asking)
+  return answer.transfers.filter((entry) => before.get(entry.line) === now.get(entry.line))
+}
+
+/** Where each line's move went in one ask, by its line. */
+function movedByLine(ask: InputOf<'import.known'>): Map<number, string> {
+  return new Map((ask.movedTo ?? []).map((entry) => [entry.line, entry.accountId]))
+}
+
+/** Whether main has answered or refused this very ask, every Went to in it. */
+export function answeredFor(answer: Known | null, asking: InputOf<'import.known'> | null): boolean {
+  return answer !== null && asking !== null && answer.asked === asking
 }
 
 /** The words of main's refusal while its asked is the ask shown, else null. */

@@ -1,4 +1,5 @@
 import { addDays } from '@have-fish/core/calendar-date'
+import type { ImportDoc, TransactionDoc } from '@have-fish/core/documents'
 import { describe, expect, test } from 'vitest'
 import { applyLocal } from '../../ledger/apply'
 import { aLedgerOf, anAccount, aSpendIn, NOW, ok, recorded } from '../../ledger/fixtures'
@@ -18,6 +19,7 @@ import {
   written,
   yearOf,
 } from './statement.fixtures'
+import { wiseToJar } from './transfers.fixtures'
 
 describe('at ten years', { timeout: 120_000 }, () => {
   function czkAtTenYears() {
@@ -27,20 +29,30 @@ describe('at ten years', { timeout: 120_000 }, () => {
     return { ...set, czk }
   }
 
+  /** The 3,000 transfers one import wrote from one account to another, a year of days. */
+  function yearOfTransfers(
+    fromId: string,
+    toId: string,
+    imp: ImportDoc,
+    words: (n: number) => string,
+  ): TransactionDoc[] {
+    return Array.from({ length: 3000 }, (_, index) => {
+      const n = index + 1
+      return aSpendIn('CAD', fromId, toId, `${n}.00`, {
+        date: addDays('2025-10-29', Math.floor(((n - 1) * 365) / 3000)),
+        description: words(n),
+        origin: importedFrom(imp, n + 1),
+      })
+    })
+  }
+
   function chequingAtTenYears() {
     const set = setup(aLedgerOf(50_000))
     const chequing = { ...accountAt(set.ledger, 'assets:chequing'), currency: 'CAD' }
     ok(applyLocal(set.ledger, [chequing], NOW))
     const wise = addBank(set.ledger, 'assets:wise:cad', 'CAD')
     const impWise = anImport({ accountId: wise.id })
-    const transfers = Array.from({ length: 3000 }, (_, index) => {
-      const n = index + 1
-      return aSpendIn('CAD', wise.id, chequing.id, `${n}.00`, {
-        date: addDays('2025-10-29', Math.floor(((n - 1) * 365) / 3000)),
-        description: `To chequing ${n}`,
-        origin: importedFrom(impWise, n + 1),
-      })
-    })
+    const transfers = yearOfTransfers(wise.id, chequing.id, impWise, (n) => `To chequing ${n}`)
     ok(applyLocal(set.ledger, [impWise, ...transfers], NOW))
     const lines = ['Date,Amount,Description']
     for (const [index, transfer] of transfers.entries()) {
@@ -155,6 +167,42 @@ describe('at ten years', { timeout: 120_000 }, () => {
             accountId: wise.id,
             date: '2025-10-29',
             description: 'To chequing 1',
+          },
+        ],
+      })
+      return took
+    })
+  })
+
+  test('answers the transfers of a year of 3,000 moves in a ledger of 50,000, timed warm', () => {
+    // About 110 ms warm, bounded at 800 ms, seven times that rounded up to 100 ms.
+    timedUnder(800, () => {
+      const set = setup(aLedgerOf(50_000))
+      const wise = addBank(set.ledger, 'assets:wise:cad', 'CAD')
+      const jar = addBank(set.ledger, 'assets:wise:jar', 'CAD')
+      const imp = anImport({ accountId: jar.id })
+      const transfers = yearOfTransfers(wise.id, jar.id, imp, (n) => `To my jar ${n}`)
+      ok(applyLocal(set.ledger, [imp, ...transfers], NOW))
+      const rows = transfers.map(
+        (transfer, index) =>
+          `${transfer.date},${index + 1}.00,CAD,To my jar ${index + 1},NEUTRAL,,,`,
+      )
+      const { ctx } = set
+      transfersOf(ctx, inputOf(wise.id, { file: 'warm.csv', bytes: WARM }))
+
+      const started = performance.now()
+      const found = transfersOf(ctx, wiseToJar(wise.id, jar.id, rows))
+      const took = performance.now() - started
+
+      expect(found).toHaveLength(3000)
+      expect(found[0]).toEqual({
+        line: 2,
+        candidates: [
+          {
+            id: transfers[0]?.id,
+            accountId: jar.id,
+            date: '2025-10-29',
+            description: 'To my jar 1',
           },
         ],
       })

@@ -2,7 +2,7 @@
 // to import.known and its answer.
 
 import type { InputOf, ListedAccount } from '../../../shared/commands'
-import { stateOf } from './known'
+import { askedAlike, stateOf } from './known'
 import type { previewOf } from './preview'
 
 type Preview = NonNullable<ReturnType<typeof previewOf>>
@@ -56,6 +56,26 @@ export function keepingAsk(): (asking: Asking | null) => Asking | null {
       last.accountId === asking.accountId &&
       same(last.mapping, asking.mapping) &&
       same(last.byCurrency ?? [], asking.byCurrency ?? [])
+    ) {
+      return last
+    }
+    last = asking
+    return asking
+  }
+}
+
+/** The last ask with moves again while the new one asks the same: main is asked once a Went to. */
+export function keepingMoved(): (asking: Asking | null) => Asking | null {
+  let last: Asking | null = null
+  return (asking) => {
+    if (asking === null) {
+      last = null
+      return null
+    }
+    if (
+      last !== null &&
+      askedAlike(last, asking) &&
+      same(last.movedTo ?? [], asking.movedTo ?? [])
     ) {
       return last
     }

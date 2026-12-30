@@ -9,6 +9,7 @@ import { day, money } from '../../format'
 import { wordsFor } from '../../ledger/refusals'
 import type { Asking } from './confirming'
 import type { Wait } from './preview'
+import type { WithinMove } from './within'
 
 export type JoinQuestion = {
   line: number
@@ -59,6 +60,7 @@ export function joiningOf(
     byCurrency: readonly { currency: string; accountId: string }[]
     named: ReadonlyMap<string, string>
     owed: ReadonlySet<string>
+    within: readonly WithinMove[]
   } | null,
   into: ListedAccount | null,
   given: ReadonlyMap<number, Given>,
@@ -66,6 +68,7 @@ export function joiningOf(
 ): Joining | null {
   if (listed === null || preview === null || into === null || !preview.result.ok) return null
   const rows = new Map(preview.result.rows.map((row) => [row.line, row]))
+  const moves = new Map(preview.within.map((move) => [move.line, move]))
   const answers = new Map<number, Given>()
   const claims = new Map<string, number>()
   for (const entry of listed) {
@@ -80,7 +83,9 @@ export function joiningOf(
   const nameOf = numbered()
   for (const entry of listed) {
     const row = rows.get(entry.line)
-    if (row === undefined || row.move !== undefined) continue
+    if (row === undefined) continue
+    const move = row.move === undefined ? undefined : moves.get(entry.line)
+    if (row.move !== undefined && (move === undefined || move.chosen === null)) continue
     const reader =
       row.currency === into.currency
         ? into.id
@@ -111,15 +116,23 @@ export function joiningOf(
     const chosen = answer === undefined ? undefined : answer.id
     let twice: string | null = null
     if (chosen === null) {
-      const accounts = new Set(offered.map((candidate) => candidate.accountId))
-      const only = accounts.size === 1 ? [...accounts][0] : undefined
-      const other =
-        only === undefined ? null : (preview.named.get(only) ?? copy.imports.joins.another)
-      const account = preview.named.get(reader) ?? copy.imports.joins.another
-      const owed = preview.owed.has(reader)
       const { twiceIn, twiceOut, twicePaid, twiceCharged } = copy.imports.joins
-      const wordsOf = incoming ? (owed ? twicePaid : twiceIn) : owed ? twiceCharged : twiceOut
-      twice = wordsOf(account, movedOf(row), other)
+      const reached = move?.chosen ?? null
+      if (reached !== null) {
+        const account = preview.named.get(reached) ?? copy.imports.joins.another
+        const from = preview.named.get(reader) ?? copy.imports.joins.another
+        const wordsOf = preview.owed.has(reached) ? twicePaid : twiceIn
+        twice = wordsOf(account, movedOf(row), from)
+      } else {
+        const accounts = new Set(offered.map((candidate) => candidate.accountId))
+        const only = accounts.size === 1 ? [...accounts][0] : undefined
+        const other =
+          only === undefined ? null : (preview.named.get(only) ?? copy.imports.joins.another)
+        const account = preview.named.get(reader) ?? copy.imports.joins.another
+        const owed = preview.owed.has(reader)
+        const wordsOf = incoming ? (owed ? twicePaid : twiceIn) : owed ? twiceCharged : twiceOut
+        twice = wordsOf(account, movedOf(row), other)
+      }
     }
     questions.set(entry.line, {
       line: entry.line,
@@ -164,29 +177,49 @@ export function withJoins(asking: Asking, joining: Joining | null): Asking {
   return { ...asking, joins: joining.joins.map((entry) => ({ ...entry })) }
 }
 
+/** The answers less `line`'s, the very answers when it has none: a Went to picked asks again. */
+export function forgotten(answers: JoinAnswers, line: number): JoinAnswers {
+  if (!answers.by.has(line)) return answers
+  const by = new Map(answers.by)
+  by.delete(line)
+  return { of: answers.of, by }
+}
+
 export function underRows(
   holds: boolean,
   preview: { stop: Wait | null; waits: readonly Wait[] } | null,
   joining: Joining | null,
+  answered: boolean,
 ): 'moves' | 'joins' | 'confirm' | null {
   if (holds) return 'moves'
   if (preview !== null && (preview.stop !== null || preview.waits.length > 0)) return 'confirm'
-  if (joining === null) return null
+  if (joining === null || !answered) return null
   if (joining.waiting.length > 0) return 'joins'
   return 'confirm'
 }
 
-/** Where the cursor goes when the part it was on leaves: the first row still waiting, or null
- * for the rows' list. */
+/** Where the cursor goes when the part it was on leaves: the first Went to or row still
+ * waiting, by its picker's id, or null for the rows' list. */
 export function landingOf(
   under: 'moves' | 'joins' | 'confirm' | null,
   joining: Joining | null,
-): number | null {
-  return under === 'joins' ? (joining?.waiting[0] ?? null) : null
+  moves: readonly { line: number }[],
+): string | null {
+  if (under === 'moves') {
+    const first = moves[0]
+    return first === undefined ? null : `import-moved-${first.line}`
+  }
+  if (under === 'joins') {
+    const first = joining?.waiting[0]
+    return first === undefined ? null : `import-joined-${first}`
+  }
+  return null
 }
 
+/** How many rows a write joins to a transfer, a move apart, which main counts among the moves. */
 export function joinedOf(sent: InputOf<'import.write'>): number {
-  return (sent.joins ?? []).filter((entry) => entry.id !== null).length
+  const moved = new Set((sent.movedTo ?? []).map((entry) => entry.line))
+  return (sent.joins ?? []).filter((entry) => entry.id !== null && !moved.has(entry.line)).length
 }
 
 export function refusalOf(failure: WireFailure): string {

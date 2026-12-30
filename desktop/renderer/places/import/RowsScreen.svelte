@@ -8,23 +8,32 @@
   import Button from '../../parts/Button.svelte'
   import { todayIn } from '../../format'
   import Confirm from './Confirm.svelte'
-  import { askingOf, confirmingOf, keepingAsk, nothingNewOf, withMovedTo } from './confirming'
+  import {
+    askingOf,
+    confirmingOf,
+    keepingAsk,
+    keepingMoved,
+    nothingNewOf,
+    withMovedTo,
+  } from './confirming'
   import JoinPicker from './JoinPicker.svelte'
   import Joins from './Joins.svelte'
   import {
     answeredWith,
     answersFor,
+    forgotten,
     joiningOf,
     landingOf,
     underRows,
     withJoins,
     type JoinAnswers,
   } from './joining'
-  import { knownQuery, linesFor, listedFor, refusedFor } from './known'
+  import { answeredFor, knownQuery, linesFor, listedFor, refusedFor } from './known'
   import MovePicker from './MovePicker.svelte'
   import Moves from './Moves.svelte'
   import Preview from './Preview.svelte'
   import type { Answer } from './preview'
+  import RowsBar from './RowsBar.svelte'
   import type { Reading } from './suggest'
   import { holdsImport, shownOf, waitingOf, type Within } from './within'
 
@@ -55,13 +64,15 @@
 
   const keepAsk = keepingAsk()
   const asking = $derived(keepAsk(askingOf(preview, pickedId)))
+  const keepMoved = keepingMoved()
+  const knownAsk = $derived(keepMoved(withMovedTo(asking, preview?.movedTo ?? [])))
   $effect(() => {
-    if (asking !== null) known.set(asking)
+    if (knownAsk !== null) known.set(knownAsk)
   })
-  $effect(() => known.show(!hidden && asking !== null))
-  const lines = $derived(linesFor($known.value, asking))
-  const listed = $derived(listedFor($known.value, asking))
-  const refused = $derived(refusedFor($known.value, asking))
+  $effect(() => known.show(!hidden && knownAsk !== null))
+  const lines = $derived(linesFor($known.value, knownAsk))
+  const listed = $derived(listedFor($known.value, knownAsk))
+  const refused = $derived(refusedFor($known.value, knownAsk))
   let answers = $state.raw<JoinAnswers>({ of: null, by: new Map() })
   const joining = $derived(
     joiningOf(listed, preview, picked, answersFor(answers, asking), todayIn()),
@@ -70,15 +81,19 @@
   const waiting = $derived(waitingOf(shown, preview?.unread ?? false))
   const nothing = $derived(nothingNewOf(preview, lines))
   const holds = $derived(holdsImport(preview, waiting))
-  const under = $derived(underRows(holds, preview, joining))
-  const confirming = $derived(
-    confirmingOf(withMovedTo(asking, preview?.movedTo ?? []), picked, nothing),
-  )
+  const heard = $derived(answeredFor($known.value, knownAsk))
+  const under = $derived(underRows(holds, preview, joining, heard))
+  const confirming = $derived(confirmingOf(knownAsk, picked, nothing))
 
   function answerJoin(line: number, id: string | null): void {
     if (asking !== null && listed !== null) {
       answers = answeredWith(answers, asking, line, id, listed)
     }
+  }
+
+  function wentTo(given: Answer): void {
+    if (given.kind === 'movedTo') answers = forgotten(answers, given.line)
+    onanswer(given)
   }
 
   /** After a press whose part may leave: once main has answered and the page is drawn, a cursor
@@ -88,9 +103,9 @@
     await tick()
     const now = document.activeElement
     if (now !== null && now !== document.body) return
-    const line = landingOf(under, joining)
-    if (line === null) rowsView?.focus()
-    else document.getElementById(`import-joined-${line}`)?.focus()
+    const id = landingOf(under, joining, waiting)
+    if (id === null) rowsView?.focus()
+    else document.getElementById(id)?.focus()
   }
 
   async function answered(given: Answer): Promise<void> {
@@ -99,8 +114,8 @@
   }
 
   function again(): void {
-    if (asking === null) return
-    known.set(asking)
+    if (knownAsk === null) return
+    known.set(knownAsk)
     void land()
   }
 
@@ -113,35 +128,21 @@
   export function nothingNew(): boolean {
     return nothing
   }
-
-  const lineOf = (accounts: readonly string[]) =>
-    screen === 'kept'
-      ? copy.imports.kept.into(copy.imports.accounts(accounts))
-      : copy.imports.rows.into(copy.imports.accounts(accounts))
-  const bar = $derived(
-    preview === null || preview.suggested.length === 0
-      ? lineOf(names)
-      : `${lineOf(preview.own)}. ${copy.imports.rows.suggested(preview.suggested)}`,
-  )
 </script>
 
 {#snippet asked(line: number)}
   {@const move = shown.find((one) => one.line === line)}
   {@const question = joining?.questions.get(line)}
   {#if move !== undefined}
-    <MovePicker {move} {onanswer} />
-  {:else if question !== undefined}
+    <MovePicker {move} onanswer={wentTo} />
+  {/if}
+  {#if question !== undefined}
     <JoinPicker {question} onanswer={answerJoin} />
   {/if}
 {/snippet}
 
 <div class="rows-screen" hidden={screen === 'setup'}>
-  <div class="bar">
-    <p>{bar}</p>
-    <Button data-swap onclick={() => onsetup('import-account')}>
-      {copy.imports.rows.change}
-    </Button>
-  </div>
+  <RowsBar {screen} {names} {preview} {onsetup} />
   {#if preview !== null}
     {#if screen !== 'setup'}
       <Preview
@@ -201,17 +202,6 @@
 
   .rows-screen[hidden] {
     display: none;
-  }
-
-  .bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-  }
-
-  .bar p {
-    margin: 0;
   }
 
   .refused {
